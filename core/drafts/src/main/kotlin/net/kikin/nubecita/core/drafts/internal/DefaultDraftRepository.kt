@@ -1,10 +1,15 @@
 package net.kikin.nubecita.core.drafts.internal
 
 import io.github.kikin81.atproto.app.bsky.draft.Draft
+import io.github.kikin81.atproto.app.bsky.draft.DraftEmbedImage
+import io.github.kikin81.atproto.app.bsky.draft.DraftEmbedLocalRef
 import io.github.kikin81.atproto.runtime.XrpcError
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerDidOrNull
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.common.text.GraphemeCounter
@@ -12,9 +17,11 @@ import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.DraftsPage
+import net.kikin.nubecita.core.posting.ComposerAttachment
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * The drafts logic, shared by both flavors on top of a [DraftRemote].
@@ -26,23 +33,46 @@ import javax.inject.Inject
  * - `updateDraft` answers success for an id that no longer exists. Every
  *   update is therefore confirmed by reading the list again, and a draft that
  *   turns out to be gone is saved as a new one.
+ *
+ * Images never leave the device: a draft only names files in [imageStore].
+ * The order around the server call is what keeps a draft and its files in
+ * step. Files are written first, so a draft never names a file that isn't
+ * there; they are removed again only when the server certainly doesn't
+ * reference them.
+ *
+ * `@Singleton` sits on the class, not only on the [DraftRepository] binding:
+ * the sign-out hook injects this type directly and must clear the same instance.
  */
+@Singleton
 internal class DefaultDraftRepository
     @Inject
     constructor(
         private val remote: DraftRemote,
         private val deviceIdentity: DraftDeviceIdentity,
+        private val imageStore: DraftImageStore,
+        private val sessionStateProvider: SessionStateProvider,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : DraftRepository {
-        /** The server's copy of each draft, as last listed, created or updated. */
+        /** The server's copy of each draft, as last listed, created or updated, for [knownFor]. */
         private val known = ConcurrentHashMap<String, Draft>()
 
+        @Volatile
+        private var knownFor: String? = null
+
+        /** A listing being read page by page from its start, for the orphan sweep. */
+        @Volatile
+        private var listing: Listing? = null
+
         override suspend fun getDrafts(cursor: String?): Result<DraftsPage> =
-            draftResult("getDrafts") {
+            draftResult("getDrafts") { did ->
                 val device = deviceIdentity.get()
                 val page = listPage(cursor)
+                trackListing(did = did, device = device, requested = cursor, page = page)
                 DraftsPage(
-                    drafts = page.drafts.map { it.toSavedDraft(ourDeviceId = device.id, resolveImage = { null }) }.toImmutableList(),
+                    drafts =
+                        page.drafts
+                            .map { it.toSavedDraft(ourDeviceId = device.id, resolveImage = { name -> imageStore.resolve(did, name) }) }
+                            .toImmutableList(),
                     cursor = page.cursor,
                 )
             }
@@ -52,28 +82,91 @@ internal class DefaultDraftRepository
             draftId: String?,
             dropOtherDeviceMedia: Boolean,
         ): Result<String> =
-            draftResult("save") {
+            draftResult("save") { did ->
                 if (GraphemeCounter.count(content.text) > DraftRepository.MAX_GRAPHEMES) throw DraftError.TooLong
                 val device = deviceIdentity.get()
                 val base = draftId?.let { known[it] ?: find(it) }
-                if (draftId == null || base == null) {
-                    return@draftResult create(content.toWireDraft(base = null, device = device, imageRefs = emptyList(), dropOtherDeviceMedia = false))
+                val written = mutableListOf<String>()
+                val refs =
+                    if (base != null && base.keepsOtherDeviceMedia(device, dropOtherDeviceMedia)) {
+                        emptyList()
+                    } else {
+                        writeImages(did, content.attachments, written)
+                    }
+                val wire = content.toWireDraft(base = base, device = device, imageRefs = refs, dropOtherDeviceMedia = dropOtherDeviceMedia)
+
+                if (draftId == null || base == null) return@draftResult createOrCleanUp(did, wire, written)
+
+                // Nothing on the server names the new files until this returns.
+                orCleanUp(did, written) { remote.update(draftId, wire) }
+                // From here the server's draft may name them. A failure below
+                // must leave them alone: the update itself may well have landed.
+                val confirmed = find(draftId)
+                if (confirmed != null) {
+                    val dropped = base.ourImageNames(device) - wire.ourImageNames(device)
+                    if (dropped.isNotEmpty()) imageStore.delete(did, dropped)
+                    draftId
+                } else {
+                    // The update was swallowed: the draft was deleted or posted
+                    // from another app since it was listed.
+                    createOrCleanUp(did, wire, written)
                 }
-                val wire = content.toWireDraft(base = base, device = device, imageRefs = emptyList(), dropOtherDeviceMedia = dropOtherDeviceMedia)
-                remote.update(draftId, wire)
-                // The update may have been swallowed: the draft could have been
-                // deleted or posted from another app since it was listed.
-                if (find(draftId) != null) draftId else create(wire)
             }
 
         override suspend fun delete(draftId: String): Result<Unit> =
-            draftResult("delete") {
+            draftResult("delete") { did ->
+                val device = deviceIdentity.get()
+                val names = known[draftId]?.ourImageNames(device).orEmpty()
                 remote.delete(draftId)
                 known.remove(draftId)
-                Unit
+                // A draft that was never listed here leaves its files to the sweep.
+                if (names.isNotEmpty()) imageStore.delete(did, names)
             }
 
-        private suspend fun create(wire: Draft): String = remote.create(wire).also { known[it] = wire }
+        /** Drops everything remembered about the listed drafts. Called on sign-out. */
+        fun forget() {
+            known.clear()
+            knownFor = null
+            listing = null
+        }
+
+        private suspend fun writeImages(
+            did: String,
+            attachments: List<ComposerAttachment>,
+            written: MutableList<String>,
+        ): List<DraftEmbedImage> =
+            orCleanUp(did, written) {
+                attachments.map { attachment ->
+                    // An image the draft already owns is referenced again, not copied.
+                    val name =
+                        imageStore.nameOf(did, attachment.uri)
+                            ?: imageStore.write(did, attachment)?.also { written += it }
+                            ?: throw IllegalStateException("An image couldn't be read to save it with the draft")
+                    DraftEmbedImage(alt = attachment.alt.takeIf { it.isNotBlank() }, localRef = DraftEmbedLocalRef(name))
+                }
+            }
+
+        private suspend fun createOrCleanUp(
+            did: String,
+            wire: Draft,
+            written: List<String>,
+        ): String = orCleanUp(did, written) { remote.create(wire).also { known[it] = wire } }
+
+        /** Runs [block]; if it fails, removes the files this save wrote, which nothing references yet. */
+        private suspend fun <T> orCleanUp(
+            did: String,
+            written: List<String>,
+            block: suspend () -> T,
+        ): T =
+            try {
+                block()
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Throwable,
+            ) {
+                // Also on cancellation: the files would otherwise sit until the sweep.
+                if (written.isNotEmpty()) withContext(NonCancellable) { imageStore.delete(did, written.toList()) }
+                throw failure
+            }
 
         private suspend fun listPage(cursor: String?): DraftRemotePage =
             remote.list(cursor = cursor, limit = DraftRepository.PAGE_SIZE).also { page ->
@@ -96,12 +189,50 @@ internal class DefaultDraftRepository
             return null
         }
 
+        /**
+         * Follows a listing from its first page. Once it has been read to the
+         * end under one account, every image this device still owes a draft is
+         * known, so the files nothing references can be swept. A listing that
+         * starts in the middle, skips a page or crosses an account change
+         * proves nothing and sweeps nothing.
+         */
+        private suspend fun trackListing(
+            did: String,
+            device: DeviceIdentity,
+            requested: String?,
+            page: DraftRemotePage,
+        ) {
+            val names = page.drafts.flatMap { it.draft.ourImageNames(device) }.toSet()
+            val previous = listing
+            val current =
+                when {
+                    requested == null -> Listing(did = did, nextCursor = page.cursor, names = names)
+                    previous != null && previous.did == did && previous.nextCursor == requested ->
+                        previous.copy(nextCursor = page.cursor, names = previous.names + names)
+                    else -> null
+                }
+            if (current != null && current.nextCursor == null) {
+                listing = null
+                imageStore.sweep(did, current.names)
+            } else {
+                listing = current
+            }
+        }
+
         private suspend fun <T> draftResult(
             action: String,
-            block: suspend () -> T,
+            block: suspend (did: String) -> T,
         ): Result<T> =
             withContext(dispatcher) {
-                runCatchingCancellable { block() }.fold(
+                runCatchingCancellable {
+                    val did = sessionStateProvider.viewerDidOrNull ?: throw IllegalStateException("No signed-in account")
+                    // What was listed for one account says nothing about another's drafts.
+                    if (knownFor != did) {
+                        forget()
+                        knownFor = did
+                    }
+                    block(did)
+                }.fold(
                     onSuccess = { Result.success(it) },
                     onFailure = { failure ->
                         val error = failure.toDraftError()
@@ -117,6 +248,12 @@ internal class DefaultDraftRepository
                 this is XrpcError && errorName == DRAFT_LIMIT_ERROR -> DraftError.LimitReached
                 else -> DraftError.Failed(this)
             }
+
+        private data class Listing(
+            val did: String,
+            val nextCursor: String?,
+            val names: Set<String>,
+        )
 
         private companion object {
             const val TAG = "DraftRepository"

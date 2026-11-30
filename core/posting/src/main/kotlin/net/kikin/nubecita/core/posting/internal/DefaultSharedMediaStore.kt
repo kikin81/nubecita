@@ -40,7 +40,7 @@ internal class DefaultSharedMediaStore internal constructor(
     constructor(
         @ApplicationContext context: Context,
         @IoDispatcher dispatcher: CoroutineDispatcher,
-    ) : this(context, dispatcher, MAX_IMAGE_BYTES, MAX_AGE_MILLIS)
+    ) : this(context, dispatcher, MediaCopy.MAX_IMAGE_BYTES, MAX_AGE_MILLIS)
 
     private val dir: File
         get() = File(context.filesDir, SHARES_DIR)
@@ -67,7 +67,7 @@ internal class DefaultSharedMediaStore internal constructor(
                             MediaCopy.copyBounded(input, temp, maxImageBytes)
                         } ?: false
                     if (!copied) return@runCatchingCancellable null
-                    val type = MediaCopy.sniff(readHeader(temp)) ?: return@runCatchingCancellable null
+                    val type = MediaCopy.sniff(MediaCopy.readHeader(temp)) ?: return@runCatchingCancellable null
                     val dest = File(dir, "$id.${type.extension}")
                     if (!temp.renameTo(dest)) return@runCatchingCancellable null
                     renamed = true
@@ -121,32 +121,11 @@ internal class DefaultSharedMediaStore internal constructor(
 
     private fun isOwnedCopy(file: File): Boolean = file.parentFile?.canonicalPath == dir.canonicalPath
 
-    private fun readHeader(file: File): ByteArray {
-        val buffer = ByteArray(HEADER_SIZE)
-        var offset = 0
-        file.inputStream().use { input ->
-            while (offset < HEADER_SIZE) {
-                val read = input.read(buffer, offset, HEADER_SIZE - offset)
-                if (read == -1) break
-                offset += read
-            }
-        }
-        return if (offset == HEADER_SIZE) buffer else buffer.copyOf(offset)
-    }
-
     private companion object {
         const val SHARES_DIR = "composer_shares"
-
-        // Largest shared image we copy. Generous enough for an un-downscaled
-        // phone photo (the upload path compresses afterwards), bounded so a
-        // malicious/endless stream can't exhaust storage.
-        const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
 
         // Orphan retention: a copy older than this with no live composer is
         // swept at startup.
         const val MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
-
-        // Enough leading bytes for every magic-byte signature (WEBP needs 12).
-        const val HEADER_SIZE = 16
     }
 }

@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.drafts.internal
 
+import android.net.Uri
 import io.github.kikin81.atproto.app.bsky.draft.Draft
 import io.github.kikin81.atproto.app.bsky.draft.DraftEmbedCaption
 import io.github.kikin81.atproto.app.bsky.draft.DraftEmbedImage
@@ -11,12 +12,19 @@ import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.Tid
 import io.github.kikin81.atproto.runtime.XrpcError
+import io.mockk.mockk
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.PostAudience
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -27,6 +35,8 @@ import java.io.IOException
 
 internal class DefaultDraftRepositoryTest {
     private val remote = FakeDraftRemote()
+    private val images = FakeDraftImageStore()
+    private val session = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = DID))
 
     @Test
     fun `getDrafts maps a page and asks for 100`() =
@@ -343,27 +353,527 @@ internal class DefaultDraftRepositoryTest {
             assertThrows<CancellationException> { repo().save(content("x")) }
         }
 
-    private fun TestScope.repo() =
-        DefaultDraftRepository(
+    // ---- images ------------------------------------------------------------
+
+    @Test
+    fun `a create writes images before the server call`() =
+        runTest {
+            val first = attachment(alt = "a cat")
+            val second = attachment()
+
+            repo().save(content("pics", first, second)).getOrThrow()
+
+            assertEquals(listOf("write(1)", "write(2)", "create"), log())
+            val refs =
+                remote.drafts
+                    .single()
+                    .draft.posts
+                    .single()
+                    .embedImages
+            assertEquals(listOf("img-1.jpg", "img-2.jpg"), refs?.map { it.localRef.path })
+            assertEquals(listOf("a cat", null), refs?.map { it.alt })
+            assertEquals(
+                DEVICE.id,
+                remote.drafts
+                    .single()
+                    .draft.deviceId,
+            )
+        }
+
+    @Test
+    fun `an unreadable image fails the save and leaves no files`() =
+        runTest {
+            images.unreadable = 2
+
+            val result = repo().save(content("pics", attachment(), attachment(), attachment()))
+
+            assertTrue(result.exceptionOrNull() is DraftError.Failed)
+            assertEquals(listOf("write(1)", "write(2)", "delete[img-1.jpg]"), log())
+            assertEquals(emptySet<String>(), images.stored)
+            assertTrue(remote.drafts.isEmpty())
+        }
+
+    @Test
+    fun `a failed create deletes the files it wrote`() =
+        runTest {
+            remote.failOn = "create" to IOException("offline")
+
+            val result = repo().save(content("pics", attachment(), attachment()))
+
+            assertTrue(result.isFailure)
+            assertEquals(emptySet<String>(), images.stored)
+        }
+
+    @Test
+    fun `an attachment already in the store is referenced, not copied`() =
+        runTest {
+            val stored = attachment()
+            images.adopt(stored.uri, "kept.jpg")
+            val fresh = attachment()
+
+            repo().save(content("pics", stored, fresh)).getOrThrow()
+
+            assertEquals(listOf("write(1)", "create"), log())
+            assertEquals(
+                listOf("kept.jpg", "img-1.jpg"),
+                remote.drafts
+                    .single()
+                    .draft.posts
+                    .single()
+                    .embedImages
+                    ?.map { it.localRef.path },
+            )
+        }
+
+    @Test
+    fun `a failed update deletes only the files this save wrote`() =
+        runTest {
+            val kept = attachment()
+            images.adopt(kept.uri, "kept.jpg")
+            remote.seed("d1", ourDraft("kept.jpg"))
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.failOn = "update" to IOException("offline")
+
+            val result = repo.save(content("pics", kept, attachment()), draftId = "d1")
+
+            assertTrue(result.isFailure)
+            assertEquals(setOf("kept.jpg"), images.stored)
+        }
+
+    @Test
+    fun `images written for an update survive a failed confirmation`() =
+        runTest {
+            remote.seed("d1", ourDraft())
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            images.calls.clear()
+            // The update lands; the list request that would confirm it doesn't.
+            remote.failOn = "list" to IOException("dropped")
+
+            val result = repo.save(content("pics", attachment()), draftId = "d1")
+
+            assertTrue(result.isFailure)
+            // The server's draft now references the new file: deleting it would
+            // turn a failed confirmation into a lost image.
+            assertEquals(setOf("img-1.jpg"), images.stored)
+            assertEquals(listOf("write(1)"), images.calls)
+        }
+
+    @Test
+    fun `a successful update deletes files the draft no longer references`() =
+        runTest {
+            val a = attachment()
+            images.adopt(a.uri, "a.jpg")
+            images.adopt(mockk(), "b.jpg")
+            remote.seed("d1", ourDraft("a.jpg", "b.jpg"))
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            images.calls.clear()
+
+            repo.save(content("pics", a), draftId = "d1").getOrThrow()
+
+            assertEquals(listOf("delete[b.jpg]"), images.calls)
+            assertEquals(setOf("a.jpg"), images.stored)
+        }
+
+    @Test
+    fun `a fallback create keeps the files`() =
+        runTest {
+            remote.seed("d1", ourDraft())
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.drafts.clear()
+            images.calls.clear()
+
+            val id = repo.save(content("pics", attachment()), draftId = "d1").getOrThrow()
+
+            assertEquals(listOf("write(1)"), images.calls)
+            assertEquals(
+                listOf("img-1.jpg"),
+                remote.drafts
+                    .single { it.id.raw == id }
+                    .draft.posts
+                    .single()
+                    .embedImages
+                    ?.map { it.localRef.path },
+            )
+        }
+
+    @Test
+    fun `a failed fallback create deletes the files this save wrote`() =
+        runTest {
+            remote.seed("d1", ourDraft())
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.drafts.clear()
+            remote.failOn = "create" to IOException("offline")
+
+            val result = repo.save(content("pics", attachment()), draftId = "d1")
+
+            assertTrue(result.isFailure)
+            assertEquals(emptySet<String>(), images.stored)
+        }
+
+    @Test
+    fun `images are not written for a draft that keeps another device's media`() =
+        runTest {
+            remote.seed(
+                "d1",
+                Draft(
+                    deviceId = "dev-other",
+                    posts = listOf(DraftPost(text = "old", embedImages = listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef("x.jpg"))))),
+                ),
+            )
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            images.calls.clear()
+
+            repo.save(content("new", attachment()), draftId = "d1").getOrThrow()
+
+            assertEquals(emptyList<String>(), images.calls)
+        }
+
+    @Test
+    fun `delete removes the draft's images`() =
+        runTest {
+            images.adopt(mockk(), "a.jpg")
+            images.adopt(mockk(), "b.jpg")
+            remote.seed("d1", ourDraft("a.jpg", "b.jpg"))
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            events.clear()
+
+            repo.delete("d1").getOrThrow()
+
+            assertEquals(listOf("delete(d1)", "delete[a.jpg, b.jpg]"), log())
+            assertEquals(emptySet<String>(), images.stored)
+        }
+
+    @Test
+    fun `a failed delete keeps the draft's images`() =
+        runTest {
+            images.adopt(mockk(), "a.jpg")
+            remote.seed("d1", ourDraft("a.jpg"))
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.failOn = "delete" to IOException("offline")
+
+            assertTrue(repo.delete("d1").isFailure)
+            assertEquals(setOf("a.jpg"), images.stored)
+        }
+
+    @Test
+    fun `delete of a draft with another device's images touches no files`() =
+        runTest {
+            remote.seed(
+                "d1",
+                Draft(deviceId = "dev-other", posts = listOf(DraftPost(text = "t", embedImages = listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef("a.jpg")))))),
+            )
+            images.adopt(mockk(), "a.jpg")
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            images.calls.clear()
+
+            repo.delete("d1").getOrThrow()
+
+            assertEquals(emptyList<String>(), images.calls)
+        }
+
+    @Test
+    fun `a listed draft's images resolve through the store`() =
+        runTest {
+            val here = mockk<Uri>()
+            images.adopt(here, "a.jpg")
+            remote.seed("d1", ourDraft("a.jpg", "gone.jpg"))
+
+            val draft =
+                repo()
+                    .getDrafts()
+                    .getOrThrow()
+                    .drafts
+                    .single()
+
+            assertEquals(listOf(here), draft.content?.attachments?.map { it.uri })
+            assertEquals(DraftMedia.OnThisDevice(imageCount = 1, missingCount = 1), draft.media)
+        }
+
+    // ---- the orphan sweep ----------------------------------------------------
+
+    @Test
+    fun `listing to the end sweeps with every referenced name`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.seed("d2", ourDraft("b.jpg", "c.jpg"))
+            remote.pageSize = 1
+            val repo = repo()
+
+            val first = repo.getDrafts().getOrThrow()
+            assertEquals(emptyList<String>(), images.calls.filter { it.startsWith("sweep") })
+
+            repo.getDrafts(first.cursor).getOrThrow()
+
+            assertEquals(listOf("sweep[a.jpg, b.jpg, c.jpg]"), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `a one-page listing sweeps straight away`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+
+            repo().getDrafts().getOrThrow()
+
+            assertEquals(listOf("sweep[a.jpg]"), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `a partial listing does not sweep`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.seed("d2", ourDraft("b.jpg"))
+            remote.pageSize = 1
+
+            repo().getDrafts().getOrThrow()
+
+            assertEquals(emptyList<String>(), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `a listing that does not start at the beginning does not sweep`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.seed("d2", ourDraft("b.jpg"))
+            remote.pageSize = 1
+
+            repo().getDrafts(cursor = "1").getOrThrow()
+
+            assertEquals(emptyList<String>(), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `a listing that spans an account change does not sweep`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.seed("d2", ourDraft("b.jpg"))
+            remote.pageSize = 1
+            val repo = repo()
+            val first = repo.getDrafts().getOrThrow()
+
+            session.value = SessionState.SignedIn(handle = "other.test", did = "did:plc:other")
+            repo.getDrafts(first.cursor).getOrThrow()
+
+            assertEquals(emptyList<String>(), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `other devices' refs are not counted as ours`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.seed(
+                "d2",
+                Draft(deviceId = "dev-other", posts = listOf(DraftPost(text = "t", embedImages = listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef("b.jpg")))))),
+            )
+
+            repo().getDrafts().getOrThrow()
+
+            assertEquals(listOf("sweep[a.jpg]"), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `a blocked draft's images still count as referenced`() =
+        runTest {
+            remote.seed(
+                "thread",
+                Draft(
+                    deviceId = DEVICE.id,
+                    posts =
+                        listOf(
+                            DraftPost(text = "one", embedImages = listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef("a.jpg")))),
+                            DraftPost(text = "two", embedImages = listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef("b.jpg")))),
+                        ),
+                ),
+            )
+
+            repo().getDrafts().getOrThrow()
+
+            assertEquals(listOf("sweep[a.jpg, b.jpg]"), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    // ---- the account ---------------------------------------------------------
+
+    @Test
+    fun `no signed-in account fails every call without touching anything`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val repo = repo()
+
+            assertTrue(repo.save(content("x", attachment())).exceptionOrNull() is DraftError.Failed)
+            assertTrue(repo.getDrafts().exceptionOrNull() is DraftError.Failed)
+            assertTrue(repo.delete("d1").exceptionOrNull() is DraftError.Failed)
+            assertEquals(emptyList<String>(), log())
+        }
+
+    @Test
+    fun `another account's drafts are forgotten when the account changes`() =
+        runTest {
+            remote.seed("d1", "old")
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.calls.clear()
+
+            session.value = SessionState.SignedIn(handle = "other.test", did = "did:plc:other")
+            repo.save(content("new"), draftId = "d1").getOrThrow()
+
+            // Looked up again instead of trusting the copy listed under the other account.
+            assertEquals("list(null,100)", remote.calls.first())
+        }
+
+    @Test
+    fun `forget drops what was listed`() =
+        runTest {
+            remote.seed("d1", "old")
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.calls.clear()
+
+            repo.forget()
+            repo.save(content("new"), draftId = "d1").getOrThrow()
+
+            assertEquals("list(null,100)", remote.calls.first())
+        }
+
+    /** Remote and image-store calls in the order they happened, minus the sweeps. */
+    private fun log(): List<String> = events.filterNot { it.startsWith("sweep") }
+
+    private val events = mutableListOf<String>()
+
+    private fun TestScope.repo(): DefaultDraftRepository {
+        remote.calls = Recording(remote.calls, events)
+        images.calls = Recording(images.calls, events)
+        return DefaultDraftRepository(
             remote = remote,
             deviceIdentity =
                 object : DraftDeviceIdentity {
                     override suspend fun get() = DEVICE
                 },
+            imageStore = images,
+            sessionStateProvider =
+                object : SessionStateProvider {
+                    override val state = session
+
+                    override suspend fun refresh() = Unit
+                },
             dispatcher = StandardTestDispatcher(testScheduler),
         )
+    }
 
-    private fun content(text: String) = DraftContent(text = text, langs = null, audience = PostAudience.DEFAULT, quote = null, linkUri = null)
+    private fun content(
+        text: String,
+        vararg attachments: ComposerAttachment,
+    ) = DraftContent(
+        text = text,
+        langs = null,
+        audience = PostAudience.DEFAULT,
+        quote = null,
+        linkUri = null,
+        attachments = attachments.toList().toImmutableList(),
+    )
+
+    private fun attachment(alt: String = "") = ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg", alt = alt)
+
+    /** A one-post draft saved by this device, referencing [names]. */
+    private fun ourDraft(vararg names: String) =
+        Draft(
+            deviceId = DEVICE.id,
+            deviceName = DEVICE.name,
+            posts =
+                listOf(
+                    DraftPost(
+                        text = "ours",
+                        embedImages = names.takeIf { it.isNotEmpty() }?.map { DraftEmbedImage(localRef = DraftEmbedLocalRef(it)) },
+                    ),
+                ),
+        )
 
     private companion object {
+        const val DID = "did:plc:me"
         val DEVICE = DeviceIdentity(id = "dev-ours", name = "Test Device")
+    }
+}
+
+/** A list that also appends to [shared], so calls on two fakes can be read in one order. */
+internal class Recording(
+    private val own: MutableList<String>,
+    private val shared: MutableList<String>,
+) : MutableList<String> by own {
+    override fun add(element: String): Boolean {
+        shared.add(element)
+        return own.add(element)
+    }
+}
+
+/** An in-memory image store: `img-N.jpg` per write, [unreadable] makes the Nth write fail. */
+internal class FakeDraftImageStore : DraftImageStore {
+    var calls: MutableList<String> = mutableListOf()
+    val stored = mutableSetOf<String>()
+    var unreadable = 0
+    private val byUri = mutableMapOf<Uri, String>()
+    private var writes = 0
+
+    /** Pretend [uri] already is the stored image [name]. */
+    fun adopt(
+        uri: Uri,
+        name: String,
+    ) {
+        byUri[uri] = name
+        stored += name
+    }
+
+    override suspend fun write(
+        did: String,
+        attachment: ComposerAttachment,
+    ): String? {
+        writes++
+        calls.add("write($writes)")
+        if (writes == unreadable) return null
+        return "img-$writes.jpg".also { stored += it }
+    }
+
+    override fun resolve(
+        did: String,
+        name: String,
+    ): Uri? = byUri.entries.firstOrNull { it.value == name && name in stored }?.key
+
+    override fun nameOf(
+        did: String,
+        uri: Uri,
+    ): String? = byUri[uri]?.takeIf { it in stored }
+
+    override suspend fun delete(
+        did: String,
+        names: Collection<String>,
+    ) {
+        calls.add("delete${names.sorted()}")
+        stored -= names.toSet()
+    }
+
+    override suspend fun sweep(
+        did: String,
+        referenced: Set<String>,
+    ) {
+        calls.add("sweep${referenced.sorted()}")
+    }
+
+    override suspend fun clearAccount(did: String) {
+        calls.add("clearAccount($did)")
+        stored.clear()
     }
 }
 
 /** An in-memory server: newest first, pages of [pageSize], and it swallows updates to ids it doesn't have. */
 internal class FakeDraftRemote : DraftRemote {
     val drafts = mutableListOf<DraftView>()
-    val calls = mutableListOf<String>()
+    var calls: MutableList<String> = mutableListOf()
     val updated = mutableListOf<Pair<String, Draft>>()
     var pageSize = 100
 

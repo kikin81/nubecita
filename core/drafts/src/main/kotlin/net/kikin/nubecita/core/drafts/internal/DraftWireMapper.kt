@@ -173,6 +173,18 @@ internal fun DraftPost.imageRefs(): List<DraftEmbedImage> = embedImages.orEmpty(
 
 internal fun DraftPost.hasMedia(): Boolean = imageRefs().isNotEmpty() || !embedVideos.isNullOrEmpty()
 
+/**
+ * An update to this draft sends its media back untouched: another device
+ * saved it, and the caller hasn't asked to drop it.
+ */
+internal fun Draft.keepsOtherDeviceMedia(
+    device: DeviceIdentity,
+    dropOtherDeviceMedia: Boolean,
+): Boolean = !dropOtherDeviceMedia && deviceId != device.id && posts.firstOrNull()?.hasMedia() == true
+
+/** The image files this device wrote for the draft, across all its posts. Empty for a draft another device saved. */
+internal fun Draft.ourImageNames(device: DeviceIdentity): Set<String> = if (deviceId == device.id) posts.flatMap { it.imageRefs() }.map { it.localRef.path }.toSet() else emptySet()
+
 private fun DraftEmbedImage.toAttachmentOrNull(resolveImage: (String) -> Uri?): ComposerAttachment? {
     val name = localRef.path
     val mimeType = IMAGE_MIME_BY_EXTENSION[name.substringAfterLast('.', "").lowercase(Locale.ROOT)] ?: return null
@@ -212,8 +224,7 @@ internal fun DraftContent.toWireDraft(
     dropOtherDeviceMedia: Boolean,
 ): Draft {
     val basePost = base?.posts?.firstOrNull()
-    val keepOtherDeviceMedia =
-        base != null && basePost != null && basePost.hasMedia() && base.deviceId != device.id && !dropOtherDeviceMedia
+    val keepOtherDeviceMedia = base != null && base.keepsOtherDeviceMedia(device, dropOtherDeviceMedia)
     val post =
         (basePost ?: DraftPost(text = text)).copy(
             text = text,
