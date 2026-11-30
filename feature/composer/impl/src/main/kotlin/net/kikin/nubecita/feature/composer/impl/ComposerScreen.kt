@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.image.PickedImage
 import net.kikin.nubecita.core.image.rememberImagePicker
@@ -96,6 +97,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerSuggestionList
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerSummaryLine
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerTextField
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerVideoCard
+import net.kikin.nubecita.feature.composer.impl.internal.DraftsPicker
 import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
@@ -324,6 +326,12 @@ internal fun ComposerScreen(
     var showAudiencePicker by rememberSaveable { mutableStateOf(false) }
     // KLIPY GIF-picker visibility — same shape; KlipyPicker owns its own VM.
     var showGifPicker by rememberSaveable { mutableStateOf(false) }
+    // Drafts-list visibility — same shape; DraftsPicker owns its own VM.
+    var showDraftsPicker by rememberSaveable { mutableStateOf(false) }
+    // The draft picked while the composer holds unsaved content, waiting on the
+    // replace dialog. Plain remember: a SavedDraft isn't saveable, and the
+    // activity handles its own configuration changes, so a fold keeps it.
+    var draftAwaitingReplace by remember { mutableStateOf<SavedDraft?>(null) }
     val hasContent by remember(viewModel.textFieldState, state.attachments, state.pickedGif, state.video) {
         derivedStateOf {
             viewModel.textFieldState.text.isNotBlank() ||
@@ -492,6 +500,7 @@ internal fun ComposerScreen(
         onLanguageChipClick = { showPicker = true },
         onAudienceChipClick = { showAudiencePicker = true },
         onGifChipClick = { showGifPicker = true },
+        onDraftsClick = { showDraftsPicker = true },
         modifier = modifier,
     )
 
@@ -550,6 +559,54 @@ internal fun ComposerScreen(
                 showGifPicker = false
             },
             onDismiss = { showGifPicker = false },
+        )
+    }
+
+    if (showDraftsPicker) {
+        DraftsPicker(
+            onPick = { draft ->
+                showDraftsPicker = false
+                val text = viewModel.textFieldState.text.toString()
+                // Unsaved content would be replaced: ask first. An untouched
+                // draft, or an empty composer, has nothing to lose.
+                if (hasContent && !state.isUnchangedDraft(text)) {
+                    draftAwaitingReplace = draft
+                } else {
+                    viewModel.handleEvent(ComposerEvent.DraftPicked(draft))
+                }
+            },
+            onDraftDelete = { draftId -> viewModel.handleEvent(ComposerEvent.DraftDeleted(draftId)) },
+            onDismiss = { showDraftsPicker = false },
+        )
+    }
+
+    draftAwaitingReplace?.let { picked ->
+        ComposerDiscardDialog(
+            actions =
+                persistentListOf(
+                    ComposerDialogAction(
+                        label = R.string.composer_discard_cancel,
+                        onClick = { draftAwaitingReplace = null },
+                    ),
+                    ComposerDialogAction(
+                        label = R.string.composer_drafts_replace_discard,
+                        destructive = true,
+                        onClick = {
+                            draftAwaitingReplace = null
+                            viewModel.handleEvent(ComposerEvent.DraftPicked(picked))
+                        },
+                    ),
+                    ComposerDialogAction(
+                        label = R.string.composer_drafts_replace_save,
+                        emphasized = true,
+                        onClick = {
+                            draftAwaitingReplace = null
+                            viewModel.handleEvent(ComposerEvent.SaveDraftThenOpen(picked))
+                        },
+                    ),
+                ),
+            onDismiss = { draftAwaitingReplace = null },
+            title = R.string.composer_drafts_replace_title,
         )
     }
 
@@ -621,6 +678,7 @@ internal fun ComposerScreenContent(
     onAudienceChipClick: () -> Unit,
     modifier: Modifier = Modifier,
     onGifChipClick: () -> Unit = {},
+    onDraftsClick: () -> Unit = {},
     // Optional (defaulted) so static previews / screenshot fixtures need not
     // thread them — they never reorder or edit alt. The live screen passes the
     // real VM callbacks. Placed after `modifier` per the Compose param-order rule.
@@ -730,8 +788,17 @@ internal fun ComposerScreenContent(
                     }
                 },
                 actions = {
-                    // reserved for drafts entry point: a future drafts icon goes
-                    // beside the counter. Post lives in the floating toolbar.
+                    // Drafts sit beside the counter; Post lives in the floating
+                    // toolbar. A reply has no drafts: a draft can't hold the
+                    // post it replies to.
+                    if (state.replyToUri == null) {
+                        IconButton(onClick = onDraftsClick, enabled = !state.submitStatus.isBusy) {
+                            NubecitaIcon(
+                                name = NubecitaIconName.Article,
+                                contentDescription = stringResource(R.string.composer_drafts_action),
+                            )
+                        }
+                    }
                     ComposerCharacterCounter(
                         graphemeCount = state.graphemeCount,
                         isOverLimit = state.isOverLimit,

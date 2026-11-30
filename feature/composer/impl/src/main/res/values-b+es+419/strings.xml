@@ -109,4 +109,39 @@
     <string name="composer_draft_error_generic">No se pudo guardar el borrador.</string>
     <string name="composer_draft_error_limit">Llegaste al límite de borradores guardados de Bluesky. Elimina uno para guardar este.</string>
     <string name="composer_draft_error_too_long">Esta publicación es demasiado larga para guardarla como borrador.</string>
+
+    <string name="composer_drafts_action">Borradores</string>
+    <string name="composer_drafts_empty">Aún no tienes borradores. Cierra una publicación que hayas empezado para guardarla aquí.</string>
+    <string name="composer_drafts_error">No se pudieron cargar tus borradores.</string>
+    <string name="composer_drafts_retry">Reintentar</string>
+    <string name="composer_drafts_no_text">Sin texto</string>
+    <string name="composer_drafts_delete_action">Eliminar borrador</string>
+    <string name="composer_drafts_delete_title">¿Eliminar este borrador?</string>
+    <string name="composer_drafts_delete_message">Esta acción no se puede deshacer.</string>
+    <string name="composer_drafts_delete_confirm">Eliminar</string>
+    <string name="composer_drafts_delete_error">No se pudo eliminar el borrador.</string>
+    <string name="composer_drafts_replace_title">¿Reemplazar la publicación que empezaste?</string>
+    <string name="composer_drafts_replace_discard">Descartar y abrir</string>
+    <string name="composer_drafts_replace_save">Guardar y abrir</string>
+    <plurals name="composer_drafts_meta_images">
+        <item quantity="one">%d imagen</item>
+        <item quantity="other">%d imágenes</item>
+    </plurals>
+    <plurals name="composer_drafts_meta_images_elsewhere">
+        <item quantity="one">%1$d imagen en %2$s</item>
+        <item quantity="other">%1$d imágenes en %2$s</item>
+    </plurals>
+    <string name="composer_drafts_meta_video_elsewhere">Video en %1$s</string>
+    <string name="composer_drafts_meta_other_device">otro dispositivo</string>
+    <string name="composer_drafts_meta_quote">Cita</string>
+    <string name="composer_drafts_meta_link">Enlace</string>
+    <string name="composer_drafts_meta_gif">GIF</string>
+    <plurals name="composer_drafts_meta_thread">
+        <item quantity="one">Hilo · %d publicación</item>
+        <item quantity="other">Hilo · %d publicaciones</item>
+    </plurals>
+    <string name="composer_drafts_blocked_content_warning">Tiene una advertencia de contenido</string>
+    <string name="composer_drafts_blocked_list_rule">Respuestas limitadas a una lista</string>
+    <string name="composer_drafts_blocked_unreadable">No se puede abrir aquí</string>
+    <string name="composer_drafts_blocked_hint">Ábrelo en la app donde lo guardaste.</string>
 </resources>

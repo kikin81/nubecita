@@ -483,8 +483,10 @@ internal class ComposerViewModel
                     if (!submitInFlight) handleLanguageSelectionConfirmed(event.tags)
                 is ComposerEvent.AudienceSelectionConfirmed ->
                     if (!submitInFlight) handleAudienceSelectionConfirmed(event.audience, event.saveAsDefault)
-                ComposerEvent.SaveDraft -> if (!submitInFlight) handleSaveDraft()
+                ComposerEvent.SaveDraft -> if (!submitInFlight) handleSaveDraft(thenOpen = null)
                 is ComposerEvent.DraftPicked -> if (!submitInFlight) handleDraftPicked(event.draft)
+                is ComposerEvent.SaveDraftThenOpen -> if (!submitInFlight) handleSaveDraft(thenOpen = event.draft)
+                is ComposerEvent.DraftDeleted -> handleDraftDeleted(event.draftId)
             }
         }
 
@@ -1113,13 +1115,19 @@ internal class ComposerViewModel
          * from a draft. A reply can't be saved (a draft has no reply target).
          * The composer is frozen while the save runs, so what is saved is what
          * was on screen; a failure unfreezes it with everything intact.
+         *
+         * @param thenOpen Load this draft once the save has succeeded, instead
+         *   of closing the composer. Not loaded when the save fails.
          */
-        private fun handleSaveDraft() {
+        private fun handleSaveDraft(thenOpen: SavedDraft?) {
             val current = uiState.value
             if (current.replyToUri != null) return
             val text = textFieldState.text.toString()
             val content = current.toDraftContent(text)
-            if (!content.hasSomethingToSave()) return
+            if (!content.hasSomethingToSave()) {
+                thenOpen?.let(::handleDraftPicked)
+                return
+            }
             if (GraphemeCounter.count(text) > DraftRepository.MAX_GRAPHEMES) {
                 sendEffect(ComposerEffect.ShowDraftError(DraftError.TooLong))
                 return
@@ -1130,7 +1138,9 @@ internal class ComposerViewModel
                     .save(content = content, draftId = current.draftId, dropOtherDeviceMedia = false)
                     .onSuccess { id ->
                         setState { copy(submitStatus = ComposerSubmitStatus.Idle, draftId = id, loadedDraft = content) }
-                        sendEffect(ComposerEffect.DraftSaved)
+                        // Saved on the way to another draft: stay open and load
+                        // it. Otherwise the save was the goodbye.
+                        if (thenOpen != null) handleDraftPicked(thenOpen) else sendEffect(ComposerEffect.DraftSaved)
                     }.onFailure { failure ->
                         setState { copy(submitStatus = ComposerSubmitStatus.Idle) }
                         sendEffect(ComposerEffect.ShowDraftError(failure as? DraftError ?: DraftError.Failed(failure)))
@@ -1184,6 +1194,15 @@ internal class ComposerViewModel
             // The preview is only decoration: the saved URL stays in
             // restoredLink whatever this fetch returns. A GIF needs none.
             restoredLink?.takeUnless { it.isGif }?.let { launchRestoredLinkPreview(it.uri) }
+        }
+
+        /**
+         * The loaded draft was deleted from the list. Keep what's on screen,
+         * drop the link to the draft: the content is now simply unsaved.
+         */
+        private fun handleDraftDeleted(draftId: String) {
+            if (uiState.value.draftId != draftId) return
+            setState { copy(draftId = null, loadedDraft = null, draftMedia = DraftMedia.None) }
         }
 
         /** Like [launchExternalFetch], but a failed or empty fetch never drops the link itself. */

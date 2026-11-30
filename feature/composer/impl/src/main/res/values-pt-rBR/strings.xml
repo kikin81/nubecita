@@ -109,4 +109,39 @@
     <string name="composer_draft_error_generic">Não foi possível salvar o rascunho.</string>
     <string name="composer_draft_error_limit">Você atingiu o limite de rascunhos salvos do Bluesky. Exclua um para salvar este.</string>
     <string name="composer_draft_error_too_long">Este post é longo demais para ser salvo como rascunho.</string>
+
+    <string name="composer_drafts_action">Rascunhos</string>
+    <string name="composer_drafts_empty">Nenhum rascunho ainda. Feche um post que você começou para salvá-lo aqui.</string>
+    <string name="composer_drafts_error">Não foi possível carregar seus rascunhos.</string>
+    <string name="composer_drafts_retry">Tentar de novo</string>
+    <string name="composer_drafts_no_text">Sem texto</string>
+    <string name="composer_drafts_delete_action">Excluir rascunho</string>
+    <string name="composer_drafts_delete_title">Excluir este rascunho?</string>
+    <string name="composer_drafts_delete_message">Esta ação não pode ser desfeita.</string>
+    <string name="composer_drafts_delete_confirm">Excluir</string>
+    <string name="composer_drafts_delete_error">Não foi possível excluir o rascunho.</string>
+    <string name="composer_drafts_replace_title">Substituir o post que você começou?</string>
+    <string name="composer_drafts_replace_discard">Descartar e abrir</string>
+    <string name="composer_drafts_replace_save">Salvar e abrir</string>
+    <plurals name="composer_drafts_meta_images">
+        <item quantity="one">%d imagem</item>
+        <item quantity="other">%d imagens</item>
+    </plurals>
+    <plurals name="composer_drafts_meta_images_elsewhere">
+        <item quantity="one">%1$d imagem em %2$s</item>
+        <item quantity="other">%1$d imagens em %2$s</item>
+    </plurals>
+    <string name="composer_drafts_meta_video_elsewhere">Vídeo em %1$s</string>
+    <string name="composer_drafts_meta_other_device">outro dispositivo</string>
+    <string name="composer_drafts_meta_quote">Citação</string>
+    <string name="composer_drafts_meta_link">Link</string>
+    <string name="composer_drafts_meta_gif">GIF</string>
+    <plurals name="composer_drafts_meta_thread">
+        <item quantity="one">Fio · %d post</item>
+        <item quantity="other">Fio · %d posts</item>
+    </plurals>
+    <string name="composer_drafts_blocked_content_warning">Tem um aviso de conteúdo</string>
+    <string name="composer_drafts_blocked_list_rule">Respostas limitadas a uma lista</string>
+    <string name="composer_drafts_blocked_unreadable">Não pode ser aberto aqui</string>
+    <string name="composer_drafts_blocked_hint">Abra no app em que foi salvo.</string>
 </resources>

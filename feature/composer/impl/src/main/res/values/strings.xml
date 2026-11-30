@@ -191,4 +191,43 @@
     <string name="composer_draft_error_generic">Couldn\'t save the draft.</string>
     <string name="composer_draft_error_limit">You\'ve reached Bluesky\'s limit for saved drafts. Delete one to save this.</string>
     <string name="composer_draft_error_too_long">This post is too long to save as a draft.</string>
+
+    <!-- The drafts list, opened from the composer's top bar. -->
+    <string name="composer_drafts_action">Drafts</string>
+    <string name="composer_drafts_empty">No drafts yet. Close a post you\'ve started to save it here.</string>
+    <string name="composer_drafts_error">Couldn\'t load your drafts.</string>
+    <string name="composer_drafts_retry">Try again</string>
+    <string name="composer_drafts_no_text">No text</string>
+    <string name="composer_drafts_delete_action">Delete draft</string>
+    <string name="composer_drafts_delete_title">Delete this draft?</string>
+    <string name="composer_drafts_delete_message">This can\'t be undone.</string>
+    <string name="composer_drafts_delete_confirm">Delete</string>
+    <string name="composer_drafts_delete_error">Couldn\'t delete the draft.</string>
+    <string name="composer_drafts_replace_title">Replace the post you\'ve started?</string>
+    <string name="composer_drafts_replace_discard">Discard and open</string>
+    <string name="composer_drafts_replace_save">Save and open</string>
+    <!-- What a draft carries, joined with " · " after when it was saved. -->
+    <plurals name="composer_drafts_meta_images">
+        <item quantity="one">%d image</item>
+        <item quantity="other">%d images</item>
+    </plurals>
+    <!-- %2$s is a device name such as "Google Pixel 8", or composer_drafts_meta_other_device. -->
+    <plurals name="composer_drafts_meta_images_elsewhere">
+        <item quantity="one">%1$d image on %2$s</item>
+        <item quantity="other">%1$d images on %2$s</item>
+    </plurals>
+    <string name="composer_drafts_meta_video_elsewhere">Video on %1$s</string>
+    <string name="composer_drafts_meta_other_device">another device</string>
+    <string name="composer_drafts_meta_quote">Quote</string>
+    <string name="composer_drafts_meta_link">Link</string>
+    <string name="composer_drafts_meta_gif">GIF</string>
+    <plurals name="composer_drafts_meta_thread">
+        <item quantity="one">Thread · %d post</item>
+        <item quantity="other">Thread · %d posts</item>
+    </plurals>
+    <!-- Why a draft saved by another app can be listed and deleted but not opened here. -->
+    <string name="composer_drafts_blocked_content_warning">Has a content warning</string>
+    <string name="composer_drafts_blocked_list_rule">Replies limited to a list</string>
+    <string name="composer_drafts_blocked_unreadable">Can\'t be opened here</string>
+    <string name="composer_drafts_blocked_hint">Open it in the app that saved it.</string>
 </resources>
