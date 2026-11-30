@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.composer.impl.state
 
 import android.net.Uri
 import net.kikin.nubecita.core.common.mvi.UiEvent
+import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.data.models.ActorUi
@@ -199,5 +200,22 @@ internal sealed interface ComposerEvent : UiEvent {
     data class AudienceSelectionConfirmed(
         val audience: PostAudience,
         val saveAsDefault: Boolean,
+    ) : ComposerEvent
+
+    /**
+     * Save the composer's content as a draft on the account: a new draft, or
+     * an update when the composer came from one. Ignored for a reply (a draft
+     * has no reply target), with nothing to save, and while a save or a submit
+     * is in flight. Success emits [ComposerEffect.DraftSaved]; a failure leaves
+     * everything as it was and emits [ComposerEffect.ShowDraftError].
+     */
+    data object SaveDraft : ComposerEvent
+
+    /**
+     * Replace the composer's content with [draft]'s. Ignored for a draft that
+     * can't be opened here.
+     */
+    data class DraftPicked(
+        val draft: SavedDraft,
     ) : ComposerEvent
 }

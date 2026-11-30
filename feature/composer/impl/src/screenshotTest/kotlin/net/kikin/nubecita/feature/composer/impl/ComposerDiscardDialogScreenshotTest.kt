@@ -162,3 +162,102 @@ private fun ComposerDiscardDialogOverComposerExpandedScreenshot() {
         }
     }
 }
+
+// The close dialog for a new post or quote: Save draft joins Cancel and
+// Discard, with its own title. The es-419 fixture carries the longest labels
+// ("Guardar borrador"), where the action row has to wrap instead of clipping.
+@Composable
+private fun saveDraftDialogActions(): kotlinx.collections.immutable.ImmutableList<ComposerDialogAction> =
+    persistentListOf(
+        ComposerDialogAction(label = R.string.composer_discard_cancel, onClick = {}),
+        ComposerDialogAction(label = R.string.composer_discard_confirm, destructive = true, onClick = {}),
+        ComposerDialogAction(label = R.string.composer_save_draft_action, emphasized = true, onClick = {}),
+    )
+
+@PreviewTest
+@Preview(
+    name = "save-draft-dialog-compact-light",
+    widthDp = COMPACT_WIDTH_DP,
+    heightDp = COMPACT_HEIGHT_DP,
+    showBackground = true,
+)
+@Preview(
+    name = "save-draft-dialog-compact-dark",
+    widthDp = COMPACT_WIDTH_DP,
+    heightDp = COMPACT_HEIGHT_DP,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(
+    name = "save-draft-dialog-compact-es",
+    widthDp = COMPACT_WIDTH_DP,
+    heightDp = COMPACT_HEIGHT_DP,
+    showBackground = true,
+    locale = "b+es+419",
+)
+@Composable
+private fun SaveDraftDialogCompactScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            ComposerDiscardDialogContent(
+                actions = saveDraftDialogActions(),
+                title = R.string.composer_save_draft_title,
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(
+    name = "save-draft-dialog-video-note-compact-light",
+    widthDp = COMPACT_WIDTH_DP,
+    heightDp = COMPACT_HEIGHT_DP,
+    showBackground = true,
+)
+@Preview(
+    name = "save-draft-dialog-video-note-compact-dark",
+    widthDp = COMPACT_WIDTH_DP,
+    heightDp = COMPACT_HEIGHT_DP,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SaveDraftDialogVideoNoteCompactScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            ComposerDiscardDialogContent(
+                actions = saveDraftDialogActions(),
+                title = R.string.composer_save_draft_title,
+                message = R.string.composer_save_draft_video_note,
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(
+    name = "save-draft-dialog-expanded-light",
+    widthDp = EXPANDED_WIDTH_DP,
+    heightDp = EXPANDED_HEIGHT_DP,
+    showBackground = true,
+)
+@Preview(
+    name = "save-draft-dialog-expanded-dark",
+    widthDp = EXPANDED_WIDTH_DP,
+    heightDp = EXPANDED_HEIGHT_DP,
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SaveDraftDialogExpandedScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            ComposerDiscardDialogContent(
+                actions = saveDraftDialogActions(),
+                modifier = Modifier.widthIn(max = 400.dp),
+                title = R.string.composer_save_draft_title,
+                message = R.string.composer_save_draft_video_note,
+            )
+        }
+    }
+}

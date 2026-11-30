@@ -39,9 +39,25 @@ internal fun ComposerLinkCard(
     status: ExternalLinkStatus,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    restoredUri: String? = null,
 ) {
     when (status) {
-        ExternalLinkStatus.Idle -> Unit
+        ExternalLinkStatus.Idle ->
+            // A link that came with a draft stays attached when its preview
+            // can't be fetched; show it as the card it will post as, titled
+            // with the URL, so it can still be seen and removed.
+            if (restoredUri != null) {
+                LinkCardFrame(onRemove = onRemove, modifier = modifier) {
+                    PostCardExternalEmbed(
+                        uri = restoredUri,
+                        domain = displayDomain(restoredUri),
+                        title = restoredUri,
+                        description = "",
+                        thumbUrl = null,
+                        onTap = null,
+                    )
+                }
+            }
         is ExternalLinkStatus.Loading ->
             LinkCardFrame(onRemove = onRemove, modifier = modifier) {
                 Surface(

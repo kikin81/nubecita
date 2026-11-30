@@ -26,6 +26,14 @@ internal sealed interface ComposerSubmitStatus {
     data object Submitting : ComposerSubmitStatus
 
     /**
+     * The post is being saved as a draft. Like [Submitting], it freezes the
+     * composer (close, Post and every edit are ignored) so what is saved is
+     * what was on screen. Returns to [Idle] when the save finishes, whether
+     * it worked or not; a successful save then closes the composer.
+     */
+    data object SavingDraft : ComposerSubmitStatus
+
+    /**
      * The submit completed successfully. Terminal — the screen
      * Composable consumes this and dismisses; no further `Submit`
      * events are processed.
@@ -41,3 +49,7 @@ internal sealed interface ComposerSubmitStatus {
         val cause: ComposerError,
     ) : ComposerSubmitStatus
 }
+
+/** A post or a draft save is in flight: the composer must not close or change. */
+internal val ComposerSubmitStatus.isBusy: Boolean
+    get() = this is ComposerSubmitStatus.Submitting || this is ComposerSubmitStatus.SavingDraft

@@ -181,4 +181,14 @@
     <string name="composer_alt_editor_field_label_video">Describe this video</string>
     <!-- Reply/quote context card: the author handle line with their pronouns. -->
     <string name="composer_context_handle_pronouns">\@%1$s · %2$s</string>
+
+    <!-- Drafts. The close dialog for a new post or quote offers Save draft;
+         a reply keeps the two-action discard dialog above. -->
+    <string name="composer_save_draft_title">Save this post as a draft?</string>
+    <string name="composer_save_draft_video_note">The video won\'t be saved with the draft.</string>
+    <string name="composer_save_draft_action">Save draft</string>
+    <string name="composer_saving_draft">Saving draft</string>
+    <string name="composer_draft_error_generic">Couldn\'t save the draft.</string>
+    <string name="composer_draft_error_limit">You\'ve reached Bluesky\'s limit for saved drafts. Delete one to save this.</string>
+    <string name="composer_draft_error_too_long">This post is too long to save as a draft.</string>
 </resources>

@@ -17,5 +17,7 @@ import androidx.compose.runtime.Immutable
 internal data class ComposerDialogAction(
     @param:StringRes val label: Int,
     val destructive: Boolean = false,
+    /** The action the dialog leads with, drawn as a filled tonal button. */
+    val emphasized: Boolean = false,
     val onClick: () -> Unit,
 )

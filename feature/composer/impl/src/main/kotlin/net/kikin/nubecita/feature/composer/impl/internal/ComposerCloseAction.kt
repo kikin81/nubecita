@@ -34,24 +34,26 @@ internal enum class ComposerCloseAction {
 
 /**
  * Pure decision function for what should happen when the user
- * attempts to close the composer. Splits the 2×2 truth table of
- * `(hasContent, isSubmitting)` into the three actions defined in
- * [ComposerCloseAction]:
+ * attempts to close the composer:
  *
- * |              | hasContent = true  | hasContent = false |
- * |--------------|--------------------|--------------------|
- * | submitting   | Swallow            | Swallow            |
- * | not submitting | ShowDiscardDialog | NavigateBack       |
+ * |                              | hasContent = true | hasContent = false |
+ * |------------------------------|-------------------|--------------------|
+ * | busy (submitting or saving)  | Swallow           | Swallow            |
+ * | not busy, unchanged draft    | NavigateBack      | NavigateBack       |
+ * | not busy, anything else      | ShowDiscardDialog | NavigateBack       |
  *
- * Submitting takes precedence over hasContent — even with text in the
- * field, a submit-in-flight back-press is swallowed.
+ * Busy takes precedence over everything: even with text in the field, a
+ * back-press while a post or a draft save is in flight is swallowed.
  */
 internal fun composerCloseAttempt(
     hasContent: Boolean,
-    isSubmitting: Boolean,
+    isBusy: Boolean,
+    isUnchangedDraft: Boolean,
 ): ComposerCloseAction =
     when {
-        isSubmitting -> ComposerCloseAction.Swallow
+        isBusy -> ComposerCloseAction.Swallow
+        // A draft nobody touched since it was loaded or saved: closing loses nothing.
+        isUnchangedDraft -> ComposerCloseAction.NavigateBack
         hasContent -> ComposerCloseAction.ShowDiscardDialog
         else -> ComposerCloseAction.NavigateBack
     }

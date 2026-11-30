@@ -344,6 +344,7 @@ class ComposerViewModelTypeaheadTest {
                 mockk {
                     every { account } returns kotlinx.coroutines.flow.MutableStateFlow(null)
                 },
+            draftRepository = mockk(relaxed = true),
         )
 
     private fun TestScope.setComposerText(

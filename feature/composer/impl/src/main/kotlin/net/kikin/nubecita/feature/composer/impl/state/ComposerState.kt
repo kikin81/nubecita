@@ -3,6 +3,8 @@ package net.kikin.nubecita.feature.composer.impl.state
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.drafts.DraftContent
+import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.data.models.AuthorUi
@@ -145,6 +147,26 @@ internal data class ComposerState(
      * Null only while signed out (the composer is never reachable then).
      */
     val author: AuthorUi? = null,
+    /**
+     * The saved draft this composer was loaded from or last saved to, or
+     * `null` for a composer that has no draft yet. `Save draft` updates it and
+     * `Post` hands it to the outgoing post so it is deleted once the post is sent.
+     */
+    val draftId: String? = null,
+    /**
+     * The content as it was loaded from [draftId] or last saved to it. Compared
+     * with the current content to tell an untouched draft (closes without
+     * asking) from an edited one.
+     */
+    val loadedDraft: DraftContent? = null,
+    /**
+     * A link or GIF that came with the draft, held apart from its preview so it
+     * is saved back exactly as it was, whatever the preview fetch does. Cleared
+     * when the user removes the card or attaches other media.
+     */
+    val restoredLink: RestoredLink? = null,
+    /** Where the loaded draft's images and video are. */
+    val draftMedia: DraftMedia = DraftMedia.None,
 ) : UiState
 
 /**
@@ -159,3 +181,7 @@ internal val ComposerState.isGalleryMissingAlt: Boolean
 
 /** Above this image count, a post is a gallery and every photo must have alt text. */
 internal const val GALLERY_ALT_REQUIRED_ABOVE = 4
+
+/** A GIF holds the embed slot: one picked here, or one that came with a draft. */
+internal val ComposerState.hasGif: Boolean
+    get() = pickedGif != null || restoredLink?.isGif == true
