@@ -12,6 +12,7 @@ import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.drafts.savedDraftFixture
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
 import net.kikin.nubecita.designsystem.preview.PreviewNubecitaScreenPreviews
+import net.kikin.nubecita.feature.composer.impl.internal.DraftsPage
 import net.kikin.nubecita.feature.composer.impl.internal.DraftsPickerContent
 import net.kikin.nubecita.feature.composer.impl.state.DraftsLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.DraftsState
@@ -19,8 +20,9 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
- * Baselines for the drafts list. The sheet and popup hosts need a window, so
- * these render [DraftsPickerContent] directly, like the other picker fixtures.
+ * Baselines for the drafts list. The sheet needs a window, so these render
+ * [DraftsPickerContent] directly, like the other picker fixtures, and
+ * [DraftsPage] for the list as it takes over the composer on a wide window.
  *
  * The clock is pinned to noon UTC so the "saved … ago" text doesn't drift.
  */
@@ -90,6 +92,8 @@ private fun DraftsFixture(
                 state = state,
                 onDraftClick = {},
                 onDeleteClick = {},
+                onDeleteConfirm = {},
+                onDeleteDismiss = {},
                 onRetry = {},
                 onLoadMore = {},
                 showDeleteError = showDeleteError,
@@ -151,4 +155,60 @@ private fun DraftsPickerDeletingPreview() {
             ),
         showDeleteError = true,
     )
+}
+
+// The second row is asking about its own deletion: the question and its two
+// answers stand where the draft was, and the rows around it are untouched.
+private val AskingState =
+    DraftsState(
+        status = DraftsLoadStatus.Idle,
+        drafts = persistentListOf(FixtureDrafts[0], FixtureDrafts[1], FixtureDrafts[2]),
+        pendingDelete = FixtureDrafts[1],
+    )
+
+@PreviewTest
+@Preview(name = "drafts-asking-to-delete-light", showBackground = true, widthDp = 360, heightDp = 480)
+@Preview(
+    name = "drafts-asking-to-delete-dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 480,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+// The longest labels on the narrowest window: the words have to wrap beside
+// "Cancelar" and "Eliminar" without pushing either off the row.
+@Preview(name = "drafts-asking-to-delete-es", showBackground = true, widthDp = 360, heightDp = 480, locale = "b+es+419")
+@Preview(name = "drafts-asking-to-delete-pt", showBackground = true, widthDp = 360, heightDp = 480, locale = "pt-rBR")
+@Composable
+private fun DraftsPickerAskingToDeletePreviews() {
+    DraftsFixture(AskingState)
+}
+
+// The list as a page inside the composer's card on a wide window (the card is
+// 640dp wide): a top bar with the way back, no second title, no card on a card.
+@PreviewTest
+@Preview(name = "drafts-page-light", showBackground = true, widthDp = 640, heightDp = 720)
+@Preview(
+    name = "drafts-page-dark",
+    showBackground = true,
+    widthDp = 640,
+    heightDp = 720,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun DraftsPagePreviews() {
+    CompositionLocalProvider(LocalClock provides FixtureClock) {
+        NubecitaCanvasPreviewTheme {
+            DraftsPage(
+                state = AskingState.copy(drafts = FixtureDrafts),
+                onBack = {},
+                onDraftClick = {},
+                onDeleteClick = {},
+                onDeleteConfirm = {},
+                onDeleteDismiss = {},
+                onRetry = {},
+                onLoadMore = {},
+            )
+        }
+    }
 }

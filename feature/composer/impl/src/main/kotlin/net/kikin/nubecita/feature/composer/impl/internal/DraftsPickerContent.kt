@@ -1,21 +1,35 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,28 +59,89 @@ import net.kikin.nubecita.feature.composer.impl.state.DraftsLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.DraftsState
 
 /**
+ * The drafts list as a page that stands in for the composer's content on wide
+ * windows: a top bar with a way back, then [DraftsPickerContent] without its
+ * own title. Stateless, so fixtures can render it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DraftsPage(
+    state: DraftsState,
+    onBack: () -> Unit,
+    onDraftClick: (SavedDraft) -> Unit,
+    onDeleteClick: (SavedDraft) -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onDeleteDismiss: () -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    showDeleteError: Boolean = false,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            TopAppBar(
+                title = { Text(text = stringResource(R.string.composer_drafts_action)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        NubecitaIcon(
+                            name = NubecitaIconName.ArrowBack,
+                            contentDescription = stringResource(R.string.composer_drafts_back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        DraftsPickerContent(
+            state = state,
+            onDraftClick = onDraftClick,
+            onDeleteClick = onDeleteClick,
+            onDeleteConfirm = onDeleteConfirm,
+            onDeleteDismiss = onDeleteDismiss,
+            onRetry = onRetry,
+            onLoadMore = onLoadMore,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            showDeleteError = showDeleteError,
+            showTitle = false,
+        )
+    }
+}
+
+/**
  * Stateless drafts list: a title, then loading, empty, error or the drafts.
  * A draft that can't be opened here says why and isn't tappable, but its bin
  * still works.
  *
- * @param showDeleteError The last delete failed; shown as a line under the title.
+ * Deleting asks in the row: the row of [DraftsState.pendingDelete] turns into
+ * the question with its two answers, so no dialog opens over the list.
+ *
+ * @param showDeleteError The last delete failed; shown as a line above the list.
+ * @param showTitle False when the host already names the list (the page's top bar).
  */
 @Composable
 internal fun DraftsPickerContent(
     state: DraftsState,
     onDraftClick: (SavedDraft) -> Unit,
     onDeleteClick: (SavedDraft) -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onDeleteDismiss: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
     showDeleteError: Boolean = false,
+    showTitle: Boolean = true,
 ) {
     Column(modifier = modifier.padding(vertical = 12.dp)) {
-        Text(
-            text = stringResource(R.string.composer_drafts_action),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
-        )
+        if (showTitle) {
+            Text(
+                text = stringResource(R.string.composer_drafts_action),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+            )
+        }
         if (showDeleteError) {
             Text(
                 text = stringResource(R.string.composer_drafts_delete_error),
@@ -78,6 +156,8 @@ internal fun DraftsPickerContent(
                     state = state,
                     onDraftClick = onDraftClick,
                     onDeleteClick = onDeleteClick,
+                    onDeleteConfirm = onDeleteConfirm,
+                    onDeleteDismiss = onDeleteDismiss,
                     onRetry = onRetry,
                     onLoadMore = onLoadMore,
                 )
@@ -106,6 +186,8 @@ private fun DraftsList(
     state: DraftsState,
     onDraftClick: (SavedDraft) -> Unit,
     onDeleteClick: (SavedDraft) -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onDeleteDismiss: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
 ) {
@@ -134,8 +216,11 @@ private fun DraftsList(
             DraftRow(
                 draft = draft,
                 isDeleting = draft.id in state.deletingIds,
+                isAskingToDelete = state.pendingDelete?.id == draft.id,
                 onClick = { onDraftClick(draft) },
                 onDeleteClick = { onDeleteClick(draft) },
+                onDeleteConfirm = onDeleteConfirm,
+                onDeleteDismiss = onDeleteDismiss,
             )
             // Between rows only: a rule under the last one reads as a stray line.
             if (index < state.drafts.lastIndex) HorizontalDivider(modifier = Modifier.padding(horizontal = 24.dp))
@@ -150,8 +235,42 @@ private fun DraftsList(
     }
 }
 
+/**
+ * One draft, or the question about deleting it. The swap happens in place, so
+ * the question is plainly about this draft and nothing opens on top of the list.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DraftRow(
+    draft: SavedDraft,
+    isDeleting: Boolean,
+    isAskingToDelete: Boolean,
+    onClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onDeleteDismiss: () -> Unit,
+) {
+    // The specs are built inside the lambda, when a row actually changes, not
+    // on every recomposition of every row.
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = isAskingToDelete,
+        transitionSpec = {
+            (fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())) using
+                SizeTransform(clip = false) { _, _ -> motion.fastSpatialSpec() }
+        },
+        label = "draft-row",
+    ) { asking ->
+        if (asking) {
+            DraftDeleteQuestion(onConfirm = onDeleteConfirm, onDismiss = onDeleteDismiss)
+        } else {
+            DraftSummary(draft = draft, isDeleting = isDeleting, onClick = onClick, onDeleteClick = onDeleteClick)
+        }
+    }
+}
+
+@Composable
+private fun DraftSummary(
     draft: SavedDraft,
     isDeleting: Boolean,
     onClick: () -> Unit,
@@ -194,6 +313,49 @@ private fun DraftRow(
                 name = NubecitaIconName.Delete,
                 contentDescription = stringResource(R.string.composer_drafts_delete_action),
             )
+        }
+    }
+}
+
+/**
+ * The row while it asks. The words take what the two buttons leave, and wrap:
+ * "Cancelar" and "Eliminar" are wider than their English, and a narrow phone
+ * has no room for all of it on one line.
+ */
+@Composable
+private fun DraftDeleteQuestion(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    // The row changed under the reader: say what it now asks.
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.composer_drafts_delete_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.composer_drafts_delete_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.composer_discard_cancel)) }
+        TextButton(
+            onClick = onConfirm,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            Text(text = stringResource(R.string.composer_drafts_delete_confirm))
         }
     }
 }

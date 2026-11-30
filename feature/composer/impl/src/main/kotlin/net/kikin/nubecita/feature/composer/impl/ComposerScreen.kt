@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +107,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
+import net.kikin.nubecita.feature.composer.impl.internal.draftsOpenAsPage
 import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
 import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
@@ -394,6 +399,8 @@ internal fun ComposerScreen(
             showAudiencePicker -> showAudiencePicker = false
             showPicker -> showPicker = false
             showGifPicker -> showGifPicker = false
+            // As a page the drafts list has no window of its own to catch back.
+            showDraftsPicker -> showDraftsPicker = false
             showDiscardDialog -> showDiscardDialog = false
             else -> attemptClose()
         }
@@ -480,38 +487,71 @@ internal fun ComposerScreen(
         }
     }
 
-    ComposerScreenContent(
-        state = state,
-        textFieldState = viewModel.textFieldState,
-        snackbarHostState = snackbarHostState,
-        deviceLocaleTag = viewModel.deviceLocaleTag,
-        onSubmit = onSubmit,
-        onCloseClick = attemptClose,
-        onAddImageClick = onAddImageClick,
-        onRemoveAttachment = onRemoveAttachment,
-        onPasteImages = onPasteImages,
-        onMoveAttachment = onMoveAttachment,
-        onOpenAltEditor = onOpenAltEditor,
-        onCloseAltEditor = onCloseAltEditor,
-        onSetAltText = onSetAltText,
-        onSuggestionClick = onSuggestionClick,
-        onRetryParentLoad = onRetryParentLoad,
-        onRetryQuoteLoad = onRetryQuoteLoad,
-        onRemoveQuote = onRemoveQuote,
-        onRemoveExternalLink = onRemoveExternalLink,
-        onRemoveGif = onRemoveGif,
-        videoProgress = viewModel.videoProgress,
-        onRemoveVideo = onRemoveVideo,
-        onRetryVideoUpload = onRetryVideoUpload,
-        onEditVideoAlt = onEditVideoAlt,
-        onSetVideoAlt = onSetVideoAlt,
-        onLanguageChipClick = { showPicker = true },
-        onAudienceChipClick = { showAudiencePicker = true },
-        onGifChipClick = { showGifPicker = true },
-        onDraftsClick = { showDraftsPicker = true },
-        onRemoveDraftMedia = { viewModel.handleEvent(ComposerEvent.RemoveDraftMedia) },
+    val onDraftPick: (SavedDraft) -> Unit = { draft ->
+        showDraftsPicker = false
+        val text = viewModel.textFieldState.text.toString()
+        // Unsaved content would be replaced: ask first. An untouched
+        // draft, or an empty composer, has nothing to lose.
+        if (hasContent && !state.isUnchangedDraft(text)) {
+            draftAwaitingReplace = draft
+        } else {
+            viewModel.handleEvent(ComposerEvent.DraftPicked(draft))
+        }
+    }
+    val onDraftDelete: (String) -> Unit = { draftId -> viewModel.handleEvent(ComposerEvent.DraftDeleted(draftId)) }
+    // On a wide window the composer is already a floating card, so the drafts
+    // list takes the card over rather than stacking a second card on it. The
+    // post itself lives in the view model, so it is there on the way back.
+    val draftsAsPage = draftsOpenAsPage()
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = showDraftsPicker && draftsAsPage,
         modifier = modifier,
-    )
+        // Built in the lambda: this function recomposes on every keystroke.
+        transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) },
+        label = "composer-or-drafts",
+    ) { showDraftsPage ->
+        if (showDraftsPage) {
+            DraftsPicker(
+                asPage = true,
+                onPick = onDraftPick,
+                onDraftDelete = onDraftDelete,
+                onDismiss = { showDraftsPicker = false },
+            )
+        } else {
+            ComposerScreenContent(
+                state = state,
+                textFieldState = viewModel.textFieldState,
+                snackbarHostState = snackbarHostState,
+                deviceLocaleTag = viewModel.deviceLocaleTag,
+                onSubmit = onSubmit,
+                onCloseClick = attemptClose,
+                onAddImageClick = onAddImageClick,
+                onRemoveAttachment = onRemoveAttachment,
+                onPasteImages = onPasteImages,
+                onMoveAttachment = onMoveAttachment,
+                onOpenAltEditor = onOpenAltEditor,
+                onCloseAltEditor = onCloseAltEditor,
+                onSetAltText = onSetAltText,
+                onSuggestionClick = onSuggestionClick,
+                onRetryParentLoad = onRetryParentLoad,
+                onRetryQuoteLoad = onRetryQuoteLoad,
+                onRemoveQuote = onRemoveQuote,
+                onRemoveExternalLink = onRemoveExternalLink,
+                onRemoveGif = onRemoveGif,
+                videoProgress = viewModel.videoProgress,
+                onRemoveVideo = onRemoveVideo,
+                onRetryVideoUpload = onRetryVideoUpload,
+                onEditVideoAlt = onEditVideoAlt,
+                onSetVideoAlt = onSetVideoAlt,
+                onLanguageChipClick = { showPicker = true },
+                onAudienceChipClick = { showAudiencePicker = true },
+                onGifChipClick = { showGifPicker = true },
+                onDraftsClick = { showDraftsPicker = true },
+                onRemoveDraftMedia = { viewModel.handleEvent(ComposerEvent.RemoveDraftMedia) },
+            )
+        }
+    }
 
     if (showPicker) {
         // Caller resolves the initial selection — `selectedLangs` if
@@ -571,20 +611,11 @@ internal fun ComposerScreen(
         )
     }
 
-    if (showDraftsPicker) {
+    if (showDraftsPicker && !draftsAsPage) {
         DraftsPicker(
-            onPick = { draft ->
-                showDraftsPicker = false
-                val text = viewModel.textFieldState.text.toString()
-                // Unsaved content would be replaced: ask first. An untouched
-                // draft, or an empty composer, has nothing to lose.
-                if (hasContent && !state.isUnchangedDraft(text)) {
-                    draftAwaitingReplace = draft
-                } else {
-                    viewModel.handleEvent(ComposerEvent.DraftPicked(draft))
-                }
-            },
-            onDraftDelete = { draftId -> viewModel.handleEvent(ComposerEvent.DraftDeleted(draftId)) },
+            asPage = false,
+            onPick = onDraftPick,
+            onDraftDelete = onDraftDelete,
             onDismiss = { showDraftsPicker = false },
         )
     }

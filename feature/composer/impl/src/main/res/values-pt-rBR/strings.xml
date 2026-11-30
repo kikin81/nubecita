@@ -111,6 +111,7 @@
     <string name="composer_draft_error_too_long">Este post é longo demais para ser salvo como rascunho.</string>
 
     <string name="composer_drafts_action">Rascunhos</string>
+    <string name="composer_drafts_back">Voltar à sua publicação</string>
     <string name="composer_drafts_empty">Nenhum rascunho ainda. Feche um post que você começou para salvá-lo aqui.</string>
     <string name="composer_drafts_error">Não foi possível carregar seus rascunhos.</string>
     <string name="composer_drafts_retry">Tentar de novo</string>

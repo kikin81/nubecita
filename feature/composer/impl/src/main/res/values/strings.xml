@@ -194,6 +194,7 @@
 
     <!-- The drafts list, opened from the composer's top bar. -->
     <string name="composer_drafts_action">Drafts</string>
+    <string name="composer_drafts_back">Back to your post</string>
     <string name="composer_drafts_empty">No drafts yet. Close a post you\'ve started to save it here.</string>
     <string name="composer_drafts_error">Couldn\'t load your drafts.</string>
     <string name="composer_drafts_retry">Try again</string>

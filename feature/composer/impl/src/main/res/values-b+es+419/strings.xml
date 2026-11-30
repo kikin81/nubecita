@@ -111,6 +111,7 @@
     <string name="composer_draft_error_too_long">Esta publicación es demasiado larga para guardarla como borrador.</string>
 
     <string name="composer_drafts_action">Borradores</string>
+    <string name="composer_drafts_back">Volver a tu publicación</string>
     <string name="composer_drafts_empty">Aún no tienes borradores. Cierra una publicación que hayas empezado para guardarla aquí.</string>
     <string name="composer_drafts_error">No se pudieron cargar tus borradores.</string>
     <string name="composer_drafts_retry">Reintentar</string>
