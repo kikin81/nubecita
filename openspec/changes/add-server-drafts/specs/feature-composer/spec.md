@@ -41,7 +41,7 @@ When a composer that is not a reply is closed with content, the confirmation SHA
 
 ### Requirement: The top bar holds the drafts button
 
-`ComposerScreen`'s top app bar SHALL show a drafts icon button beside the character counter when the composer is not a reply, and MUST NOT show it in reply mode. The button SHALL open the drafts list as a bottom sheet below the medium width breakpoint and as a centred popup at or above it, and SHALL be disabled while the composer is submitting or saving.
+`ComposerScreen`'s top app bar SHALL show a drafts icon button beside the character counter when the composer is not a reply, and MUST NOT show it in reply mode. The button SHALL open the drafts list as a bottom sheet below the medium width breakpoint and, at or above it, in place of the composer's content inside the same surface, and SHALL be disabled while the composer is submitting or saving.
 
 #### Scenario: New post
 
@@ -55,7 +55,7 @@ When a composer that is not a reply is closed with content, the confirmation SHA
 
 ### Requirement: The drafts list shows, pages and deletes drafts
 
-The drafts list SHALL be driven by a `DraftsViewModel` extending `MviViewModel` with a sealed `DraftsLoadStatus`. It SHALL reload each time it is opened, show drafts newest first with up to two lines of text, the last-saved time and what each carries, load further pages at the end of the list, and ask before deleting. A draft that is not openable SHALL show its reason, MUST NOT load when tapped and SHALL stay deletable. The list MUST NOT be a navigation route or use an event bus.
+The drafts list SHALL be driven by a `DraftsViewModel` extending `MviViewModel` with a sealed `DraftsLoadStatus`. It SHALL reload each time it is opened, show drafts newest first with up to two lines of text, the last-saved time and what each carries, load further pages at the end of the list, and ask in the row before deleting. A draft that is not openable SHALL show its reason, MUST NOT load when tapped and SHALL stay deletable. The list MUST NOT be a navigation route or use an event bus.
 
 #### Scenario: First open
 
@@ -71,6 +71,26 @@ The drafts list SHALL be driven by a `DraftsViewModel` extending `MviViewModel` 
 
 - **WHEN** the confirmation is dismissed
 - **THEN** no request is made and the row stays
+
+#### Scenario: The question is asked in the row
+
+- **WHEN** the bin on a row is tapped
+- **THEN** that row shows the question with `Cancel` and `Delete` in place of the draft, and no dialog is opened over the list
+
+#### Scenario: One row asks at a time
+
+- **WHEN** a row is asking and the bin on another row is tapped
+- **THEN** the first row shows its draft again and the second row asks
+
+#### Scenario: A question left open
+
+- **WHEN** the list is closed while a row is asking and then opened again
+- **THEN** no row is asking
+
+#### Scenario: Wide window
+
+- **WHEN** the drafts button is tapped at or above the medium width breakpoint
+- **THEN** the list replaces the composer's content with a top bar and a way back, no second card or dialog is shown, and going back shows the post as it was
 
 #### Scenario: Thread draft
 
@@ -319,6 +339,6 @@ The system SHALL show a confirmation when back is pressed on a non-empty composi
 
 ### Requirement: Discard confirmation dialog uses an extensible action set
 
-**Reason**: It pinned exactly two actions. The close confirmation now has three for a new post or quote, and the same dialog serves the delete-draft and replace-post confirmations. Replaced by "Composer confirmation dialogs render a data-driven action list".
+**Reason**: It pinned exactly two actions. The close confirmation now has three for a new post or quote, and the same dialog serves the replace-post confirmation. Replaced by "Composer confirmation dialogs render a data-driven action list".
 
 **Migration**: None. `ComposerDiscardDialog` keeps its `actions` list parameter and gains a title and an optional message.

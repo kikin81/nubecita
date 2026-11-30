@@ -23,7 +23,7 @@ Each group is one bd issue, one branch and one PR in the `nubecita-4ok` stack, i
 - [ ] 3.1 Row labels. Adds `DraftRowLabelsTest`.
 - [ ] 3.2 `DraftsViewModel`: load, reload on open, page, delete with confirmation. Adds `DraftsViewModelTest`.
 - [ ] 3.3 `DraftDeleted` and `SaveDraftThenOpen` in `ComposerViewModel`. Extends `ComposerViewModelDraftTest`.
-- [ ] 3.4 `DraftsPicker` (sheet or popup), the top-bar button, the replace dialog and the delete confirmation, with es-419 and pt-BR strings. Adds `DraftsPickerContentScreenshotTest`; updates the non-reply `ComposerScreenScreenshotTest` baselines; verify on the fold that the four seeded drafts list, the thread row can't be opened, and an edited draft saves back to one row.
+- [ ] 3.4 `DraftsPicker` (a sheet on a phone, a page in the composer's card on wider windows), the top-bar button, the replace dialog and the in-row delete confirmation, with es-419 and pt-BR strings. Adds `DraftsPickerContentScreenshotTest`; updates the non-reply `ComposerScreenScreenshotTest` baselines; verify on the fold that the four seeded drafts list, the thread row can't be opened, and an edited draft saves back to one row.
 
 ## 4. Draft image store (bd: nubecita-4ok.4)
 

@@ -476,7 +476,7 @@ Strings (English; translate both locales in the same commit):
 **Files:**
 - Create: `feature/composer/impl/src/main/kotlin/net/kikin/nubecita/feature/composer/impl/DraftsViewModel.kt`
 - Create: `.../impl/state/DraftsState.kt` (state, event, effect, `DraftsLoadStatus`)
-- Create: `.../impl/internal/DraftsPicker.kt` (sheet or popup host), `DraftsPickerContent.kt` (stateless), `DraftRowLabels.kt` (pure row text)
+- Create: `.../impl/internal/DraftsPicker.kt` (sheet or in-card page host), `DraftsPickerContent.kt` (stateless), `DraftRowLabels.kt` (pure row text)
 - Modify: `.../impl/ComposerScreen.kt` (top-bar button, picker host, replace dialog), `.../impl/state/ComposerEvent.kt` (`DraftDeleted`, `SaveDraftThenOpen`), `.../impl/ComposerViewModel.kt`
 - Modify: the three `strings.xml`
 - Test: `feature/composer/impl/src/test/.../DraftsViewModelTest.kt`, `.../internal/DraftRowLabelsTest.kt`, additions to `ComposerViewModelDraftTest.kt`; `src/screenshotTest/.../DraftsPickerContentScreenshotTest.kt`, changes to `ComposerScreenScreenshotTest.kt`
@@ -582,10 +582,11 @@ Strings:
   blocked row is not clickable; its bin still works. Loading, empty and error-with-retry
   states. `LoadMore` is triggered by watching the list's laid-out items
   (`snapshotFlow` over `LazyListState.layoutInfo`), not by a `LaunchedEffect`
-  inside the last item, which a lazy list composes before it is scrolled to. `DraftsPicker` hosts it the way `AudiencePicker` does
-  (`ModalBottomSheet` below `WIDTH_DP_MEDIUM_LOWER_BOUND`, a centred `Popup` with a 480 dp
-  surface above), sends `Opened` once per appearance, and shows the delete confirmation with
-  `ComposerDiscardDialog(title = composer_drafts_delete_title, message = composer_drafts_delete_message)`.
+  inside the last item, which a lazy list composes before it is scrolled to. `DraftsPicker` hosts it as a
+  `ModalBottomSheet` below `WIDTH_DP_MEDIUM_LOWER_BOUND` and, above it, as `DraftsPage`, which
+  `ComposerScreen` shows in place of `ComposerScreenContent` so no card is stacked on the
+  composer's card. It sends `Opened` once per appearance. The delete confirmation is asked in
+  the row (`composer_drafts_delete_title`, `composer_drafts_delete_message`), not in a dialog.
   In `ComposerScreen`: an `IconButton` before `ComposerCharacterCounter` with content
   description `composer_drafts_action`, shown only when `state.replyToUri == null`, disabled
   while busy. On pick: close the sheet; if the composer has content and is not an unchanged

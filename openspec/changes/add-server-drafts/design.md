@@ -157,7 +157,7 @@ The sweep runs only when the drafts list has just been fetched to its end (the l
 
 ### 8. The drafts list opens from the composer
 
-A drafts button sits in the composer's top bar beside the character counter. It is hidden in reply mode. It opens the list the same way the language and audience pickers open: a bottom sheet on phones, a popup on wider windows.
+A drafts button sits in the composer's top bar beside the character counter. It is hidden in reply mode. On a phone it opens the list as a bottom sheet. On a wider window the composer is already a floating card, so the list takes that card over (a top bar with a way back, then the list) instead of opening a second card on it.
 
 ```
 ┌─────────────────────────────────────┐
@@ -181,7 +181,7 @@ A drafts button sits in the composer's top bar beside the character counter. It 
 
 - Newest first. Each row: up to two lines of text, when it was last saved, and what it carries (images, quote, link, thread, images elsewhere).
 - Loading, empty ("No drafts yet. Close a post you've started to save it here.") and error-with-retry states. More pages load on scroll.
-- The bin asks first: "Delete this draft? This can't be undone."
+- The bin asks first, in the row: the row turns into "Delete this draft? This can't be undone." with **Cancel** and **Delete**. One row asks at a time and no dialog opens, so every flow is the composer plus at most one confirmation.
 - Tapping a draft loads it into the open composer. If the composer already has content, it asks first: **Cancel**, **Discard and open**, **Save and open**.
 - The list has its own `DraftsViewModel` (MVI, a sealed load status). It hands the picked draft to `ComposerViewModel` as an event. No new route, no event bus.
 
