@@ -218,4 +218,22 @@ internal sealed interface ComposerEvent : UiEvent {
     data class DraftPicked(
         val draft: SavedDraft,
     ) : ComposerEvent
+
+    /**
+     * Save what the composer holds, then load [draft] in its place. If the
+     * save fails the composer keeps its content and [draft] is not loaded.
+     * With nothing to save, [draft] is simply loaded.
+     */
+    data class SaveDraftThenOpen(
+        val draft: SavedDraft,
+    ) : ComposerEvent
+
+    /**
+     * [draftId] was deleted from the drafts list. If it is the draft this
+     * composer came from, the composer forgets it and keeps its content, so a
+     * later save creates a new draft.
+     */
+    data class DraftDeleted(
+        val draftId: String,
+    ) : ComposerEvent
 }

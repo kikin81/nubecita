@@ -1,0 +1,244 @@
+package net.kikin.nubecita.feature.composer.impl.internal
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import net.kikin.nubecita.core.common.time.rememberRelativeTimeText
+import net.kikin.nubecita.core.drafts.SavedDraft
+import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
+import net.kikin.nubecita.designsystem.icon.NubecitaIcon
+import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.feature.composer.impl.R
+import net.kikin.nubecita.feature.composer.impl.state.DraftsLoadStatus
+import net.kikin.nubecita.feature.composer.impl.state.DraftsState
+
+/**
+ * Stateless drafts list: a title, then loading, empty, error or the drafts.
+ * A draft that can't be opened here says why and isn't tappable, but its bin
+ * still works.
+ *
+ * @param showDeleteError The last delete failed; shown as a line under the title.
+ */
+@Composable
+internal fun DraftsPickerContent(
+    state: DraftsState,
+    onDraftClick: (SavedDraft) -> Unit,
+    onDeleteClick: (SavedDraft) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    showDeleteError: Boolean = false,
+) {
+    Column(modifier = modifier.padding(vertical = 12.dp)) {
+        Text(
+            text = stringResource(R.string.composer_drafts_action),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+        )
+        if (showDeleteError) {
+            Text(
+                text = stringResource(R.string.composer_drafts_delete_error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+            )
+        }
+        when {
+            state.drafts.isNotEmpty() ->
+                DraftsList(
+                    state = state,
+                    onDraftClick = onDraftClick,
+                    onDeleteClick = onDeleteClick,
+                    onRetry = onRetry,
+                    onLoadMore = onLoadMore,
+                )
+            state.status == DraftsLoadStatus.InitialError -> DraftsLoadError(onRetry = onRetry)
+            state.status == DraftsLoadStatus.InitialLoading ->
+                Box(modifier = Modifier.fillMaxWidth().heightIn(min = EmptyStateMinHeight), contentAlignment = Alignment.Center) {
+                    NubecitaWavyProgressIndicator()
+                }
+            else ->
+                Box(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = EmptyStateMinHeight).padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.composer_drafts_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+        }
+    }
+}
+
+@Composable
+private fun DraftsList(
+    state: DraftsState,
+    onDraftClick: (SavedDraft) -> Unit,
+    onDeleteClick: (SavedDraft) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+    val draftCount = state.drafts.size
+    // Reads what is actually laid out, not what is composed: a lazy list
+    // composes rows ahead of the viewport, so an effect inside the last row
+    // would fire before anyone scrolled to it.
+    LaunchedEffect(listState, draftCount, state.cursor) {
+        if (state.cursor == null) return@LaunchedEffect
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo
+                .lastOrNull()
+                ?.index
+        }.distinctUntilChanged()
+            .filter { last -> last != null && last >= draftCount - 1 }
+            .collect { currentOnLoadMore() }
+    }
+    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+        if (state.status == DraftsLoadStatus.InitialError) {
+            // The refresh failed but the earlier list is still on screen.
+            item(key = "refresh-error", contentType = "status") { DraftsLoadError(onRetry = onRetry) }
+        }
+        itemsIndexed(items = state.drafts, key = { _, draft -> draft.id }, contentType = { _, _ -> "draft" }) { index, draft ->
+            DraftRow(
+                draft = draft,
+                isDeleting = draft.id in state.deletingIds,
+                onClick = { onDraftClick(draft) },
+                onDeleteClick = { onDeleteClick(draft) },
+            )
+            // Between rows only: a rule under the last one reads as a stray line.
+            if (index < state.drafts.lastIndex) HorizontalDivider(modifier = Modifier.padding(horizontal = 24.dp))
+        }
+        if (state.status == DraftsLoadStatus.Appending) {
+            item(key = "appending", contentType = "status") {
+                Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    NubecitaWavyProgressIndicator()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftRow(
+    draft: SavedDraft,
+    isDeleting: Boolean,
+    onClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+) {
+    val canOpen = draft.blocker == null && !isDeleting
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .alpha(if (isDeleting) DELETING_ALPHA else 1f)
+                .then(if (canOpen) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = draft.previewText.ifBlank { stringResource(R.string.composer_drafts_no_text) },
+                style = MaterialTheme.typography.bodyLarge,
+                // A draft with no text is described, not quoted.
+                color = if (draft.previewText.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = draftMetaLine(draft),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (draft.blocker != null) {
+                Text(
+                    text = stringResource(R.string.composer_drafts_blocked_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(onClick = onDeleteClick, enabled = !isDeleting) {
+            NubecitaIcon(
+                name = NubecitaIconName.Delete,
+                contentDescription = stringResource(R.string.composer_drafts_delete_action),
+            )
+        }
+    }
+}
+
+/** "2 h ago · 3 images · Quote": when the draft was last saved, then what it carries. */
+@Composable
+private fun draftMetaLine(draft: SavedDraft): String {
+    val savedAt by rememberRelativeTimeText(draft.updatedAt)
+    val parts = mutableListOf(savedAt)
+    draft.rowLabels().forEach { parts += draftRowLabelText(it) }
+    return parts.joinToString(separator = " · ")
+}
+
+@Composable
+private fun draftRowLabelText(label: DraftRowLabel): String {
+    val device = label.device ?: stringResource(R.string.composer_drafts_meta_other_device)
+    return when (label.kind) {
+        DraftRowLabel.Kind.Images -> pluralStringResource(R.plurals.composer_drafts_meta_images, label.count, label.count)
+        DraftRowLabel.Kind.ImagesElsewhere ->
+            pluralStringResource(R.plurals.composer_drafts_meta_images_elsewhere, label.count, label.count, device)
+        DraftRowLabel.Kind.VideoElsewhere -> stringResource(R.string.composer_drafts_meta_video_elsewhere, device)
+        DraftRowLabel.Kind.Quote -> stringResource(R.string.composer_drafts_meta_quote)
+        DraftRowLabel.Kind.Link -> stringResource(R.string.composer_drafts_meta_link)
+        DraftRowLabel.Kind.Gif -> stringResource(R.string.composer_drafts_meta_gif)
+        DraftRowLabel.Kind.Thread -> pluralStringResource(R.plurals.composer_drafts_meta_thread, label.count, label.count)
+        DraftRowLabel.Kind.ContentWarning -> stringResource(R.string.composer_drafts_blocked_content_warning)
+        DraftRowLabel.Kind.ListReplyRule -> stringResource(R.string.composer_drafts_blocked_list_rule)
+        DraftRowLabel.Kind.Unreadable -> stringResource(R.string.composer_drafts_blocked_unreadable)
+    }
+}
+
+@Composable
+private fun DraftsLoadError(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.composer_drafts_error),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onRetry) { Text(text = stringResource(R.string.composer_drafts_retry)) }
+    }
+}
+
+private val EmptyStateMinHeight = 160.dp
+private const val DELETING_ALPHA = 0.38f

@@ -567,6 +567,85 @@ class ComposerViewModelDraftTest {
             assertTrue(outgoingPostStore.drafts.isEmpty())
         }
 
+    // ---- the drafts list talking to the composer ----------------------------
+
+    @Test
+    fun `DraftDeleted for the loaded draft forgets it but keeps the content`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "still mine")))
+            Snapshot.sendApplyNotifications()
+
+            vm.handleEvent(ComposerEvent.DraftDeleted("d1"))
+
+            assertNull(vm.uiState.value.draftId)
+            assertNull(vm.uiState.value.loadedDraft)
+            assertEquals("still mine", vm.textFieldState.text.toString())
+        }
+
+    @Test
+    fun `DraftDeleted for another draft does nothing`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "mine")))
+
+            vm.handleEvent(ComposerEvent.DraftDeleted("other"))
+
+            assertEquals("d1", vm.uiState.value.draftId)
+        }
+
+    @Test
+    fun `SaveDraftThenOpen saves then loads the picked draft`() =
+        runTest {
+            val saving = CompletableDeferred<Result<String>>()
+            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { saving.await() }
+            val vm = newVm()
+            setComposerText(vm, "in progress")
+
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.SaveDraftThenOpen(draft(id = "d2", text = "the other one")))
+
+                assertEquals(ComposerSubmitStatus.SavingDraft, vm.uiState.value.submitStatus)
+                assertEquals("in progress", vm.textFieldState.text.toString())
+
+                saving.complete(Result.success("d1"))
+
+                // The composer stays open on the picked draft: no DraftSaved, which would close it.
+                expectNoEvents()
+            }
+            coVerify(exactly = 1) { draftRepository.save(match { it.text == "in progress" }, null, false) }
+            assertEquals("the other one", vm.textFieldState.text.toString())
+            assertEquals("d2", vm.uiState.value.draftId)
+            assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
+        }
+
+    @Test
+    fun `SaveDraftThenOpen keeps the composer as it was when the save fails`() =
+        runTest {
+            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
+            val vm = newVm()
+            setComposerText(vm, "in progress")
+
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.SaveDraftThenOpen(draft(id = "d2", text = "the other one")))
+
+                assertEquals(ComposerEffect.ShowDraftError(DraftError.LimitReached), awaitItem())
+            }
+            assertEquals("in progress", vm.textFieldState.text.toString())
+            assertNull(vm.uiState.value.draftId)
+        }
+
+    @Test
+    fun `SaveDraftThenOpen with nothing to save just opens the draft`() =
+        runTest {
+            val vm = newVm()
+
+            vm.handleEvent(ComposerEvent.SaveDraftThenOpen(draft(id = "d2", text = "the other one")))
+
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            assertEquals("d2", vm.uiState.value.draftId)
+        }
+
     // ---- helpers -----------------------------------------------------------
 
     private fun draft(
