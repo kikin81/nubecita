@@ -7,6 +7,7 @@ atproto = "10.5.0"
 androidxCore = "1.19.1"
 androidxLifecycle = "2.11.1"
 androidxActivity = "1.13.0"
+androidxAppfunctions = "1.0.0"
 androidxBrowser = "1.10.0"
 androidxCoreSplashscreen = "1.2.0"
 androidxComposeBom = "2026.11.01"
@@ -86,6 +87,8 @@ androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro
 androidx-benchmark-gradlePlugin = { group = "androidx.benchmark", name = "benchmark-gradle-plugin", version.ref = "androidxBenchmark" }
 androidx-baselineprofile-gradlePlugin = { group = "androidx.baselineprofile", name = "androidx.baselineprofile.gradle.plugin", version.ref = "androidxBenchmark" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "androidxUiAutomator" }
+androidx-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "androidxAppfunctions" }
+androidx-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "androidxAppfunctions" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "androidxCoreSplashscreen" }
 androidx-compose-ui-text-google-fonts = { module = "androidx.compose.ui:ui-text-google-fonts" }

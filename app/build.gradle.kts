@@ -337,6 +337,8 @@ dependencies {
     implementation(project(":core:analytics"))
     implementation(project(":core:auth"))
     implementation(project(":core:billing"))
+    // AppFunctions (on-device agents) save and list bookmarks.
+    implementation(project(":core:bookmarks"))
     implementation(project(":core:common"))
     // FeedViewPreferencesCoordinator — the production bootstrap wires its
     // start() into the AppInitializer set so the viewer's feed-view prefs
@@ -354,6 +356,8 @@ dependencies {
     // used to live here as `ActorTypeaheadUi` but was promoted to
     // :data:models in nubecita-vrba.4 and is now reachable transitively.
     implementation(project(":core:posting"))
+    // AppFunctions resolve a post link to the post's strong ref for bookmarking.
+    implementation(project(":core:posts"))
     implementation(project(":core:preferences"))
     implementation(project(":core:push"))
     implementation(project(":core:review"))
@@ -410,6 +414,8 @@ dependencies {
     implementation(project(":feature:videos:api"))
     implementation(project(":feature:videos:impl"))
     implementation(libs.androidx.activity.compose)
+    // Exposes app actions to on-device agents (Android 16+).
+    implementation(libs.androidx.appfunctions)
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
     implementation(libs.androidx.compose.material3.adaptive.navigation3)
     implementation(libs.androidx.core.ktx)
@@ -478,6 +484,8 @@ dependencies {
     // Bench also ships the widget, rendered offline against fakes — see the note
     // on the productionImplementation line below (nubecita-epe3).
     "benchImplementation"(project(":feature:widgets:impl"))
+
+    ksp(libs.androidx.appfunctions.compiler)
 
     kspAndroidTest(libs.hilt.android.compiler)
 

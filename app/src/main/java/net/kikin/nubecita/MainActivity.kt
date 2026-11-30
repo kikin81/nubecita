@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.appfunctions.PreparePostIntents
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.NotificationSource
 import net.kikin.nubecita.core.analytics.NotificationTap
@@ -501,6 +502,17 @@ class MainActivity : ComponentActivity() {
         // it). Runs on both cold start and onNewIntent, so re-validation is
         // automatic on warm deliveries.
         if (handleShareIntent(intent)) return
+
+        // A post an on-device agent prepared (AppFunctions). Opens the
+        // composer through the same buffered router as a share, so a signed-out
+        // user lands in it after logging in. Consumed in place, like the share.
+        if (intent.action == PreparePostIntents.ACTION) {
+            PreparePostIntents.routeOrNull(intent)?.let { route ->
+                lifecycleScope.launch { deepLinkRouter.publish(route) }
+            }
+            PreparePostIntents.consume(intent)
+            return
+        }
 
         val uri = intent.data
         if (uri == null) {
