@@ -154,8 +154,6 @@
         <item quantity="one">%d imagem não está mais neste dispositivo.</item>
         <item quantity="other">%d imagens não estão mais neste dispositivo.</item>
     </plurals>
-    <plurals name="composer_draft_media_remove">
-        <item quantity="one">Remover</item>
-        <item quantity="other">Remover tudo</item>
-    </plurals>
+    <string name="composer_draft_media_remove_one">Remover</string>
+    <string name="composer_draft_media_remove_many">Remover tudo</string>
 </resources>

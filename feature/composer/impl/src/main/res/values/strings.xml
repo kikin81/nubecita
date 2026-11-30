@@ -243,8 +243,8 @@
         <item quantity="one">%d image is no longer on this device.</item>
         <item quantity="other">%d images are no longer on this device.</item>
     </plurals>
-    <plurals name="composer_draft_media_remove">
-        <item quantity="one">Remove it</item>
-        <item quantity="other">Remove them</item>
-    </plurals>
+    <!-- Not a plural resource: the count isn't shown, and locales whose "one"
+         form also covers zero (pt-BR) reject a plural without a number. -->
+    <string name="composer_draft_media_remove_one">Remove it</string>
+    <string name="composer_draft_media_remove_many">Remove them</string>
 </resources>

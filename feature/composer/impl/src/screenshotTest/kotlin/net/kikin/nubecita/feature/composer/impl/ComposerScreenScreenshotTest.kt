@@ -151,6 +151,39 @@ private fun ComposerScreenSubmittingScreenshot() {
     }
 }
 
+// Saving a draft: the progress line under the top bar, with close, drafts,
+// Post and the attach actions all disabled.
+@PreviewTest
+@Preview(name = "saving-draft-light", showBackground = true)
+@Preview(name = "saving-draft-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComposerScreenSavingDraftScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        ComposerScreenContent(
+            state =
+                ComposerState(
+                    author = PREVIEW_AUTHOR,
+                    graphemeCount = 15,
+                    isOverLimit = false,
+                    submitStatus = ComposerSubmitStatus.SavingDraft,
+                ),
+            textFieldState = remember { TextFieldState(initialText = "Hello, Bluesky.") },
+            snackbarHostState = remember { SnackbarHostState() },
+            onSubmit = {},
+            onCloseClick = {},
+            onAddImageClick = {},
+            onRemoveAttachment = {},
+            onSuggestionClick = {},
+            deviceLocaleTag = "en-US",
+            onRetryParentLoad = {},
+            onRetryQuoteLoad = {},
+            onRemoveQuote = {},
+            onLanguageChipClick = {},
+            onAudienceChipClick = {},
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "typeahead-suggestions-light", showBackground = true)
 @Preview(name = "typeahead-suggestions-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)

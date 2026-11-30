@@ -52,7 +52,10 @@ internal fun DraftMediaNotice(
                     if (media.videoCount > 0) add(stringResource(R.string.composer_draft_video_elsewhere, device))
                 }
             val total = media.imageCount + media.videoCount
-            removeLabel = pluralStringResource(R.plurals.composer_draft_media_remove, total)
+            removeLabel =
+                stringResource(
+                    if (total == 1) R.string.composer_draft_media_remove_one else R.string.composer_draft_media_remove_many,
+                )
         }
     }
     Surface(

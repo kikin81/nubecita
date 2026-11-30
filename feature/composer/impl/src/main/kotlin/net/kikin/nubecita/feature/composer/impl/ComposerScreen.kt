@@ -768,62 +768,67 @@ internal fun ComposerScreenContent(
         // display cutout.
         contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime),
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    // Gate close while a submit is in flight. The screen
-                    // is hosted in a Nav3 entry with a per-entry
-                    // ViewModelStore: tapping close pops the entry, which
-                    // clears the VM and cancels the in-flight
-                    // viewModelScope coroutine — silently dropping the
-                    // post. Disabling matches how the Post button gates
-                    // re-tap during Submitting. Discard-while-submitting
-                    // confirmation is wtq.8's scope.
-                    IconButton(
-                        onClick = onCloseClick,
-                        enabled = !state.submitStatus.isBusy,
-                    ) {
-                        NubecitaIcon(
-                            name = NubecitaIconName.Close,
-                            filled = true,
-                            contentDescription = stringResource(R.string.composer_close_action),
-                        )
-                    }
-                },
-                actions = {
-                    // Drafts sit beside the counter; Post lives in the floating
-                    // toolbar. A reply has no drafts: a draft can't hold the
-                    // post it replies to.
-                    if (state.replyToUri == null) {
-                        IconButton(onClick = onDraftsClick, enabled = !state.submitStatus.isBusy) {
+            // The saving line lies along the bar's bottom edge, in the gap under
+            // its icons: it takes no height of its own, so nothing shifts when
+            // it appears, and it can't sit on top of the post.
+            Box {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        // Gate close while a submit is in flight. The screen
+                        // is hosted in a Nav3 entry with a per-entry
+                        // ViewModelStore: tapping close pops the entry, which
+                        // clears the VM and cancels the in-flight
+                        // viewModelScope coroutine — silently dropping the
+                        // post. Disabling matches how the Post button gates
+                        // re-tap during Submitting. Discard-while-submitting
+                        // confirmation is wtq.8's scope.
+                        IconButton(
+                            onClick = onCloseClick,
+                            enabled = !state.submitStatus.isBusy,
+                        ) {
                             NubecitaIcon(
-                                name = NubecitaIconName.Article,
-                                contentDescription = stringResource(R.string.composer_drafts_action),
+                                name = NubecitaIconName.Close,
+                                filled = true,
+                                contentDescription = stringResource(R.string.composer_close_action),
                             )
                         }
-                    }
-                    ComposerCharacterCounter(
-                        graphemeCount = state.graphemeCount,
-                        isOverLimit = state.isOverLimit,
-                        contentDescription = counterContentDescription(state),
-                        modifier = Modifier.padding(end = 12.dp),
+                    },
+                    actions = {
+                        // Drafts sit beside the counter; Post lives in the floating
+                        // toolbar. A reply has no drafts: a draft can't hold the
+                        // post it replies to.
+                        if (state.replyToUri == null) {
+                            IconButton(onClick = onDraftsClick, enabled = !state.submitStatus.isBusy) {
+                                NubecitaIcon(
+                                    name = NubecitaIconName.Article,
+                                    contentDescription = stringResource(R.string.composer_drafts_action),
+                                )
+                            }
+                        }
+                        ComposerCharacterCounter(
+                            graphemeCount = state.graphemeCount,
+                            isOverLimit = state.isOverLimit,
+                            contentDescription = counterContentDescription(state),
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(),
+                )
+                if (state.submitStatus is ComposerSubmitStatus.SavingDraft) {
+                    val savingLabel = stringResource(R.string.composer_saving_draft)
+                    LinearWavyProgressIndicator(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .semantics { contentDescription = savingLabel },
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(),
-            )
+                }
+            }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { padding ->
-        if (state.submitStatus is ComposerSubmitStatus.SavingDraft) {
-            val savingLabel = stringResource(R.string.composer_saving_draft)
-            LinearWavyProgressIndicator(
-                modifier =
-                    Modifier
-                        .padding(padding)
-                        .fillMaxWidth()
-                        .semantics { contentDescription = savingLabel },
-            )
-        }
         // Canvas paint is owned by the Scaffold's containerColor = surface.
         // The body and the floating toolbar both consume the scaffold padding and
         // ride the IME: the body scrolls (its bottom padding keeps the last card
