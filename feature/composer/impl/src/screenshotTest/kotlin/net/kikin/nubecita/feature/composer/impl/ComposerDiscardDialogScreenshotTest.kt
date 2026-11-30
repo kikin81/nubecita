@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,9 +33,9 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialogCo
  *    width (~360dp). Pins the title typography, action-row alignment,
  *    and destructive-tone treatment of the Discard button.
  * 2. **expanded-light / expanded-dark** — the same card at Expanded
- *    width (~840dp). The card itself is naturally narrow (sized by
- *    its content), so this fixture mostly catches regressions in
- *    `Modifier.widthIn(max = ...)` capping.
+ *    width (~840dp), with no width passed in. The card sizes itself
+ *    to its content, so this is the fixture that fails if it starts
+ *    stretching to the window again.
  * 3. **over-composer-expanded-light / over-composer-expanded-dark** —
  *    bd 8.4 "scrim density" regression check. Renders the discard
  *    card centered over a darkened canvas that simulates the platform
@@ -119,14 +118,9 @@ private fun ComposerDiscardDialogCompactScreenshot() {
 private fun ComposerDiscardDialogExpandedScreenshot() {
     NubecitaCanvasPreviewTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            // Narrow the dialog explicitly so the Expanded fixture
-            // doesn't stretch the card to the full canvas — production
-            // sizes it by content, but in a fixture the Box parent has
-            // no other competing children to push back against.
-            ComposerDiscardDialogContent(
-                actions = discardDialogActions(),
-                modifier = Modifier.widthIn(max = 320.dp),
-            )
+            // No width is passed in on purpose: the card has to size
+            // itself, the way it does in the app.
+            ComposerDiscardDialogContent(actions = discardDialogActions())
         }
     }
 }
@@ -155,10 +149,7 @@ private fun ComposerDiscardDialogOverComposerExpandedScreenshot() {
                     .background(SimulatedComposerScrim),
             contentAlignment = Alignment.Center,
         ) {
-            ComposerDiscardDialogContent(
-                actions = discardDialogActions(),
-                modifier = Modifier.widthIn(max = 320.dp),
-            )
+            ComposerDiscardDialogContent(actions = discardDialogActions())
         }
     }
 }
@@ -254,7 +245,6 @@ private fun SaveDraftDialogExpandedScreenshot() {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ComposerDiscardDialogContent(
                 actions = saveDraftDialogActions(),
-                modifier = Modifier.widthIn(max = 400.dp),
                 title = R.string.composer_save_draft_title,
                 message = R.string.composer_save_draft_video_note,
             )

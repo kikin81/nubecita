@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialogDefaults
@@ -91,22 +90,24 @@ internal fun ComposerDiscardDialog(
                     dismissOnClickOutside = true,
                 ),
         ) {
-            // A Popup hands its content the whole window's width, and the
-            // action row fills what it is given, so without a cap the card
-            // stretches edge to edge. BasicAlertDialog applies the same bound
-            // on Compact.
-            ComposerDiscardDialogContent(
-                actions = actions,
-                modifier = modifier.widthIn(max = DialogMaxWidth),
-                title = title,
-                message = message,
-            )
+            ComposerDiscardDialogContent(actions = actions, modifier = modifier, title = title, message = message)
         }
     }
 }
 
-/** M3's maximum dialog width. */
+/**
+ * M3's dialog width bounds. `BasicAlertDialog` applies the same pair, but a
+ * `Popup` hands its content the whole window, so the card carries them itself.
+ */
+private val DialogMinWidth = 280.dp
 private val DialogMaxWidth = 560.dp
+
+/**
+ * M3's dialog elevation (level 3). On wide windows the card is a `Popup` with
+ * no scrim of its own, and it can sit on a surface of its own colour (the
+ * drafts list), so the shadow is the only edge it has.
+ */
+private val DialogShadowElevation = 6.dp
 
 /**
  * Pure rendering of the discard-confirmation card. Extracted so
@@ -118,6 +119,10 @@ private val DialogMaxWidth = 560.dp
  * tonal elevation come from [AlertDialogDefaults]; padding is the
  * 24dp spec value; actions sit in a [FlowRow] aligned to the
  * end-bottom corner so a future third action wraps gracefully.
+ *
+ * Width follows M3 too: the card is as wide as its title, message and
+ * actions need, never narrower than 280dp or wider than 560dp, at every
+ * window size.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -128,10 +133,11 @@ internal fun ComposerDiscardDialogContent(
     @StringRes message: Int? = null,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.widthIn(min = DialogMinWidth, max = DialogMaxWidth),
         shape = AlertDialogDefaults.shape,
         color = AlertDialogDefaults.containerColor,
         tonalElevation = AlertDialogDefaults.TonalElevation,
+        shadowElevation = DialogShadowElevation,
     ) {
         androidx.compose.foundation.layout.Column(
             modifier = Modifier.padding(24.dp),
@@ -149,8 +155,11 @@ internal fun ComposerDiscardDialogContent(
                     color = AlertDialogDefaults.textContentColor,
                 )
             }
+            // Aligned to the end rather than filling the width: a row that
+            // fills its width makes the card take the widest size it is
+            // allowed, whatever its content.
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.align(Alignment.End),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 actions.forEach { action ->
