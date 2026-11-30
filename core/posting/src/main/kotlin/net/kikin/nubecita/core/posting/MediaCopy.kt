@@ -13,7 +13,31 @@ import java.io.InputStream
  * from its header bytes, and the accepted extension comes from the sniffed type,
  * not from the sender (share-target design Decision 5 §4).
  */
-internal object MediaCopy {
+object MediaCopy {
+    /**
+     * Largest image copied in from outside the app. Generous enough for an
+     * un-downscaled camera photo; the upload path compresses to the blob
+     * limit afterwards.
+     */
+    const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
+
+    /** Enough leading bytes for every magic-byte signature [sniff] knows (WEBP needs 12). */
+    const val HEADER_SIZE = 16
+
+    /** The first [HEADER_SIZE] bytes of [file], or fewer when the file is shorter. */
+    fun readHeader(file: File): ByteArray {
+        val buffer = ByteArray(HEADER_SIZE)
+        var offset = 0
+        file.inputStream().use { input ->
+            while (offset < HEADER_SIZE) {
+                val read = input.read(buffer, offset, HEADER_SIZE - offset)
+                if (read == -1) break
+                offset += read
+            }
+        }
+        return if (offset == HEADER_SIZE) buffer else buffer.copyOf(offset)
+    }
+
     /** Image formats Nubecita accepts from a share, with the extension used for the app-owned copy. */
     enum class ImageType(
         val extension: String,

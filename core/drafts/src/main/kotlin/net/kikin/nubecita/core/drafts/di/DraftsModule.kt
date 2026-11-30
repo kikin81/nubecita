@@ -8,12 +8,17 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import kotlinx.coroutines.CoroutineDispatcher
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
+import net.kikin.nubecita.core.common.session.SessionClearable
 import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.internal.DefaultDraftDeviceIdentity
+import net.kikin.nubecita.core.drafts.internal.DefaultDraftImageStore
 import net.kikin.nubecita.core.drafts.internal.DefaultDraftRepository
 import net.kikin.nubecita.core.drafts.internal.DraftDeviceIdentity
+import net.kikin.nubecita.core.drafts.internal.DraftImageStore
+import net.kikin.nubecita.core.drafts.internal.DraftMediaSessionClearable
 import javax.inject.Singleton
 
 /** Bindings shared by both flavors. Only the wire layer (`DraftRemoteModule`) differs. */
@@ -23,6 +28,16 @@ abstract class DraftsModule {
     @Binds
     @Singleton
     internal abstract fun bindDraftRepository(impl: DefaultDraftRepository): DraftRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindDraftImageStore(impl: DefaultDraftImageStore): DraftImageStore
+
+    // Joins the set DefaultAuthRepository.signOut() runs before the session is
+    // revoked: removes the account's draft images from this device.
+    @Binds
+    @IntoSet
+    internal abstract fun bindDraftMediaSessionClearable(impl: DraftMediaSessionClearable): SessionClearable
 
     companion object {
         @Provides
