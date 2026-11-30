@@ -338,6 +338,8 @@ dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:billing"))
     implementation(project(":core:common"))
+    // DraftRepository + its Hilt bindings (composer drafts, nubecita-4ok).
+    implementation(project(":core:drafts"))
     // FeedViewPreferencesCoordinator — the production bootstrap wires its
     // start() into the AppInitializer set so the viewer's feed-view prefs
     // (hide replies by unfollowed, etc.) refresh once the session is signed in.

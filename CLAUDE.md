@@ -80,7 +80,7 @@ CI still runs on every PR in the stack, unchanged.
 
 **Which modules are flavored is NOT predictable from the module path** — it does not follow the `:core:*` / `:feature:*` split in either direction. A module is flavored **iff its `build.gradle.kts` applies `nubecita.android.flavors`**, which per that plugin's contract is exactly the modules shipping a `src/bench/` source set (a network-free parallel implementation for the offline `:app:benchBenchmarkRelease` build). Everything else stays single-variant and picks up `production` transitively via `missingDimensionStrategy`. `nubecita.android.feature` does **not** imply flavors — all 19 `:feature:*:impl` modules apply it, but only 7 are flavored.
 
-As of 2026-11-22 that is 7 of 19 `:feature:*:impl` modules (`chats`, `composer`, `feed`, `notifications`, `profile`, `search`, `starterpack`) and 17 of 34 `:core:*` modules — so most feature modules take the *plain* names while exactly half of `:core:*` takes the *flavored* ones, and neither split is a rule you can apply by path. `:designsystem` and `:data:models` are unflavored; `:app` and `:benchmark` declare the dimension through their own convention plugins.
+As of 2026-11-29 that is 7 of 19 `:feature:*:impl` modules (`chats`, `composer`, `feed`, `notifications`, `profile`, `search`, `starterpack`) and 18 of 35 `:core:*` modules — so most feature modules take the *plain* names while about half of `:core:*` takes the *flavored* ones, and neither split is a rule you can apply by path. `:designsystem` and `:data:models` are unflavored; `:app` and `:benchmark` declare the dimension through their own convention plugins.
 
 Don't infer it — check:
 
@@ -89,7 +89,7 @@ git grep -l nubecita.android.flavors -- '*/build.gradle.kts'   # every flavored 
 git grep -l nubecita.android.flavors -- <module-directory>     # just this one (no output = unflavored)
 ```
 
-`<module-directory>` is a slash path (`feature/chats/impl`), not a Gradle path (`:feature:chats:impl`). Use `git grep`, not `grep -r`: it skips `build/` output, which otherwise floods the result with generated copies. Ignore `build-logic/convention` in the repo-wide list — it *registers* the plugin rather than applying it, so it is not itself a flavored module (25 hits, 24 flavored modules). `./gradlew :<module>:tasks --all | grep -i unittest` is the slower confirmation.
+`<module-directory>` is a slash path (`feature/chats/impl`), not a Gradle path (`:feature:chats:impl`). Use `git grep`, not `grep -r`: it skips `build/` output, which otherwise floods the result with generated copies. Ignore `build-logic/convention` in the repo-wide list — it *registers* the plugin rather than applying it, so it is not itself a flavored module (26 hits, 25 flavored modules). `./gradlew :<module>:tasks --all | grep -i unittest` is the slower confirmation.
 
 The two failure modes read differently: an unflavored module rejects a flavored name with `task 'testProductionDebugUnitTest' not found in project`, while a flavored module rejects the plain name with `is ambiguous`.
 
@@ -200,6 +200,7 @@ core/
   bookmarks/             BookmarkRepository
   common/                MVI base, navigation qualifiers, coroutine dispatchers, time utils
   database/              Room database, entities, DAOs, migrations
+  drafts/                post drafts on the Bluesky account (`app.bsky.draft.*`): DraftRepository, device-local draft images
   feed-cache/            Room-backed feed cache (FeedRepository, refresher, eviction)
   feed-mapping/          atproto wire types → UI model mappers (PostUi, EmbedUi, AuthorUi)
   feeds/                 feed generators, pinned feeds, feed view preferences
