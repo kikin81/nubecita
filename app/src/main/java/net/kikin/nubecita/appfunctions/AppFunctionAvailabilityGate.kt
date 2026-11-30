@@ -52,7 +52,17 @@ internal class AppFunctionAvailabilityGate
         }
 
         private suspend fun setEnabled(enabled: Boolean) {
-            val manager = AppFunctionManager.getInstance(context) ?: return
+            // Nothing here may throw: the application scope has no exception
+            // handler, so an escape would crash the app on every start.
+            val manager =
+                try {
+                    AppFunctionManager.getInstance(context)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception,
+                ) {
+                    Timber.w(e, "AppFunctionManager unavailable")
+                    null
+                } ?: return
             val state =
                 if (enabled) {
                     AppFunctionManager.APP_FUNCTION_STATE_ENABLED
