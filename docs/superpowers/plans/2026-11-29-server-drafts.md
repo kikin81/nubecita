@@ -580,8 +580,9 @@ Strings:
   one meta line (`rememberRelativeTimeText(updatedAt)` and the labels joined with " · "),
   the blocked hint as a further line when `blocker != null`, and a bin `IconButton`. A
   blocked row is not clickable; its bin still works. Loading, empty and error-with-retry
-  states. The last visible row triggers `LoadMore` from an `onPlaced` gate, not a bare
-  `LaunchedEffect` in the item. `DraftsPicker` hosts it the way `AudiencePicker` does
+  states. `LoadMore` is triggered by watching the list's laid-out items
+  (`snapshotFlow` over `LazyListState.layoutInfo`), not by a `LaunchedEffect`
+  inside the last item, which a lazy list composes before it is scrolled to. `DraftsPicker` hosts it the way `AudiencePicker` does
   (`ModalBottomSheet` below `WIDTH_DP_MEDIUM_LOWER_BOUND`, a centred `Popup` with a 480 dp
   surface above), sends `Opened` once per appearance, and shows the delete confirmation with
   `ComposerDiscardDialog(title = composer_drafts_delete_title, message = composer_drafts_delete_message)`.
