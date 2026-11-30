@@ -26,6 +26,8 @@ dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:common"))
     implementation(project(":core:database"))
+    // DraftRepository: a sent post deletes the draft it came from.
+    implementation(project(":core:drafts"))
     implementation(project(":core:feed-mapping"))
     // ModerationPreferencesRepository + applyModeration — cover (never drop)
     // NSFW media in the post-detail thread.

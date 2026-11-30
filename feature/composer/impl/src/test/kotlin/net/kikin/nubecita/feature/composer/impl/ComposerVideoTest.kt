@@ -126,6 +126,7 @@ class ComposerVideoTest {
                 mockk {
                     every { account } returns kotlinx.coroutines.flow.MutableStateFlow(null)
                 },
+            draftRepository = mockk(relaxed = true),
         )
 
     private fun uri(): Uri = mockk(relaxed = true)

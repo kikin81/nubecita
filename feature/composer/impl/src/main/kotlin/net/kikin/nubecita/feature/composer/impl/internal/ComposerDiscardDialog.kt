@@ -1,14 +1,17 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +61,8 @@ internal fun ComposerDiscardDialog(
     actions: ImmutableList<ComposerDialogAction>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    @StringRes title: Int = R.string.composer_discard_title,
+    @StringRes message: Int? = null,
 ) {
     val isCompact =
         !currentWindowAdaptiveInfoV2()
@@ -73,7 +78,7 @@ internal fun ComposerDiscardDialog(
     // signature.
     if (isCompact) {
         BasicAlertDialog(onDismissRequest = onDismiss) {
-            ComposerDiscardDialogContent(actions = actions, modifier = modifier)
+            ComposerDiscardDialogContent(actions = actions, modifier = modifier, title = title, message = message)
         }
     } else {
         Popup(
@@ -86,10 +91,22 @@ internal fun ComposerDiscardDialog(
                     dismissOnClickOutside = true,
                 ),
         ) {
-            ComposerDiscardDialogContent(actions = actions, modifier = modifier)
+            // A Popup hands its content the whole window's width, and the
+            // action row fills what it is given, so without a cap the card
+            // stretches edge to edge. BasicAlertDialog applies the same bound
+            // on Compact.
+            ComposerDiscardDialogContent(
+                actions = actions,
+                modifier = modifier.widthIn(max = DialogMaxWidth),
+                title = title,
+                message = message,
+            )
         }
     }
 }
+
+/** M3's maximum dialog width. */
+private val DialogMaxWidth = 560.dp
 
 /**
  * Pure rendering of the discard-confirmation card. Extracted so
@@ -107,6 +124,8 @@ internal fun ComposerDiscardDialog(
 internal fun ComposerDiscardDialogContent(
     actions: ImmutableList<ComposerDialogAction>,
     modifier: Modifier = Modifier,
+    @StringRes title: Int = R.string.composer_discard_title,
+    @StringRes message: Int? = null,
 ) {
     Surface(
         modifier = modifier,
@@ -119,25 +138,38 @@ internal fun ComposerDiscardDialogContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = stringResource(R.string.composer_discard_title),
+                text = stringResource(title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = AlertDialogDefaults.titleContentColor,
             )
+            if (message != null) {
+                Text(
+                    text = stringResource(message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AlertDialogDefaults.textContentColor,
+                )
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 actions.forEach { action ->
-                    val colors =
-                        if (action.destructive) {
-                            ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            )
-                        } else {
-                            ButtonDefaults.textButtonColors()
+                    if (action.emphasized) {
+                        FilledTonalButton(onClick = action.onClick) {
+                            Text(text = stringResource(action.label))
                         }
-                    TextButton(onClick = action.onClick, colors = colors) {
-                        Text(text = stringResource(action.label))
+                    } else {
+                        val colors =
+                            if (action.destructive) {
+                                ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                )
+                            } else {
+                                ButtonDefaults.textButtonColors()
+                            }
+                        TextButton(onClick = action.onClick, colors = colors) {
+                            Text(text = stringResource(action.label))
+                        }
                     }
                 }
             }

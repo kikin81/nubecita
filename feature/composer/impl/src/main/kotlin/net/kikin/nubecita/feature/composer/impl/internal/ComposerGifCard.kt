@@ -33,11 +33,32 @@ internal fun ComposerGifCard(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    ComposerGifCard(
+        gifUrl = gif.previewUrl,
+        aspectRatio = gif.previewAspectRatio,
+        alt = gif.title,
+        onRemove = onRemove,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The same card for a GIF known only by its URL: one that came back with a
+ * saved draft, where the picker's metadata is gone.
+ */
+@Composable
+internal fun ComposerGifCard(
+    gifUrl: String,
+    aspectRatio: Float?,
+    alt: String?,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier = modifier.fillMaxWidth()) {
         PostCardGifEmbed(
-            gifUrl = gif.previewUrl,
-            aspectRatio = gif.previewAspectRatio,
-            alt = gif.title,
+            gifUrl = gifUrl,
+            aspectRatio = aspectRatio,
+            alt = alt,
         )
         IconButton(
             onClick = onRemove,

@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.composer.impl.state
 
 import net.kikin.nubecita.core.common.mvi.UiEffect
+import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.posting.ComposerError
 
 /**
@@ -78,4 +79,12 @@ internal sealed interface ComposerEffect : UiEffect {
      */
 
     data object ShowAudienceSaveError : ComposerEffect
+
+    /** The draft is on the account; the screen closes the composer. */
+    data object DraftSaved : ComposerEffect
+
+    /** Saving the draft failed. The composer stays open with the post intact. */
+    data class ShowDraftError(
+        val error: DraftError,
+    ) : ComposerEffect
 }

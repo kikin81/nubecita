@@ -17,34 +17,50 @@ import org.junit.jupiter.api.Test
  */
 internal class ComposerCloseAttemptTest {
     @Test
-    fun `submitting + hasContent — Swallow (submit precedence wins over content)`() {
+    fun `busy + hasContent — Swallow (busy precedence wins over content)`() {
         assertEquals(
             ComposerCloseAction.Swallow,
-            composerCloseAttempt(hasContent = true, isSubmitting = true),
+            composerCloseAttempt(hasContent = true, isBusy = true, isUnchangedDraft = false),
         )
     }
 
     @Test
-    fun `submitting + empty — Swallow`() {
+    fun `busy + empty — Swallow`() {
         assertEquals(
             ComposerCloseAction.Swallow,
-            composerCloseAttempt(hasContent = false, isSubmitting = true),
+            composerCloseAttempt(hasContent = false, isBusy = true, isUnchangedDraft = false),
         )
     }
 
     @Test
-    fun `not submitting + hasContent — ShowDiscardDialog`() {
+    fun `busy + unchanged draft — Swallow (busy wins over everything)`() {
+        assertEquals(
+            ComposerCloseAction.Swallow,
+            composerCloseAttempt(hasContent = true, isBusy = true, isUnchangedDraft = true),
+        )
+    }
+
+    @Test
+    fun `not busy + hasContent — ShowDiscardDialog`() {
         assertEquals(
             ComposerCloseAction.ShowDiscardDialog,
-            composerCloseAttempt(hasContent = true, isSubmitting = false),
+            composerCloseAttempt(hasContent = true, isBusy = false, isUnchangedDraft = false),
         )
     }
 
     @Test
-    fun `not submitting + empty — NavigateBack (no confirmation needed)`() {
+    fun `not busy + unchanged draft — NavigateBack (nothing would be lost)`() {
         assertEquals(
             ComposerCloseAction.NavigateBack,
-            composerCloseAttempt(hasContent = false, isSubmitting = false),
+            composerCloseAttempt(hasContent = true, isBusy = false, isUnchangedDraft = true),
+        )
+    }
+
+    @Test
+    fun `not busy + empty — NavigateBack (no confirmation needed)`() {
+        assertEquals(
+            ComposerCloseAction.NavigateBack,
+            composerCloseAttempt(hasContent = false, isBusy = false, isUnchangedDraft = false),
         )
     }
 }

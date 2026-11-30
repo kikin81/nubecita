@@ -14,6 +14,9 @@ import net.kikin.nubecita.data.models.PostUi
  * @property ownedCopyUris App-owned copies of shared or pasted media
  *   ([SharedMediaStore]) referenced by [attachments]. The store deletes them once
  *   the post is sent or discarded; the composer no longer owns them after handoff.
+ * @property draftId The saved draft this post was opened from, if any. The store
+ *   deletes that draft once the post is sent, and leaves it alone if the send
+ *   fails: until then the draft is the only other copy of the post.
  */
 data class PostDraft(
     val text: String,
@@ -26,6 +29,7 @@ data class PostDraft(
     val external: LinkPreview? = null,
     val video: ComposerVideoEmbed? = null,
     val ownedCopyUris: List<Uri> = emptyList(),
+    val draftId: String? = null,
 )
 
 /**

@@ -28,7 +28,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -53,6 +55,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,6 +67,9 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.image.PickedImage
 import net.kikin.nubecita.core.image.rememberImagePicker
 import net.kikin.nubecita.core.posting.BLUESKY_LANGUAGE_TAGS
@@ -93,14 +100,18 @@ import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
+import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
+import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
+import net.kikin.nubecita.feature.composer.impl.state.hasGif
+import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -174,6 +185,9 @@ internal fun ComposerScreen(
     val pasteGifMessage = stringResource(R.string.composer_paste_gif)
     val pasteLimitMessage = stringResource(R.string.composer_paste_limit_reached)
     val pasteOtherMediaMessage = stringResource(R.string.composer_paste_other_media)
+    val draftErrorMessage = stringResource(R.string.composer_draft_error_generic)
+    val draftLimitMessage = stringResource(R.string.composer_draft_error_limit)
+    val draftTooLongMessage = stringResource(R.string.composer_draft_error_too_long)
 
     // Stabilize the unstable lambda params via rememberUpdatedState so
     // the LaunchedEffect's restart key (Unit) doesn't capture a stale
@@ -318,9 +332,30 @@ internal fun ComposerScreen(
                 state.video != null
         }
     }
-    val isSubmitting = state.submitStatus is ComposerSubmitStatus.Submitting
+    // Save draft is offered for a new post or quote that holds something a
+    // draft can keep. A video isn't kept, so a video on its own isn't enough.
+    val canSaveDraft by remember(viewModel.textFieldState, state) {
+        derivedStateOf {
+            state.replyToUri == null &&
+                (
+                    viewModel.textFieldState.text.isNotBlank() ||
+                        state.attachments.isNotEmpty() ||
+                        state.hasGif ||
+                        state.restoredLink != null ||
+                        state.externalLink != ExternalLinkStatus.Idle ||
+                        state.quotePostLoad is QuoteLoadStatus.Loaded
+                )
+        }
+    }
+    val isSubmitting = state.submitStatus.isBusy
     val attemptClose: () -> Unit = {
-        when (composerCloseAttempt(hasContent = hasContent, isSubmitting = isSubmitting)) {
+        when (
+            composerCloseAttempt(
+                hasContent = hasContent,
+                isBusy = isSubmitting,
+                isUnchangedDraft = state.isUnchangedDraft(viewModel.textFieldState.text.toString()),
+            )
+        ) {
             ComposerCloseAction.Swallow -> Unit
             ComposerCloseAction.ShowDiscardDialog -> showDiscardDialog = true
             ComposerCloseAction.NavigateBack -> currentOnNavigateBack()
@@ -397,6 +432,18 @@ internal fun ComposerScreen(
                 ComposerEffect.ShowAudienceSaveError -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
                     launch { snackbarHostState.showSnackbar(message = audienceSaveErrorMessage) }
+                }
+                // Nothing to show: the composer is going away and the draft is in the list.
+                ComposerEffect.DraftSaved -> currentOnNavigateBack()
+                is ComposerEffect.ShowDraftError -> {
+                    val message =
+                        when (effect.error) {
+                            DraftError.LimitReached -> draftLimitMessage
+                            DraftError.TooLong -> draftTooLongMessage
+                            is DraftError.Failed -> draftErrorMessage
+                        }
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    launch { snackbarHostState.showSnackbar(message = message) }
                 }
                 ComposerEffect.VideoReplacedOtherMedia -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -507,24 +554,46 @@ internal fun ComposerScreen(
     }
 
     if (showDiscardDialog) {
-        ComposerDiscardDialog(
-            actions =
-                persistentListOf(
-                    ComposerDialogAction(
-                        label = R.string.composer_discard_cancel,
-                        onClick = { showDiscardDialog = false },
+        val cancel =
+            ComposerDialogAction(
+                label = R.string.composer_discard_cancel,
+                onClick = { showDiscardDialog = false },
+            )
+        val discard =
+            ComposerDialogAction(
+                label = R.string.composer_discard_confirm,
+                destructive = true,
+                onClick = {
+                    showDiscardDialog = false
+                    currentOnNavigateBack()
+                },
+            )
+        if (canSaveDraft) {
+            ComposerDiscardDialog(
+                actions =
+                    persistentListOf(
+                        cancel,
+                        discard,
+                        ComposerDialogAction(
+                            label = R.string.composer_save_draft_action,
+                            emphasized = true,
+                            onClick = {
+                                showDiscardDialog = false
+                                viewModel.handleEvent(ComposerEvent.SaveDraft)
+                            },
+                        ),
                     ),
-                    ComposerDialogAction(
-                        label = R.string.composer_discard_confirm,
-                        destructive = true,
-                        onClick = {
-                            showDiscardDialog = false
-                            currentOnNavigateBack()
-                        },
-                    ),
-                ),
-            onDismiss = { showDiscardDialog = false },
-        )
+                onDismiss = { showDiscardDialog = false },
+                title = R.string.composer_save_draft_title,
+                message = R.string.composer_save_draft_video_note.takeIf { state.video != null },
+            )
+        } else {
+            // A reply (a draft has no reply target), or nothing a draft could hold.
+            ComposerDiscardDialog(
+                actions = persistentListOf(cancel, discard),
+                onDismiss = { showDiscardDialog = false },
+            )
+        }
     }
 }
 
@@ -533,7 +602,7 @@ internal fun ComposerScreen(
  * inputs, dispatches via lambdas — no ViewModel, no Hilt, no
  * effects collection. Drives previews + screenshot fixtures.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun ComposerScreenContent(
     state: ComposerState,
@@ -651,7 +720,7 @@ internal fun ComposerScreenContent(
                     // confirmation is wtq.8's scope.
                     IconButton(
                         onClick = onCloseClick,
-                        enabled = state.submitStatus !is ComposerSubmitStatus.Submitting,
+                        enabled = !state.submitStatus.isBusy,
                     ) {
                         NubecitaIcon(
                             name = NubecitaIconName.Close,
@@ -675,6 +744,16 @@ internal fun ComposerScreenContent(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { padding ->
+        if (state.submitStatus is ComposerSubmitStatus.SavingDraft) {
+            val savingLabel = stringResource(R.string.composer_saving_draft)
+            LinearWavyProgressIndicator(
+                modifier =
+                    Modifier
+                        .padding(padding)
+                        .fillMaxWidth()
+                        .semantics { contentDescription = savingLabel },
+            )
+        }
         // Canvas paint is owned by the Scaffold's containerColor = surface.
         // The body and the floating toolbar both consume the scaffold padding and
         // ride the IME: the body scrolls (its bottom padding keeps the last card
@@ -729,7 +808,7 @@ internal fun ComposerScreenContent(
                         }
                         ComposerTextField(
                             textFieldState = textFieldState,
-                            enabled = state.submitStatus !is ComposerSubmitStatus.Submitting,
+                            enabled = !state.submitStatus.isBusy,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -760,7 +839,7 @@ internal fun ComposerScreenContent(
                         // tap during submit is a no-op. Rendering the rows
                         // would be a visible control that does nothing —
                         // hide them to match the actual behavior.
-                        if (state.submitStatus !is ComposerSubmitStatus.Submitting) {
+                        if (!state.submitStatus.isBusy) {
                             ComposerSuggestionList(
                                 typeahead = state.typeahead,
                                 onSuggestionClick = onSuggestionClick,
@@ -772,7 +851,7 @@ internal fun ComposerScreenContent(
                         // photos is the floating toolbar's job.
                         ComposerAttachmentRow(
                             attachments = state.attachments,
-                            isSubmitting = state.submitStatus is ComposerSubmitStatus.Submitting,
+                            isSubmitting = state.submitStatus.isBusy,
                             onRemoveAttachment = onRemoveAttachment,
                             onMoveAttachment = onMoveAttachment,
                             onChipClick = onOpenAltEditor,
@@ -795,6 +874,7 @@ internal fun ComposerScreenContent(
                             status = state.externalLink,
                             onRemove = onRemoveExternalLink,
                             modifier = Modifier.padding(top = 8.dp),
+                            restoredUri = state.restoredLink?.takeUnless { it.isGif }?.uri,
                         )
                         // Picked-GIF preview — mutually exclusive with images + the link card
                         // (the scanner is suppressed while a GIF is set), so at most one of
@@ -802,6 +882,17 @@ internal fun ComposerScreenContent(
                         state.pickedGif?.let { gif ->
                             ComposerGifCard(
                                 gif = gif,
+                                onRemove = onRemoveGif,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        // A GIF saved with a draft: only its URL survives, so it
+                        // renders straight from that.
+                        state.restoredLink?.takeIf { it.isGif && state.pickedGif == null }?.let { gif ->
+                            ComposerGifCard(
+                                gifUrl = gif.uri,
+                                aspectRatio = gifAspectRatioOrNull(gif.uri),
+                                alt = null,
                                 onRemove = onRemoveGif,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
@@ -832,7 +923,7 @@ internal fun ComposerScreenContent(
                     }
                 }
             }
-            val isSubmitting = state.submitStatus is ComposerSubmitStatus.Submitting
+            val isSubmitting = state.submitStatus.isBusy
             ComposerFloatingToolbar(
                 canPost = canPost(state, textFieldState),
                 isSubmitting = isSubmitting,
@@ -840,7 +931,7 @@ internal fun ComposerScreenContent(
                 // stop at the attachment cap.
                 canAddImage =
                     !isSubmitting &&
-                        state.pickedGif == null &&
+                        !state.hasGif &&
                         state.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
                 canAddGif = !isSubmitting && state.attachments.isEmpty(),
                 showAudience = state.replyToUri == null,
@@ -955,12 +1046,15 @@ internal fun canPost(
     val hasQuote = state.quotePostLoad is QuoteLoadStatus.Loaded
     if (textFieldState.text.isBlank() &&
         state.attachments.isEmpty() &&
-        state.pickedGif == null &&
+        !state.hasGif &&
         state.video == null &&
         !hasQuote
     ) {
         return false
     }
+    // A draft whose images are on another device can't be posted from here —
+    // mirrors the VM gate.
+    if (state.draftMedia is DraftMedia.OnOtherDevice) return false
     // An attached video must finish uploading first. A post must never be
     // created that silently drops it — if the user attached one, either it
     // ships or the post does not. Failed stays disabled too, so the retry
@@ -983,6 +1077,7 @@ internal fun canPost(
         ComposerSubmitStatus.Idle -> true
         is ComposerSubmitStatus.Error -> true
         ComposerSubmitStatus.Submitting -> false
+        ComposerSubmitStatus.SavingDraft -> false
         ComposerSubmitStatus.Success -> false
     }
 }

@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.OutgoingPost
@@ -48,6 +50,7 @@ internal class DefaultOutgoingPostStoreTest {
     private val postRepository = mockk<PostRepository>()
     private val sharedMediaStore = mockk<SharedMediaStore>(relaxed = true)
     private val postInteractionsCache = mockk<PostInteractionsCache>(relaxed = true)
+    private val draftRepository = mockk<DraftRepository> { coEvery { delete(any()) } returns Result.success(Unit) }
 
     // Seeded with the handle, as the real repository is before the profile loads.
     private val accountFlow =
@@ -358,6 +361,84 @@ internal class DefaultOutgoingPostStoreTest {
         }
 
     /** [scope] is the test scope; pass `backgroundScope` when a send never completes. */
+    @Test
+    fun `a sent post deletes its draft`() =
+        runTest {
+            val created = CompletableDeferred<Result<AtUri>>()
+            coEvery { postingRepository.createPost(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers { created.await() }
+            noServerCopy()
+            val store = store()
+
+            store.submit(draft("from a draft").copy(draftId = "d1"))
+            runCurrent()
+            // Still uploading: the draft is the only copy if the send fails.
+            coVerify(exactly = 0) { draftRepository.delete(any()) }
+
+            created.complete(Result.success(AtUri(POST_URI)))
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { draftRepository.delete("d1") }
+        }
+
+    @Test
+    fun `a failed post keeps its draft, and so does discarding it`() =
+        runTest {
+            coEvery { postingRepository.createPost(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+                Result.failure(ComposerError.Network(RuntimeException()))
+            val store = store()
+
+            val localId = store.submit(draft("from a draft").copy(draftId = "d1"))
+            advanceUntilIdle()
+            store.discard(localId)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { draftRepository.delete(any()) }
+        }
+
+    @Test
+    fun `a failed draft delete leaves the post sent`() =
+        runTest {
+            createSucceeds()
+            noServerCopy()
+            coEvery { draftRepository.delete("d1") } returns Result.failure(DraftError.Failed(RuntimeException("offline")))
+            val store = store()
+
+            store.submit(draft("from a draft").copy(draftId = "d1"))
+            advanceUntilIdle()
+
+            assertEquals(OutgoingPostStatus.Sent(POST_URI), store.only().status)
+        }
+
+    @Test
+    fun `a post that did not come from a draft deletes nothing`() =
+        runTest {
+            createSucceeds()
+            noServerCopy()
+            val store = store()
+
+            store.submit(draft("plain"))
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { draftRepository.delete(any()) }
+        }
+
+    @Test
+    fun `retrying a failed post from a draft deletes the draft once it sends`() =
+        runTest {
+            coEvery { postingRepository.createPost(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+                Result.failure(ComposerError.Network(RuntimeException()))
+            noServerCopy()
+            val store = store()
+            val localId = store.submit(draft("from a draft").copy(draftId = "d1"))
+            advanceUntilIdle()
+
+            createSucceeds()
+            store.retry(localId)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { draftRepository.delete("d1") }
+        }
+
     private fun TestScope.store(scope: CoroutineScope = this) =
         DefaultOutgoingPostStore(
             postingRepository = postingRepository,
@@ -365,6 +446,7 @@ internal class DefaultOutgoingPostStoreTest {
             currentAccountRepository = currentAccountRepository,
             sharedMediaStore = sharedMediaStore,
             postInteractionsCache = postInteractionsCache,
+            draftRepository = draftRepository,
             scope = scope,
             clock = clock,
         )

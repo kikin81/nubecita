@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
+import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStatus
@@ -48,6 +49,7 @@ internal class DefaultOutgoingPostStore
         private val currentAccountRepository: CurrentAccountRepository,
         private val sharedMediaStore: SharedMediaStore,
         private val postInteractionsCache: PostInteractionsCache,
+        private val draftRepository: DraftRepository,
         @param:ApplicationScope private val scope: CoroutineScope,
         private val clock: Clock,
     ) : OutgoingPostStore,
@@ -124,6 +126,7 @@ internal class DefaultOutgoingPostStore
                         }
                         trimSent()
                         deleteOwnedCopies(draft)
+                        deleteSourceDraft(draft)
                         fetchServerCopy(localId, uri.raw)
                     },
                     onFailure = { throwable ->
@@ -177,6 +180,20 @@ internal class DefaultOutgoingPostStore
         private fun deleteOwnedCopies(draft: PostDraft) {
             if (draft.ownedCopyUris.isEmpty()) return
             scope.launch { draft.ownedCopyUris.forEach { sharedMediaStore.delete(it) } }
+        }
+
+        /**
+         * The post is on the server, so the draft it was opened from is done.
+         * Best effort: a failure leaves a stale draft the user can delete from
+         * the list, which is better than reporting a sent post as failed.
+         */
+        private fun deleteSourceDraft(draft: PostDraft) {
+            val draftId = draft.draftId ?: return
+            scope.launch {
+                draftRepository.delete(draftId).onFailure {
+                    Timber.tag(TAG).w(it, "Couldn't delete the draft a sent post came from")
+                }
+            }
         }
 
         private fun find(localId: String): OutgoingPost? = _posts.value.firstOrNull { it.localId == localId }

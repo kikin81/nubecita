@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.composer.impl
 
 import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -31,6 +32,12 @@ import net.kikin.nubecita.core.actors.ActorRepository
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.common.text.GraphemeCounter
+import net.kikin.nubecita.core.drafts.DraftContent
+import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.DraftRepository
+import net.kikin.nubecita.core.drafts.SavedDraft
+import net.kikin.nubecita.core.feedmapping.isGifExternalUri
 import net.kikin.nubecita.core.moderation.PostAudienceDefaultRepository
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.ExternalLinkMetadataRepository
@@ -57,6 +64,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ExternalLinkDetector
 import net.kikin.nubecita.feature.composer.impl.internal.QuoteLinkDetector
 import net.kikin.nubecita.feature.composer.impl.internal.TextLinkScanner
 import net.kikin.nubecita.feature.composer.impl.internal.findActiveMentionStart
+import net.kikin.nubecita.feature.composer.impl.internal.toDraftContent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
@@ -67,7 +75,10 @@ import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
+import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
+import net.kikin.nubecita.feature.composer.impl.state.hasGif
+import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import net.kikin.nubecita.feature.composer.impl.state.readyEmbed
 import net.kikin.nubecita.feature.composer.impl.state.stageProgress
@@ -170,6 +181,9 @@ internal class ComposerViewModel
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         // The posting identity shown beside the text field.
         private val currentAccountRepository: CurrentAccountRepository,
+        // Saves the composer as a draft on the account. Deleting a draft once
+        // its post is sent is the outgoing-post store's job, not the composer's.
+        private val draftRepository: DraftRepository,
     ) : MviViewModel<ComposerState, ComposerEvent, ComposerEffect>(
             // Pre-fill the audience from the synced default — a point-in-time read
             // of the repo's seeded/refreshed StateFlow at open, mirroring
@@ -282,7 +296,9 @@ internal class ComposerViewModel
                 alreadyHandled = {
                     uiState.value.attachments.isNotEmpty() ||
                         uiState.value.externalLink != ExternalLinkStatus.Idle ||
-                        uiState.value.pickedGif != null
+                        uiState.value.pickedGif != null ||
+                        // A link that came with a draft holds the one card slot.
+                        uiState.value.restoredLink != null
                 },
                 onDetected = { _, url -> launchExternalFetch(url) },
             )
@@ -439,7 +455,7 @@ internal class ComposerViewModel
             // — the IME can't write to a disabled field, so no
             // snapshot fires.
             val submitInFlight =
-                uiState.value.submitStatus is ComposerSubmitStatus.Submitting ||
+                uiState.value.submitStatus.isBusy ||
                     uiState.value.submitStatus is ComposerSubmitStatus.Success
             when (event) {
                 is ComposerEvent.AddAttachments -> if (!submitInFlight) handleAddAttachments(event.attachments)
@@ -467,13 +483,15 @@ internal class ComposerViewModel
                     if (!submitInFlight) handleLanguageSelectionConfirmed(event.tags)
                 is ComposerEvent.AudienceSelectionConfirmed ->
                     if (!submitInFlight) handleAudienceSelectionConfirmed(event.audience, event.saveAsDefault)
+                ComposerEvent.SaveDraft -> if (!submitInFlight) handleSaveDraft()
+                is ComposerEvent.DraftPicked -> if (!submitInFlight) handleDraftPicked(event.draft)
             }
         }
 
         private fun handleAddAttachments(incoming: List<net.kikin.nubecita.core.posting.ComposerAttachment>) {
             // GIF XOR images — the UI disables the add-image affordance while a GIF
             // is attached; this is the defensive backstop.
-            if (uiState.value.pickedGif != null) return
+            if (uiState.value.hasGif) return
             // Video XOR images, same backstop. A picker result carrying both is
             // routed by MIME before reaching here, so this covers only a
             // programmatic path.
@@ -498,11 +516,12 @@ internal class ComposerViewModel
             )
             // Card XOR images: adding images clears a link card. Non-memoizing —
             // `forget` the URL so removing all images restores the card.
-            if (uiState.value.attachments.isNotEmpty() && uiState.value.externalLink != ExternalLinkStatus.Idle) {
+            val hasCard = uiState.value.externalLink != ExternalLinkStatus.Idle || uiState.value.restoredLink != null
+            if (uiState.value.attachments.isNotEmpty() && hasCard) {
                 externalFetchJob?.cancel()
                 cardedLinkText?.let { externalLinkScanner.forget(it) }
                 cardedLinkText = null
-                setState { copy(externalLink = ExternalLinkStatus.Idle) }
+                setState { copy(externalLink = ExternalLinkStatus.Idle, restoredLink = null) }
             }
         }
 
@@ -594,8 +613,8 @@ internal class ComposerViewModel
                 gifs.forEach { discardOwnedCopy(it.uri) }
 
                 val state = uiState.value
-                val blockedByMedia = state.pickedGif != null || state.video != null
-                val submitting = state.submitStatus is ComposerSubmitStatus.Submitting
+                val blockedByMedia = state.hasGif || state.video != null
+                val submitting = state.submitStatus.isBusy
                 val room = (MAX_ATTACHMENTS - state.attachments.size).coerceAtLeast(0)
                 val accepted = if (blockedByMedia || submitting) emptyList() else images.take(room)
                 images.drop(accepted.size).forEach { discardOwnedCopy(it.uri) }
@@ -778,6 +797,7 @@ internal class ComposerViewModel
             // auto-detected link card. It's mutually exclusive with attachments.
             val external =
                 current.pickedGif?.toLinkPreview()
+                    ?: current.restoredLink?.toLinkPreview(current.externalLink)
                     ?: (current.externalLink as? ExternalLinkStatus.Loaded)?.preview
 
             // Hand the post to the app-scoped store and close: it uploads in the
@@ -800,6 +820,7 @@ internal class ComposerViewModel
                     external = external,
                     video = current.video?.readyEmbed(),
                     ownedCopyUris = ownedCopies,
+                    draftId = current.draftId,
                 ),
             )
             setState { copy(submitStatus = ComposerSubmitStatus.Success) }
@@ -853,7 +874,7 @@ internal class ComposerViewModel
             cardedLinkText = null
             // Note: not forgetting the URL from the scanner — a manual dismiss
             // should stay dismissed while the URL remains in the text.
-            setState { copy(externalLink = ExternalLinkStatus.Idle) }
+            setState { copy(externalLink = ExternalLinkStatus.Idle, restoredLink = null) }
         }
 
         /**
@@ -872,7 +893,7 @@ internal class ComposerViewModel
             // removing the GIF later re-detects and restores the card.
             cardedLinkText?.let { externalLinkScanner.forget(it) }
             cardedLinkText = null
-            setState { copy(pickedGif = media, externalLink = ExternalLinkStatus.Idle) }
+            setState { copy(pickedGif = media, externalLink = ExternalLinkStatus.Idle, restoredLink = null) }
         }
 
         /**
@@ -889,6 +910,7 @@ internal class ComposerViewModel
             val displaced =
                 previous.attachments.isNotEmpty() ||
                     previous.pickedGif != null ||
+                    previous.restoredLink != null ||
                     previous.externalLink != ExternalLinkStatus.Idle
 
             externalFetchJob?.cancel()
@@ -903,6 +925,7 @@ internal class ComposerViewModel
                     attachments = persistentListOf(),
                     pickedGif = null,
                     externalLink = ExternalLinkStatus.Idle,
+                    restoredLink = null,
                     altEditTarget = null,
                 )
             }
@@ -989,7 +1012,8 @@ internal class ComposerViewModel
         }
 
         private fun handleRemoveGif() {
-            setState { copy(pickedGif = null) }
+            // A GIF that came with a draft is shown through the same card.
+            setState { copy(pickedGif = null, restoredLink = restoredLink?.takeUnless { it.isGif }) }
             // A URL still in the text can re-detect its card now that the GIF is
             // gone; removal doesn't change text, so re-scan explicitly (mirrors
             // handleRemoveAttachment).
@@ -1085,6 +1109,115 @@ internal class ComposerViewModel
         }
 
         /**
+         * Save the composer as a draft: a new one, or an update when it came
+         * from a draft. A reply can't be saved (a draft has no reply target).
+         * The composer is frozen while the save runs, so what is saved is what
+         * was on screen; a failure unfreezes it with everything intact.
+         */
+        private fun handleSaveDraft() {
+            val current = uiState.value
+            if (current.replyToUri != null) return
+            val text = textFieldState.text.toString()
+            val content = current.toDraftContent(text)
+            if (!content.hasSomethingToSave()) return
+            if (GraphemeCounter.count(text) > DraftRepository.MAX_GRAPHEMES) {
+                sendEffect(ComposerEffect.ShowDraftError(DraftError.TooLong))
+                return
+            }
+            setState { copy(submitStatus = ComposerSubmitStatus.SavingDraft) }
+            viewModelScope.launch {
+                draftRepository
+                    .save(content = content, draftId = current.draftId, dropOtherDeviceMedia = false)
+                    .onSuccess { id ->
+                        setState { copy(submitStatus = ComposerSubmitStatus.Idle, draftId = id, loadedDraft = content) }
+                        sendEffect(ComposerEffect.DraftSaved)
+                    }.onFailure { failure ->
+                        setState { copy(submitStatus = ComposerSubmitStatus.Idle) }
+                        sendEffect(ComposerEffect.ShowDraftError(failure as? DraftError ?: DraftError.Failed(failure)))
+                    }
+            }
+        }
+
+        /**
+         * Replace everything the composer holds with [draft]'s content. The
+         * caller has already asked the user about any unsaved content.
+         *
+         * The draft's images belong to the draft, not the composer: they are
+         * not added to [ownedCopyUris], so removing one or closing the composer
+         * leaves the draft's files alone.
+         */
+        private fun handleDraftPicked(draft: SavedDraft) {
+            val content = draft.content ?: return
+            if (uiState.value.replyToUri != null) return
+
+            externalFetchJob?.cancel()
+            videoUploadJob?.cancel()
+            videoUploadJob = null
+            _videoProgress.value = null
+            cardedLinkText = null
+            // The composer's own shared or pasted copies are being replaced.
+            deleteOwnedCopies()
+
+            val restoredLink = content.linkUri?.let { RestoredLink(uri = it, isGif = isGifExternalUri(it)) }
+            // State before text: the text change runs the link scanners, which
+            // must already see the draft's quote and link as taken.
+            setState {
+                copy(
+                    attachments = content.attachments,
+                    selectedLangs = content.langs,
+                    audience = content.audience,
+                    quotePostUri = content.quote?.uri?.raw,
+                    quotePostLoad = null,
+                    externalLink = ExternalLinkStatus.Idle,
+                    pickedGif = null,
+                    video = null,
+                    altEditTarget = null,
+                    submitStatus = ComposerSubmitStatus.Idle,
+                    draftId = draft.id,
+                    loadedDraft = content,
+                    restoredLink = restoredLink,
+                    draftMedia = draft.media,
+                )
+            }
+            textFieldState.setTextAndPlaceCursorAtEnd(content.text)
+            content.quote?.let { launchQuoteFetch(it.uri.raw) }
+            // The preview is only decoration: the saved URL stays in
+            // restoredLink whatever this fetch returns. A GIF needs none.
+            restoredLink?.takeUnless { it.isGif }?.let { launchRestoredLinkPreview(it.uri) }
+        }
+
+        /** Like [launchExternalFetch], but a failed or empty fetch never drops the link itself. */
+        private fun launchRestoredLinkPreview(url: String) {
+            externalFetchJob?.cancel()
+            setState { copy(externalLink = ExternalLinkStatus.Loading(url)) }
+            externalFetchJob =
+                viewModelScope.launch {
+                    val preview = externalLinkMetadataRepository.fetch(url)
+                    setState {
+                        when {
+                            externalLink != ExternalLinkStatus.Loading(url) -> this
+                            preview != null && restoredLink?.uri == url -> copy(externalLink = ExternalLinkStatus.Loaded(preview))
+                            else -> copy(externalLink = ExternalLinkStatus.Idle)
+                        }
+                    }
+                }
+        }
+
+        /** Something a draft can actually hold; a video alone is not saved. */
+        private fun DraftContent.hasSomethingToSave(): Boolean = text.isNotBlank() || attachments.isNotEmpty() || quote != null || linkUri != null
+
+        /**
+         * What a link that came with a draft posts as: its preview when one
+         * loaded, a GIF the way a picked GIF goes out, otherwise a card titled
+         * with the URL.
+         */
+        private fun RestoredLink.toLinkPreview(status: ExternalLinkStatus): LinkPreview =
+            when {
+                isGif -> LinkPreview(uri = uri, title = GIF_EMBED_TITLE, description = "", imageUrl = uri)
+                else -> (status as? ExternalLinkStatus.Loaded)?.preview ?: LinkPreview(uri = uri, title = uri, description = "", imageUrl = null)
+            }
+
+        /**
          * Submit is allowed iff:
          * - There's content (text, attachments, or a loaded quote — an empty-text
          *   quote post is valid because the embed itself is the content).
@@ -1093,6 +1226,7 @@ internal class ComposerViewModel
          *   not already succeeded).
          * - In reply mode, the parent has fully loaded and is replyable.
          * - In quote mode, the quote has fully loaded and is quotable.
+         * - The post didn't come from a draft whose media is on another device.
          */
         private fun canSubmit(
             state: ComposerState,
@@ -1101,16 +1235,19 @@ internal class ComposerViewModel
             val hasContent =
                 text.isNotBlank() ||
                     state.attachments.isNotEmpty() ||
-                    state.pickedGif != null ||
+                    state.hasGif ||
                     state.quotePostLoad is QuoteLoadStatus.Loaded
             if (!hasContent) return false
             if (state.isOverLimit) return false
+            // Posting deletes the draft, which would orphan images that only
+            // exist on the device that saved them.
+            if (state.draftMedia is DraftMedia.OnOtherDevice) return false
             // Gallery (>4 images, emitted as app.bsky.embed.gallery) requires
             // alt text on every photo. Images embeds (≤4) stay optional — no
             // regression to the existing image-post flow.
             if (state.isGalleryMissingAlt) return false
             val submitInFlight =
-                state.submitStatus is ComposerSubmitStatus.Submitting ||
+                state.submitStatus.isBusy ||
                     state.submitStatus is ComposerSubmitStatus.Success
             if (submitInFlight) return false
             // Reply mode requires the parent to be Loaded.

@@ -1696,6 +1696,7 @@ class ComposerViewModelTest {
             sharedMediaStore = sharedMediaStore,
             applicationScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
             currentAccountRepository = currentAccountRepository,
+            draftRepository = mockk(relaxed = true),
         )
 
     private fun fixedLocaleProvider(tag: String): LocaleProvider =

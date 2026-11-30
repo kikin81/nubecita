@@ -22,6 +22,10 @@ dependencies {
     implementation(project(":core:actors"))
     implementation(project(":core:auth"))
     implementation(project(":core:common"))
+    implementation(project(":core:drafts"))
+    // isGifExternalUri / gifAspectRatioOrNull: a draft's saved GIF link is shown
+    // as a GIF straight from its URL, the way the feed recognises one.
+    implementation(project(":core:feed-mapping"))
     implementation(project(":core:image"))
     implementation(project(":core:klipy"))
     // PostAudienceDefaultRepository (the synced post-audience default) lives in
