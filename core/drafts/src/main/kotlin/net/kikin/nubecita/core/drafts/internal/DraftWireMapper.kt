@@ -187,18 +187,10 @@ internal fun Draft.ourImageNames(device: DeviceIdentity): Set<String> = if (devi
 
 private fun DraftEmbedImage.toAttachmentOrNull(resolveImage: (String) -> Uri?): ComposerAttachment? {
     val name = localRef.path
-    val mimeType = IMAGE_MIME_BY_EXTENSION[name.substringAfterLast('.', "").lowercase(Locale.ROOT)] ?: return null
+    val mimeType = DRAFT_IMAGE_TYPES[name.substringAfterLast('.', "").lowercase(Locale.ROOT)] ?: return null
     val uri = resolveImage(name) ?: return null
     return ComposerAttachment(uri = uri, mimeType = mimeType, alt = alt.orEmpty())
 }
-
-private val IMAGE_MIME_BY_EXTENSION =
-    mapOf(
-        "jpg" to "image/jpeg",
-        "png" to "image/png",
-        "gif" to "image/gif",
-        "webp" to "image/webp",
-    )
 
 private fun parseInstantOrNull(raw: String): Instant? =
     try {

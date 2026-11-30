@@ -311,6 +311,9 @@ internal class ComposerViewModel
         /** In-flight video upload, cancelled on remove / replace / discard. */
         private var videoUploadJob: Job? = null
 
+        /** In-flight quote fetch, cancelled when another starts or a draft replaces the content. */
+        private var quoteFetchJob: Job? = null
+
         private val _videoProgress = MutableStateFlow<Float?>(null)
 
         /**
@@ -1073,36 +1076,38 @@ internal class ComposerViewModel
             rawUri: String,
             pasteLinkText: String? = null,
         ) {
+            quoteFetchJob?.cancel()
             setState { copy(quotePostLoad = QuoteLoadStatus.Loading) }
-            viewModelScope.launch {
-                val result = quotePostFetcher.fetchQuote(AtUri(rawUri))
-                result.fold(
-                    onSuccess = { post ->
-                        if (pasteLinkText != null && !post.canViewerQuote) {
-                            // Paste of a quote-gated post: reject the attach, keep the
-                            // pasted URL as plain text, and tell the user once.
-                            setState { copy(quotePostUri = null, quotePostLoad = null) }
-                            sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
-                        } else {
-                            setState { copy(quotePostLoad = QuoteLoadStatus.Loaded(post)) }
-                            // Strip the pasted link only on success — a failed or
-                            // rejected resolve leaves the user's URL intact.
-                            if (pasteLinkText != null) stripQuoteLinkFromText(pasteLinkText)
-                            // Route-launch postgate defence (menu already hides Quote
-                            // when disabled; this guards a gate change in flight).
-                            if (!post.canViewerQuote) {
+            quoteFetchJob =
+                viewModelScope.launch {
+                    val result = quotePostFetcher.fetchQuote(AtUri(rawUri))
+                    result.fold(
+                        onSuccess = { post ->
+                            if (pasteLinkText != null && !post.canViewerQuote) {
+                                // Paste of a quote-gated post: reject the attach, keep the
+                                // pasted URL as plain text, and tell the user once.
+                                setState { copy(quotePostUri = null, quotePostLoad = null) }
                                 sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
+                            } else {
+                                setState { copy(quotePostLoad = QuoteLoadStatus.Loaded(post)) }
+                                // Strip the pasted link only on success — a failed or
+                                // rejected resolve leaves the user's URL intact.
+                                if (pasteLinkText != null) stripQuoteLinkFromText(pasteLinkText)
+                                // Route-launch postgate defence (menu already hides Quote
+                                // when disabled; this guards a gate change in flight).
+                                if (!post.canViewerQuote) {
+                                    sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
+                                }
                             }
-                        }
-                    },
-                    onFailure = { throwable ->
-                        val cause = (throwable as? ComposerError) ?: ComposerError.RecordCreationFailed(throwable)
-                        setState { copy(quotePostLoad = QuoteLoadStatus.Failed(cause)) }
-                        // On a paste failure the URL is intentionally left in the text
-                        // (the Failed tile offers retry); nothing to strip.
-                    },
-                )
-            }
+                        },
+                        onFailure = { throwable ->
+                            val cause = (throwable as? ComposerError) ?: ComposerError.RecordCreationFailed(throwable)
+                            setState { copy(quotePostLoad = QuoteLoadStatus.Failed(cause)) }
+                            // On a paste failure the URL is intentionally left in the text
+                            // (the Failed tile offers retry); nothing to strip.
+                        },
+                    )
+                }
         }
 
         /** Remove the first occurrence of [linkText] (and a single trailing space) from the field. */
@@ -1176,6 +1181,9 @@ internal class ComposerViewModel
             if (uiState.value.replyToUri != null) return
 
             externalFetchJob?.cancel()
+            // A quote still loading belongs to the content being replaced; left
+            // running, it would land on the draft as a quote it never had.
+            quoteFetchJob?.cancel()
             videoUploadJob?.cancel()
             videoUploadJob = null
             _videoProgress.value = null
@@ -1213,12 +1221,26 @@ internal class ComposerViewModel
         }
 
         /**
-         * The loaded draft was deleted from the list. Keep what's on screen,
-         * drop the link to the draft: the content is now simply unsaved.
+         * The loaded draft was deleted from the list. Keep the text and
+         * anything added in this session, drop the link to the draft and the
+         * images that were deleted with it: what's left is simply unsaved.
          */
         private fun handleDraftDeleted(draftId: String) {
             if (uiState.value.draftId != draftId) return
-            setState { copy(draftId = null, loadedDraft = null, draftMedia = DraftMedia.None, dropOtherDeviceMedia = false) }
+            setState {
+                // The draft's image files were deleted with it. An attachment
+                // still pointing at one could be neither saved nor posted, so
+                // those go too; images picked in this session stay.
+                val deletedWithDraft = loadedDraft?.attachments.orEmpty()
+                copy(
+                    draftId = null,
+                    loadedDraft = null,
+                    attachments = attachments.filterNot { it in deletedWithDraft }.toImmutableList(),
+                    altEditTarget = null,
+                    draftMedia = DraftMedia.None,
+                    dropOtherDeviceMedia = false,
+                )
+            }
         }
 
         /**

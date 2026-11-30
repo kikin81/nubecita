@@ -6,6 +6,7 @@ import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
+import net.kikin.nubecita.feature.composer.impl.state.hasGif
 
 /**
  * What saving this composer as a draft would store. [text] comes from the
@@ -38,11 +39,23 @@ internal fun ComposerState.toDraftContent(text: String): DraftContent {
 
 /**
  * The composer came from a draft and saving it would change nothing: it holds
- * exactly what the draft holds, no media is waiting to be removed from it, and
- * it doesn't still name images that are gone from this device.
+ * exactly what the draft holds, no video has been attached, no media is waiting
+ * to be removed from it, and it doesn't still name images that are gone from
+ * this device.
  */
 internal fun ComposerState.isUnchangedDraft(text: String): Boolean =
     loadedDraft != null &&
+        // A draft can't hold a video, so one attached since loading doesn't
+        // show up in the comparison below. It is still something to lose.
+        video == null &&
         !dropOtherDeviceMedia &&
         (draftMedia as? DraftMedia.OnThisDevice)?.missingCount.let { it == null || it == 0 } &&
         toDraftContent(text) == loadedDraft
+
+/**
+ * Whether closing the composer would throw something away that the user put
+ * there: text, images, a GIF (picked, or one that came with a draft) or a
+ * video. A quote or a link card on its own doesn't count; that rule is older
+ * than drafts and unchanged.
+ */
+internal fun ComposerState.hasContentToLose(text: String): Boolean = text.isNotBlank() || attachments.isNotEmpty() || hasGif || video != null

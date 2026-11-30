@@ -103,6 +103,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
+import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
 import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
@@ -333,13 +334,8 @@ internal fun ComposerScreen(
     // replace dialog. Plain remember: a SavedDraft isn't saveable, and the
     // activity handles its own configuration changes, so a fold keeps it.
     var draftAwaitingReplace by remember { mutableStateOf<SavedDraft?>(null) }
-    val hasContent by remember(viewModel.textFieldState, state.attachments, state.pickedGif, state.video) {
-        derivedStateOf {
-            viewModel.textFieldState.text.isNotBlank() ||
-                state.attachments.isNotEmpty() ||
-                state.pickedGif != null ||
-                state.video != null
-        }
+    val hasContent by remember(viewModel.textFieldState, state) {
+        derivedStateOf { state.hasContentToLose(viewModel.textFieldState.text.toString()) }
     }
     // Save draft is offered for a new post or quote that holds something a
     // draft can keep. A video isn't kept, so a video on its own isn't enough.
@@ -583,32 +579,38 @@ internal fun ComposerScreen(
     }
 
     draftAwaitingReplace?.let { picked ->
+        val cancel =
+            ComposerDialogAction(
+                label = R.string.composer_discard_cancel,
+                onClick = { draftAwaitingReplace = null },
+            )
+        val discardAndOpen =
+            ComposerDialogAction(
+                label = R.string.composer_drafts_replace_discard,
+                destructive = true,
+                onClick = {
+                    draftAwaitingReplace = null
+                    viewModel.handleEvent(ComposerEvent.DraftPicked(picked))
+                },
+            )
+        val saveAndOpen =
+            ComposerDialogAction(
+                label = R.string.composer_drafts_replace_save,
+                emphasized = true,
+                onClick = {
+                    draftAwaitingReplace = null
+                    viewModel.handleEvent(ComposerEvent.SaveDraftThenOpen(picked))
+                },
+            )
         ComposerDiscardDialog(
-            actions =
-                persistentListOf(
-                    ComposerDialogAction(
-                        label = R.string.composer_discard_cancel,
-                        onClick = { draftAwaitingReplace = null },
-                    ),
-                    ComposerDialogAction(
-                        label = R.string.composer_drafts_replace_discard,
-                        destructive = true,
-                        onClick = {
-                            draftAwaitingReplace = null
-                            viewModel.handleEvent(ComposerEvent.DraftPicked(picked))
-                        },
-                    ),
-                    ComposerDialogAction(
-                        label = R.string.composer_drafts_replace_save,
-                        emphasized = true,
-                        onClick = {
-                            draftAwaitingReplace = null
-                            viewModel.handleEvent(ComposerEvent.SaveDraftThenOpen(picked))
-                        },
-                    ),
-                ),
+            // "Save and open" only when a draft can hold what's here: offering
+            // it for a video alone would discard the video under a button
+            // that says Save.
+            actions = if (canSaveDraft) persistentListOf(cancel, discardAndOpen, saveAndOpen) else persistentListOf(cancel, discardAndOpen),
             onDismiss = { draftAwaitingReplace = null },
             title = R.string.composer_drafts_replace_title,
+            // Either way the video goes: say so, as the close dialog does.
+            message = R.string.composer_save_draft_video_note.takeIf { state.video != null && canSaveDraft },
         )
     }
 

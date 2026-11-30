@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 internal class DefaultDraftRepositoryTest {
     private val remote = FakeDraftRemote()
@@ -394,14 +396,63 @@ internal class DefaultDraftRepositoryTest {
         }
 
     @Test
-    fun `a failed create deletes the files it wrote`() =
+    fun `a create the server rejected deletes the files it wrote`() =
         runTest {
-            remote.failOn = "create" to IOException("offline")
+            remote.failOn = "create" to XrpcError("InvalidRequest", "bad draft", 400)
 
             val result = repo().save(content("pics", attachment(), attachment()))
 
             assertTrue(result.isFailure)
             assertEquals(emptySet<String>(), images.stored)
+        }
+
+    @Test
+    fun `a create that never reached the server deletes the files it wrote`() =
+        runTest {
+            remote.failOn = "create" to UnknownHostException("bsky.social")
+
+            val result = repo().save(content("pics", attachment()))
+
+            assertTrue(result.isFailure)
+            assertEquals(emptySet<String>(), images.stored)
+        }
+
+    @Test
+    fun `a create that may have landed keeps the files`() =
+        runTest {
+            // A timeout after the request went out: the server may have created
+            // the draft, and that draft names these files.
+            remote.failOn = "create" to SocketTimeoutException("read timed out")
+
+            val result = repo().save(content("pics", attachment(), attachment()))
+
+            assertTrue(result.isFailure)
+            assertEquals(setOf("img-1.jpg", "img-2.jpg"), images.stored)
+        }
+
+    @Test
+    fun `an update that may have landed keeps the files`() =
+        runTest {
+            remote.seed("d1", ourDraft())
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.failOn = "update" to SocketTimeoutException("read timed out")
+
+            val result = repo.save(content("pics", attachment()), draftId = "d1")
+
+            assertTrue(result.isFailure)
+            assertEquals(setOf("img-1.jpg"), images.stored)
+        }
+
+    @Test
+    fun `a cancelled save keeps the files`() =
+        runTest {
+            remote.failOn = "create" to CancellationException("composer closed")
+
+            assertThrows<CancellationException> { repo().save(content("pics", attachment())) }
+
+            // The request may already be on the wire; the sweep takes the files if it wasn't.
+            assertEquals(setOf("img-1.jpg"), images.stored)
         }
 
     @Test
@@ -433,7 +484,7 @@ internal class DefaultDraftRepositoryTest {
             remote.seed("d1", ourDraft("kept.jpg"))
             val repo = repo()
             repo.getDrafts().getOrThrow()
-            remote.failOn = "update" to IOException("offline")
+            remote.failOn = "update" to XrpcError("InvalidRequest", "bad draft", 400)
 
             val result = repo.save(content("pics", kept, attachment()), draftId = "d1")
 
@@ -507,7 +558,7 @@ internal class DefaultDraftRepositoryTest {
             val repo = repo()
             repo.getDrafts().getOrThrow()
             remote.drafts.clear()
-            remote.failOn = "create" to IOException("offline")
+            remote.failOn = "create" to XrpcError("DraftLimitReached", "too many", 400)
 
             val result = repo.save(content("pics", attachment()), draftId = "d1")
 

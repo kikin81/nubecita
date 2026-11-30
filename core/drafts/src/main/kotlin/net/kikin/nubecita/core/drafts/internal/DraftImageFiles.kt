@@ -15,11 +15,55 @@ internal const val DRAFT_MEDIA_DIR = "draft_media"
 internal const val ORPHAN_MIN_AGE_MILLIS = 24L * 60 * 60 * 1000
 
 /**
- * The only file names this app writes for a draft image: a random UUID and the
- * extension of an image type it can encode. A `localRef.path` that doesn't match
- * exactly is never turned into a file path.
+ * The image types a draft image is stored as, extension to MIME type. The first
+ * four are what a shared image may be; HEIC, HEIF and AVIF are added because a
+ * photo picked from the gallery is often one of them, and the post path already
+ * uploads those.
  */
-internal val DRAFT_IMAGE_NAME = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|gif|webp)$")
+internal val DRAFT_IMAGE_TYPES: Map<String, String> =
+    mapOf(
+        "jpg" to "image/jpeg",
+        "png" to "image/png",
+        "gif" to "image/gif",
+        "webp" to "image/webp",
+        "heic" to "image/heic",
+        "heif" to "image/heif",
+        "avif" to "image/avif",
+    )
+
+/**
+ * The only file names this app writes for a draft image: a random UUID and the
+ * extension of a type in [DRAFT_IMAGE_TYPES]. A `localRef.path` that doesn't
+ * match exactly is never turned into a file path.
+ */
+internal val DRAFT_IMAGE_NAME =
+    Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(${DRAFT_IMAGE_TYPES.keys.joinToString("|")})$")
+
+// An ISO base media file starts with a box size, then "ftyp", then its major
+// brand. These brands are still images; the same container with a brand like
+// "isom" or "mp42" is a video and is refused.
+private val HEIF_BRANDS = setOf("heic", "heix", "heim", "heis", "hevc", "hevx")
+private val GENERIC_HEIF_BRANDS = setOf("mif1", "msf1")
+private val AVIF_BRANDS = setOf("avif", "avis")
+private const val ISO_FTYP_OFFSET = 4
+private const val ISO_BRAND_OFFSET = 8
+private const val ISO_BRAND_END = 12
+
+/**
+ * The MIME type of the image [header] starts, decided from its bytes alone, or
+ * `null` when it isn't an image a draft can keep.
+ */
+internal fun sniffDraftImage(header: ByteArray): String? {
+    MediaCopy.sniff(header)?.let { return it.mimeType }
+    if (header.size < ISO_BRAND_END) return null
+    if (String(header, ISO_FTYP_OFFSET, ISO_BRAND_OFFSET - ISO_FTYP_OFFSET, Charsets.US_ASCII) != "ftyp") return null
+    return when (String(header, ISO_BRAND_OFFSET, ISO_BRAND_END - ISO_BRAND_OFFSET, Charsets.US_ASCII)) {
+        in HEIF_BRANDS -> "image/heic"
+        in GENERIC_HEIF_BRANDS -> "image/heif"
+        in AVIF_BRANDS -> "image/avif"
+        else -> null
+    }
+}
 
 private const val TEMP_PREFIX = "tmp_"
 private const val FOLDER_NAME_LENGTH = 32
@@ -86,11 +130,11 @@ internal class DraftImageFiles(
             dir.mkdirs()
             val copied = open()?.use { MediaCopy.copyBounded(it, source, maxSourceBytes) } ?: false
             if (!copied) return null
-            val sourceType = MediaCopy.sniff(MediaCopy.readHeader(source)) ?: return null
-            val encoded = encoder.encodeForUpload(bytes = source.readBytes(), sourceMimeType = sourceType.mimeType)
-            val storedType = MediaCopy.ImageType.entries.firstOrNull { it.mimeType == encoded.mimeType } ?: return null
+            val sourceMime = sniffDraftImage(MediaCopy.readHeader(source)) ?: return null
+            val encoded = encoder.encodeForUpload(bytes = source.readBytes(), sourceMimeType = sourceMime)
+            val extension = DRAFT_IMAGE_TYPES.entries.firstOrNull { it.value == encoded.mimeType }?.key ?: return null
             encodedTemp.writeBytes(encoded.bytes)
-            val name = "$id.${storedType.extension}"
+            val name = "$id.$extension"
             if (encodedTemp.renameTo(File(dir, name))) name else null
         } catch (cancellation: CancellationException) {
             throw cancellation

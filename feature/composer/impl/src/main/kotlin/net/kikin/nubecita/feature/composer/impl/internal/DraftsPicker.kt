@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -53,6 +55,7 @@ internal fun DraftsPicker(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnDraftDelete by rememberUpdatedState(onDraftDelete)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     var showDeleteError by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) { viewModel.handleEvent(DraftsEvent.Opened) }
@@ -91,9 +94,23 @@ internal fun DraftsPicker(
             onDismissRequest = onDismiss,
             properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
         ) {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // The Box fills the window so the card can be centred, which makes
+            // the whole window "inside" the popup: dismissOnClickOutside never
+            // fires. A tap on the Box, outside the card, dismisses instead.
+            Box(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures(onTap = { currentOnDismiss() }) },
+                contentAlignment = Alignment.Center,
+            ) {
                 Surface(
-                    modifier = Modifier.widthIn(max = PopupMaxWidth).heightIn(max = PopupMaxHeight),
+                    modifier =
+                        Modifier
+                            .widthIn(max = PopupMaxWidth)
+                            .heightIn(max = PopupMaxHeight)
+                            // Swallow taps on the card's own empty areas.
+                            .pointerInput(Unit) { detectTapGestures() },
                     shape = AlertDialogDefaults.shape,
                     color = AlertDialogDefaults.containerColor,
                     tonalElevation = AlertDialogDefaults.TonalElevation,

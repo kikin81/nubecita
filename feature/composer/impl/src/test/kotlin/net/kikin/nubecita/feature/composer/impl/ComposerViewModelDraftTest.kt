@@ -586,6 +586,47 @@ class ComposerViewModelDraftTest {
         }
 
     @Test
+    fun `DraftDeleted for the loaded draft drops the images that were deleted with it`() =
+        runTest {
+            val fromDraft = attachment(alt = "saved with the draft")
+            val addedHere = attachment(alt = "picked just now")
+            val vm = newVm()
+            vm.handleEvent(
+                ComposerEvent.DraftPicked(
+                    draft(id = "d1", text = "pics", attachments = listOf(fromDraft), media = DraftMedia.OnThisDevice(imageCount = 1, missingCount = 0)),
+                ),
+            )
+            vm.handleEvent(ComposerEvent.AddAttachments(listOf(addedHere)))
+
+            vm.handleEvent(ComposerEvent.DraftDeleted("d1"))
+
+            // The draft's file is gone from disk; an attachment pointing at it
+            // could be neither saved nor posted.
+            assertEquals(listOf(addedHere), vm.uiState.value.attachments)
+            assertEquals(DraftMedia.None, vm.uiState.value.draftMedia)
+        }
+
+    @Test
+    fun `a quote still loading when a draft is picked never attaches`() =
+        runTest {
+            val slowQuote = CompletableDeferred<Result<QuotePostUi>>()
+            coEvery { quotePostFetcher.fetchQuote(QUOTE.uri) } coAnswers { slowQuote.await() }
+            val vm = newVm(quotePostUri = QUOTE.uri.raw)
+            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.quotePostLoad)
+
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "no quote in this one")))
+            slowQuote.complete(Result.success(QuotePostUi(ref = QUOTE, authorHandle = "bob.test", authorDisplayName = "Bob", text = "quoted")))
+
+            assertNull(vm.uiState.value.quotePostUri)
+            assertNull(vm.uiState.value.quotePostLoad)
+            assertNull(
+                vm.uiState.value
+                    .toDraftContent("no quote in this one")
+                    .quote,
+            )
+        }
+
+    @Test
     fun `DraftDeleted for another draft does nothing`() =
         runTest {
             val vm = newVm()
@@ -817,9 +858,10 @@ class ComposerViewModelDraftTest {
     private fun newVm(
         replyToUri: String? = null,
         sharedImageUri: String? = null,
+        quotePostUri: String? = null,
     ): ComposerViewModel =
         ComposerViewModel(
-            route = ComposerRoute(replyToUri = replyToUri, sharedImageUri = sharedImageUri),
+            route = ComposerRoute(replyToUri = replyToUri, sharedImageUri = sharedImageUri, quotePostUri = quotePostUri),
             outgoingPostStore = outgoingPostStore,
             // Reply mode fetches the parent on init; these tests never need it to land.
             parentFetchSource = mockk<ParentFetchSource> { coEvery { fetchParent(any()) } coAnswers { CompletableDeferred<Nothing>().await() } },

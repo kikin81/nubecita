@@ -107,9 +107,52 @@ internal class DraftImageFilesTest {
             encoder.result = { throw IllegalStateException("decode failed") }
             assertNull(files().write(DID_A, declaredMime = "image/jpeg") { JPEG.inputStream() })
 
-            encoder.result = { EncodedImage(bytes = it, mimeType = "image/heic") }
+            encoder.result = { EncodedImage(bytes = it, mimeType = "image/tiff") }
             assertNull(files().write(DID_A, declaredMime = "image/jpeg") { JPEG.inputStream() })
 
+            assertNoFilesLeft(DID_A)
+        }
+
+    @Test
+    fun `a heic photo small enough to keep is stored as heic`() =
+        runTest {
+            encoder.result = { EncodedImage(bytes = it, mimeType = "image/heic") }
+            val files = files()
+
+            val name = files.write(DID_A, declaredMime = "image/heic") { isoImage("heic").inputStream() }
+
+            assertTrue(name.orEmpty().endsWith(".heic"), "unexpected name: $name")
+            assertEquals("image/heic", encoder.lastSourceMime)
+            assertNotNull(files.resolve(DID_A, name.orEmpty()))
+        }
+
+    @Test
+    fun `a heic photo the encoder re-encodes is stored as what it produced`() =
+        runTest {
+            encoder.result = { EncodedImage(bytes = "jpeg".toByteArray(), mimeType = "image/jpeg") }
+
+            val name = files().write(DID_A, declaredMime = "image/heic") { isoImage("mif1").inputStream() }
+
+            assertTrue(name.orEmpty().endsWith(".jpg"), "unexpected name: $name")
+        }
+
+    @Test
+    fun `an avif photo is stored`() =
+        runTest {
+            encoder.result = { EncodedImage(bytes = it, mimeType = "image/avif") }
+
+            val name = files().write(DID_A, declaredMime = "image/avif") { isoImage("avif").inputStream() }
+
+            assertTrue(name.orEmpty().endsWith(".avif"), "unexpected name: $name")
+            assertEquals("image/avif", encoder.lastSourceMime)
+        }
+
+    @Test
+    fun `a video in the same container is not an image`() =
+        runTest {
+            val name = files().write(DID_A, declaredMime = "image/heic") { isoImage("isom").inputStream() }
+
+            assertNull(name)
             assertNoFilesLeft(DID_A)
         }
 
@@ -292,5 +335,8 @@ internal class DraftImageFilesTest {
         val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(24)
 
         fun ByteArray.inputStream(): InputStream = ByteArrayInputStream(this)
+
+        /** The start of an ISO base media file: a size, "ftyp", then the major brand. */
+        fun isoImage(brand: String): ByteArray = byteArrayOf(0, 0, 0, 0x18) + "ftyp".toByteArray() + brand.toByteArray() + ByteArray(20)
     }
 }

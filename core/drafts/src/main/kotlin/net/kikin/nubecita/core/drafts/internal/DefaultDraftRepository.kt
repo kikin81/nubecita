@@ -19,6 +19,8 @@ import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.DraftsPage
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import timber.log.Timber
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -141,7 +143,7 @@ internal class DefaultDraftRepository
                     val name =
                         imageStore.nameOf(did, attachment.uri)
                             ?: imageStore.write(did, attachment)?.also { written += it }
-                            ?: throw IllegalStateException("An image couldn't be read to save it with the draft")
+                            ?: throw UnreadableDraftImage()
                     DraftEmbedImage(alt = attachment.alt.takeIf { it.isNotBlank() }, localRef = DraftEmbedLocalRef(name))
                 }
             }
@@ -152,7 +154,16 @@ internal class DefaultDraftRepository
             written: List<String>,
         ): String = orCleanUp(did, written) { remote.create(wire).also { known[it] = wire } }
 
-        /** Runs [block]; if it fails, removes the files this save wrote, which nothing references yet. */
+        /**
+         * Runs [block]; if it fails in a way that proves the server holds no
+         * draft naming the files this save wrote, removes them.
+         *
+         * A timeout, a dropped connection or a cancellation proves nothing: the
+         * request may have gone out and been applied, and deleting the files
+         * then would leave a draft on the account pointing at images that are
+         * gone. Those files are left for the sweep, which removes them once a
+         * full listing shows nothing references them.
+         */
         private suspend fun <T> orCleanUp(
             did: String,
             written: List<String>,
@@ -163,9 +174,21 @@ internal class DefaultDraftRepository
             } catch (
                 @Suppress("TooGenericExceptionCaught") failure: Throwable,
             ) {
-                // Also on cancellation: the files would otherwise sit until the sweep.
-                if (written.isNotEmpty()) withContext(NonCancellable) { imageStore.delete(did, written.toList()) }
+                if (written.isNotEmpty() && failure.provesNothingWasSaved()) {
+                    withContext(NonCancellable) { imageStore.delete(did, written.toList()) }
+                }
                 throw failure
+            }
+
+        private fun Throwable.provesNothingWasSaved(): Boolean =
+            when (this) {
+                // The server answered, and the answer was no.
+                is XrpcError -> true
+                // The request never left the device.
+                is UnknownHostException, is ConnectException -> true
+                // Raised here before any request: an image that couldn't be read.
+                is UnreadableDraftImage -> true
+                else -> false
             }
 
         private suspend fun listPage(cursor: String?): DraftRemotePage =
@@ -248,6 +271,9 @@ internal class DefaultDraftRepository
                 this is XrpcError && errorName == DRAFT_LIMIT_ERROR -> DraftError.LimitReached
                 else -> DraftError.Failed(this)
             }
+
+        /** An attachment couldn't be copied in: gone, too large, or not an image. Raised before any request. */
+        private class UnreadableDraftImage : IllegalStateException("An image couldn't be read to save it with the draft")
 
         private data class Listing(
             val did: String,

@@ -6,9 +6,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 internal class DraftDeviceIdentityTest {
@@ -35,6 +38,20 @@ internal class DraftDeviceIdentityTest {
 
         assertEquals(id, UUID.fromString(id).toString())
         assertEquals(id, File(dir, "draft_device_id").readText().trim())
+    }
+
+    @Test
+    fun `an id file that can't be read fails instead of replacing the id`(
+        @TempDir dir: File,
+    ) = runTest {
+        // A directory where the file should be: it exists, and reading it throws.
+        // Replacing the id here would turn every image this install saved into
+        // "another device's" for good.
+        val blocked = File(dir, "draft_device_id").apply { mkdir() }
+
+        assertThrows<IOException> { DefaultDraftDeviceIdentity(dir, "Google", "Pixel 9", StandardTestDispatcher(testScheduler)).get() }
+
+        assertTrue(blocked.isDirectory)
     }
 
     @Test

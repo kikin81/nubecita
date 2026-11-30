@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -201,8 +202,10 @@ private fun DraftRow(
 @Composable
 private fun draftMetaLine(draft: SavedDraft): String {
     val savedAt by rememberRelativeTimeText(draft.updatedAt)
+    // The time text re-reads itself as it ages; the labels only change with the draft.
+    val labels = remember(draft) { draft.rowLabels() }
     val parts = mutableListOf(savedAt)
-    draft.rowLabels().forEach { parts += draftRowLabelText(it) }
+    labels.forEach { parts += draftRowLabelText(it) }
     return parts.joinToString(separator = " · ")
 }
 
