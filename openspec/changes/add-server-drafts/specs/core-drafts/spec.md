@@ -68,7 +68,7 @@ A listed draft SHALL be marked as not openable, with a reason, when it has more 
 
 ### Requirement: A draft's images stay on the device that saved it
 
-Images SHALL be written at save time to `noBackupFilesDir/draft_media/<hash of the account DID>/`, each read with the size cap and type check used for shared images and compressed to at most 1,000,000 bytes. The draft's `localRef.path` SHALL hold only the file name, a random UUID plus extension. One to four images SHALL be saved in `embedImages` and five to ten in `embedGallery`, each with its alt text. The files MUST NOT be exposed through a content provider.
+Images SHALL be written at save time to `noBackupFilesDir/draft_media/<hash of the account DID>/`, each read with the size cap used for shared images, typed from its own header, and compressed to at most 1,000,000 bytes. The draft's `localRef.path` SHALL hold only the file name, a random UUID plus extension. One to four images SHALL be saved in `embedImages` and five to ten in `embedGallery`, each with its alt text. The files MUST NOT be exposed through a content provider.
 
 #### Scenario: Save with images
 
@@ -80,10 +80,20 @@ Images SHALL be written at save time to `noBackupFilesDir/draft_media/<hash of t
 - **WHEN** one of the images cannot be opened, exceeds the cap or is not an image
 - **THEN** the save fails, no server call is made and no file written by this save remains
 
-#### Scenario: Server call fails
+#### Scenario: Server rejects the save
 
-- **WHEN** the create or update request fails
+- **WHEN** the create or update request is answered with an error, or never leaves the device
 - **THEN** the files written by this save are deleted
+
+#### Scenario: Save may or may not have landed
+
+- **WHEN** the create or update request times out, loses its connection or is cancelled
+- **THEN** the files written by this save are kept, and the orphan sweep removes them later if no draft references them
+
+#### Scenario: HEIC photo
+
+- **WHEN** a draft is saved with a HEIC, HEIF or AVIF photo from the gallery
+- **THEN** the image is stored and restored like any other
 
 ### Requirement: A file reference from the server is untrusted
 
@@ -107,6 +117,11 @@ The `deviceId` sent with a draft SHALL be a random UUIDv4 created on first use a
 
 - **WHEN** two drafts are saved in different app sessions on the same install
 - **THEN** both carry the same `deviceId`
+
+#### Scenario: Id file unreadable
+
+- **WHEN** the id file exists but cannot be read
+- **THEN** the call fails and the stored id is not replaced
 
 #### Scenario: Restore on a new device
 

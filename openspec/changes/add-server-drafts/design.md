@@ -99,15 +99,15 @@ Two small losses are accepted:
 ### 3. Images live in an app-private folder, per account
 
 - **Where.** `noBackupFilesDir/draft_media/<account>/`, where `<account>` is a hash of the DID. Never exposed through a provider.
-- **When.** At save time, while the picker's grant is still valid. Each image is read with the same size cap and type check `SharedMediaStore` uses for shared images, then compressed with `ImageEncoder.encodeForUpload` (at most 1 MB) and written to the folder. Posting later reads that file; the encoder passes an already-small image through, so it is not compressed twice.
+- **When.** At save time, while the picker's grant is still valid. Each image is read with the same size cap `SharedMediaStore` uses for shared images, and its type is decided from the file's own header: the four types a shared image may be, plus HEIC, HEIF and AVIF, which the gallery hands over and the post path already uploads. It is then compressed with `ImageEncoder.encodeForUpload` (at most 1 MB) and written to the folder. Posting later reads that file; the encoder passes an already-small image through, so it is not compressed twice.
 - **The reference.** `localRef.path` holds only the file name (a random UUID plus extension), never an absolute path.
 - **Reading a reference back.** Only when the draft's `deviceId` is this device's. The name must match the pattern we write and resolve to a file directly inside this account's folder; anything else is treated as a missing image.
-- **Order of a save.** Write the new image files, then call the server. If the call fails, delete the files just written. After a successful update, delete files the draft no longer references.
+- **Order of a save.** Write the new image files, then call the server. If the call fails in a way that proves nothing was saved (the server answered with an error, the request never left the device, or an image couldn't be read), delete the files just written. After a timeout, a dropped connection or a cancellation the request may have landed, so the files are left for the orphan sweep: deleting them could leave a draft on the account naming images that are gone. After a successful update, delete files the draft no longer references.
 - **A reopened image** is an ordinary composer attachment pointing at the stored file. It is not one of the composer's "owned copies", so closing the composer doesn't delete it.
 
 ### 4. Device identity
 
-- `deviceId`: a random UUIDv4 created on first use and kept in a one-line file, `noBackupFilesDir/draft_device_id`. It belongs to the install, not the account.
+- `deviceId`: a random UUIDv4 created on first use and kept in a one-line file, `noBackupFilesDir/draft_device_id`. It belongs to the install, not the account. A file that is missing or doesn't hold an id is replaced; one that exists but can't be read is an error, because a new id would turn every image this install saved into another device's.
 - `deviceName`: manufacturer and model (for example "Google Pixel 9 Pro Fold"). Not the device name from system settings, which often contains a person's name.
 
 Both the device id and the image folder sit under `noBackupFilesDir`, which Android always leaves out of cloud backup and device-to-device transfer. A restore therefore can't produce a device that claims images it doesn't have. The id is not a `:core:preferences` key because that DataStore file is backed up as a whole, and backup rules exclude files, not keys.
@@ -130,7 +130,7 @@ While a draft holds another device's media:
 
 ### 6. Never destroy what Nubecita can't show
 
-An update starts from the draft as the server returned it and replaces only the fields in the table above. Anything else on it (video captions, another device's media) is sent back as it came.
+An update starts from the draft as the server returned it and replaces only the fields in the table above. Anything else on it that the SDK models (video captions, self-labels, another device's media) is sent back as it came. A field the SDK doesn't know yet is not preserved.
 
 Some drafts from other apps hold content that Nubecita's composer can't send. Opening one and posting it would publish something different from what was written, so these are listed, can be deleted, and **can't be opened here**:
 
@@ -147,13 +147,13 @@ Each such row carries the second line "Open it in the app that saved it."
 
 Draft images are deleted:
 
-- when the draft is deleted here;
+- when the draft is deleted here. If that draft is open in the composer, the composer drops the images that came from it and keeps the text and anything added since;
 - when its post is sent (see decision 9);
 - when an update drops them;
 - on explicit sign-out (`SessionClearable`): that account's folder is removed. A session lost without signing out doesn't run this, so the images are still there after signing back in;
 - by the **orphan sweep**, for drafts deleted from another app.
 
-The sweep runs only when the drafts list has just been fetched to its end (the last page had no cursor), and removes files in this account's folder that no fetched draft references **and** that are more than 24 hours old. The age rule protects a save in progress. With fewer than 100 drafts the first page is the whole list, so opening the drafts list is normally enough. No scheduled job.
+The sweep runs only when the drafts list has just been fetched to its end (the last page had no cursor), and removes files in this account's folder that no fetched draft references **and** that are more than 24 hours old. It also takes the files a save left behind when its request may or may not have landed. The age rule protects a save in progress. With fewer than 100 drafts the first page is the whole list, so opening the drafts list is normally enough. No scheduled job.
 
 ### 8. The drafts list opens from the composer
 

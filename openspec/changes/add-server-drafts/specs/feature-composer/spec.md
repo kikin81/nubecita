@@ -106,6 +106,11 @@ Picking an openable draft SHALL replace the composer's text, languages, audience
 - **WHEN** a draft is picked while the composer holds unsaved text
 - **THEN** the replace dialog is shown, and `Cancel` leaves the composer as it was
 
+#### Scenario: Only a video to lose
+
+- **WHEN** a draft is picked while the composer holds a video and nothing a draft can keep
+- **THEN** the replace dialog offers `Cancel` and `Discard and open` only
+
 #### Scenario: Save and open fails
 
 - **WHEN** `Save and open` is chosen and the save fails
@@ -124,6 +129,16 @@ In a composer that was loaded from a draft, `Save draft` SHALL update that draft
 
 - **WHEN** a loaded draft is closed without any change
 - **THEN** the composer closes and no dialog is shown
+
+#### Scenario: Video attached to a loaded draft
+
+- **WHEN** a video is attached to a loaded draft and the composer is closed
+- **THEN** the close confirmation is shown, although a draft cannot hold the video
+
+#### Scenario: Loaded draft deleted from the list
+
+- **WHEN** the draft the composer was loaded from is deleted from the drafts list
+- **THEN** the composer forgets the draft, drops the images that came from it, and keeps its text and anything added since
 
 #### Scenario: Post
 
