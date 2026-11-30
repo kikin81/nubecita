@@ -97,6 +97,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerSuggestionList
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerSummaryLine
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerTextField
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerVideoCard
+import net.kikin.nubecita.feature.composer.impl.internal.DraftMediaNotice
 import net.kikin.nubecita.feature.composer.impl.internal.DraftsPicker
 import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
@@ -501,6 +502,7 @@ internal fun ComposerScreen(
         onAudienceChipClick = { showAudiencePicker = true },
         onGifChipClick = { showGifPicker = true },
         onDraftsClick = { showDraftsPicker = true },
+        onRemoveDraftMedia = { viewModel.handleEvent(ComposerEvent.RemoveDraftMedia) },
         modifier = modifier,
     )
 
@@ -679,6 +681,7 @@ internal fun ComposerScreenContent(
     modifier: Modifier = Modifier,
     onGifChipClick: () -> Unit = {},
     onDraftsClick: () -> Unit = {},
+    onRemoveDraftMedia: () -> Unit = {},
     // Optional (defaulted) so static previews / screenshot fixtures need not
     // thread them — they never reorder or edit alt. The live screen passes the
     // real VM callbacks. Placed after `modifier` per the Compose param-order rule.
@@ -913,6 +916,13 @@ internal fun ComposerScreenContent(
                                 modifier = Modifier.bringIntoViewRequester(suggestionsRequester),
                             )
                         }
+                        // A reopened draft whose images aren't all here says so
+                        // where the images would be. Renders nothing otherwise.
+                        DraftMediaNotice(
+                            media = state.draftMedia,
+                            onRemove = onRemoveDraftMedia,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                         // Horizontally-scrolling strip of the picked attachments
                         // (thumbnail, ALT badge, remove; drag to reorder). Adding
                         // photos is the floating toolbar's job.
@@ -991,16 +1001,20 @@ internal fun ComposerScreenContent(
                 }
             }
             val isSubmitting = state.submitStatus.isBusy
+            val mediaLocked = state.draftMedia is DraftMedia.OnOtherDevice
             ComposerFloatingToolbar(
                 canPost = canPost(state, textFieldState),
                 isSubmitting = isSubmitting,
                 // GIF XOR photos: they share the single embed slot. Photos also
                 // stop at the attachment cap.
+                // A draft holding another device's media takes none from this
+                // one until that media is removed (the notice offers it).
                 canAddImage =
                     !isSubmitting &&
+                        !mediaLocked &&
                         !state.hasGif &&
                         state.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
-                canAddGif = !isSubmitting && state.attachments.isEmpty(),
+                canAddGif = !isSubmitting && !mediaLocked && state.attachments.isEmpty(),
                 showAudience = state.replyToUri == null,
                 onPostClick = onSubmit,
                 onAddImageClick = onAddImageClick,

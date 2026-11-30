@@ -52,6 +52,7 @@ import net.kikin.nubecita.data.models.KlipyMediaUiFixtures
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.composer.impl.data.ParentFetchSource
 import net.kikin.nubecita.feature.composer.impl.data.QuotePostFetcher
+import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
 import net.kikin.nubecita.feature.composer.impl.internal.toDraftContent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
@@ -62,6 +63,7 @@ import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
 import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -646,6 +648,132 @@ class ComposerViewModelDraftTest {
             assertEquals("d2", vm.uiState.value.draftId)
         }
 
+    // ---- where a draft's images are ------------------------------------------
+
+    @Test
+    fun `adding media is refused while the draft has media elsewhere`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
+            Snapshot.sendApplyNotifications()
+
+            vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
+            vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media()))
+            vm.handleEvent(ComposerEvent.VideoPicked(mockk(relaxed = true)))
+            vm.handleEvent(ComposerEvent.PasteImages(listOf(mockk(relaxed = true))))
+
+            val state = vm.uiState.value
+            assertTrue(state.attachments.isEmpty())
+            assertNull(state.pickedGif)
+            assertNull(state.video)
+            assertEquals(ELSEWHERE, state.draftMedia)
+            coVerify(exactly = 0) { sharedMediaStore.copyIn(any()) }
+        }
+
+    @Test
+    fun `saving keeps the other device's media`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
+            setComposerText(vm, "trip, edited")
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) { draftRepository.save(match { it.text == "trip, edited" }, "d1", false) }
+        }
+
+    @Test
+    fun `RemoveDraftMedia makes the draft this device's`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
+            Snapshot.sendApplyNotifications()
+
+            vm.handleEvent(ComposerEvent.RemoveDraftMedia)
+
+            assertEquals(DraftMedia.None, vm.uiState.value.draftMedia)
+            assertTrue(vm.uiState.value.dropOtherDeviceMedia)
+
+            vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
+            assertEquals(1, vm.uiState.value.attachments.size)
+
+            vm.handleEvent(ComposerEvent.Submit)
+            assertEquals(1, outgoingPostStore.drafts.size)
+        }
+
+    @Test
+    fun `saving after RemoveDraftMedia drops it`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
+            Snapshot.sendApplyNotifications()
+            vm.handleEvent(ComposerEvent.RemoveDraftMedia)
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) { draftRepository.save(any(), "d1", true) }
+            assertFalse(vm.uiState.value.dropOtherDeviceMedia)
+        }
+
+    @Test
+    fun `RemoveDraftMedia counts as a change`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
+            Snapshot.sendApplyNotifications()
+            assertTrue(vm.uiState.value.isUnchangedDraft("trip"))
+
+            vm.handleEvent(ComposerEvent.RemoveDraftMedia)
+
+            assertFalse(vm.uiState.value.isUnchangedDraft("trip"))
+        }
+
+    @Test
+    fun `RemoveDraftMedia does nothing for a draft whose media is here`() =
+        runTest {
+            val here = DraftMedia.OnThisDevice(imageCount = 1, missingCount = 0)
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "pics", attachments = listOf(attachment()), media = here)))
+
+            vm.handleEvent(ComposerEvent.RemoveDraftMedia)
+
+            assertEquals(here, vm.uiState.value.draftMedia)
+            assertFalse(vm.uiState.value.dropOtherDeviceMedia)
+        }
+
+    @Test
+    fun `missing images are dropped on the next save`() =
+        runTest {
+            val kept = attachment()
+            val vm = newVm()
+            vm.handleEvent(
+                ComposerEvent.DraftPicked(
+                    draft(id = "d1", text = "pics", attachments = listOf(kept), media = DraftMedia.OnThisDevice(imageCount = 1, missingCount = 2)),
+                ),
+            )
+            Snapshot.sendApplyNotifications()
+            // The draft still names files that are gone, so there is something to save.
+            assertFalse(vm.uiState.value.isUnchangedDraft("pics"))
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) { draftRepository.save(match { it.attachments == listOf(kept) }, "d1", false) }
+            assertEquals(DraftMedia.OnThisDevice(imageCount = 1, missingCount = 0), vm.uiState.value.draftMedia)
+        }
+
+    @Test
+    fun `loading another draft resets the choice to remove media`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
+            vm.handleEvent(ComposerEvent.RemoveDraftMedia)
+
+            vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d2", text = "other", media = ELSEWHERE)))
+
+            assertFalse(vm.uiState.value.dropOtherDeviceMedia)
+            assertEquals(ELSEWHERE, vm.uiState.value.draftMedia)
+        }
+
     // ---- helpers -----------------------------------------------------------
 
     private fun draft(
@@ -745,6 +873,7 @@ class ComposerViewModelDraftTest {
 
     private companion object {
         const val LINK = "https://example.com/article"
+        val ELSEWHERE = DraftMedia.OnOtherDevice(imageCount = 2, videoCount = 0, deviceName = "Google Pixel 8")
         const val GIF_LINK = "https://static.klipy.com/ii/abc/wave.gif?ww=400&hh=300"
         val QUOTE = StrongRef(cid = Cid("bafyquote"), uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"))
     }

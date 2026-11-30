@@ -230,4 +230,21 @@
     <string name="composer_drafts_blocked_list_rule">Replies limited to a list</string>
     <string name="composer_drafts_blocked_unreadable">Can\'t be opened here</string>
     <string name="composer_drafts_blocked_hint">Open it in the app that saved it.</string>
+
+    <!-- A reopened draft whose images can't be shown: saved on another device,
+         or gone from this one. %2$s is a device name such as "Google Pixel 8",
+         or composer_drafts_meta_other_device. -->
+    <plurals name="composer_draft_media_elsewhere">
+        <item quantity="one">%1$d image is on %2$s.</item>
+        <item quantity="other">%1$d images are on %2$s.</item>
+    </plurals>
+    <string name="composer_draft_video_elsewhere">A video is on %1$s.</string>
+    <plurals name="composer_draft_media_gone">
+        <item quantity="one">%d image is no longer on this device.</item>
+        <item quantity="other">%d images are no longer on this device.</item>
+    </plurals>
+    <plurals name="composer_draft_media_remove">
+        <item quantity="one">Remove it</item>
+        <item quantity="other">Remove them</item>
+    </plurals>
 </resources>

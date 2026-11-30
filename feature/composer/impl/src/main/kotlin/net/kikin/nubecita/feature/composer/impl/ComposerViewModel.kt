@@ -457,9 +457,13 @@ internal class ComposerViewModel
             val submitInFlight =
                 uiState.value.submitStatus.isBusy ||
                     uiState.value.submitStatus is ComposerSubmitStatus.Success
+            // A draft whose images are on another device can't take media from
+            // this one until that media is removed: the draft would name files
+            // from two devices, and no device could post it.
+            val mediaLocked = uiState.value.draftMedia is DraftMedia.OnOtherDevice
             when (event) {
-                is ComposerEvent.AddAttachments -> if (!submitInFlight) handleAddAttachments(event.attachments)
-                is ComposerEvent.PasteImages -> if (!submitInFlight) handlePasteImages(event)
+                is ComposerEvent.AddAttachments -> if (!submitInFlight && !mediaLocked) handleAddAttachments(event.attachments)
+                is ComposerEvent.PasteImages -> if (!submitInFlight && !mediaLocked) handlePasteImages(event)
                 is ComposerEvent.RemoveAttachment -> if (!submitInFlight) handleRemoveAttachment(event.index)
                 is ComposerEvent.MoveAttachment -> if (!submitInFlight) handleMoveAttachment(event.from, event.to)
                 is ComposerEvent.OpenAltEditor -> if (!submitInFlight) handleOpenAltEditor(event.index)
@@ -470,9 +474,9 @@ internal class ComposerViewModel
                 ComposerEvent.RetryQuoteLoad -> if (!submitInFlight) handleRetryQuoteLoad()
                 ComposerEvent.RemoveQuote -> if (!submitInFlight) handleRemoveQuote()
                 ComposerEvent.RemoveExternalLink -> if (!submitInFlight) handleRemoveExternalLink()
-                is ComposerEvent.GifPicked -> if (!submitInFlight) handleGifPicked(event.media)
+                is ComposerEvent.GifPicked -> if (!submitInFlight && !mediaLocked) handleGifPicked(event.media)
                 ComposerEvent.RemoveGif -> if (!submitInFlight) handleRemoveGif()
-                is ComposerEvent.VideoPicked -> if (!submitInFlight) handleVideoPicked(event.uri)
+                is ComposerEvent.VideoPicked -> if (!submitInFlight && !mediaLocked) handleVideoPicked(event.uri)
                 ComposerEvent.RemoveVideo -> if (!submitInFlight) handleRemoveVideo()
                 ComposerEvent.RetryVideoUpload -> if (!submitInFlight) handleRetryVideoUpload()
                 ComposerEvent.OpenVideoAltEditor -> if (!submitInFlight) handleOpenVideoAltEditor()
@@ -487,6 +491,7 @@ internal class ComposerViewModel
                 is ComposerEvent.DraftPicked -> if (!submitInFlight) handleDraftPicked(event.draft)
                 is ComposerEvent.SaveDraftThenOpen -> if (!submitInFlight) handleSaveDraft(thenOpen = event.draft)
                 is ComposerEvent.DraftDeleted -> handleDraftDeleted(event.draftId)
+                ComposerEvent.RemoveDraftMedia -> if (!submitInFlight) handleRemoveDraftMedia()
             }
         }
 
@@ -1135,9 +1140,19 @@ internal class ComposerViewModel
             setState { copy(submitStatus = ComposerSubmitStatus.SavingDraft) }
             viewModelScope.launch {
                 draftRepository
-                    .save(content = content, draftId = current.draftId, dropOtherDeviceMedia = false)
+                    .save(content = content, draftId = current.draftId, dropOtherDeviceMedia = current.dropOtherDeviceMedia)
                     .onSuccess { id ->
-                        setState { copy(submitStatus = ComposerSubmitStatus.Idle, draftId = id, loadedDraft = content) }
+                        setState {
+                            copy(
+                                submitStatus = ComposerSubmitStatus.Idle,
+                                draftId = id,
+                                loadedDraft = content,
+                                // The save applied the removal, and dropped any
+                                // image the draft named that is no longer here.
+                                dropOtherDeviceMedia = false,
+                                draftMedia = draftMedia.afterSave(content.attachments.size),
+                            )
+                        }
                         // Saved on the way to another draft: stay open and load
                         // it. Otherwise the save was the goodbye.
                         if (thenOpen != null) handleDraftPicked(thenOpen) else sendEffect(ComposerEffect.DraftSaved)
@@ -1187,6 +1202,7 @@ internal class ComposerViewModel
                     loadedDraft = content,
                     restoredLink = restoredLink,
                     draftMedia = draft.media,
+                    dropOtherDeviceMedia = false,
                 )
             }
             textFieldState.setTextAndPlaceCursorAtEnd(content.text)
@@ -1202,8 +1218,27 @@ internal class ComposerViewModel
          */
         private fun handleDraftDeleted(draftId: String) {
             if (uiState.value.draftId != draftId) return
-            setState { copy(draftId = null, loadedDraft = null, draftMedia = DraftMedia.None) }
+            setState { copy(draftId = null, loadedDraft = null, draftMedia = DraftMedia.None, dropOtherDeviceMedia = false) }
         }
+
+        /**
+         * "Remove them": give up the images and video another device saved
+         * with this draft. Nothing is sent yet; the next save drops them, and
+         * from then on the draft can take this device's media and be posted.
+         */
+        private fun handleRemoveDraftMedia() {
+            if (uiState.value.draftMedia !is DraftMedia.OnOtherDevice) return
+            setState { copy(draftMedia = DraftMedia.None, dropOtherDeviceMedia = true) }
+        }
+
+        /** What a draft's media looks like once a save has gone through with [attachmentCount] images. */
+        private fun DraftMedia.afterSave(attachmentCount: Int): DraftMedia =
+            when (this) {
+                // Kept as it was: the save sent the other device's media back untouched.
+                is DraftMedia.OnOtherDevice -> this
+                DraftMedia.None, is DraftMedia.OnThisDevice ->
+                    if (attachmentCount > 0) DraftMedia.OnThisDevice(imageCount = attachmentCount, missingCount = 0) else DraftMedia.None
+            }
 
         /** Like [launchExternalFetch], but a failed or empty fetch never drops the link itself. */
         private fun launchRestoredLinkPreview(url: String) {

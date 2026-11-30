@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
 import net.kikin.nubecita.core.drafts.DraftContent
+import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
@@ -35,5 +36,13 @@ internal fun ComposerState.toDraftContent(text: String): DraftContent {
     )
 }
 
-/** The composer came from a draft and holds exactly what that draft holds. */
-internal fun ComposerState.isUnchangedDraft(text: String): Boolean = loadedDraft != null && toDraftContent(text) == loadedDraft
+/**
+ * The composer came from a draft and saving it would change nothing: it holds
+ * exactly what the draft holds, no media is waiting to be removed from it, and
+ * it doesn't still name images that are gone from this device.
+ */
+internal fun ComposerState.isUnchangedDraft(text: String): Boolean =
+    loadedDraft != null &&
+        !dropOtherDeviceMedia &&
+        (draftMedia as? DraftMedia.OnThisDevice)?.missingCount.let { it == null || it == 0 } &&
+        toDraftContent(text) == loadedDraft

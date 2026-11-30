@@ -236,4 +236,10 @@ internal sealed interface ComposerEvent : UiEvent {
     data class DraftDeleted(
         val draftId: String,
     ) : ComposerEvent
+
+    /**
+     * Remove the images and video another device saved with the loaded draft.
+     * No-op unless the draft's media is on another device.
+     */
+    data object RemoveDraftMedia : ComposerEvent
 }

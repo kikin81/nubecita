@@ -167,6 +167,11 @@ internal data class ComposerState(
     val restoredLink: RestoredLink? = null,
     /** Where the loaded draft's images and video are. */
     val draftMedia: DraftMedia = DraftMedia.None,
+    /**
+     * The user chose to remove the media another device saved with this draft.
+     * The next save drops it; until then the draft on the account still has it.
+     */
+    val dropOtherDeviceMedia: Boolean = false,
 ) : UiState
 
 /**
