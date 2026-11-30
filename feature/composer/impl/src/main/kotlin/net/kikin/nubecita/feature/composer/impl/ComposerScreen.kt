@@ -334,12 +334,23 @@ internal fun ComposerScreen(
     // replace dialog. Plain remember: a SavedDraft isn't saveable, and the
     // activity handles its own configuration changes, so a fold keeps it.
     var draftAwaitingReplace by remember { mutableStateOf<SavedDraft?>(null) }
-    val hasContent by remember(viewModel.textFieldState, state) {
+    // Keyed on what hasContentToLose reads, not on the whole state: the state
+    // changes on every keystroke (the grapheme count), and a fresh
+    // derivedStateOf each time would defeat the point of having one.
+    val hasContent by remember(viewModel.textFieldState, state.attachments, state.hasGif, state.video) {
         derivedStateOf { state.hasContentToLose(viewModel.textFieldState.text.toString()) }
     }
     // Save draft is offered for a new post or quote that holds something a
     // draft can keep. A video isn't kept, so a video on its own isn't enough.
-    val canSaveDraft by remember(viewModel.textFieldState, state) {
+    val canSaveDraft by remember(
+        viewModel.textFieldState,
+        state.replyToUri,
+        state.attachments,
+        state.hasGif,
+        state.restoredLink,
+        state.externalLink,
+        state.quotePostLoad,
+    ) {
         derivedStateOf {
             state.replyToUri == null &&
                 (
