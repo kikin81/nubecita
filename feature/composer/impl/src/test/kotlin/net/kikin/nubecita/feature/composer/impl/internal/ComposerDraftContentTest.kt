@@ -16,6 +16,7 @@ import net.kikin.nubecita.data.models.KlipyMediaType
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
+import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
@@ -130,6 +131,16 @@ internal class ComposerDraftContentTest {
                 .copy(attachments = persistentListOf(ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg")))
                 .isUnchangedDraft("saved"),
         )
+    }
+
+    @Test
+    fun `a newly attached video makes it changed`() {
+        // A draft can't hold a video, so the content compares equal; closing
+        // must still ask, or the upload is thrown away without a word.
+        val loaded = draft(text = "saved")
+        val state = stateFor(loaded).copy(video = ComposerVideo(uri = mockk<Uri>()))
+
+        assertFalse(state.isUnchangedDraft("saved"))
     }
 
     @Test

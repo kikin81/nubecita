@@ -1,5 +1,12 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
+import android.net.Uri
+import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.posting.ComposerAttachment
+import net.kikin.nubecita.feature.composer.impl.state.ComposerState
+import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
+import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -62,5 +69,27 @@ internal class ComposerCloseAttemptTest {
             ComposerCloseAction.NavigateBack,
             composerCloseAttempt(hasContent = false, isBusy = false, isUnchangedDraft = false),
         )
+    }
+
+    @Test
+    fun `content is text, images, a gif or a video`() {
+        assertEquals(false, ComposerState().hasContentToLose(text = "  "))
+        assertEquals(true, ComposerState().hasContentToLose(text = "hi"))
+        assertEquals(true, ComposerState(attachments = persistentListOf(ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg"))).hasContentToLose(""))
+        assertEquals(true, ComposerState(video = ComposerVideo(uri = mockk<Uri>())).hasContentToLose(""))
+    }
+
+    @Test
+    fun `a gif that came with a draft is content`() {
+        val state = ComposerState(restoredLink = RestoredLink("https://static.klipy.com/wave.gif", isGif = true))
+
+        assertEquals(true, state.hasContentToLose(text = ""))
+    }
+
+    @Test
+    fun `a quote or a link on its own is not content`() {
+        // Unchanged rule: a composer holding only a quote or a link card closes without asking.
+        assertEquals(false, ComposerState(quotePostUri = "at://did:plc:a/app.bsky.feed.post/q").hasContentToLose(""))
+        assertEquals(false, ComposerState(restoredLink = RestoredLink("https://example.com", isGif = false)).hasContentToLose(""))
     }
 }

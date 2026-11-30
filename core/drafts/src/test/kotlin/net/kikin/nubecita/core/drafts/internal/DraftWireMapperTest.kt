@@ -244,6 +244,21 @@ internal class DraftWireMapperTest {
     }
 
     @Test
+    fun `heic and avif names map to their types`() {
+        val uri = mockk<Uri>()
+        val saved =
+            view(
+                Draft(
+                    deviceId = OURS,
+                    posts = listOf(DraftPost(text = "pics", embedImages = listOf(image("a.heic"), image("b.heif"), image("c.avif"), image("d.bmp")))),
+                ),
+            ).read { uri }
+
+        assertEquals(listOf("image/heic", "image/heif", "image/avif"), saved.content?.attachments?.map { it.mimeType })
+        assertEquals(DraftMedia.OnThisDevice(imageCount = 3, missingCount = 1), saved.media)
+    }
+
+    @Test
     fun `media with another device id is not resolved`() {
         val saved =
             view(

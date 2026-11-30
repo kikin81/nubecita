@@ -237,6 +237,35 @@ class DraftsViewModelTest {
         }
 
     @Test
+    fun `asking about a second draft moves the question to it`() =
+        runTest {
+            val first = draft("a", day = 2)
+            val second = draft("b", day = 1)
+            coEvery { repository.getDrafts(null) } returns Result.success(page(first, second))
+            val vm = DraftsViewModel(repository)
+            vm.handleEvent(DraftsEvent.Opened)
+            vm.handleEvent(DraftsEvent.DeleteRequested(first))
+
+            vm.handleEvent(DraftsEvent.DeleteRequested(second))
+
+            assertEquals(second, vm.uiState.value.pendingDelete)
+        }
+
+    @Test
+    fun `reopening the list drops a question left open`() =
+        runTest {
+            val target = draft("a", day = 1)
+            coEvery { repository.getDrafts(null) } returns Result.success(page(target))
+            val vm = DraftsViewModel(repository)
+            vm.handleEvent(DraftsEvent.Opened)
+            vm.handleEvent(DraftsEvent.DeleteRequested(target))
+
+            vm.handleEvent(DraftsEvent.Opened)
+
+            assertNull(vm.uiState.value.pendingDelete)
+        }
+
+    @Test
     fun `DeleteConfirmed removes the row and reports it`() =
         runTest {
             val target = draft("a", day = 2)

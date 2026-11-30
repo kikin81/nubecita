@@ -47,8 +47,14 @@ internal class DefaultDraftDeviceIdentity(
 
     private fun readOrCreateId(): String {
         val file = File(dir, ID_FILE)
-        val existing = runCatching { file.readText().trim() }.getOrNull()
-        if (existing != null && existing.isUuid()) return existing
+        // Only a missing file or one holding something that isn't an id is
+        // replaced. A file that is there but can't be read right now throws:
+        // minting a new id would permanently turn every image this install
+        // saved into "another device's".
+        if (file.exists()) {
+            val existing = file.readText().trim()
+            if (existing.isUuid()) return existing
+        }
         val fresh = UUID.randomUUID().toString()
         // Best effort: if the write fails the id still works for this process,
         // and the next start tries again.

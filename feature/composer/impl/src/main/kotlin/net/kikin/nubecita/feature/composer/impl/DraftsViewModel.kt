@@ -35,7 +35,13 @@ internal class DraftsViewModel
 
         override fun handleEvent(event: DraftsEvent) {
             when (event) {
-                DraftsEvent.Opened, DraftsEvent.Retry -> reload()
+                DraftsEvent.Opened -> {
+                    // A question left open when the list was closed is stale by
+                    // the time it is shown again.
+                    setState { copy(pendingDelete = null) }
+                    reload()
+                }
+                DraftsEvent.Retry -> reload()
                 DraftsEvent.LoadMore -> loadMore()
                 is DraftsEvent.DeleteRequested -> setState { copy(pendingDelete = event.draft) }
                 DraftsEvent.DeleteDismissed -> setState { copy(pendingDelete = null) }

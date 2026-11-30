@@ -111,6 +111,7 @@
     <string name="composer_draft_error_too_long">Este post é longo demais para ser salvo como rascunho.</string>
 
     <string name="composer_drafts_action">Rascunhos</string>
+    <string name="composer_drafts_back">Voltar à sua publicação</string>
     <string name="composer_drafts_empty">Nenhum rascunho ainda. Feche um post que você começou para salvá-lo aqui.</string>
     <string name="composer_drafts_error">Não foi possível carregar seus rascunhos.</string>
     <string name="composer_drafts_retry">Tentar de novo</string>
@@ -144,4 +145,16 @@
     <string name="composer_drafts_blocked_list_rule">Respostas limitadas a uma lista</string>
     <string name="composer_drafts_blocked_unreadable">Não pode ser aberto aqui</string>
     <string name="composer_drafts_blocked_hint">Abra no app em que foi salvo.</string>
+
+    <plurals name="composer_draft_media_elsewhere">
+        <item quantity="one">%1$d imagem está em %2$s.</item>
+        <item quantity="other">%1$d imagens estão em %2$s.</item>
+    </plurals>
+    <string name="composer_draft_video_elsewhere">Há um vídeo em %1$s.</string>
+    <plurals name="composer_draft_media_gone">
+        <item quantity="one">%d imagem não está mais neste dispositivo.</item>
+        <item quantity="other">%d imagens não estão mais neste dispositivo.</item>
+    </plurals>
+    <string name="composer_draft_media_remove_one">Remover</string>
+    <string name="composer_draft_media_remove_many">Remover tudo</string>
 </resources>

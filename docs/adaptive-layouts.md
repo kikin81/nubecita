@@ -90,6 +90,44 @@ Compact width gate, with the scrim/card chrome the built-in lacks.
 | `MainShell` `sceneStrategies` wiring (registers the strategy on the inner `NavDisplay`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/MainShell.kt` |
 | Reference opt-in (one metadata tag) | `:feature:profile:impl` | `.../feature/profile/impl/di/EditProfileNavigationModule.kt` |
 
+## Dialogs and pickers inside a screen
+
+The scene strategy sizes a **route**. A confirmation or a picker opened from
+inside a screen is not a route, so it sizes itself. The rules:
+
+- **At most one layer above a route.** A route shown as the adaptive dialog is
+  already a floating card; a card on that card, with a third on top, reads as a
+  pile. Only a full-screen surface should carry more than one.
+- **A list that has actions of its own takes the card over** on wide windows:
+  it replaces the route's content inside the same card, with a top bar and a
+  way back, and adds no layer. On Compact it is a `ModalBottomSheet` over the
+  full-screen route. Compose Material 3 has no side sheet; don't hand-build one
+  to sit beside a 640dp card.
+- **Confirm a row's destructive action in the row.** The row turns into the
+  question and its two answers. The words take the space the buttons leave and
+  wrap, because the Spanish and Portuguese labels are wider.
+- **A sheet whose height changes while open skips its half-open state**
+  (`rememberModalBottomSheetState(skipPartiallyExpanded = true)`); otherwise it
+  ignores the first back press after the change.
+- **A confirmation dialog is as wide as its content**, never narrower than
+  280dp or wider than 560dp (M3's dialog bounds), at every window width. Don't
+  give its action row `fillMaxWidth`: a row that fills its width makes the card
+  take the widest size it is allowed.
+- **A simple picker** (one choice, no actions of its own) is a
+  `ModalBottomSheet` on Compact and a centered card capped at 480dp on wider
+  windows.
+- **On a wide window, a layer over the adaptive dialog is a `Popup`, not a
+  second `Dialog`** (a second `Dialog` paints a second scrim). A `Popup` hands
+  its content the whole window and paints no scrim, so the card carries its own
+  width bounds and its own shadow.
+- **Screenshot fixtures render the card without passing a width.** A fixture
+  that narrows the card itself can't see the card stretching.
+
+Reference implementations in `:feature:composer:impl`: `internal/DraftsPicker.kt`
+(a list that takes the card over, with in-row confirmation),
+`internal/ComposerDiscardDialog.kt` (confirmation dialog) and
+`internal/AudiencePicker.kt` (simple picker).
+
 ## List-detail pane scoping (`ListDetailSceneStrategy`)
 
 The same inner `NavDisplay` also hosts the tablet/foldable **list-detail** panes

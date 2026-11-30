@@ -111,6 +111,7 @@
     <string name="composer_draft_error_too_long">Esta publicación es demasiado larga para guardarla como borrador.</string>
 
     <string name="composer_drafts_action">Borradores</string>
+    <string name="composer_drafts_back">Volver a tu publicación</string>
     <string name="composer_drafts_empty">Aún no tienes borradores. Cierra una publicación que hayas empezado para guardarla aquí.</string>
     <string name="composer_drafts_error">No se pudieron cargar tus borradores.</string>
     <string name="composer_drafts_retry">Reintentar</string>
@@ -144,4 +145,16 @@
     <string name="composer_drafts_blocked_list_rule">Respuestas limitadas a una lista</string>
     <string name="composer_drafts_blocked_unreadable">No se puede abrir aquí</string>
     <string name="composer_drafts_blocked_hint">Ábrelo en la app donde lo guardaste.</string>
+
+    <plurals name="composer_draft_media_elsewhere">
+        <item quantity="one">%1$d imagen está en %2$s.</item>
+        <item quantity="other">%1$d imágenes están en %2$s.</item>
+    </plurals>
+    <string name="composer_draft_video_elsewhere">Hay un video en %1$s.</string>
+    <plurals name="composer_draft_media_gone">
+        <item quantity="one">%d imagen ya no está en este dispositivo.</item>
+        <item quantity="other">%d imágenes ya no están en este dispositivo.</item>
+    </plurals>
+    <string name="composer_draft_media_remove_one">Quitar</string>
+    <string name="composer_draft_media_remove_many">Quitar todo</string>
 </resources>
