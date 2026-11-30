@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795938897657,
+  "lastUpdate": 1796024847904,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -4711,6 +4711,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 586,
             "range": "+/- 1.2%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "721573109d3e2ab391e990e7d07d6f61891ec7b3",
+          "message": "ci(release): 1.388.3\n\n## [1.388.3](https://github.com/kikin81/nubecita/compare/v1.388.2...v1.388.3) (2026-11-27)\n\n### Bug Fixes\n\n* **deps:** update all non-major dependencies ([#1267](https://github.com/kikin81/nubecita/issues/1267)) ([0df7c8d](https://github.com/kikin81/nubecita/commit/0df7c8d306c2f3402e36fcf30e9b556988b51112))",
+          "timestamp": "2026-11-27T06:26:46Z",
+          "url": "https://github.com/kikin81/nubecita/commit/721573109d3e2ab391e990e7d07d6f61891ec7b3"
+        },
+        "date": 1796024844519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 25,
+            "range": "+/- 7.5%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 376,
+            "range": "+/- 1.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 113,
+            "range": "+/- 6.5%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1060.912,
+            "range": "+/- 3.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 950.128,
+            "range": "+/- 5.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 853.565,
+            "range": "+/- 19.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 763.715,
+            "range": "+/- 27.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 765,
+            "range": "+/- 1.5%",
             "unit": "frames"
           }
         ]
