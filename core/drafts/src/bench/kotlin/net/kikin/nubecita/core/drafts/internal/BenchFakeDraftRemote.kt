@@ -13,6 +13,7 @@ import io.github.kikin81.atproto.runtime.Cid
 import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Tid
 import io.github.kikin81.atproto.runtime.Uri
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -21,6 +22,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Offline stand-in for the drafts endpoints. It behaves like the server where
@@ -43,12 +45,20 @@ internal class BenchFakeDraftRemote
         override suspend fun list(
             cursor: String?,
             limit: Int,
-        ): DraftRemotePage =
-            mutex.withLock {
+        ): DraftRemotePage {
+            // A further page takes as long as a request does. The list's
+            // loading row is only laid out if the wait outlasts a frame, and
+            // the endless load-more loop needed that row to appear and go.
+            if (cursor != null) delay(NEXT_PAGE_DELAY)
+            return mutex.withLock {
                 val from = cursor?.toIntOrNull() ?: 0
                 val to = minOf(from + limit, drafts.size)
-                DraftRemotePage(drafts = drafts.subList(from.coerceAtMost(to), to).toList(), cursor = to.takeIf { it < drafts.size }?.toString())
+                // Always a cursor, even past the end, where the page is empty:
+                // the real server hands one back when there is nothing more,
+                // and a list that trusts a non-null cursor pages forever.
+                DraftRemotePage(drafts = drafts.subList(from.coerceAtMost(to), to).toList(), cursor = to.toString())
             }
+        }
 
         override suspend fun create(draft: Draft): String =
             mutex.withLock {
@@ -71,6 +81,10 @@ internal class BenchFakeDraftRemote
 
         override suspend fun delete(id: String) {
             mutex.withLock { drafts.removeAll { it.id.raw == id } }
+        }
+
+        private companion object {
+            val NEXT_PAGE_DELAY = 400.milliseconds
         }
 
         private fun seed(): List<DraftView> =

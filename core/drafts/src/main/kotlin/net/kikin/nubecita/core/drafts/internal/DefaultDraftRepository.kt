@@ -68,8 +68,15 @@ internal class DefaultDraftRepository
         override suspend fun getDrafts(cursor: String?): Result<DraftsPage> =
             draftResult("getDrafts") { did ->
                 val device = deviceIdentity.get()
-                val page = listPage(cursor)
-                trackListing(did = did, device = device, requested = cursor, page = page)
+                val listed = listPage(cursor)
+                val page = listed.page
+                if (listed.endIsProven) {
+                    trackListing(did = did, device = device, requested = cursor, page = page)
+                } else {
+                    // The paging stops here, but the listing may not be whole:
+                    // nothing may be swept on the strength of it.
+                    listing = null
+                }
                 DraftsPage(
                     drafts =
                         page.drafts
@@ -191,16 +198,44 @@ internal class DefaultDraftRepository
                 else -> false
             }
 
-        private suspend fun listPage(cursor: String?): DraftRemotePage =
-            remote.list(cursor = cursor, limit = DraftRepository.PAGE_SIZE).also { page ->
-                page.drafts.forEach { known[it.id.raw] = it.draft }
+        /**
+         * One page, with the server's cursor trusted only as far as it can be.
+         * The server hands back a cursor when nothing is left, so a non-null
+         * cursor alone doesn't mean there is more. Two answers end the paging,
+         * since a caller that pages until the cursor is null would otherwise
+         * never stop, but they don't prove the same thing:
+         *
+         * - An empty page: there is nothing after this cursor. The list is over.
+         * - Drafts again under a cursor that hasn't moved: the server is
+         *   repeating itself. Asking again is pointless, but there may be drafts
+         *   it never showed, so [ListedPage.endIsProven] is false.
+         */
+        private suspend fun listPage(cursor: String?): ListedPage {
+            val page = remote.list(cursor = cursor, limit = DraftRepository.PAGE_SIZE)
+            page.drafts.forEach { known[it.id.raw] = it.draft }
+            val repeated = page.drafts.isNotEmpty() && page.cursor != null && page.cursor == cursor
+            return when {
+                repeated -> ListedPage(page.copy(cursor = null), endIsProven = false)
+                page.drafts.isEmpty() -> ListedPage(page.copy(cursor = null), endIsProven = true)
+                else -> ListedPage(page, endIsProven = true)
             }
+        }
+
+        /**
+         * @property page The page, with its cursor null when the paging should stop.
+         * @property endIsProven False when the paging stopped without the server
+         *   showing that the list was over.
+         */
+        private class ListedPage(
+            val page: DraftRemotePage,
+            val endIsProven: Boolean,
+        )
 
         /** Reads the list from the start until [id] turns up or the list ends. */
         private suspend fun find(id: String): Draft? {
             var cursor: String? = null
             repeat(MAX_LOOKUP_PAGES) {
-                val page = listPage(cursor)
+                val page = listPage(cursor).page
                 page.drafts.firstOrNull { it.id.raw == id }?.let { return it.draft }
                 // A cursor that doesn't advance would loop forever.
                 if (page.cursor == null || page.cursor == cursor) {

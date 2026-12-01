@@ -77,10 +77,15 @@ internal class DraftsViewModel
                         .getDrafts(cursor = cursor)
                         .onSuccess { page ->
                             setState {
+                                val merged = (drafts + page.drafts).newestFirst()
                                 copy(
                                     status = DraftsLoadStatus.Idle,
-                                    drafts = (drafts + page.drafts).newestFirst(),
-                                    cursor = page.cursor,
+                                    drafts = merged,
+                                    // A page that brought nothing new is the end,
+                                    // whatever cursor came with it: a server that
+                                    // never returns a null cursor would otherwise
+                                    // be asked for the next page forever.
+                                    cursor = page.cursor.takeIf { merged.size > drafts.size },
                                 )
                             }
                         }.onFailure {
