@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796024851160,
+  "lastUpdate": 1796111547050,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -4781,6 +4781,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 765,
             "range": "+/- 1.5%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "09ead48145fd2a28ef1c4687dafe5dd8d4811b5c",
+          "message": "ci(release): 1.390.0\n\n## [1.390.0](https://github.com/kikin81/nubecita/compare/v1.389.1...v1.390.0) (2026-12-01)\n\n### Documentation\n\n* **openspec:** archive add-server-drafts ([#1293](https://github.com/kikin81/nubecita/issues/1293)) ([71b100f](https://github.com/kikin81/nubecita/commit/71b100f0f30cf7ea4d96283cdc9bdd31f507d396))\n\n### Features\n\n* **appfunctions:** expose post drafting and bookmarks to on-device agents ([#1283](https://github.com/kikin81/nubecita/issues/1283)) ([81696f9](https://github.com/kikin81/nubecita/commit/81696f9d96dacf5a6e3c19f44bd07a419a35da8b))",
+          "timestamp": "2026-12-01T04:46:14Z",
+          "url": "https://github.com/kikin81/nubecita/commit/09ead48145fd2a28ef1c4687dafe5dd8d4811b5c"
+        },
+        "date": 1796111546155,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 26,
+            "range": "+/- 12.2%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 361,
+            "range": "+/- 3%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 109,
+            "range": "+/- 29.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1247.297,
+            "range": "+/- 3.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1084.491,
+            "range": "+/- 11.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 743.702,
+            "range": "+/- 27.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1010.565,
+            "range": "+/- 29.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 755,
+            "range": "+/- 1.6%",
             "unit": "frames"
           }
         ]
