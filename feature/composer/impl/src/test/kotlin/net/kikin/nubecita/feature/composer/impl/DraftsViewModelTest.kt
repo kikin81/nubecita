@@ -150,6 +150,45 @@ class DraftsViewModelTest {
         }
 
     @Test
+    fun `a page that adds nothing new ends the list`() =
+        runTest {
+            val only = draft("a", day = 3)
+            coEvery { repository.getDrafts(null) } returns Result.success(page(only, cursor = "c1"))
+            // The same draft again under a fresh cursor: a server that will
+            // never say the list is over.
+            coEvery { repository.getDrafts("c1") } returns Result.success(page(only, cursor = "c2"))
+            val vm = DraftsViewModel(repository)
+            vm.handleEvent(DraftsEvent.Opened)
+
+            vm.handleEvent(DraftsEvent.LoadMore)
+
+            assertEquals(DraftsLoadStatus.Idle, vm.uiState.value.status)
+            assertEquals(
+                listOf("a"),
+                vm.uiState.value.drafts
+                    .map { it.id },
+            )
+            assertNull(vm.uiState.value.cursor)
+
+            vm.handleEvent(DraftsEvent.LoadMore)
+
+            coVerify(exactly = 0) { repository.getDrafts("c2") }
+        }
+
+    @Test
+    fun `an empty page ends the list`() =
+        runTest {
+            coEvery { repository.getDrafts(null) } returns Result.success(page(draft("a", day = 3), cursor = "c1"))
+            coEvery { repository.getDrafts("c1") } returns Result.success(page(cursor = "c2"))
+            val vm = DraftsViewModel(repository)
+            vm.handleEvent(DraftsEvent.Opened)
+
+            vm.handleEvent(DraftsEvent.LoadMore)
+
+            assertNull(vm.uiState.value.cursor)
+        }
+
+    @Test
     fun `LoadMore without a cursor or while loading does nothing`() =
         runTest {
             coEvery { repository.getDrafts(null) } returns Result.success(page(draft("a", day = 1), cursor = "c1"))

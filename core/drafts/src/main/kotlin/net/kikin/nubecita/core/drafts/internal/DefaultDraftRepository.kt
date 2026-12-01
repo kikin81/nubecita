@@ -191,10 +191,19 @@ internal class DefaultDraftRepository
                 else -> false
             }
 
-        private suspend fun listPage(cursor: String?): DraftRemotePage =
-            remote.list(cursor = cursor, limit = DraftRepository.PAGE_SIZE).also { page ->
-                page.drafts.forEach { known[it.id.raw] = it.draft }
-            }
+        /**
+         * One page, with the server's cursor trusted only as far as it can be.
+         * The server hands back a cursor when nothing is left, so a non-null
+         * cursor alone doesn't mean there is more: an empty page, or a cursor
+         * that hasn't moved, is the end of the list. Without this a caller that
+         * pages until the cursor is null never stops.
+         */
+        private suspend fun listPage(cursor: String?): DraftRemotePage {
+            val page = remote.list(cursor = cursor, limit = DraftRepository.PAGE_SIZE)
+            page.drafts.forEach { known[it.id.raw] = it.draft }
+            val ended = page.drafts.isEmpty() || page.cursor == cursor
+            return if (ended) page.copy(cursor = null) else page
+        }
 
         /** Reads the list from the start until [id] turns up or the list ends. */
         private suspend fun find(id: String): Draft? {

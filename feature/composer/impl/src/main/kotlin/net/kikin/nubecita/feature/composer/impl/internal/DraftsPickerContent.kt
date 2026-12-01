@@ -193,18 +193,23 @@ private fun DraftsList(
 ) {
     val listState = rememberLazyListState()
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
-    val draftCount = state.drafts.size
-    // Reads what is actually laid out, not what is composed: a lazy list
-    // composes rows ahead of the viewport, so an effect inside the last row
-    // would fire before anyone scrolled to it.
-    LaunchedEffect(listState, draftCount, state.cursor) {
-        if (state.cursor == null) return@LaunchedEffect
-        snapshotFlow {
-            listState.layoutInfo.visibleItemsInfo
-                .lastOrNull()
-                ?.index
-        }.distinctUntilChanged()
-            .filter { last -> last != null && last >= draftCount - 1 }
+    val lastDraftId = state.drafts.lastOrNull()?.id
+    // Asks for the next page while the last draft is on screen. It watches that
+    // draft by its key, not the last visible index: the loading row under the
+    // list changes the last index when it appears and again when it goes, and
+    // an index-based trigger read each of those as "reached the end", so every
+    // finished request started the next one. Keyed on the last draft and the
+    // cursor, it fires again only when a page really added drafts; a failed
+    // page is retried when the last draft is scrolled back into view.
+    //
+    // It reads what is laid out, not what is composed: a lazy list composes
+    // rows ahead of the viewport, so an effect inside the last row would fire
+    // before anyone scrolled to it.
+    LaunchedEffect(listState, lastDraftId, state.cursor) {
+        if (state.cursor == null || lastDraftId == null) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == lastDraftId } }
+            .distinctUntilChanged()
+            .filter { it }
             .collect { currentOnLoadMore() }
     }
     LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {

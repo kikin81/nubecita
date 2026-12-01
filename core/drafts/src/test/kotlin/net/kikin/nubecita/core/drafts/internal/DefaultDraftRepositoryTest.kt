@@ -70,6 +70,40 @@ internal class DefaultDraftRepositoryTest {
         }
 
     @Test
+    fun `an empty page ends the list even when it carries a cursor`() =
+        runTest {
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.cursorAtEnd = true
+            val repo = repo()
+
+            val first = repo.getDrafts(cursor = null).getOrThrow()
+            // One draft and a cursor: nothing says yet that this was the last page.
+            assertEquals("1", first.cursor)
+
+            val second = repo.getDrafts(first.cursor).getOrThrow()
+
+            assertEquals(emptyList<String>(), second.drafts.map { it.id })
+            assertEquals(null, second.cursor)
+            // The end of the list is the end of the listing too, so the sweep runs.
+            assertEquals(listOf("sweep[a.jpg]"), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
+    fun `a cursor that does not advance ends the list`() =
+        runTest {
+            remote.seed("d1", "one")
+            remote.stuckCursor = "same"
+            val repo = repo()
+
+            val first = repo.getDrafts(cursor = null).getOrThrow()
+            assertEquals("same", first.cursor)
+
+            val second = repo.getDrafts(first.cursor).getOrThrow()
+
+            assertEquals(null, second.cursor)
+        }
+
+    @Test
     fun `a first save creates and returns the new id`() =
         runTest {
             val id = repo().save(content("hello")).getOrThrow()
@@ -928,6 +962,12 @@ internal class FakeDraftRemote : DraftRemote {
     val updated = mutableListOf<Pair<String, Draft>>()
     var pageSize = 100
 
+    /** Hand back a cursor even when nothing is left, the way the real server does. */
+    var cursorAtEnd = false
+
+    /** When set, every page is the whole list with this cursor: a server that ignores the cursor. */
+    var stuckCursor: String? = null
+
     /** Thrown by the next call, whatever it is. */
     var failNext: Throwable? = null
 
@@ -953,9 +993,13 @@ internal class FakeDraftRemote : DraftRemote {
     ): DraftRemotePage {
         calls += "list($cursor,$limit)"
         maybeFail("list")
+        stuckCursor?.let { return DraftRemotePage(drafts = drafts.toList(), cursor = it) }
         val from = cursor?.toInt() ?: 0
         val to = minOf(from + pageSize, drafts.size)
-        return DraftRemotePage(drafts = drafts.subList(from, to).toList(), cursor = to.takeIf { it < drafts.size }?.toString())
+        return DraftRemotePage(
+            drafts = drafts.subList(from, to).toList(),
+            cursor = to.takeIf { cursorAtEnd || it < drafts.size }?.toString(),
+        )
     }
 
     override suspend fun create(draft: Draft): String {
