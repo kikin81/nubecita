@@ -715,8 +715,27 @@ class AnalyticsModelTest {
         val event = FeedCatchUpExhausted(FeedType.Following, postsFetched = 249)
 
         assertEquals("feed_catch_up_exhausted", event.name)
+        // A string, not a number: GA4 custom dimensions are text-only, and a
+        // numeric param reads as `(not set)` on every event (nubecita-4uw6).
         assertEquals(
-            mapOf("feed_type" to AnalyticsValue.Str("following"), "posts_fetched" to AnalyticsValue.LongVal(249L)),
+            mapOf("feed_type" to Str("following"), "posts_fetched" to Str("249")),
+            event.params,
+        )
+    }
+
+    @Test
+    fun `api_error carries the endpoint, the error code and the status as text`() {
+        val event = ApiError(endpoint = "app.bsky.feed.getFeed", errorCode = "UpstreamFailure", status = 502)
+
+        assertEquals("api_error", event.name)
+        // `status` is a registered GA4 dimension, so it goes out as a string
+        // for the same reason `posts_fetched` does.
+        assertEquals(
+            mapOf(
+                "endpoint" to Str("app.bsky.feed.getFeed"),
+                "error_code" to Str("UpstreamFailure"),
+                "status" to Str("502"),
+            ),
             event.params,
         )
     }

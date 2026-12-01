@@ -64,8 +64,8 @@ change):
 | pip outcome | `customEvent:pip_outcome` |
 | api_error endpoint (XRPC NSID) | `customEvent:endpoint` |
 | api_error code · video_playback_error code | `customEvent:error_code` (string for api_error, number for video) |
-| api_error HTTP status | `customEvent:status` |
-| feed_catch_up_exhausted entries written | `customEvent:posts_fetched` (shown as "Catch Up Posts Fetched"; registered 2026-11-10, no backfill) |
+| api_error HTTP status | `customEvent:status` (`(not set)` on builds before nubecita-4uw6, which sent it as a number — split by `appVersion` and infer 5xx from `error_code` for those) |
+| feed_catch_up_exhausted entries written | `customEvent:posts_fetched` (shown as "Catch Up Posts Fetched"; registered 2026-11-10, no backfill; `(not set)` on builds before nubecita-4uw6 for the same reason) |
 | translate_* source · target language | `customEvent:source_language` · `customEvent:target_language` |
 | translate_post on-device model state | `customEvent:model_state` |
 | translation_model_download result | `customEvent:outcome` |

@@ -960,6 +960,10 @@ data class TokenRefresh(
  * a jump in one [errorCode] is how a regression like the atproto 9.15.0 nonce
  * race (failed requests on every cold start) becomes visible. Carries no
  * message text or user content.
+ *
+ * [status] goes out as a string. GA4 custom dimensions are text-only, and as a
+ * number it read `(not set)` on every event, so the 4xx / 5xx split had to be
+ * guessed from [errorCode] (nubecita-4uw6).
  */
 data class ApiError(
     val endpoint: String,
@@ -971,7 +975,7 @@ data class ApiError(
         mapOf(
             "endpoint" to Str(endpoint.take(MAX_API_ERROR_VALUE_LENGTH)),
             "error_code" to Str(errorCode.take(MAX_API_ERROR_VALUE_LENGTH)),
-            "status" to LongVal(status.toLong()),
+            "status" to Str(status.toString()),
         )
 }
 
@@ -1457,6 +1461,10 @@ data class ReviewRequested(
  * How often this happens decides whether an on-demand "load the missing
  * posts" fill is worth building (nubecita-2xk0). [postsFetched] is how many
  * entries the completed fill wrote — at most the budget.
+ *
+ * It goes out as a string: GA4 custom dimensions are text-only, and as a number
+ * it read `(not set)` on every event (nubecita-4uw6). The value is the budget
+ * on almost every event, so the exact count costs the dimension no cardinality.
  */
 data class FeedCatchUpExhausted(
     val feedType: FeedType,
@@ -1466,6 +1474,6 @@ data class FeedCatchUpExhausted(
     override val params: Map<String, AnalyticsValue> =
         mapOf(
             "feed_type" to Str(feedType.wire),
-            "posts_fetched" to LongVal(postsFetched.toLong()),
+            "posts_fetched" to Str(postsFetched.toString()),
         )
 }
