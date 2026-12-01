@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app-level description on-device agents read before any single function's. -->
+<!--
+    The app-level description on-device agents read before any single function's.
+
+    Three attributes, because two readers want different names:
+    - instructions: what androidx.appfunctions 1.0.0 reads and gives to agents.
+    - description: the name instructions had before 1.0.0-beta01. Play's upload
+      check still asks for it and refuses the bundle without it, so it repeats
+      instructions word for word.
+    - displayDescription: the short text a person sees. Play asks for it too.
+    AppMetadataXmlTest fails if any of them goes missing.
+-->
 <AppFunctionAppMetadata
     xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
-    appfn:instructions="Nubecita is a client for the Bluesky social network. It prepares posts, replies and quote posts for the user to review and send, saves posts to the user's bookmarks, and lists bookmarked posts. A post is identified by its bsky.app link or its AT URI; the postUri of a listed post can be passed to any function that takes a post. A prepared post is only sent after the user confirms it in Nubecita. Every function needs a Bluesky account signed in to Nubecita." />
+    appfn:instructions="Nubecita is a client for the Bluesky social network. It prepares posts, replies and quote posts for the user to review and send, saves posts to the user's bookmarks, and lists bookmarked posts. A post is identified by its bsky.app link or its AT URI; the postUri of a listed post can be passed to any function that takes a post. A prepared post is only sent after the user confirms it in Nubecita. Every function needs a Bluesky account signed in to Nubecita."
+    appfn:description="Nubecita is a client for the Bluesky social network. It prepares posts, replies and quote posts for the user to review and send, saves posts to the user's bookmarks, and lists bookmarked posts. A post is identified by its bsky.app link or its AT URI; the postUri of a listed post can be passed to any function that takes a post. A prepared post is only sent after the user confirms it in Nubecita. Every function needs a Bluesky account signed in to Nubecita."
+    appfn:displayDescription="@string/app_functions_display_description" />
