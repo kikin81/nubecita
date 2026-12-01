@@ -104,6 +104,23 @@ internal class DefaultDraftRepositoryTest {
         }
 
     @Test
+    fun `a repeated page stops the paging but is no proof the listing is whole`() =
+        runTest {
+            // The server answers every request with the same page and the same
+            // cursor. There may be drafts it never showed, so nothing may be
+            // swept on the strength of it.
+            remote.seed("d1", ourDraft("a.jpg"))
+            remote.stuckCursor = "same"
+            val repo = repo()
+
+            val first = repo.getDrafts(cursor = null).getOrThrow()
+            val second = repo.getDrafts(first.cursor).getOrThrow()
+
+            assertEquals(null, second.cursor)
+            assertEquals(emptyList<String>(), images.calls.filter { it.startsWith("sweep") })
+        }
+
+    @Test
     fun `a first save creates and returns the new id`() =
         runTest {
             val id = repo().save(content("hello")).getOrThrow()
