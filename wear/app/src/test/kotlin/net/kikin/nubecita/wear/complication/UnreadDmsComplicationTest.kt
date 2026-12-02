@@ -24,6 +24,12 @@ class UnreadDmsComplicationTest {
     }
 
     @Test
+    fun before_dms_sync_the_slot_shows_a_placeholder_instead_of_going_empty() {
+        assertEquals(NOT_SYNCED_LABEL, unreadDmsLabel(null))
+        assertEquals(R.drawable.ic_messages, unreadDmsIcon(null))
+    }
+
+    @Test
     fun the_icon_shows_an_unread_dot_only_when_something_is_unread() {
         assertEquals(R.drawable.ic_messages, unreadDmsIcon(0))
         assertEquals(R.drawable.ic_messages_unread, unreadDmsIcon(1))

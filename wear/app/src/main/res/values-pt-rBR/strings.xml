@@ -84,6 +84,7 @@
     </string-array>
     <string name="wear_complication_unread_dms_label">Mensagens não lidas</string>
     <string name="wear_complication_no_unread_dms">Nenhuma mensagem não lida</string>
+    <string name="wear_complication_dms_not_synced">Abra o Nubecita para ver suas mensagens</string>
     <plurals name="wear_complication_unread_dms">
         <item quantity="one">%1$d mensagem não lida</item>
         <item quantity="many">%1$d mensagens não lidas</item>

@@ -45,6 +45,10 @@
             Unread-DMs complication (W5). Push-only: UPDATE_PERIOD_SECONDS=0, so
             the system never polls it; the app requests an update when synced
             DMs change. Only the system may bind it.
+
+            SUPPORTED_TYPES takes the wire names, not ComplicationType's:
+            MONOCHROMATIC_IMAGE is ICON. An unknown name is dropped by the
+            system, so the slot types it stands for never offer this source.
         -->
         <service
             android:name=".complication.UnreadDmsComplicationService"
@@ -57,7 +61,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.support.wearable.complications.SUPPORTED_TYPES"
-                android:value="SHORT_TEXT,MONOCHROMATIC_IMAGE,SMALL_IMAGE" />
+                android:value="SHORT_TEXT,ICON,SMALL_IMAGE" />
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="0" />
