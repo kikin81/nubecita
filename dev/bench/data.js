@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796111549900,
+  "lastUpdate": 1796198081956,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -4851,6 +4851,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 755,
             "range": "+/- 1.6%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "943a73afc9ad9e2607c9ec7db0faf0b4354d7f1a",
+          "message": "docs(appfunctions): design unbookmarkPost, saveDraft and listDrafts (#1298)\n\n* docs(appfunctions): design unbookmarkPost, saveDraft and listDrafts\n\nSuperpowers design and plan plus the OpenSpec change for three more\nAppFunctions: remove a bookmark without loading the post, save a post\nas a new draft, and list the account's drafts.\n\nRefs: nubecita-ixc5\n\n* docs(appfunctions): fix return types and bench coverage in the design\n\nsaveDraft and listDrafts return the serializable SavedBlueskyDraft and\nBlueskyDraftsPage, not repository models. The bench drafts fake seeds\ndrafts and keeps new ones, so the bench pass covers listing and reading\nback a saved draft; only unbookmark and server behaviour need a real\naccount.\n\nRefs: nubecita-ixc5",
+          "timestamp": "2026-12-02T04:33:46Z",
+          "url": "https://github.com/kikin81/nubecita/commit/943a73afc9ad9e2607c9ec7db0faf0b4354d7f1a"
+        },
+        "date": 1796198077896,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 25,
+            "range": "+/- 7.4%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 364,
+            "range": "+/- 3.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 40,
+            "range": "+/- 66.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1413.591,
+            "range": "+/- 5.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1247.611,
+            "range": "+/- 5.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1146.802,
+            "range": "+/- 15.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1027.325,
+            "range": "+/- 24.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 700,
+            "range": "+/- 1.3%",
             "unit": "frames"
           }
         ]
