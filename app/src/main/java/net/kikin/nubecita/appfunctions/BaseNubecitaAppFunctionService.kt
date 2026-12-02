@@ -74,6 +74,17 @@ abstract class BaseNubecitaAppFunctionService : AppFunctionService() {
     suspend fun bookmarkPost(postUri: String): BlueskyPost = reported { functions.bookmarkPost(postUri).toBlueskyPost() }
 
     /**
+     * Removes a Bluesky post from the signed-in user's bookmarks.
+     *
+     * @param postUri The post to remove: its bsky.app link, such as
+     *   `https://bsky.app/profile/alice.bsky.social/post/3kxyz`, or its AT
+     *   URI.
+     * @return The AT URI of the post that was removed from the bookmarks.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun unbookmarkPost(postUri: String): String = reported { functions.unbookmarkPost(postUri) }
+
+    /**
      * Lists the posts the signed-in user has bookmarked on Bluesky, newest first.
      *
      * @param cursor The `nextCursor` of the previous page. If omitted, returns
