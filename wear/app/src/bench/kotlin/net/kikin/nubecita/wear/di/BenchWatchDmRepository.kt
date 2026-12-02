@@ -48,7 +48,13 @@ internal class BenchWatchDmRepository
             )
 
         // Never synced: no header and no conversations. Synced but empty: a header with none.
-        private fun synced(scenario: BenchScenario) = scenario != BenchScenario.DmsNotSynced
+        // Like the real store: signing out clears DMs, and without the phone app (or on an
+        // iPhone) they never arrive, so the complication and widget see no count there either.
+        private fun synced(scenario: BenchScenario) =
+            scenario != BenchScenario.DmsNotSynced &&
+                scenario != BenchScenario.SignedOut &&
+                scenario != BenchScenario.PhoneAppMissing &&
+                scenario != BenchScenario.IPhone
 
         private fun visible(scenario: BenchScenario) = synced(scenario) && scenario != BenchScenario.NoConversations
 

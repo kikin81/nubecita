@@ -1,0 +1,61 @@
+<journey name="Wear - Unread Messages Complication">
+  <description>
+    Verifies the "Unread messages" complication on a watch face. In every state it shows the
+    Messages icon and opens Nubecita on the conversation list when tapped. It is never an empty
+    slot, and tapping it always opens the app. When messages have synced it shows the unread
+    count. When they have not (a watch used without its phone, signed out, no phone app, or
+    message checking off on the phone) it shows "--", and the app explains what is missing.
+
+    This journey exists because Play rejected version 1.388.1 (Wear App Quality: "Complication
+    doesn't do what is intended", on Galaxy Watch 8). Play reviews the watch app without the
+    phone app signed in. The complication then answered with no data, an empty slot that
+    ignored taps.
+
+    Run it twice with the bench build: on Wear_OS_Large_Round, and on Wear_OS_6_Large_Round,
+    the Wear OS version a Galaxy Watch 8 runs. Use a watch face with at least one complication
+    slot that takes short text, such as the emulator's default face. Install the build with
+    Play as the installer of record, or the picker leaves Nubecita out; docs/wear-testing.md
+    has that command and the steps that add the complication. A bench scenario stays for the life of the process,
+    and the complication updates when the scenario changes, so launching with a scenario and
+    then going back to the watch face shows that scenario on the complication.
+  </description>
+  <actions>
+    <action>Launch Nubecita on the watch with the bench scenario "default", then go back until the app closes</action>
+    <action>Long-press the watch face, open its editor, choose a complication slot that takes short text, and pick Nubecita's "Unread messages"</action>
+    <action>Go back to the watch face</action>
+    <action>Verify that the complication shows the Messages icon with an unread dot and the count "2"</action>
+    <action>Tap the complication</action>
+    <action>Verify that Nubecita opens on the conversation list titled "Messages"</action>
+    <action>Swipe right from the left edge of the screen to go back</action>
+    <action>Verify that the landing screen is shown</action>
+    <action>Swipe right from the left edge of the screen to go back</action>
+    <action>Verify that the watch face is shown with the complication still showing "2"</action>
+    <action>Launch Nubecita on the watch with the bench scenario "no_conversations", then go back until the app closes</action>
+    <action>Verify that the complication shows the Messages icon without an unread dot and the count "0"</action>
+    <action>Launch Nubecita on the watch with the bench scenario "dms_not_synced", then go back until the app closes</action>
+    <action>Verify that the complication shows the Messages icon with "--", and that the slot is not empty</action>
+    <action>Tap the complication</action>
+    <action>Verify that Nubecita opens on the Messages screen explaining that messages show up after Nubecita on the phone checks for new ones</action>
+    <action>Go back until the app closes</action>
+    <action>Launch Nubecita on the watch with the bench scenario "signed_out", then go back until the app closes</action>
+    <action>Verify that the complication shows the Messages icon with "--", no count from before, and that the slot is not empty</action>
+    <action>Tap the complication</action>
+    <action>Verify that Nubecita opens on "Sign in on your phone" with an "Open on phone" button</action>
+    <action>Go back until the app closes</action>
+    <action>Launch Nubecita on the watch with the bench scenario "phone_app_missing", then go back until the app closes</action>
+    <action>Verify that the complication shows the Messages icon with "--", and that the slot is not empty</action>
+    <action>Tap the complication</action>
+    <action>Verify that Nubecita opens on "Get Nubecita on your phone" with an "Install on phone" button</action>
+    <action>Go back until the app closes</action>
+    <action>Long-press the watch face, open its editor, and move "Unread messages" to a slot that takes only an icon, if the face has one</action>
+    <action>Go back to the watch face</action>
+    <action>Verify that the slot shows the Messages icon and is not empty</action>
+    <action>Tap the complication</action>
+    <action>Verify that Nubecita opens on "Get Nubecita on your phone"</action>
+    <action>Go back until the app closes</action>
+    <action>Long-press the watch face, open its editor, and open the complication picker for any slot that takes short text</action>
+    <action>Verify that "Unread messages" appears in the list, from Nubecita, with the Messages icon</action>
+    <action>Pick "Unread messages"</action>
+    <action>Verify that the editor's slot shows the preview: the Messages icon with an unread dot and the count "3"</action>
+  </actions>
+</journey>

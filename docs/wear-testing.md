@@ -215,6 +215,41 @@ adb -s emulator-5554 shell input swipe 400 227 60 227 200
 `android run --type=WEAR_WIDGET` between journey steps: it reinstalls the app,
 which restarts the process and drops the bench scenario.
 
+### The unread-messages complication
+
+The complication picker lists only apps that Play installed, so a plain
+`adb install` leaves **Unread messages** out of it on Wear OS 6 and 7. Install
+with Play as the installer of record instead:
+
+```bash
+adb -s emulator-5554 install -r -i com.android.vending wear/app/build/outputs/apk/bench/debug/app-bench-debug.apk
+```
+
+Then add it from the watch face's own editor: long-press the watch face, tap the
+edit (pencil) button, swipe to the complications page, tap a slot that takes
+short text and pick **Unread messages · Nubecita**. Scroll the picker with the
+crown (`rotaryencoder`, above): a swipe can land as a tap and fill the slot
+with whatever is under it. The picker shows only the Messages icon; the
+editor's slot then shows the preview, the dotted icon and `3`. The complication
+stays on that face until you remove it or switch faces, so add it once per
+emulator.
+
+The Wear OS 7 images ship only declarative faces (Offhand has two short-text
+slots, Perfunctory one clear of the hands). The Wear OS 6 image's Utility face
+has three slots. An analog hand can cover a slot for minutes; when it does,
+read the slot on Perfunctory.
+
+The complication renders from the same bench fakes as the app, and a launch
+with `--es scenario X` pushes an update to it, so go back to the watch face to
+see scenario `X` on it.
+
+Before messages sync it must still show the Messages icon (with `--` in a
+short-text slot) and open the app when tapped. It must never show an empty slot.
+Play reviews the watch app on its own, without the phone app signed in, and
+rejected 1.388.1 because an empty, untappable slot "doesn't do what is
+intended". Check `signed_out`, `phone_app_missing` and `dms_not_synced`
+on both `Wear_OS_Large_Round` and `Wear_OS_6_Large_Round`.
+
 ## Journeys
 
 `wear/app/src/journeysTest/` holds the regression journeys, in the same format
@@ -229,6 +264,7 @@ as `app/src/journeysTest/`. Each is a list of plain-language steps that an agent
 | `wear_messages_quick_reply` | Conversation list, thread, quick reply, typed reply, reaction, failed send. |
 | `wear_new_post_keyboard` | Typing, reviewing, changing and posting; a failed post; posting unavailable. |
 | `wear_launcher_widget_deeplinks` | The widget's three targets and the back stack each one starts. |
+| `wear_complication_unread_dms` | The complication's count, its "--" before messages sync, and its tap in every state. Run on Wear OS 6 too. |
 | `wear_swipe_dismiss_back_stack` | What back returns to from every screen. |
 | `wear_state_retention_screen_off` | Screen off, watch face, background process kill, widget then launcher. |
 | `wear_gate_states` | Every "nothing to show yet" state. |
@@ -255,8 +291,12 @@ A change under `wear/`, `core/wear-contract/` or `core/wear-sync/` is done when:
 2. **The journeys that cover it pass**, or fail only on steps that already
    have a bd bug. Navigation, launch-intent and back-stack changes run
    `wear_swipe_dismiss_back_stack`, `wear_state_retention_screen_off` and
-   `wear_launcher_widget_deeplinks`. A new screen or flow adds or extends a
-   journey in the same pull request.
+   `wear_launcher_widget_deeplinks`. Changes to the complication, the
+   launcher widget, sign-in or DM sync run `wear_complication_unread_dms` and
+   `wear_launcher_widget_deeplinks` on both `Wear_OS_Large_Round` and
+   `Wear_OS_6_Large_Round`, in the signed-out and never-synced scenarios too,
+   because that is how Play's reviewers first see the watch app. A new screen
+   or flow adds or extends a journey in the same pull request.
 3. **Layout changes were checked at the edges**: on `Wear_OS_Small_Round`, at
    font scale 1.3, and in `es-419` or `pt-BR`, whichever has the longest
    strings for the screen. Nothing is cut by the round edge or sits under the
