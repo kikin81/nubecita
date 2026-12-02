@@ -91,6 +91,21 @@ internal class NubecitaAppFunctions
             return resolved
         }
 
+        /**
+         * Removes [post] from the bookmarks and returns its canonical URI.
+         *
+         * The post is never loaded: `deleteBookmark` needs only the URI, and a
+         * bookmark to a post deleted since must stay removable.
+         */
+        suspend fun unbookmarkPost(post: String): String {
+            requireSignedIn()
+            val uri = canonicalPostUri(requirePostUri(post, "postUri"))
+            bookmarkRepository
+                .unbookmark(StrongRef(uri = AtUri(uri), cid = Cid(UNREAD_CID)))
+                .getOrElse { throw AppFunctionFailure.Failed("Couldn't remove the bookmark from Bluesky.") }
+            return uri
+        }
+
         suspend fun listBookmarkedPosts(cursor: String?): BookmarksPage {
             requireSignedIn()
             return bookmarkRepository
@@ -155,5 +170,8 @@ internal class NubecitaAppFunctions
         private companion object {
             const val HTTP_BAD_REQUEST = 400
             const val HTTP_NOT_FOUND = 404
+
+            // BookmarkRepository.unbookmark takes a StrongRef but sends only its URI.
+            const val UNREAD_CID = "unused"
         }
     }

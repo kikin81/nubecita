@@ -184,6 +184,59 @@ class NubecitaAppFunctionsTest {
             assertEquals("Couldn't save the bookmark to Bluesky.", failure.message)
         }
 
+    // --- unbookmarkPost ---
+
+    @Test
+    fun unbookmarkPostWithADidUriRemovesTheBookmarkWithoutLoadingThePost() =
+        runTest {
+            // A bookmark to a deleted post must stay removable, so the post is never read.
+            coEvery { bookmarkRepository.unbookmark(any()) } returns Result.success(Unit)
+
+            assertEquals(didUri, functions.unbookmarkPost(didUri))
+
+            coVerify { bookmarkRepository.unbookmark(match { it.uri == AtUri(didUri) }) }
+            coVerify(exactly = 0) { postRepository.getPost(any()) }
+            coVerify(exactly = 0) { postThreadRepository.getPostThread(any()) }
+        }
+
+    @Test
+    fun unbookmarkPostResolvesAHandleBasedLinkFirst() =
+        runTest {
+            coEvery { postThreadRepository.getPostThread(handleUri) } returns
+                Result.success(persistentListOf(ThreadItem.Focus(post)))
+            coEvery { bookmarkRepository.unbookmark(any()) } returns Result.success(Unit)
+
+            assertEquals(didUri, functions.unbookmarkPost(webLink))
+
+            coVerify { bookmarkRepository.unbookmark(match { it.uri == AtUri(didUri) }) }
+        }
+
+    @Test
+    fun unbookmarkPostReportsAHandleBasedLinkThatDoesNotExist() =
+        runTest {
+            coEvery { postThreadRepository.getPostThread(handleUri) } returns
+                Result.failure(XrpcError(errorName = "NotFound", errorMessage = "Post not found", status = 400))
+
+            assertThrows<AppFunctionFailure.PostNotFound> { functions.unbookmarkPost(webLink) }
+            coVerify(exactly = 0) { bookmarkRepository.unbookmark(any()) }
+        }
+
+    @Test
+    fun unbookmarkPostRejectsSomethingThatIsNotAPost() =
+        runTest {
+            assertThrows<AppFunctionFailure.InvalidArgument> { functions.unbookmarkPost("hello") }
+        }
+
+    @Test
+    fun unbookmarkPostReportsAFailedRemoval() =
+        runTest {
+            coEvery { bookmarkRepository.unbookmark(any()) } returns Result.failure(IOException("offline"))
+
+            val failure = assertThrows<AppFunctionFailure.Failed> { functions.unbookmarkPost(didUri) }
+
+            assertEquals("Couldn't remove the bookmark from Bluesky.", failure.message)
+        }
+
     // --- listBookmarkedPosts ---
 
     @Test
@@ -212,6 +265,7 @@ class NubecitaAppFunctionsTest {
 
             assertThrows<AppFunctionFailure.SignedOut> { functions.preparePost("hello", null, null) }
             assertThrows<AppFunctionFailure.SignedOut> { functions.bookmarkPost(didUri) }
+            assertThrows<AppFunctionFailure.SignedOut> { functions.unbookmarkPost(didUri) }
             assertThrows<AppFunctionFailure.SignedOut> { functions.listBookmarkedPosts(null) }
             coVerify(exactly = 0) { bookmarkRepository.bookmark(any()) }
             coVerify(exactly = 0) { bookmarkRepository.getBookmarks(any()) }

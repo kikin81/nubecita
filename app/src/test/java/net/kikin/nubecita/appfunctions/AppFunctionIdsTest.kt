@@ -14,6 +14,7 @@ class AppFunctionIdsTest {
         val service = "net.kikin.nubecita.appfunctions.BaseNubecitaAppFunctionService"
         assertEquals("$service#prepareBlueskyPost", NubecitaAppFunctionService.FUNCTION_ID_PREPARE_BLUESKY_POST)
         assertEquals("$service#bookmarkPost", NubecitaAppFunctionService.FUNCTION_ID_BOOKMARK_POST)
+        assertEquals("$service#unbookmarkPost", NubecitaAppFunctionService.FUNCTION_ID_UNBOOKMARK_POST)
         assertEquals("$service#listBookmarkedPosts", NubecitaAppFunctionService.FUNCTION_ID_LIST_BOOKMARKED_POSTS)
     }
 
@@ -23,6 +24,7 @@ class AppFunctionIdsTest {
             setOf(
                 NubecitaAppFunctionService.FUNCTION_ID_PREPARE_BLUESKY_POST,
                 NubecitaAppFunctionService.FUNCTION_ID_BOOKMARK_POST,
+                NubecitaAppFunctionService.FUNCTION_ID_UNBOOKMARK_POST,
                 NubecitaAppFunctionService.FUNCTION_ID_LIST_BOOKMARKED_POSTS,
             ),
             AppFunctionAvailabilityGate.FUNCTION_IDS.toSet(),

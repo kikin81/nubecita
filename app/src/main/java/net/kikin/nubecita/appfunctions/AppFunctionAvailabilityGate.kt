@@ -92,6 +92,7 @@ internal class AppFunctionAvailabilityGate
                 listOf(
                     "$SERVICE#prepareBlueskyPost",
                     "$SERVICE#bookmarkPost",
+                    "$SERVICE#unbookmarkPost",
                     "$SERVICE#listBookmarkedPosts",
                 )
         }

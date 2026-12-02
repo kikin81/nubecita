@@ -45,5 +45,5 @@
     <string name="keyboard_shortcut_skip_back">Skip back 10 seconds</string>
     <string name="keyboard_shortcut_skip_forward">Skip forward 10 seconds</string>
     <string name="keyboard_shortcut_mute">Mute or unmute</string>
-    <string name="app_functions_display_description">Prepare posts, replies and quote posts for you to review and send, save posts to your bookmarks, and list your bookmarks.</string>
+    <string name="app_functions_display_description">Prepare posts, replies and quote posts for you to review and send, save posts to your bookmarks, remove them, and list your bookmarks.</string>
 </resources>
