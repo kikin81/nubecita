@@ -94,14 +94,17 @@ internal class NubecitaAppFunctions
         /**
          * Removes [post] from the bookmarks and returns its canonical URI.
          *
-         * The post is never loaded: `deleteBookmark` needs only the URI, and a
-         * bookmark to a post deleted since must stay removable.
+         * `deleteBookmark` needs only the URI, so a post named by DID is never
+         * loaded and its bookmark stays removable after the post is deleted. A
+         * `bsky.app` link names the author by handle and is resolved through
+         * the post's thread, so removing a deleted post's bookmark that way
+         * fails as not found.
          */
         suspend fun unbookmarkPost(post: String): String {
             requireSignedIn()
             val uri = canonicalPostUri(requirePostUri(post, "postUri"))
             bookmarkRepository
-                .unbookmark(StrongRef(uri = AtUri(uri), cid = Cid(UNREAD_CID)))
+                .unbookmark(StrongRef(uri = AtUri(uri), cid = Cid(UNUSED_CID)))
                 .getOrElse { throw AppFunctionFailure.Failed("Couldn't remove the bookmark from Bluesky.") }
             return uri
         }
@@ -172,6 +175,6 @@ internal class NubecitaAppFunctions
             const val HTTP_NOT_FOUND = 404
 
             // BookmarkRepository.unbookmark takes a StrongRef but sends only its URI.
-            const val UNREAD_CID = "unused"
+            const val UNUSED_CID = "unused"
         }
     }
