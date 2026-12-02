@@ -94,6 +94,8 @@ internal class AppFunctionAvailabilityGate
                     "$SERVICE#bookmarkPost",
                     "$SERVICE#unbookmarkPost",
                     "$SERVICE#listBookmarkedPosts",
+                    "$SERVICE#saveDraft",
+                    "$SERVICE#listDrafts",
                 )
         }
     }

@@ -38,5 +38,5 @@
     <string name="keyboard_shortcut_skip_back">Voltar 10 segundos</string>
     <string name="keyboard_shortcut_skip_forward">Avançar 10 segundos</string>
     <string name="keyboard_shortcut_mute">Ativar ou desativar som</string>
-    <string name="app_functions_display_description">Prepara posts, respostas e citações para você revisar e enviar, salva posts nos seus salvos, remove-os e lista os seus salvos.</string>
+    <string name="app_functions_display_description">Prepara posts, respostas e citações para você revisar e enviar, salva posts nos seus salvos, remove-os, lista os seus salvos e salva posts como rascunhos.</string>
 </resources>

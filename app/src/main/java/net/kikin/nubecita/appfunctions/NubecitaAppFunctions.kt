@@ -8,6 +8,11 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.bookmarks.BookmarkRepository
 import net.kikin.nubecita.core.bookmarks.BookmarksPage
+import net.kikin.nubecita.core.drafts.DraftContent
+import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftRepository
+import net.kikin.nubecita.core.drafts.DraftsPage
+import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posts.PostNotFoundException
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.posts.PostThreadRepository
@@ -55,6 +60,7 @@ internal class NubecitaAppFunctions
     @Inject
     constructor(
         private val bookmarkRepository: BookmarkRepository,
+        private val draftRepository: DraftRepository,
         private val postRepository: PostRepository,
         private val postThreadRepository: PostThreadRepository,
         private val sessionStateProvider: SessionStateProvider,
@@ -114,6 +120,44 @@ internal class NubecitaAppFunctions
             return bookmarkRepository
                 .getBookmarks(cursor = cursor)
                 .getOrElse { throw AppFunctionFailure.Failed("Couldn't load bookmarks from Bluesky.") }
+        }
+
+        /**
+         * Saves [text], optionally quoting [quotePost], as a new draft on the
+         * account and returns its id. It never takes a draft id: an agent must
+         * not be able to overwrite a draft the user wrote. The 1,000-grapheme
+         * limit is checked by the repository before anything is sent.
+         */
+        suspend fun saveDraft(
+            text: String,
+            quotePost: String?,
+        ): String {
+            requireSignedIn()
+            if (text.isBlank()) throw AppFunctionFailure.InvalidArgument("The draft needs some text.")
+            val quote =
+                quotePost?.let { reference ->
+                    val resolved = resolvePost(requirePostUri(reference, "quotePostUri"))
+                    StrongRef(uri = AtUri(resolved.id), cid = Cid(resolved.cid))
+                }
+            val content =
+                DraftContent(text = text, langs = null, audience = PostAudience.DEFAULT, quote = quote, linkUri = null)
+            return draftRepository.save(content, draftId = null).getOrElse { cause ->
+                throw when (cause) {
+                    DraftError.TooLong -> AppFunctionFailure.InvalidArgument("The draft text is too long: Bluesky drafts hold up to 1,000 characters.")
+                    DraftError.LimitReached ->
+                        AppFunctionFailure.Failed(
+                            "The Bluesky account already has as many drafts as Bluesky allows. Delete one to save another.",
+                        )
+                    else -> AppFunctionFailure.Failed("Couldn't save the draft to Bluesky.")
+                }
+            }
+        }
+
+        suspend fun listDrafts(cursor: String?): DraftsPage {
+            requireSignedIn()
+            return draftRepository
+                .getDrafts(cursor = cursor)
+                .getOrElse { throw AppFunctionFailure.Failed("Couldn't load drafts from Bluesky.") }
         }
 
         private suspend fun requireSignedIn() {
