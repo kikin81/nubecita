@@ -38,5 +38,5 @@
     <string name="keyboard_shortcut_skip_back">Retroceder 10 segundos</string>
     <string name="keyboard_shortcut_skip_forward">Adelantar 10 segundos</string>
     <string name="keyboard_shortcut_mute">Silenciar o activar sonido</string>
-    <string name="app_functions_display_description">Prepara publicaciones, respuestas y citas para que las revises y envíes, guarda publicaciones en tus guardados, las quita y muestra tus guardados.</string>
+    <string name="app_functions_display_description">Prepara publicaciones, respuestas y citas para que las revises y envíes, guarda publicaciones en tus guardados, las quita, muestra tus guardados y guarda publicaciones como borradores.</string>
 </resources>

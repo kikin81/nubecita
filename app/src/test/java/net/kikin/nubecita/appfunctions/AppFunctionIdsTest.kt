@@ -16,6 +16,8 @@ class AppFunctionIdsTest {
         assertEquals("$service#bookmarkPost", NubecitaAppFunctionService.FUNCTION_ID_BOOKMARK_POST)
         assertEquals("$service#unbookmarkPost", NubecitaAppFunctionService.FUNCTION_ID_UNBOOKMARK_POST)
         assertEquals("$service#listBookmarkedPosts", NubecitaAppFunctionService.FUNCTION_ID_LIST_BOOKMARKED_POSTS)
+        assertEquals("$service#saveDraft", NubecitaAppFunctionService.FUNCTION_ID_SAVE_DRAFT)
+        assertEquals("$service#listDrafts", NubecitaAppFunctionService.FUNCTION_ID_LIST_DRAFTS)
     }
 
     @Test
@@ -26,6 +28,8 @@ class AppFunctionIdsTest {
                 NubecitaAppFunctionService.FUNCTION_ID_BOOKMARK_POST,
                 NubecitaAppFunctionService.FUNCTION_ID_UNBOOKMARK_POST,
                 NubecitaAppFunctionService.FUNCTION_ID_LIST_BOOKMARKED_POSTS,
+                NubecitaAppFunctionService.FUNCTION_ID_SAVE_DRAFT,
+                NubecitaAppFunctionService.FUNCTION_ID_LIST_DRAFTS,
             ),
             AppFunctionAvailabilityGate.FUNCTION_IDS.toSet(),
         )

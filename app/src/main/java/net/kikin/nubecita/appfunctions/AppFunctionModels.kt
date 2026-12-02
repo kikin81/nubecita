@@ -38,3 +38,32 @@ data class BookmarkedPostsPage(
     /** Pass this as `cursor` to get the next page. Null when there are no more pages. */
     val nextCursor: String?,
 )
+
+/** A draft saved on the signed-in user's Bluesky account. It is not posted. */
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class SavedBlueskyDraft(
+    /** The id of the saved draft, as listed by `listDrafts`. */
+    val draftId: String,
+)
+
+/** A draft saved on the signed-in user's Bluesky account. */
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class BlueskyDraft(
+    /** The id of the draft. */
+    val draftId: String,
+    /** The text of the draft's first post. */
+    val text: String,
+    /** When the draft was last saved. */
+    val updatedAt: Instant,
+    /** How many posts the draft holds; more than one is a thread. */
+    val postCount: Int,
+)
+
+/** One page of the drafts saved on the signed-in user's Bluesky account. */
+@AppFunctionSerializable(isDescribedByKDoc = true)
+data class BlueskyDraftsPage(
+    /** The drafts on this page. */
+    val drafts: List<BlueskyDraft>,
+    /** Pass this as `cursor` to get the next page. Null when there are no more pages. */
+    val nextCursor: String?,
+)

@@ -102,6 +102,49 @@ abstract class BaseNubecitaAppFunctionService : AppFunctionService() {
         }
 
     /**
+     * Saves a Bluesky post as a new draft on the signed-in user's account.
+     * Nothing is posted: the user can open the draft later in Nubecita or
+     * another Bluesky app.
+     *
+     * @param text The text of the post. Bluesky drafts hold up to 1,000
+     *   characters.
+     * @param quotePostUri A post to quote: its bsky.app link, such as
+     *   `https://bsky.app/profile/alice.bsky.social/post/3kxyz`, or its AT
+     *   URI. If omitted, the draft quotes nothing.
+     * @return The saved draft.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun saveDraft(
+        text: String,
+        quotePostUri: String? = null,
+    ): SavedBlueskyDraft = reported { SavedBlueskyDraft(draftId = functions.saveDraft(text = text, quotePost = quotePostUri)) }
+
+    /**
+     * Lists the drafts saved on the signed-in user's Bluesky account.
+     *
+     * @param cursor The `nextCursor` of the previous page. If omitted, returns
+     *   the first page.
+     * @return One page of drafts.
+     */
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    suspend fun listDrafts(cursor: String? = null): BlueskyDraftsPage =
+        reported {
+            val page = functions.listDrafts(cursor)
+            BlueskyDraftsPage(
+                drafts =
+                    page.drafts.map {
+                        BlueskyDraft(
+                            draftId = it.id,
+                            text = it.previewText,
+                            updatedAt = Instant.ofEpochSecond(it.updatedAt.epochSeconds, it.updatedAt.nanosecondsOfSecond.toLong()),
+                            postCount = it.postCount,
+                        )
+                    },
+                nextCursor = page.cursor,
+            )
+        }
+
+    /**
      * Runs [block] and reports its failure to the agent as the matching
      * [AppFunctionException], which carries the type and message the agent
      * sees. Anything unexpected is logged and reported without its detail.

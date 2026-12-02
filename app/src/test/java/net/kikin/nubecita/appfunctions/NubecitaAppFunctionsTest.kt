@@ -15,6 +15,13 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.bookmarks.BookmarkRepository
 import net.kikin.nubecita.core.bookmarks.BookmarksPage
+import net.kikin.nubecita.core.drafts.DraftBlocker
+import net.kikin.nubecita.core.drafts.DraftContent
+import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftRepository
+import net.kikin.nubecita.core.drafts.DraftsPage
+import net.kikin.nubecita.core.drafts.savedDraftFixture
+import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posts.PostNotFoundException
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.posts.PostThreadRepository
@@ -36,10 +43,12 @@ class NubecitaAppFunctionsTest {
     private val bookmarkRepository = mockk<BookmarkRepository>()
     private val postRepository = mockk<PostRepository>()
     private val postThreadRepository = mockk<PostThreadRepository>()
+    private val draftRepository = mockk<DraftRepository>()
 
     private val functions =
         NubecitaAppFunctions(
             bookmarkRepository = bookmarkRepository,
+            draftRepository = draftRepository,
             postRepository = postRepository,
             postThreadRepository = postThreadRepository,
             sessionStateProvider = sessionStateProvider,
@@ -256,6 +265,109 @@ class NubecitaAppFunctionsTest {
             assertThrows<AppFunctionFailure.Failed> { functions.listBookmarkedPosts(cursor = null) }
         }
 
+    // --- saveDraft ---
+
+    private fun draftOf(
+        text: String,
+        quote: StrongRef? = null,
+    ) = DraftContent(text = text, langs = null, audience = PostAudience.DEFAULT, quote = quote, linkUri = null)
+
+    @Test
+    fun saveDraftAlwaysCreatesANewDraft() =
+        runTest {
+            coEvery { draftRepository.save(any(), any(), any()) } returns Result.success("draft1")
+
+            assertEquals("draft1", functions.saveDraft(text = "hi", quotePost = null))
+
+            // No draftId: an agent must never overwrite a draft the user wrote.
+            coVerify { draftRepository.save(draftOf("hi"), draftId = null, dropOtherDeviceMedia = false) }
+        }
+
+    @Test
+    fun saveDraftQuotesTheResolvedPost() =
+        runTest {
+            coEvery { postRepository.getPost(didUri) } returns Result.success(post)
+            coEvery { draftRepository.save(any(), any(), any()) } returns Result.success("draft1")
+
+            functions.saveDraft(text = "look", quotePost = didUri)
+
+            coVerify { draftRepository.save(draftOf("look", quote = strongRef), draftId = null, dropOtherDeviceMedia = false) }
+        }
+
+    @Test
+    fun saveDraftReportsAQuoteTargetThatDoesNotExist() =
+        runTest {
+            coEvery { postRepository.getPost(didUri) } returns Result.failure(PostNotFoundException(didUri))
+
+            assertThrows<AppFunctionFailure.PostNotFound> { functions.saveDraft(text = "look", quotePost = didUri) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+        }
+
+    @Test
+    fun saveDraftRejectsBlankText() =
+        runTest {
+            assertThrows<AppFunctionFailure.InvalidArgument> { functions.saveDraft(text = "   ", quotePost = null) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+        }
+
+    @Test
+    fun saveDraftReportsTextThatIsTooLong() =
+        runTest {
+            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.TooLong)
+
+            assertThrows<AppFunctionFailure.InvalidArgument> { functions.saveDraft(text = "hi", quotePost = null) }
+        }
+
+    @Test
+    fun saveDraftReportsTheDraftLimit() =
+        runTest {
+            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
+
+            val failure = assertThrows<AppFunctionFailure.Failed> { functions.saveDraft(text = "hi", quotePost = null) }
+
+            assertEquals(
+                "The Bluesky account already has as many drafts as Bluesky allows. Delete one to save another.",
+                failure.message,
+            )
+        }
+
+    @Test
+    fun saveDraftReportsAnyOtherFailure() =
+        runTest {
+            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.Failed(IOException("offline")))
+
+            val failure = assertThrows<AppFunctionFailure.Failed> { functions.saveDraft(text = "hi", quotePost = null) }
+
+            assertEquals("Couldn't save the draft to Bluesky.", failure.message)
+        }
+
+    // --- listDrafts ---
+
+    @Test
+    fun listDraftsReturnsEveryDraftIncludingOnesTheComposerCannotOpen() =
+        runTest {
+            val page =
+                DraftsPage(
+                    drafts =
+                        persistentListOf(
+                            savedDraftFixture(id = "a"),
+                            savedDraftFixture(id = "b", postCount = 3, blocker = DraftBlocker.Thread),
+                        ),
+                    cursor = "next",
+                )
+            coEvery { draftRepository.getDrafts(cursor = "prev") } returns Result.success(page)
+
+            assertSame(page, functions.listDrafts(cursor = "prev"))
+        }
+
+    @Test
+    fun listDraftsReportsAFailedLoad() =
+        runTest {
+            coEvery { draftRepository.getDrafts(cursor = null) } returns Result.failure(DraftError.Failed(IOException("offline")))
+
+            assertThrows<AppFunctionFailure.Failed> { functions.listDrafts(cursor = null) }
+        }
+
     // --- session ---
 
     @Test
@@ -266,6 +378,8 @@ class NubecitaAppFunctionsTest {
             assertThrows<AppFunctionFailure.SignedOut> { functions.preparePost("hello", null, null) }
             assertThrows<AppFunctionFailure.SignedOut> { functions.bookmarkPost(didUri) }
             assertThrows<AppFunctionFailure.SignedOut> { functions.unbookmarkPost(didUri) }
+            assertThrows<AppFunctionFailure.SignedOut> { functions.saveDraft("hello", null) }
+            assertThrows<AppFunctionFailure.SignedOut> { functions.listDrafts(null) }
             assertThrows<AppFunctionFailure.SignedOut> { functions.listBookmarkedPosts(null) }
             coVerify(exactly = 0) { bookmarkRepository.bookmark(any()) }
             coVerify(exactly = 0) { bookmarkRepository.getBookmarks(any()) }
