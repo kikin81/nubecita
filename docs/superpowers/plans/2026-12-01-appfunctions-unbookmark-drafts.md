@@ -94,5 +94,5 @@
 ### Task 3: Device pass (bench) and OpenSpec bookkeeping
 
 - [ ] Install bench debug on a bench AVD (never the signed-in `Pixel_10_Pro*` AVDs). `cmd app_function list-app-functions --package net.kikin.nubecita` lists six functions.
-- [ ] `execute-app-function` for `unbookmarkPost` (DID URI → returns it), `saveDraft` (`{"text":"hello"}` → draft id; `{"text":" "}` → 1001), `listDrafts` (returns a page). Sign out in Settings → all six `is-enabled` false.
+- [ ] `execute-app-function` for `unbookmarkPost` (DID URI → returns it), `saveDraft` (`{"text":"hello"}` → draft id; `{"text":" "}` → 1001), `listDrafts` (returns the seeded drafts, including the thread, and then the draft `saveDraft` just created). Sign out in Settings → all six `is-enabled` false.
 - [ ] Append the real-account checks (non-empty `listDrafts`, a real unbookmark) to `add-app-functions` task 4.3.

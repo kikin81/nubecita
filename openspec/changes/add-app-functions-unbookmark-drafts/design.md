@@ -23,4 +23,4 @@ Including ones the composer can't open (threads, other apps' shapes): they're th
 ## Risks
 
 - Only `adb` and privileged callers reach the functions until the Connected Apps preview admits Nubecita.
-- The bench fakes list no bookmarks or drafts; non-empty results need a real-account pass (`add-app-functions` task 4.3).
+- The bench drafts fake seeds drafts (including an unopenable thread) and keeps new ones, so the bench pass covers listing, saving and reading a draft back. The bench bookmark fake lists nothing, so a real unbookmark and server-side draft behaviour need a real-account pass (`add-app-functions` task 4.3).

@@ -48,17 +48,17 @@ Both stay inside the rule the first set was built on: nothing an agent can do is
 - Call `BookmarkRepository.unbookmark(StrongRef(uri, cid))`. The repository sends only the URI, so the cid is a placeholder; the post itself is never loaded. A bookmark whose post was deleted can therefore still be removed — when the URI already names a DID.
 - Returns the canonical post URI. Repository failure → `Failed("Couldn't remove the bookmark from Bluesky.")`.
 
-### `saveDraft(text: String, quotePostUri: String? = null): SavedDraftResult`
+### `saveDraft(text: String, quotePostUri: String? = null): SavedBlueskyDraft`
 
 - Signed-in check; text non-blank. The 1,000-grapheme limit (`DraftRepository.MAX_GRAPHEMES`) is already checked by the repository before anything is sent (`DraftError.TooLong`), so it isn't duplicated here.
 - A quote target is resolved to a `StrongRef` through the existing `resolvePost` (needs the cid); not found → `PostNotFound`.
 - `DraftRepository.save(DraftContent(text, langs = null, audience = PostAudience.DEFAULT, quote, linkUri = null), draftId = null)`: always a new draft.
 - `DraftError.LimitReached` → `Failed` with a message saying the account has as many drafts as Bluesky allows; `TooLong` → `InvalidArgument`; anything else → `Failed`.
-- Returns the new draft's id.
+- Returns a `SavedBlueskyDraft` carrying the new draft's id.
 
-### `listDrafts(cursor: String? = null): DraftsPage`
+### `listDrafts(cursor: String? = null): BlueskyDraftsPage`
 
-- `DraftRepository.getDrafts(cursor)` mapped to a page of `BlueskyDraft(draftId, text, updatedAt, postCount)` and `nextCursor`. `text` is the first post's text (`previewText`). Drafts the composer can't open (threads, other apps' shapes) are listed too: they're the user's drafts either way.
+- `DraftRepository.getDrafts(cursor)` mapped to a `BlueskyDraftsPage` of `BlueskyDraft(draftId, text, updatedAt, postCount)` and `nextCursor`. `text` is the first post's text (`previewText`). Drafts the composer can't open (threads, other apps' shapes) are listed too: they're the user's drafts either way.
 
 ### Shared
 
@@ -75,7 +75,7 @@ One bd epic, two children, one `gh stack`:
 ## Verification
 
 - JVM unit tests in `NubecitaAppFunctionsTest` for each branch above.
-- adb pass on the bench build (`cmd app_function execute-app-function …`). The bench fakes list no bookmarks or drafts, so a non-empty `listDrafts` and a real unbookmark need a production build with a real account: added to `add-app-functions` task 4.3, which is still open.
+- adb pass on the bench build (`cmd app_function execute-app-function …`). The bench drafts fake seeds drafts (including a thread the composer can't open) and keeps new ones, so the pass lists the seeded drafts, saves one with `saveDraft` and reads it back from `listDrafts`. The bench bookmark fake lists nothing, so a real unbookmark — and drafts against the real server — need a production build with a real account: added to `add-app-functions` task 4.3, which is still open.
 - The release run after merge is the only check of the metadata file against Play.
 
 ## Left to the builder
