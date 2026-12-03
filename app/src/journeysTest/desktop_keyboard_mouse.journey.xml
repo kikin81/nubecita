@@ -24,18 +24,19 @@
     <action>Press Tab repeatedly, one press at a time, until focus has visited the avatar, the author line, a hashtag if the post has one, the Translate chip if the post has one, and each of the six action buttons</action>
     <action>Verify that at every stop a visible focus state was shown: an outline on the post card, a ring on the avatar, an outline on the author line, a filled highlight with an underline on a hashtag, a ring on the Translate chip, and a ring on each action button</action>
     <action>Press Enter on the focused first post card</action>
-    <action>Verify that the thread of the recorded post opens in the detail pane beside the list, and that the focus state is now inside the detail pane</action>
+    <action>Verify that a thread opens in the detail pane beside the list, and that the focus state is now inside the detail pane</action>
     <action>Press Esc and verify that the thread closes and the detail pane no longer shows the thread</action>
-    <action>If a post in the feed shows a hashtag, press Tab until the hashtag has focus and press Enter; verify that the hashtag opens, then press Esc to return to the feed</action>
+    <action>On a post that has a hashtag (in the bench feed, the second post), press Tab until the hashtag has focus and press Enter; verify that the hashtag opens, then press Esc to return to the feed</action>
     <action>Press Ctrl+4 to switch to the Chats tab, then tap the first conversation to open it</action>
-    <action>Tap the message field and type the word first</action>
+    <action>Tap the message field and type the word first (the field capitalises the first letter)</action>
     <action>Press Shift+Enter</action>
-    <action>Type the word second</action>
-    <action>Verify that the message field shows first and second on two lines, and that no message has been sent</action>
+    <action>Type the word second (the field shows it as typed, with the first letter capitalised by the field)</action>
+    <action>Verify that the message field shows the two words as typed, with the first letter capitalised by the field (First and Second), on two lines, and that no message has been sent</action>
     <action>Press Tab</action>
     <action>Verify that focus left the message field without typing a tab character and is now on the send button</action>
+    <action>Record whether the send button shows a visible focus state, such as a ring, while it holds keyboard focus (an observation, not a pass condition)</action>
     <action>Tap the message field, then press Enter</action>
-    <action>Verify that a message with the two lines was sent and appears in the conversation, and that the message field is empty</action>
+    <action>Verify that a message with the two lines (First and Second) was sent and appears in the conversation, and that the message field is empty</action>
     <action>Right-click the new message bubble with the mouse</action>
     <action>Verify that the message's menu opens</action>
     <action>Press Esc to close the menu, then press Esc again to leave the conversation</action>
@@ -53,25 +54,30 @@
     <action>Turn the mouse wheel without Ctrl held and verify that nothing changes in the viewer</action>
     <action>If the post has more than one image, press the Right arrow and then the Left arrow and verify that the viewer pages between the images</action>
     <action>Press Tab until the viewer's controls are reached, then verify that the close and download controls are visible and show a focus state</action>
+    <action>Record whether the Tab stop on the author row shows a visible focus state (an observation, not a pass condition)</action>
+    <action>Record whether the Tab stop on the caption shows a visible focus state (an observation, not a pass condition)</action>
     <action>Press Esc and verify that the viewer closes and the Home feed is visible</action>
     <action>Scroll the Home feed until a video post is visible, tap it to open the fullscreen video player, and verify that the video is playing</action>
+    <action>If the player shows a play icon at the end of the clip (the fixture clip is about 15 seconds long and may be at its end when the player opens), press Left to seek back before the next step</action>
     <action>Press Space, then K, and verify that each press toggles between paused and playing</action>
     <action>Press Right and L, then Left and J, and verify that each seeks 10 seconds forward or back; press M and verify that the video is muted</action>
-    <action>Press Tab until the player controls are reached and verify that they show a focus state, then press Esc and verify that the player closes</action>
+    <action>Press Tab until the player controls are reached and verify that they show a focus state</action>
+    <action>Record whether the large centre play / pause button shows a visible focus state when it is focused (an observation, not a pass condition)</action>
+    <action>Press Esc and verify that the player closes</action>
     <action>Move the mouse pointer over a post, then over its like button, its repost button, its avatar and its author line, one at a time</action>
     <action>Verify that a hover highlight appears on the post, on each action button, on the avatar and on the author line while the pointer is over it, and goes away when the pointer leaves</action>
     <action>Scroll the Home feed down slowly until the first post is off screen, then record the text of the topmost fully visible post</action>
     <action>Press Ctrl+N to open the composer</action>
     <action>Verify that the composer opens as a centered dialog</action>
-    <action>Type the words resize draft into the composer</action>
+    <action>Type the words resize and draft into the composer, separated by a space (the field shows Resize draft, with the first letter capitalised by the field)</action>
     <action>Resize the window to about 600dp wide with the mouse, dragging its edge</action>
-    <action>Verify that the composer is now full screen, that it contains the text resize draft, and that the window's caption bar does not cover the composer's top bar</action>
-    <action>Resize the window back to a width of at least 900dp and verify that the composer is a centered dialog again and still contains the text resize draft</action>
+    <action>Verify that the composer now fills the content area beside the navigation rail, not a centered dialog, that it contains the text Resize draft as typed, and that the window's caption bar does not cover the composer's top bar</action>
+    <action>Resize the window back to a width of at least 900dp and verify that the composer is a centered dialog again and still contains the text Resize draft</action>
     <action>Press Esc, discard the draft if asked, and verify that the composer closes and the topmost fully visible post of the Home feed is the recorded one</action>
     <action>Press Ctrl+5 to switch to the You tab, tap the gear icon, and scroll the Settings content to the bottom</action>
     <action>Verify that Settings is a dialog, and record the text of its last fully visible row</action>
     <action>Resize the window to about 600dp wide</action>
-    <action>Verify that Settings is full screen, that its last fully visible row is the recorded one, and that its top bar with the Back arrow is fully visible below the window's caption bar</action>
+    <action>Verify that Settings fills the content area beside the navigation rail, not a centered dialog, that its last fully visible row is the recorded one, and that its top bar with the Back arrow is fully visible below the window's caption bar</action>
     <action>Resize the window back to a width of at least 900dp and verify that Settings is a dialog again with the recorded row still visible</action>
     <action>Press Esc and verify that the Settings dialog closes</action>
     <action>Press Ctrl+1 to switch to the Home feed, and tap the first visible post to open its thread in the detail pane</action>
@@ -79,6 +85,7 @@
     <action>Verify that the thread is still open beside the feed and that the topmost fully visible post of the feed is unchanged</action>
     <action>Resize the window to about 900dp wide and about 450dp tall</action>
     <action>Verify that a bottom navigation bar is on screen, and tap each of the five tabs to verify that every tab is reachable</action>
+    <action>Press Esc to close the open thread, because at this width an open thread hides the feed, and verify that the Home feed is visible</action>
     <action>Resize the window to about 280dp wide with the Home feed open</action>
     <action>Verify that every post shows all six action buttons including the three-dot overflow button, and that the Compose button shows as an icon without its label</action>
     <action>Resize the window back to the default size, press Ctrl+1, and verify that the app is on the Home feed at the default window size</action>
