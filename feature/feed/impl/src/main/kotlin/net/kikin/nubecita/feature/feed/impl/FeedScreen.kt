@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -90,6 +93,7 @@ import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.FloatingButtonBottomClearance
 import net.kikin.nubecita.designsystem.adaptive.showsExtendedComposeButton
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostCardShimmer
@@ -708,7 +712,21 @@ internal fun FeedScreenContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = effectivePadding,
                 )
-            is FeedScreenViewState.Loaded ->
+            is FeedScreenViewState.Loaded -> {
+                // The Compose button floats over the loaded list (and only that
+                // state): leave room below the last item so its action row can be
+                // scrolled clear of it. Content padding, so it only shows at the end
+                // of the list; the pill and the refresh indicator keep the plain inset.
+                val layoutDirection = LocalLayoutDirection.current
+                val listPadding =
+                    remember(effectivePadding, layoutDirection) {
+                        PaddingValues(
+                            start = effectivePadding.calculateStartPadding(layoutDirection),
+                            top = effectivePadding.calculateTopPadding(),
+                            end = effectivePadding.calculateEndPadding(layoutDirection),
+                            bottom = effectivePadding.calculateBottomPadding() + FloatingButtonBottomClearance,
+                        )
+                    }
                 Box(modifier = Modifier.fillMaxSize()) {
                     PostFeedList(
                         onQuotedImageTap = onQuotedImageTap,
@@ -725,7 +743,7 @@ internal fun FeedScreenContent(
                         onImageTap = onImageTap,
                         cardColor = cardColor,
                         cardShape = cardShape,
-                        contentPadding = effectivePadding,
+                        contentPadding = listPadding,
                         lastLikeTapPostUri = viewState.lastLikeTapPostUri,
                         lastRepostTapPostUri = viewState.lastRepostTapPostUri,
                         onVideoTap = onVideoTap,
@@ -752,6 +770,7 @@ internal fun FeedScreenContent(
                                 .padding(top = PILL_TOP_INSET),
                     )
                 }
+            }
         }
     }
 

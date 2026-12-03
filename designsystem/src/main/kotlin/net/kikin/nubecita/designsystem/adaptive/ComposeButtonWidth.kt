@@ -31,3 +31,14 @@ fun showsExtendedComposeButton(
     windowIsAtLeastMedium: Boolean,
     paneWidth: Dp,
 ): Boolean = windowIsAtLeastMedium && (paneWidth == Dp.Unspecified || paneWidth >= ExtendedComposeButtonMinPaneWidth)
+
+/**
+ * Bottom content padding for a list that a floating button (the Compose button, the
+ * thread's reply button) sits over, so the last item can be scrolled fully above it:
+ * 56dp button + 16dp Material edge spacing + 16dp of air. Without it the last post's
+ * action buttons end the list under the button and cannot be tapped.
+ *
+ * Add it to the list's `contentPadding` (it scrolls with the content, so nothing moves at
+ * rest or at the top of the list), and only while the button is shown.
+ */
+val FloatingButtonBottomClearance: Dp = 88.dp
