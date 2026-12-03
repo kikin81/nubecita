@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -66,6 +67,9 @@ fun PostRepostSheet(
         sheetState = sheetState,
         modifier = modifier.testTag(POST_REPOST_SHEET_TAG),
     ) {
+        // The sheet is its own window, which swallows Esc; send it to the
+        // sheet's back handler so Esc closes the sheet as Back does.
+        EscapeKeyGoesBack()
         PostRepostSheetContent(
             isReposted = isReposted,
             onAction = { action ->

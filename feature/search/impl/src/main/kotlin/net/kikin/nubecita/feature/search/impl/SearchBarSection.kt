@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.search.impl
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -92,6 +93,13 @@ internal fun SearchBarSection(
     val scope = rememberCoroutineScope()
     val isExpanded = searchBarState.targetValue == SearchBarValue.Expanded
     val collapse: () -> Unit = { scope.launch { searchBarState.animateToCollapsed() } }
+    // Leaving the expanded bar without submitting: the back arrow, Back and a
+    // hardware Esc all revert the field to [revertTarget] and collapse, so the
+    // pill text matches the body underneath it.
+    val cancelAndCollapse: () -> Unit = {
+        textFieldState.setTextAndPlaceCursorAtEnd(revertTarget)
+        collapse()
+    }
 
     // Tapping a person in the typeahead must collapse the expanded bar BEFORE
     // navigating, otherwise the bar stays Expanded and the overlay's own back
@@ -134,12 +142,7 @@ internal fun SearchBarSection(
                 placeholder = { Text(stringResource(R.string.search_input_hint)) },
                 leadingIcon = {
                     if (isExpanded) {
-                        IconButton(
-                            onClick = {
-                                textFieldState.setTextAndPlaceCursorAtEnd(revertTarget)
-                                collapse()
-                            },
-                        ) {
+                        IconButton(onClick = cancelAndCollapse) {
                             NubecitaIcon(
                                 name = NubecitaIconName.ArrowBack,
                                 contentDescription = stringResource(R.string.search_input_back_content_desc),
@@ -177,6 +180,10 @@ internal fun SearchBarSection(
     // CTA) collapses the bar so the results show; removing a chip / clearing
     // all keeps the overlay open.
     val overlayContent: @Composable ColumnScope.() -> Unit = {
+        // Composed inside the expanded bar's own window, so this outranks the
+        // bar's dismiss handler there: Back and Esc cancel like the back arrow
+        // instead of collapsing with the typed text left in the pill.
+        BackHandler(enabled = isExpanded, onBack = cancelAndCollapse)
         SearchOverlayContent(
             isQueryBlank = isQueryBlank,
             currentQuery = currentQuery,

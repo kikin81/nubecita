@@ -46,6 +46,7 @@ import net.kikin.nubecita.core.analytics.NotificationTapExtras
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
 import net.kikin.nubecita.core.common.navigation.LocalPipController
 import net.kikin.nubecita.core.common.navigation.NavKeyDeepLinkMatcher
@@ -217,6 +218,11 @@ class MainActivity : ComponentActivity() {
                     applySystemBarStyle(isDark)
                     onDispose {}
                 }
+
+                // A hardware Esc nothing on screen handled goes back one level,
+                // like Back. The activity window never does this on its own;
+                // dialogs and sheets are separate windows and opt in themselves.
+                EscapeKeyGoesBack()
 
                 // testTagsAsResourceId surfaces Compose `Modifier.testTag(...)`
                 // values to UIAutomator as Android resource ids — required so

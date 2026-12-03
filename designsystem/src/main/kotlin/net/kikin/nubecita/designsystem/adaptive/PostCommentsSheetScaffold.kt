@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
+import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 
 /**
  * Default dimensions and constants for [PostCommentsSheetScaffold].
@@ -174,6 +175,8 @@ fun PostCommentsSheetScaffold(
                         // leg (nubecita-09n0).
                         modifier = Modifier.semantics { testTagsAsResourceId = true },
                     ) {
+                        // Own window, which swallows Esc: route it to the sheet's back handler.
+                        EscapeKeyGoesBack()
                         // The sheet measures this content at its FULL height and
                         // slides it down, so at any partial expansion the bottom
                         // of the content is off-screen by exactly the sheet's
