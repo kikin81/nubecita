@@ -107,7 +107,16 @@ fun FocusPostCard(
         } else {
             Modifier
         }
-    Column(modifier = modifier.fillMaxWidth().then(connector).padding(horizontal = 20.dp, vertical = 12.dp)) {
+    // Hoisted so a right-click anywhere on the post opens the same overflow sheet as "…".
+    val overflowMenu = rememberPostOverflowMenu(callbacks)
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(connector)
+                .then(overflowMenu?.secondaryClick ?: Modifier)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
         FocusHeader(post = post, followState = followState, onFollowToggle = onFollowToggle, callbacks = callbacks)
         Spacer(Modifier.height(12.dp))
         val shown = translation as? PostTranslationUi.Shown
@@ -147,7 +156,13 @@ fun FocusPostCard(
             FocusCountsRow(counts)
         }
         HorizontalDivider(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        ActionRow(post = post, callbacks = callbacks, animateLikeTap = animateLikeTap, animateRepostTap = animateRepostTap)
+        ActionRow(
+            post = post,
+            callbacks = callbacks,
+            overflowMenu = overflowMenu,
+            animateLikeTap = animateLikeTap,
+            animateRepostTap = animateRepostTap,
+        )
     }
 }
 
