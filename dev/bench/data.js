@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796198081956,
+  "lastUpdate": 1796284877997,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -4921,6 +4921,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 700,
             "range": "+/- 1.3%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "06f434adaa437ed572668b3330ae5bc6af369f6b",
+          "message": "docs(adaptive): plan Large Screen Badge readiness and reply beside the thread (#1304)\n\n* docs(adaptive): plan Large Screen Badge readiness and reply beside the thread\n\nDesign, two implementation plans and two OpenSpec changes for the Google\nPlay adaptive quality tiers: badge readiness (Tier 3 + Tier 2 audit,\n840dp dialog cutoff, keyboard and mouse, journeys, foldable screenshots)\nand the foldable differentiator (reply/quote composer as the list-detail\nextra pane, tabletop video).\n\nRefs: nubecita-3aa1, nubecita-s3am\n\n* docs(adaptive): mark the badge readiness design approved\n\nRefs: nubecita-3aa1\n\n* docs(adaptive): address review on the badge and foldable plans\n\nComposer surfaces compare the composer with the width the shell gives\na route, not the window: the navigation rail stays visible on\nsub-routes from 600dp, so a full-screen composer on a 704dp window is\nnarrower than the window.\n\nMedia viewer replies go through the outer navigator and stay\nfull-screen. A reply from a list no longer trims a hidden composer.\nRetarget emptiness counts GIFs and videos. The tabletop rows are\nclipped to the grid. The DM Enter mapper takes the IME composition\nstate.\n\nOpenSpec deltas gain MODIFIED blocks for the canonical requirements\nthe new behaviour would otherwise contradict after archive.\n\nRefs: nubecita-3aa1",
+          "timestamp": "2026-12-03T06:29:34Z",
+          "url": "https://github.com/kikin81/nubecita/commit/06f434adaa437ed572668b3330ae5bc6af369f6b"
+        },
+        "date": 1796284874278,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 26,
+            "range": "+/- 7.2%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 341,
+            "range": "+/- 2.5%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 102,
+            "range": "+/- 47.2%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1477.478,
+            "range": "+/- 5.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1314.581,
+            "range": "+/- 7.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1220.22,
+            "range": "+/- 28.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1077.584,
+            "range": "+/- 41.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 626,
+            "range": "+/- 1.9%",
             "unit": "frames"
           }
         ]
