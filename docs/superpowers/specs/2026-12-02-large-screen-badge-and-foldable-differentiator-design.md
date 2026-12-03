@@ -1,6 +1,6 @@
 # Large Screen Badge readiness + foldable differentiator
 
-Date: 2026-12-02 · Status: decisions settled, awaiting final approval
+Date: 2026-12-02 · Status: approved 2026-12-02 · bd epics nubecita-3aa1, nubecita-s3am
 
 ## Why
 
