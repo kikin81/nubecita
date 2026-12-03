@@ -39,6 +39,11 @@ internal enum class UnhandledExitKey {
  * Decides what [EscapeKeyGoesBack] does with one unhandled key event. [canGoBack]
  * is whether the window has a back handler to receive the press: with none, Esc
  * is left alone so that on the root of the app it does not close the app.
+ *
+ * An unhandled Esc up goes back even if this listener never saw its down, on
+ * purpose: Compose consumes the Esc down for a focus exit even when the exit is
+ * cancelled, so pairing ups with downs would make Esc dead whenever a list holds
+ * keyboard focus.
  */
 internal fun unhandledExitKey(
     key: Key,
@@ -68,6 +73,14 @@ internal fun unhandledExitKey(
  * `ModalBottomSheet` are separate windows with separate key dispatch. Compose a
  * second call in the same window is harmless (the first listener consumes the
  * key).
+ *
+ * Below API 28 the platform has no unhandled-key listeners; androidx.core
+ * emulates them only for windows whose `dispatchKeyEvent` goes through
+ * `KeyEventDispatcher`. `androidx.core.app.ComponentActivity` does, so the
+ * activity window works on API 26 and 27. `ComponentDialog`, Compose's `Dialog`
+ * and Material's `ModalBottomSheet` window do not, so there this is inert and
+ * those windows keep their own Esc handling (a sheet ignores Esc; a Compose
+ * `Dialog` calls its `onDismissRequest`).
  */
 @Composable
 fun EscapeKeyGoesBack() {

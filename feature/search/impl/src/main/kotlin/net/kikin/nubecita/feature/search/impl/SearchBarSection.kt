@@ -54,7 +54,7 @@ internal fun revertTargetFor(phase: SearchPhase): String = (phase as? SearchPhas
 
 /** What a key pressed in the search field does. */
 internal enum class SearchFieldKey {
-    /** Not handled here: typing, Back, and anything on the collapsed bar. */
+    /** Not handled here: typing, Back, anything on the collapsed bar, and Esc during an IME composition. */
     PassThrough,
 
     /** Esc going down on the expanded bar: held so the bar's back path does not also see it. */
@@ -66,15 +66,18 @@ internal enum class SearchFieldKey {
 
 /**
  * Only a hardware Esc on the expanded bar is handled; Back keeps going through
- * the bar's own dismiss path, so what Back does is unchanged.
+ * the bar's own dismiss path, so what Back does is unchanged. While the input
+ * method is composing ([isComposing]), Esc is left to it so it can cancel the
+ * composition.
  */
 internal fun searchFieldKey(
     key: Key,
     type: KeyEventType,
     isExpanded: Boolean,
+    isComposing: Boolean,
 ): SearchFieldKey =
     when {
-        !isExpanded || key != Key.Escape -> SearchFieldKey.PassThrough
+        !isExpanded || isComposing || key != Key.Escape -> SearchFieldKey.PassThrough
         isExitKeyUp(key, type) -> SearchFieldKey.CancelAndCollapse
         else -> SearchFieldKey.Consume
     }
@@ -170,7 +173,14 @@ internal fun SearchBarSection(
                         .fillMaxWidth()
                         .testTag("search_input")
                         .onInterceptKeyBeforeSoftKeyboard { event ->
-                            when (searchFieldKey(event.key, event.type, isExpanded)) {
+                            when (
+                                searchFieldKey(
+                                    key = event.key,
+                                    type = event.type,
+                                    isExpanded = isExpanded,
+                                    isComposing = textFieldState.composition != null,
+                                )
+                            ) {
                                 SearchFieldKey.PassThrough -> false
                                 SearchFieldKey.Consume -> true
                                 SearchFieldKey.CancelAndCollapse -> {

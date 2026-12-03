@@ -72,4 +72,14 @@ class ExitKeyTest {
             unhandledExitKey(Key.Escape, KeyEventType.KeyUp, canGoBack = true, isCanceled = true),
         )
     }
+
+    @Test
+    fun escapeKeyUp_goesBackEvenWhenThisListenerDidNotSeeTheKeyDown() {
+        // Compose consumes the Esc key-down for a focus exit even when the exit is cancelled,
+        // so pairing ups with downs would make Esc dead whenever a list holds keyboard focus.
+        assertEquals(
+            UnhandledExitKey.GoBack,
+            unhandledExitKey(Key.Escape, KeyEventType.KeyUp, canGoBack = true, isCanceled = false),
+        )
+    }
 }

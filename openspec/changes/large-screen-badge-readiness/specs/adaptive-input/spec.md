@@ -32,7 +32,7 @@ In a direct-message conversation, pressing Enter on a hardware keyboard SHALL se
 
 ### Requirement: Esc exits the current surface one level at a time
 
-Pressing Esc on a hardware keyboard SHALL act as Back for the current surface. In search, the first Esc SHALL clear and collapse the query; a further Esc SHALL leave search. Esc SHALL close the media viewer and exit fullscreen video. A single Esc press SHALL never pop more than one level.
+Pressing Esc on a hardware keyboard SHALL act as Back for the current surface. In search, the first Esc SHALL clear and collapse the query; after that, Esc SHALL do what Back does there. When a text field holds focus, a press MAY only release that focus, and the next press SHALL go back. Esc SHALL close the media viewer and exit fullscreen video. A single Esc press SHALL never go back more than one level.
 
 #### Scenario: Esc clears search first
 

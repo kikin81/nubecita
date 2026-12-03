@@ -15,7 +15,7 @@ class SearchFieldKeyTest {
     fun escapeUp_onExpandedBar_cancelsAndCollapses() {
         assertEquals(
             SearchFieldKey.CancelAndCollapse,
-            searchFieldKey(Key.Escape, KeyEventType.KeyUp, isExpanded = true),
+            searchFieldKey(Key.Escape, KeyEventType.KeyUp, isExpanded = true, isComposing = false),
         )
     }
 
@@ -23,7 +23,7 @@ class SearchFieldKeyTest {
     fun escapeDown_onExpandedBar_isConsumedSoTheBarsBackPathDoesNotAlsoRun() {
         assertEquals(
             SearchFieldKey.Consume,
-            searchFieldKey(Key.Escape, KeyEventType.KeyDown, isExpanded = true),
+            searchFieldKey(Key.Escape, KeyEventType.KeyDown, isExpanded = true, isComposing = false),
         )
     }
 
@@ -31,11 +31,11 @@ class SearchFieldKeyTest {
     fun back_onExpandedBar_passesThroughToTheBarsBackPath() {
         assertEquals(
             SearchFieldKey.PassThrough,
-            searchFieldKey(Key.Back, KeyEventType.KeyDown, isExpanded = true),
+            searchFieldKey(Key.Back, KeyEventType.KeyDown, isExpanded = true, isComposing = false),
         )
         assertEquals(
             SearchFieldKey.PassThrough,
-            searchFieldKey(Key.Back, KeyEventType.KeyUp, isExpanded = true),
+            searchFieldKey(Key.Back, KeyEventType.KeyUp, isExpanded = true, isComposing = false),
         )
     }
 
@@ -43,11 +43,11 @@ class SearchFieldKeyTest {
     fun escape_onCollapsedBar_passesThrough() {
         assertEquals(
             SearchFieldKey.PassThrough,
-            searchFieldKey(Key.Escape, KeyEventType.KeyDown, isExpanded = false),
+            searchFieldKey(Key.Escape, KeyEventType.KeyDown, isExpanded = false, isComposing = false),
         )
         assertEquals(
             SearchFieldKey.PassThrough,
-            searchFieldKey(Key.Escape, KeyEventType.KeyUp, isExpanded = false),
+            searchFieldKey(Key.Escape, KeyEventType.KeyUp, isExpanded = false, isComposing = false),
         )
     }
 
@@ -55,7 +55,19 @@ class SearchFieldKeyTest {
     fun typing_passesThrough() {
         assertEquals(
             SearchFieldKey.PassThrough,
-            searchFieldKey(Key.A, KeyEventType.KeyDown, isExpanded = true),
+            searchFieldKey(Key.A, KeyEventType.KeyDown, isExpanded = true, isComposing = false),
+        )
+    }
+
+    @Test
+    fun escape_duringAnImeComposition_passesThroughSoTheImeCanCancelIt() {
+        assertEquals(
+            SearchFieldKey.PassThrough,
+            searchFieldKey(Key.Escape, KeyEventType.KeyDown, isExpanded = true, isComposing = true),
+        )
+        assertEquals(
+            SearchFieldKey.PassThrough,
+            searchFieldKey(Key.Escape, KeyEventType.KeyUp, isExpanded = true, isComposing = true),
         )
     }
 }
