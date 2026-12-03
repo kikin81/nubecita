@@ -106,11 +106,35 @@ internal fun PostDetailTopBar(
     // could only ever compute `false`). `author == null` moves in lockstep with
     // "no Focus row exists" / `focusIndex < 0` — all three derive from the same
     // item, so this one guard covers every no-focus state.
-    if (author == null) {
-        PostDetailTopBar(author = null, showAuthor = false, onBack = onBack, modifier = modifier)
-        return
-    }
+    //
+    // The bar itself is emitted from ONE call site in both states, so the thread
+    // loading (author null → non-null) recomposes it in place. Two call sites made
+    // it a new TopAppBar, which detached a focused Back button and dropped keyboard
+    // focus out of the pane (nubecita-5j0u).
+    val showAuthor =
+        if (author == null) {
+            false
+        } else {
+            rememberShowAuthorInBar(listState = listState, focusIndex = focusIndex)
+        }
 
+    PostDetailTopBar(
+        author = author,
+        showAuthor = showAuthor,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Whether the scrolled toolbar shows the author: [shouldShowAuthorInBar] folded
+ * over the list's scroll position. Only called once a focus row exists.
+ */
+@Composable
+private fun rememberShowAuthorInBar(
+    listState: LazyListState,
+    focusIndex: Int,
+): Boolean {
     val density = LocalDensity.current
     val enterPx = with(density) { AUTHOR_BAR_ENTER_THRESHOLD.roundToPx() }
     val exitPx = with(density) { AUTHOR_BAR_EXIT_THRESHOLD.roundToPx() }
@@ -151,12 +175,7 @@ internal fun PostDetailTopBar(
         }
     }
 
-    PostDetailTopBar(
-        author = author,
-        showAuthor = shown,
-        onBack = onBack,
-        modifier = modifier,
-    )
+    return shown
 }
 
 /**
