@@ -4,18 +4,23 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.platform.app.InstrumentationRegistry
 import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.feature.videoplayer.impl.R
+import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerError
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerEvent
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerLoadStatus
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +91,17 @@ class VideoPlayerKeyboardShortcutsTest {
     }
 
     @Test
+    fun tab_reachesRetry_inTheErrorState() {
+        setPlayer(hasKeyboard = true, loadStatus = VideoPlayerLoadStatus.Error(VideoPlayerError.Network))
+        val retry = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.video_player_error_retry)
+        composeTestRule.onRoot().performKeyInput { pressKey(Key.Tab) }
+        composeTestRule.onNodeWithText(retry).assertIsFocused()
+
+        composeTestRule.onRoot().performKeyInput { pressKey(Key.Enter) }
+        assertTrue(VideoPlayerEvent.RetryClicked in events)
+    }
+
+    @Test
     fun keys_doNothing_withoutAKeyboard() {
         setPlayer(hasKeyboard = false)
         composeTestRule.onRoot().performKeyInput { pressKey(Key.Spacebar) }
@@ -95,14 +111,17 @@ class VideoPlayerKeyboardShortcutsTest {
         )
     }
 
-    private fun setPlayer(hasKeyboard: Boolean) {
+    private fun setPlayer(
+        hasKeyboard: Boolean,
+        loadStatus: VideoPlayerLoadStatus = VideoPlayerLoadStatus.Ready,
+    ) {
         val focusRequester = FocusRequester()
         composeTestRule.setContent {
             NubecitaTheme {
                 VideoPlayerContent(
                     state =
                         VideoPlayerState(
-                            loadStatus = VideoPlayerLoadStatus.Ready,
+                            loadStatus = loadStatus,
                             aspectRatio = 16f / 9f,
                             isPlaying = true,
                             positionMs = 5_000L,

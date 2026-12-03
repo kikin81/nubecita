@@ -629,6 +629,29 @@ internal class VideoPlayerViewModelTest {
         }
 
     @Test
+    fun releasingTheKeyboardHold_letsTouchAutoHideAgain() =
+        runTest {
+            // The hold is released when the keyboard goes away (the content
+            // disposes its keyboard handling and reports "no focus"); after that
+            // a touch tap must auto-hide the controls as before.
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = true))
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = false))
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // tap: hide
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // tap: show
+            runCurrent()
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            advanceTimeBy(3_000L)
+            runCurrent()
+            assertEquals(false, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
     fun chromeKeyboardFocusLost_withoutHavingHeldIt_doesNotRearmTheFade() =
         runTest {
             // The content reports "no focus" when it first composes, possibly

@@ -216,15 +216,13 @@ public class VerticalVideoPlaylistPlayer(
     }
 
     /**
-     * Seek the active playback by [deltaMs] (negative seeks back), clamped to
-     * the start of the clip and, once it is known, to its end. Prewarmed slots
-     * are untouched. Must be called on the main thread (the UI already is).
+     * Seek the active playback by [deltaMs] (negative seeks back); see
+     * [seekTarget] for the clamping. Prewarmed slots are untouched. Must be
+     * called on the main thread (the UI already is).
      */
     public fun seekBy(deltaMs: Long) {
         val active = slots.firstOrNull { it.index == activeIndex }?.player ?: return
-        val duration = active.duration
-        val target = (active.currentPosition + deltaMs).coerceAtLeast(0L)
-        active.seekTo(if (duration == C.TIME_UNSET) target else target.coerceAtMost(duration))
+        active.seekTo(seekTarget(active.currentPosition, deltaMs, active.duration))
     }
 
     /**
@@ -387,6 +385,26 @@ public class VerticalVideoPlaylistPlayer(
         _playbackState.value = PlaylistPlaybackState.Idle
     }
 }
+
+/**
+ * Where a relative seek of [deltaMs] from [positionMs] lands in a looping clip of
+ * [durationMs] ([C.TIME_UNSET] while unknown). Never before the start. A forward
+ * seek stops [SEEK_END_GUARD_MS] short of the end: the feed's players repeat the
+ * clip, so landing on the end would wrap to the start. It never moves back either,
+ * so a forward seek inside that last stretch stays where it is.
+ */
+internal fun seekTarget(
+    positionMs: Long,
+    deltaMs: Long,
+    durationMs: Long,
+): Long {
+    val target = (positionMs + deltaMs).coerceAtLeast(0L)
+    if (durationMs == C.TIME_UNSET || deltaMs <= 0L) return target
+    return target.coerceAtMost(maxOf(positionMs, durationMs - SEEK_END_GUARD_MS))
+}
+
+/** How far short of a clip's end a forward seek stops (see [seekTarget]). */
+internal const val SEEK_END_GUARD_MS: Long = 1_000L
 
 /**
  * The Media3 decoder-error band (init/query/decode/format failures,

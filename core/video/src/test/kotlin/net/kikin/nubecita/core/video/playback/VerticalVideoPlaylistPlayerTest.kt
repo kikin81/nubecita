@@ -229,7 +229,7 @@ class VerticalVideoPlaylistPlayerTest {
         }
 
     @Test
-    fun seekBy_movesTheActivePlayer_clampedToTheClip() =
+    fun seekBy_movesTheActivePlayer_clampedInsideTheClip() =
         runTest {
             val pool = pool()
             pool.bind(sources(2), startIndex = 0)
@@ -242,13 +242,41 @@ class VerticalVideoPlaylistPlayerTest {
 
             every { active.currentPosition } returns 8_000L
             pool.seekBy(10_000L)
-            verify { active.seekTo(15_000L) }
+            verify { active.seekTo(14_000L) } // stops short of the end (it would loop)
 
             every { active.currentPosition } returns 6_000L
             pool.seekBy(-10_000L)
             verify { active.seekTo(0L) }
             verify(exactly = 0) { created[1].seekTo(any<Long>()) } // the prewarm is untouched
         }
+
+    @Test
+    fun seekTarget_forwardNearTheEnd_stopsShortOfTheEnd() {
+        // The feed loops (REPEAT_MODE_ONE): landing on the end would restart the clip.
+        assertEquals(14_000L, seekTarget(positionMs = 8_000L, deltaMs = 10_000L, durationMs = 15_000L))
+        assertEquals(14_000L, seekTarget(positionMs = 13_999L, deltaMs = 10_000L, durationMs = 15_000L))
+    }
+
+    @Test
+    fun seekTarget_forwardInsideTheLastStretch_neverMovesBack() {
+        assertEquals(14_500L, seekTarget(positionMs = 14_500L, deltaMs = 10_000L, durationMs = 15_000L))
+    }
+
+    @Test
+    fun seekTarget_forwardFarFromTheEnd_movesTheFullStep() {
+        assertEquals(12_000L, seekTarget(positionMs = 2_000L, deltaMs = 10_000L, durationMs = 60_000L))
+    }
+
+    @Test
+    fun seekTarget_back_clampsAtZero() {
+        assertEquals(0L, seekTarget(positionMs = 6_000L, deltaMs = -10_000L, durationMs = 15_000L))
+        assertEquals(4_000L, seekTarget(positionMs = 14_000L, deltaMs = -10_000L, durationMs = 15_000L))
+    }
+
+    @Test
+    fun seekTarget_unknownDuration_onlyClampsAtZero() {
+        assertEquals(12_000L, seekTarget(positionMs = 2_000L, deltaMs = 10_000L, durationMs = C.TIME_UNSET))
+    }
 
     @Test
     fun seekBy_beforeTheDurationIsKnown_onlyClampsAtZero() =
