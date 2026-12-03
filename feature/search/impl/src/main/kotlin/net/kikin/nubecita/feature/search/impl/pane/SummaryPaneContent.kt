@@ -153,8 +153,7 @@ private fun SummaryHeader(
     val chips = remember(filters, displayLocale) { filterChipState(filters, displayLocale) }
     val active = remember(filters) { filters.activeSummaryFilters() }
     Column(
-        // 16dp: the start margin of the post cards below it.
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
