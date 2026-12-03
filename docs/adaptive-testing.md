@@ -431,6 +431,10 @@ All three are en-US only: they carry no headline and the app's UI is English,
 so there is nothing to localize, and Play shows the default language's
 images for es-419 and pt-BR.
 
+The XR set must be recaptured after `nubecita-3aa1.16`: windows with no top inset
+(an XR panel) now give their headers a 12dp minimum top inset, so every XR
+screen's header sits lower than in the current captures.
+
 | Section | Folder (under `fastlane/metadata/android/en-US/images/`) | Images |
 |---|---|---|
 | Foldables | `foldableScreenshots/store/` | 8 raw captures: `01_1x1_feed`, `02_1x1_chat`, `03_1x1_video` (2106 × 2106, 1:1), `04_4x3_feed`, `05_4x3_search_posts`, `06_4x3_post_detail` (2688 × 2016, 4:3), `07_10x16_feed`, `08_10x16_profile` (1260 × 2016, 10:16) |
