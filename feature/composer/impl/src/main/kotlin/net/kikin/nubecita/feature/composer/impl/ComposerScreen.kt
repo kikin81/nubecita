@@ -511,11 +511,13 @@ internal fun ComposerScreen(
     // Our width comes from onSizeChanged, as the shell's does, so both are from
     // the same layout pass and a resize never compares a new width with an old
     // one. Kept in pixels and converted here, so a density change is picked up.
-    // No BoxWithConstraints: this function recomposes on every keystroke.
+    // No BoxWithConstraints: this function recomposes on every keystroke. The Box
+    // passes min constraints through, so the content is measured as it was before
+    // this Box wrapped it.
     var ownWidthPx by remember { mutableIntStateOf(UNMEASURED_WIDTH) }
     val ownWidth = if (ownWidthPx == UNMEASURED_WIDTH) Dp.Unspecified else with(LocalDensity.current) { ownWidthPx.toDp() }
     val inContainer = composerInContainer(containerWidth = ownWidth, hostWidth = LocalNavHostWidth.current)
-    Box(modifier = modifier.onSizeChanged { size -> ownWidthPx = size.width }) {
+    Box(modifier = modifier.onSizeChanged { size -> ownWidthPx = size.width }, propagateMinConstraints = true) {
         // In a container the composer is already a floating card, so the drafts
         // list takes the card over rather than stacking a second card on it. The
         // post itself lives in the view model, so it is there on the way back.

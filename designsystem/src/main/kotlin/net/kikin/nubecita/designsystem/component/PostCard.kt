@@ -223,7 +223,7 @@ fun PostCard(
                     contentDescription = post.author.displayName,
                     modifier =
                         Modifier
-                            .keyboardFocusRing(CircleShape, focusRingColor, FixtureFocus.Avatar, outset = OutsideFocusRingOutset)
+                            .keyboardFocusRing(CircleShape, focusRingColor, outset = OutsideFocusRingOutset, fixtureTarget = FixtureFocus.Avatar)
                             .clickable { callbacks.onAuthorTap(post.author) },
                 )
                 // weight(1f) — claim the remaining width after the avatar. Was
@@ -241,7 +241,7 @@ fun PostCard(
                             modifier =
                                 Modifier
                                     .keepsMinimumTouchTargetInOverlap()
-                                    .keyboardFocusRing(AuthorLineFocusShape, focusRingColor, FixtureFocus.AuthorLine, outset = OutsideFocusRingOutset)
+                                    .keyboardFocusRing(AuthorLineFocusShape, focusRingColor, outset = OutsideFocusRingOutset, fixtureTarget = FixtureFocus.AuthorLine)
                                     .clickable { callbacks.onAuthorTap(post.author) },
                         )
                     }
@@ -552,8 +552,8 @@ internal fun TranslationFooter(
                             .keyboardFocusRing(
                                 ShowOriginalFocusShape,
                                 MaterialTheme.colorScheme.secondary,
-                                FixtureFocus.ShowOriginal,
                                 outset = OutsideFocusRingOutset,
+                                fixtureTarget = FixtureFocus.ShowOriginal,
                             ).clickable(role = Role.Button, onClickLabel = showOriginal, onClick = onToggle)
                             .padding(vertical = 4.dp),
                 )
@@ -614,7 +614,7 @@ private fun TranslateChip(
                         // PostStat's contract. The focus ring sits inside the pill
                         // (it is clipped) over the 1dp border.
                         Modifier
-                            .keyboardFocusRing(TranslateChipShape, MaterialTheme.colorScheme.secondary, FixtureFocus.TranslateChip)
+                            .keyboardFocusRing(TranslateChipShape, MaterialTheme.colorScheme.secondary, fixtureTarget = FixtureFocus.TranslateChip)
                             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                     } else {
                         Modifier

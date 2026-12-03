@@ -3,6 +3,7 @@ package net.kikin.nubecita.feature.videoplayer.impl
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -25,7 +26,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -66,6 +66,12 @@ import net.kikin.nubecita.feature.videoplayer.impl.ui.isTabletopPosture
  * because [VideoPlayerViewModel] is assisted-injected with the
  * `VideoPlayerRoute` NavKey — only the entry-provider call site has the
  * route in scope to feed the Factory's `creationCallback`.
+ *
+ * [entryTransition] is the entry's enter / exit transition from `NavDisplay`
+ * (`LocalNavAnimatedContentScope`), passed in by the entry provider rather than
+ * read here: that local has a throwing default and no way to ask whether it is
+ * provided, so a host outside `NavDisplay` (a preview, a test) passes nothing and
+ * the screen counts as already entered.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +79,7 @@ internal fun VideoPlayerScreen(
     viewModel: VideoPlayerViewModel,
     modifier: Modifier = Modifier,
     commentsViewModel: PostCommentsViewModel = hiltViewModel(),
+    entryTransition: Transition<EnterExitState>? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val commentsState by commentsViewModel.uiState.collectAsStateWithLifecycle()
@@ -128,10 +135,13 @@ internal fun VideoPlayerScreen(
     // MainShell underneath is still composed then, and it pulls focus back into itself.
     // Keyboard only: a touch-only device reads no transition and tracks no focus.
     if (hasHardwareKeyboard) {
-        val entryTransition = LocalNavAnimatedContentScope.current.transition
+        // No transition (a host outside NavDisplay): nothing is entering, so it has entered.
         val hasEntered =
-            entryTransition.currentState == EnterExitState.Visible &&
-                entryTransition.targetState == EnterExitState.Visible
+            entryTransition == null ||
+                (
+                    entryTransition.currentState == EnterExitState.Visible &&
+                        entryTransition.targetState == EnterExitState.Visible
+                )
         if (hasEntered && !isInPip) {
             LaunchedEffect(keyboardFocus) {
                 snapshotFlow { screenHasKeyboardFocus }.collectLatest { hasFocus ->

@@ -356,7 +356,7 @@ private fun ChatComposerRow(
                     Modifier
                         .weight(1f)
                         .onFocusChanged { if (it.isFocused) onFocus() }
-                        // Hardware keyboard: Enter sends, Shift+Enter falls through to a newline,
+                        // Hardware keyboard: Enter sends (its auto-repeats are swallowed), Shift+Enter falls through to a newline,
                         // Tab / Shift+Tab leave the field instead of typing a tab character.
                         // `composition` is read at event time so typing does not recompose the row.
                         .onPreviewKeyEvent { event ->
@@ -378,6 +378,7 @@ private fun ChatComposerRow(
                                     focusManager.moveFocus(action.direction)
                                     true
                                 }
+                                ChatComposerKeyAction.Consume -> true
                                 ChatComposerKeyAction.PassThrough -> false
                             }
                         },

@@ -380,7 +380,7 @@ private data class OverlayFocusRingElement(
     override fun update(node: OverlayFocusRingNode) {
         node.shape = shape
         node.color = color
-        node.invalidateDraw()
+        // No invalidateDraw() here: the node auto-invalidates (draw included) after update.
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -398,10 +398,24 @@ private class OverlayFocusRingNode(
     private var isFocused = false
 
     override fun onFocusEvent(focusState: FocusState) {
-        if (focusState.isFocused != isFocused) {
-            isFocused = focusState.isFocused
-            invalidateDraw()
-        }
+        setFocused(focusState.isFocused)
+    }
+
+    // A lazy list reuses this node for another item, or drops it, without always delivering
+    // the final unfocus event; a stale flag would ring the item that takes the slot.
+    override fun onReset() {
+        setFocused(false)
+    }
+
+    // Nothing to redraw on the way out; just forget, so a later attach starts clean.
+    override fun onDetach() {
+        isFocused = false
+    }
+
+    private fun setFocused(focused: Boolean) {
+        if (focused == isFocused) return
+        isFocused = focused
+        if (isAttached) invalidateDraw()
     }
 
     override fun ContentDrawScope.draw() {

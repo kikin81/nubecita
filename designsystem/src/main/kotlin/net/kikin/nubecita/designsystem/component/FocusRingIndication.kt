@@ -134,7 +134,8 @@ private val FOCUS_RING_WIDTH = 2.dp
  *
  * [outset] draws the ring that far outside the target, for one whose content runs to its own
  * edges (a text row, an avatar); leave it at zero inside a clipped parent, which would cut
- * an outset ring off. [target] names it for [LocalFocusShownInFixture].
+ * an outset ring off. [fixtureTarget] names it for [LocalFocusShownInFixture], so a screenshot
+ * fixture can force the ring; a caller with no such fixture leaves it out.
  *
  * Public for the feature modules' own focusable rows and buttons (the media viewer's
  * author row and caption, the video player's play / pause button). Prefer a design-system
@@ -144,25 +145,25 @@ private val FOCUS_RING_WIDTH = 2.dp
 fun Modifier.keyboardFocusRing(
     shape: Shape,
     color: Color,
-    target: FixtureFocus,
     outset: Dp = 0.dp,
-): Modifier = this then KeyboardFocusRingElement(shape, color, target, outset)
+    fixtureTarget: FixtureFocus? = null,
+): Modifier = this then KeyboardFocusRingElement(shape, color, outset, fixtureTarget)
 
 /** A data class, so an unchanged ring compares equal and recomposition never updates the node. */
 private data class KeyboardFocusRingElement(
     val shape: Shape,
     val color: Color,
-    val target: FixtureFocus,
     val outset: Dp,
+    val fixtureTarget: FixtureFocus?,
 ) : ModifierNodeElement<KeyboardFocusRingNode>() {
-    override fun create() = KeyboardFocusRingNode(shape, color, target, outset)
+    override fun create() = KeyboardFocusRingNode(shape, color, outset, fixtureTarget)
 
     override fun update(node: KeyboardFocusRingNode) {
         node.shape = shape
         node.color = color
-        node.target = target
         node.outset = outset
-        node.invalidateDraw()
+        node.fixtureTarget = fixtureTarget
+        // No invalidateDraw() here: the node auto-invalidates (draw included) after update.
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -173,8 +174,8 @@ private data class KeyboardFocusRingElement(
 private class KeyboardFocusRingNode(
     var shape: Shape,
     var color: Color,
-    var target: FixtureFocus,
     var outset: Dp,
+    var fixtureTarget: FixtureFocus?,
 ) : Modifier.Node(),
     FocusEventModifierNode,
     DrawModifierNode,
@@ -182,15 +183,29 @@ private class KeyboardFocusRingNode(
     private var isFocused = false
 
     override fun onFocusEvent(focusState: FocusState) {
-        if (focusState.isFocused != isFocused) {
-            isFocused = focusState.isFocused
-            invalidateDraw()
-        }
+        setFocused(focusState.isFocused)
+    }
+
+    // A lazy list reuses this node for another item, or drops it, without always delivering
+    // the final unfocus event; a stale flag would ring the item that takes the slot.
+    override fun onReset() {
+        setFocused(false)
+    }
+
+    // Nothing to redraw on the way out; just forget, so a later attach starts clean.
+    override fun onDetach() {
+        isFocused = false
+    }
+
+    private fun setFocused(focused: Boolean) {
+        if (focused == isFocused) return
+        isFocused = focused
+        if (isAttached) invalidateDraw()
     }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (isFocused || currentValueOf(LocalFocusShownInFixture) == target) {
+        if (isFocused || (fixtureTarget != null && currentValueOf(LocalFocusShownInFixture) == fixtureTarget)) {
             drawFocusRing(shape, color, FOCUS_RING_WIDTH, outset)
         }
     }

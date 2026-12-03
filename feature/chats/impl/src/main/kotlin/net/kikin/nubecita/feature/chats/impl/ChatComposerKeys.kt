@@ -24,6 +24,9 @@ internal sealed interface ChatComposerKeyAction {
     ) : ChatComposerKeyAction
 
     data object PassThrough : ChatComposerKeyAction
+
+    /** Swallow the key: the auto-repeats of a held Enter that already sent. */
+    data object Consume : ChatComposerKeyAction
 }
 
 /**
@@ -61,7 +64,8 @@ internal fun chatComposerKeyAction(
  * as before. For a hardware key: Tab and Shift+Tab move focus out of the field (the shared [tabFocusDirection]
  * decision, ahead of everything else, so a held Tab keeps moving instead of
  * typing tabs); otherwise an auto-repeated key-down (`repeatCount > 0`) never
- * sends, so holding Enter sends once; otherwise [chatComposerKeyAction] with
+ * sends, so holding Enter sends once, and the repeats of a plain Enter are
+ * consumed so they type no line breaks into the emptied field; otherwise [chatComposerKeyAction] with
  * any held Shift/Ctrl/Alt/Meta counting as a modifier.
  */
 internal fun chatComposerKeyActionOf(
@@ -79,7 +83,15 @@ internal fun chatComposerKeyActionOf(
         return ChatComposerKeyAction.MoveFocus(it)
     }
     return if (repeatCount > 0) {
-        ChatComposerKeyAction.PassThrough
+        val isPlainEnter = (key == Key.Enter || key == Key.NumPadEnter) && !isShiftPressed && !isOtherModifierPressed
+        // The first key-down already sent (or, on a blank draft, typed its one line break);
+        // its repeats reach a field the send just emptied, so swallow them. Shift+Enter keeps
+        // repeating line breaks, and an Enter confirming a composition stays the IME's.
+        if (isPlainEnter && type == KeyEventType.KeyDown && !isComposing) {
+            ChatComposerKeyAction.Consume
+        } else {
+            ChatComposerKeyAction.PassThrough
+        }
     } else {
         chatComposerKeyAction(
             key = key,

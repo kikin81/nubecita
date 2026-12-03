@@ -186,8 +186,8 @@ private fun FocusHeader(
                     .keyboardFocusRing(
                         FocusHeaderRingShape,
                         MaterialTheme.colorScheme.secondary,
-                        FixtureFocus.FocusHeader,
                         outset = OutsideFocusRingOutset,
+                        fixtureTarget = FixtureFocus.FocusHeader,
                     ).clickable { callbacks.onAuthorTap(post.author) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
