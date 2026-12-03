@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.input.tabMovesFocus
 import net.kikin.nubecita.core.image.CropImage
 import net.kikin.nubecita.core.image.CropShape
 import net.kikin.nubecita.core.image.rememberImagePicker
@@ -286,7 +287,7 @@ internal fun EditProfileContent(
         OutlinedTextField(
             value = state.description,
             onValueChange = { onEvent(EditProfileEvent.DescriptionChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tabMovesFocus(),
             enabled = !state.isSaving,
             label = { Text(stringResource(R.string.edit_profile_bio_label)) },
             minLines = 3,

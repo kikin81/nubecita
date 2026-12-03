@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.input.tabMovesFocus
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -555,7 +556,8 @@ private fun DetailsField(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp)
-                .focusRequester(focusRequester),
+                .focusRequester(focusRequester)
+                .tabMovesFocus(),
         placeholder = { Text(stringResource(placeholderRes)) },
         isError = required && details.isBlank(),
         supportingText = {
