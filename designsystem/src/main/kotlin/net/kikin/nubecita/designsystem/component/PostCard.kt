@@ -194,7 +194,7 @@ fun PostCard(
                 .then(connectorModifier)
                 .fillMaxWidth()
                 .then(keyboardShortcuts.handler)
-                .then(overflowMenu?.secondaryClick ?: Modifier),
+                .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick),
     ) {
         Column(
             modifier =
@@ -1129,9 +1129,17 @@ internal class PostOverflowMenu {
 }
 
 /**
+ * A post with no overflow menu swallows a mouse right-click: it opens nothing and does not
+ * run the click under the pointer. One instance for every card: nothing is allocated per
+ * card or per recomposition, and it compares equal across recompositions, so its node is
+ * never updated while the feed scrolls.
+ */
+internal val IgnoreSecondaryClick: Modifier = Modifier.onSecondaryClick {}
+
+/**
  * The post's [PostOverflowMenu], or null when the host wired no `onOverflowAction`
- * (no "…" button, no menu, no state, no right-click handling: a right-click there
- * behaves as before).
+ * (no "…" button, no menu, no state). The card then wears [IgnoreSecondaryClick], so a
+ * right-click there is consumed and does nothing.
  */
 @Composable
 internal fun rememberPostOverflowMenu(

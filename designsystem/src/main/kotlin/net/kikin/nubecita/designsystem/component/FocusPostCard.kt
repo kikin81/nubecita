@@ -114,7 +114,7 @@ fun FocusPostCard(
             modifier
                 .fillMaxWidth()
                 .then(connector)
-                .then(overflowMenu?.secondaryClick ?: Modifier)
+                .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         FocusHeader(post = post, followState = followState, onFollowToggle = onFollowToggle, callbacks = callbacks)

@@ -34,7 +34,7 @@ import kotlin.time.Instant
  * A mouse right-click on a post opens that post's overflow sheet, the same one the "…"
  * button opens, and never also runs the click it landed on (open the thread, the
  * author's profile, the image viewer). Without an overflow handler the card has no menu
- * to show, so a right-click is left alone. Touch is unchanged: a tap still opens the
+ * to show, so a right-click is swallowed and nothing happens. Touch is unchanged: a tap still opens the
  * thread and shows no sheet.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -58,18 +58,29 @@ class PostCardContextMenuTest {
     }
 
     @Test
-    fun rightClickWithoutOverflowHandlerShowsNothing() {
-        composeTestRule.setContent {
-            NubecitaTheme {
-                PostCard(post = POST, modifier = Modifier.testTag(POST_CARD_TAG))
-            }
-        }
+    fun rightClickWithoutOverflowHandlerDoesNothing() {
+        val taps = setCard(post = IMAGE_POST, withOverflow = false)
 
         composeTestRule.onNodeWithTag(POST_CARD_TAG).performMouseInput { rightClick() }
+        composeTestRule.onNodeWithContentDescription(IMAGE_ALT).performMouseInput { rightClick() }
+        composeTestRule.onNodeWithContentDescription(IMAGE_POST.author.displayName).performMouseInput { rightClick() }
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag(POST_OVERFLOW_SHEET_TAG).assertDoesNotExist()
         composeTestRule.onNodeWithText(copyTextLabel).assertDoesNotExist()
+        assertEquals("a right-click must not open the thread", 0, taps.thread)
+        assertEquals("a right-click must not open the profile", 0, taps.author)
+        assertEquals("a right-click must not open the image viewer", 0, taps.image)
+    }
+
+    @Test
+    fun touchTapWithoutOverflowHandlerStillOpensTheThread() {
+        val taps = setCard(withOverflow = false)
+
+        composeTestRule.onNodeWithTag(POST_CARD_TAG).performTouchInput { click() }
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, taps.thread)
     }
 
     @Test
@@ -165,7 +176,10 @@ class PostCardContextMenuTest {
         var image = 0
     }
 
-    private fun setCard(post: PostUi = POST): Taps {
+    private fun setCard(
+        post: PostUi = POST,
+        withOverflow: Boolean = true,
+    ): Taps {
         val taps = Taps()
         composeTestRule.setContent {
             NubecitaTheme {
@@ -176,7 +190,7 @@ class PostCardContextMenuTest {
                         PostCallbacks(
                             onTap = { taps.thread++ },
                             onAuthorTap = { taps.author++ },
-                            onOverflowAction = { _, _ -> },
+                            onOverflowAction = if (withOverflow) ({ _, _ -> }) else null,
                         ),
                     onImageClick = { taps.image++ },
                 )
