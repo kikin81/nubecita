@@ -12,7 +12,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -63,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -503,10 +506,16 @@ internal fun ComposerScreen(
     }
     val onDraftDelete: (String) -> Unit = { draftId -> viewModel.handleEvent(ComposerEvent.DraftDeleted(draftId)) }
     // The composer is full-screen, or inside a container (the adaptive dialog
-    // card) narrower than the route area the shell gives it. Computed once
-    // here; the pickers, the drafts list and the discard dialog follow it.
-    BoxWithConstraints(modifier = modifier) {
-        val inContainer = composerInContainer(containerWidth = maxWidth, hostWidth = LocalNavHostWidth.current)
+    // card, a pane) narrower than the route area the shell gives it. Computed
+    // once here; the pickers, the drafts list and the discard dialog follow it.
+    // Our width comes from onSizeChanged, as the shell's does, so both are from
+    // the same layout pass and a resize never compares a new width with an old
+    // one. Kept in pixels and converted here, so a density change is picked up.
+    // No BoxWithConstraints: this function recomposes on every keystroke.
+    var ownWidthPx by remember { mutableIntStateOf(UNMEASURED_WIDTH) }
+    val ownWidth = if (ownWidthPx == UNMEASURED_WIDTH) Dp.Unspecified else with(LocalDensity.current) { ownWidthPx.toDp() }
+    val inContainer = composerInContainer(containerWidth = ownWidth, hostWidth = LocalNavHostWidth.current)
+    Box(modifier = modifier.onSizeChanged { size -> ownWidthPx = size.width }) {
         // In a container the composer is already a floating card, so the drafts
         // list takes the card over rather than stacking a second card on it. The
         // post itself lives in the view model, so it is there on the way back.
@@ -1244,6 +1253,9 @@ private fun counterContentDescription(state: ComposerState): String {
 
 /** MIME for the synthesized single-item alt entry. Never uploaded — the video already has a blob. */
 private const val VIDEO_ALT_MIME = "video/mp4"
+
+/** [ComposerScreen]'s own width before its first measure. */
+private const val UNMEASURED_WIDTH = -1
 
 /** Posting-identity avatar beside the text field. */
 private val AUTHOR_AVATAR_SIZE = 40.dp

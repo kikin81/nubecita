@@ -30,4 +30,7 @@ class ComposerContainerTest {
 
     @Test
     fun `no host width, as on the outer shell, is full screen`() = assertFalse(composerInContainer(containerWidth = 700.dp, hostWidth = Dp.Unspecified))
+
+    @Test
+    fun `unspecified container width is not in a container`() = assertFalse(composerInContainer(containerWidth = Dp.Unspecified, hostWidth = 600.dp))
 }

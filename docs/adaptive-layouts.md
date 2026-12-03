@@ -91,7 +91,7 @@ the scrim/card chrome the built-in lacks.
 | `adaptiveDialog()` + `AdaptiveDialogKey` (pure metadata opt-in feature modules reference) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/AdaptiveDialogMetadata.kt` |
 | `AdaptiveDialogSceneStrategy` / `AdaptiveDialogScene` / `rememberAdaptiveDialogSceneStrategy` (the `OverlayScene` + width gate + Dialog chrome) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/AdaptiveDialogSceneStrategy.kt` |
 | `MainShell` `sceneStrategies` wiring (registers the strategy on the inner `NavDisplay`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/MainShell.kt` |
-| `LocalNavHostWidth` (the width a full-screen route gets: the window minus the rail) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/LocalNavHostWidth.kt` |
+| `LocalNavHostWidth` + `isNarrowerThanNavHost` (the width a full-screen route gets: the window minus the rail, and the rule against it) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/LocalNavHostWidth.kt` |
 | `NavHostWidthProvider` (measures the inner `NavDisplay`'s area and provides `LocalNavHostWidth`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/NavHostWidthProvider.kt` |
 | Reference opt-in (one metadata tag) | `:feature:profile:impl` | `.../feature/profile/impl/di/EditProfileNavigationModule.kt` |
 
@@ -101,9 +101,15 @@ The scene strategy sizes a **route**. A confirmation or a picker opened from
 inside a screen is not a route, so it sizes itself. The rules:
 
 - **Decide "full-screen or in a card" from the container, not the window.**
-  A screen reads its own width (`BoxWithConstraints`) and `LocalNavHostWidth`;
-  it is in a container when it is narrower than the host (the composer's
-  `composerInContainer`). The window size class is the wrong test: from 600dp
+  A screen measures its own width with `onSizeChanged` (in pixels, converted
+  with `LocalDensity` during composition) and reads `LocalNavHostWidth`; it is
+  in a container when `isNarrowerThanNavHost(own, host)` (the composer's
+  `composerInContainer`). Measure it with `onSizeChanged`, never
+  `BoxWithConstraints`: the shell measures the host that way, so both widths
+  then come from the same layout pass. `BoxWithConstraints` sees a new size a
+  frame before `onSizeChanged` reports the host's, so while a window shrinks a
+  full-screen route reads as narrower than its host and its overlays flip
+  between sheet and popup. The window size class is the wrong test: from 600dp
   the rail stays beside sub-routes, so a full-screen route on a 704dp window is
   about 624dp wide, and the dialog card only appears from 840dp.
   `LocalNavHostWidth` is `Dp.Unspecified` outside `MainShell` (the outer shell,

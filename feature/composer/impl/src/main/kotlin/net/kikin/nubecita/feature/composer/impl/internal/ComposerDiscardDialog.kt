@@ -34,12 +34,14 @@ import net.kikin.nubecita.feature.composer.impl.R
  *   one Compose Dialog hosting the confirmation is the cleanest
  *   shape.
  * - **In a container** uses [Popup] wrapping an M3 [Surface] card
- *   with rounded corners + tonalElevation. The composer there is
- *   itself a `Dialog` that already paints a platform scrim;
- *   stacking another `Dialog` would composite a second dim layer
- *   ("double-scrim regression"), which screens darker than M3's
- *   single dialog spec. A `Popup` doesn't paint a scrim of its own,
- *   so the existing composer scrim is preserved verbatim.
+ *   with rounded corners + tonalElevation. The confirmation stays a
+ *   layer over the container rather than a full-window `Dialog`: in
+ *   the adaptive dialog card the composer is itself a `Dialog` with
+ *   its own scrim, and a second `Dialog` would composite a second dim
+ *   layer ("double-scrim regression") darker than M3's single dialog
+ *   spec. A `Popup` paints no scrim of its own, so whatever surrounds
+ *   the container (the card's scrim, or the content beside a pane)
+ *   is left as it is.
  *
  * Layoutlib (Compose Preview / screenshot tests) can't host
  * `BasicAlertDialog` or `Popup` because those require an

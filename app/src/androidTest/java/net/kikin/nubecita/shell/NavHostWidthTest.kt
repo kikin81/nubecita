@@ -1,7 +1,7 @@
 package net.kikin.nubecita.shell
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -10,8 +10,15 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +32,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.Serializable
 import net.kikin.nubecita.core.common.navigation.LocalNavHostWidth
+import net.kikin.nubecita.core.common.navigation.isNarrowerThanNavHost
 import net.kikin.nubecita.shell.adaptive.NavHostWidthProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,18 +40,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicReference
+import java.util.Collections
 
 /**
  * Pins what [NavHostWidthProvider] hands a route when it wraps a `NavDisplay`
- * beside a navigation rail, as `MainShell` does from 600dp.
+ * beside a navigation rail, as `MainShell` does from 600dp, and the rule a
+ * screen applies to it ([isNarrowerThanNavHost], behind the composer's
+ * `composerInContainer`).
  *
- * The composer decides "full-screen or in a container" with
- * `composerInContainer(own, host) = host.isSpecified && own < host - 1.dp`. That
- * function is internal to `:feature:composer:impl`, so these tests apply the same
- * rule ([inContainer]) to the widths the shell really provides. What they guard
- * is the shell side: the host width is the area beside the rail, not the window,
- * so a full-screen route on a 704dp window is not mistaken for a container.
+ * The probe measures its own width the way `ComposerScreen` does:
+ * `onSizeChanged` in pixels, converted with `LocalDensity` during composition.
  */
 @RunWith(AndroidJUnit4::class)
 class NavHostWidthTest {
@@ -52,97 +58,138 @@ class NavHostWidthTest {
 
     @Test
     fun fullScreenEntryBesideTheRail_isNotInAContainer() {
-        val own = AtomicReference(Dp.Unspecified)
-        val host = AtomicReference(Dp.Unspecified)
+        val readings = Collections.synchronizedList(mutableListOf<Reading>())
         composeTestRule.setContent {
-            Harness(windowWidth = 704.dp, cardWidth = null, own = own, host = host)
+            Harness(windowWidth = 704.dp, containerWidth = 704.dp, cardWidth = null, onReading = { readings += it })
         }
         composeTestRule.waitForIdle()
 
-        assertTrue("host width is provided", host.get().isSpecified)
-        assertTrue("the rail takes width from the host: ${host.get()}", host.get() < 704.dp)
-        assertTrue("the route is narrower than the window: ${own.get()}", own.get() < 704.dp)
-        assertFalse("${own.get()} in ${host.get()}", inContainer(own.get(), host.get()))
+        val last = readings.last()
+        assertTrue("host width is provided", last.host.isSpecified)
+        assertTrue("the rail takes width from the host: ${last.host}", last.host < 704.dp)
+        assertTrue("the route is narrower than the window: ${last.own}", last.own < 704.dp)
+        assertFalse("${last.own} in ${last.host}", last.contained)
     }
 
     @Test
     fun entryInA640dpCard_isInAContainer() {
-        val own = AtomicReference(Dp.Unspecified)
-        val host = AtomicReference(Dp.Unspecified)
+        val readings = Collections.synchronizedList(mutableListOf<Reading>())
         composeTestRule.setContent {
-            Harness(windowWidth = 900.dp, cardWidth = 640.dp, own = own, host = host)
+            Harness(windowWidth = 900.dp, containerWidth = 900.dp, cardWidth = 640.dp, onReading = { readings += it })
         }
         composeTestRule.waitForIdle()
 
-        assertEquals(640f, own.get().value, 0.5f)
-        assertTrue("${own.get()} in ${host.get()}", inContainer(own.get(), host.get()))
+        val last = readings.last()
+        assertEquals(640f, last.own.value, 0.5f)
+        assertTrue("${last.own} in ${last.host}", last.contained)
     }
 
-    /** The composer's `composerInContainer` rule. */
-    private fun inContainer(
-        own: Dp,
-        host: Dp,
-    ): Boolean = host.isSpecified && own < host - 1.dp
+    /**
+     * Regression for a resize bug: the host width came from `onSizeChanged`
+     * (published a frame after layout) while the route read its own width from
+     * `BoxWithConstraints` (seen during that layout). On every shrinking frame
+     * the route compared its new, smaller width with the host's old, larger one
+     * and read as "in a container", so the composer's open picker flipped from
+     * sheet to popup and back for as long as the resize lasted.
+     *
+     * The probe records the rule on every composition. Both widths now come
+     * from `onSizeChanged` in the same layout pass, so no composition ever sees
+     * one new and the other old. If they are ever measured with different
+     * latency again, a composition during one of these steps sees a new own
+     * width against an old host width and records `true`.
+     */
+    @Test
+    fun shrinkingHost_neverReadsAFullScreenEntryAsContained() {
+        val readings = Collections.synchronizedList(mutableListOf<Reading>())
+        var containerWidth by mutableStateOf(704.dp)
+        composeTestRule.setContent {
+            Harness(windowWidth = 704.dp, containerWidth = containerWidth, cardWidth = null, onReading = { readings += it })
+        }
+        composeTestRule.waitForIdle()
+
+        for (step in listOf(668.dp, 632.dp, 596.dp, 560.dp, 530.dp, 500.dp)) {
+            composeTestRule.runOnIdle { containerWidth = step }
+            composeTestRule.waitForIdle()
+        }
+
+        val snapshot = synchronized(readings) { readings.toList() }
+        assertFalse(
+            "a full-screen entry read as contained: ${snapshot.filter { it.contained }}",
+            snapshot.any { it.contained },
+        )
+        val last = snapshot.last()
+        assertTrue("own width measured: ${last.own}", last.own.isSpecified)
+        assertTrue("host width measured: ${last.host}", last.host.isSpecified)
+        assertTrue("own width followed the shrink: ${last.own}", last.own < 500.dp)
+        assertTrue("host width followed the shrink: ${last.host}", last.host < 500.dp)
+    }
+
+    private data class Reading(
+        val own: Dp,
+        val host: Dp,
+        val contained: Boolean,
+    )
 
     @Serializable
     private data object Probe : NavKey
 
+    /**
+     * A rail-forced `NavigationSuiteScaffold` [containerWidth] wide, inside a
+     * forced [windowWidth] × 900dp window, whose content is
+     * `NavHostWidthProvider { NavDisplay(…) }` — the shape `MainShell` has.
+     */
     @Composable
     private fun Harness(
         windowWidth: Dp,
+        containerWidth: Dp,
         cardWidth: Dp?,
-        own: AtomicReference<Dp>,
-        host: AtomicReference<Dp>,
+        onReading: (Reading) -> Unit,
     ) {
         DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(windowWidth, 900.dp))) {
-            NavigationSuiteScaffold(
-                navigationSuiteType = NavigationSuiteType.NavigationRail,
-                navigationItems = {
-                    NavigationSuiteItem(
-                        navigationSuiteType = NavigationSuiteType.NavigationRail,
-                        selected = true,
-                        onClick = {},
-                        icon = { Box(Modifier.size(24.dp)) },
-                        label = null,
-                    )
-                },
-            ) {
-                NavHostWidthProvider(modifier = Modifier.fillMaxSize()) {
-                    NavDisplay(
-                        backStack = listOf(Probe),
-                        onBack = {},
-                        entryProvider =
-                            entryProvider {
-                                entry<Probe> {
-                                    if (cardWidth == null) {
-                                        WidthProbe(own = own, host = host)
-                                    } else {
-                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Box(Modifier.width(cardWidth)) { WidthProbe(own = own, host = host) }
+            Box(Modifier.width(containerWidth).fillMaxHeight()) {
+                NavigationSuiteScaffold(
+                    navigationSuiteType = NavigationSuiteType.NavigationRail,
+                    navigationItems = {
+                        NavigationSuiteItem(
+                            navigationSuiteType = NavigationSuiteType.NavigationRail,
+                            selected = true,
+                            onClick = {},
+                            icon = { Box(Modifier.size(24.dp)) },
+                            label = null,
+                        )
+                    },
+                ) {
+                    NavHostWidthProvider(modifier = Modifier.fillMaxSize()) {
+                        NavDisplay(
+                            backStack = listOf(Probe),
+                            onBack = {},
+                            entryProvider =
+                                entryProvider {
+                                    entry<Probe> {
+                                        if (cardWidth == null) {
+                                            WidthProbe(onReading = onReading)
+                                        } else {
+                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                Box(Modifier.width(cardWidth)) { WidthProbe(onReading = onReading) }
+                                            }
                                         }
                                     }
-                                }
-                            },
-                    )
+                                },
+                        )
+                    }
                 }
             }
         }
     }
 
-    // Reads its own width the way ComposerScreen does: BoxWithConstraints'
-    // maxWidth beside LocalNavHostWidth.
+    // Measures its own width the way ComposerScreen does and records the rule
+    // on every composition.
     @Composable
-    private fun WidthProbe(
-        own: AtomicReference<Dp>,
-        host: AtomicReference<Dp>,
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val hostWidth = LocalNavHostWidth.current
-            val ownWidth = maxWidth
-            SideEffect {
-                own.set(ownWidth)
-                host.set(hostWidth)
-            }
-        }
+    private fun WidthProbe(onReading: (Reading) -> Unit) {
+        var ownPx by remember { mutableIntStateOf(-1) }
+        val own = if (ownPx < 0) Dp.Unspecified else with(LocalDensity.current) { ownPx.toDp() }
+        val host = LocalNavHostWidth.current
+        SideEffect { onReading(Reading(own = own, host = host, contained = isNarrowerThanNavHost(own, host))) }
+        Box(Modifier.fillMaxSize().onSizeChanged { ownPx = it.width })
     }
 }
