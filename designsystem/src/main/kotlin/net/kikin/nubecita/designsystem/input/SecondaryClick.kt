@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.IntSize
  * whatever child it lands on (avatar, image, hashtag). The press is consumed in the
  * [PointerEventPass.Initial] pass, which reaches this element before its children, so none
  * of them sees an unconsumed down and none starts a click. Fires on press, like the system's
- * own text context menu.
+ * own text context menu. A press that is already consumed is ignored, so with nested handlers
+ * only the outermost one acts.
  *
  * Cheap enough for a list item: a plain pointer-input node with no coroutine and no state. On
  * every other event (touch, stylus, hover, a primary click, the Main and Final passes) it
@@ -62,7 +63,7 @@ private class SecondaryClickNode(
         // Indexed loops: no iterator allocation on the pointer path.
         for (i in changes.indices) {
             val change = changes[i]
-            if (change.type != PointerType.Mouse || !change.changedToDownIgnoreConsumed()) return
+            if (change.type != PointerType.Mouse || !change.changedToDownIgnoreConsumed() || change.isConsumed) return
         }
         for (i in changes.indices) changes[i].consume()
         onSecondaryClick()

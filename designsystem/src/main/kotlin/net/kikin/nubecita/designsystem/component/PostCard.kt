@@ -187,7 +187,7 @@ fun PostCard(
     // Shared by the card's ripple and its keyboard / controller focus ring.
     val cardInteractionSource = remember { MutableInteractionSource() }
     val keyboardShortcuts = rememberPostKeyboardShortcuts(post, callbacks)
-    val overflowMenu = rememberPostOverflowMenu(callbacks)
+    val overflowMenu = rememberPostOverflowMenu(post.id, callbacks)
     Column(
         modifier =
             modifier
@@ -1134,7 +1134,10 @@ internal class PostOverflowMenu {
  * behaves as before).
  */
 @Composable
-internal fun rememberPostOverflowMenu(callbacks: PostCallbacks): PostOverflowMenu? = if (callbacks.onOverflowAction != null) remember { PostOverflowMenu() } else null
+internal fun rememberPostOverflowMenu(
+    postId: String,
+    callbacks: PostCallbacks,
+): PostOverflowMenu? = if (callbacks.onOverflowAction != null) remember(postId) { PostOverflowMenu() } else null
 
 /** The two halves of [rememberPostKeyboardShortcuts]: both [Modifier] when inactive. */
 @Immutable

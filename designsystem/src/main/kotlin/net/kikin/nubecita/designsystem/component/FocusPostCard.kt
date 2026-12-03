@@ -108,7 +108,7 @@ fun FocusPostCard(
             Modifier
         }
     // Hoisted so a right-click anywhere on the post opens the same overflow sheet as "…".
-    val overflowMenu = rememberPostOverflowMenu(callbacks)
+    val overflowMenu = rememberPostOverflowMenu(post.id, callbacks)
     Column(
         modifier =
             modifier

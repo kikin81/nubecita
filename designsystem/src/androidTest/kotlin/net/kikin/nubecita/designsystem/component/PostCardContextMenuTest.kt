@@ -1,6 +1,9 @@
 package net.kikin.nubecita.designsystem.component
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -132,6 +135,28 @@ class PostCardContextMenuTest {
 
         composeTestRule.onNodeWithTag(POST_OVERFLOW_SHEET_TAG).assertExists()
         composeTestRule.onNodeWithText(copyTextLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun rebindingTheCardToAnotherPostClosesTheOpenMenu() {
+        var post by mutableStateOf(POST)
+        composeTestRule.setContent {
+            NubecitaTheme {
+                PostCard(
+                    post = post,
+                    modifier = Modifier.testTag(POST_CARD_TAG),
+                    callbacks = PostCallbacks(onOverflowAction = { _, _ -> }),
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag(POST_CARD_TAG).performMouseInput { rightClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(POST_OVERFLOW_SHEET_TAG).assertExists()
+
+        post = POST.copy(id = "at://did:plc:a/app.bsky.feed.post/2")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(POST_OVERFLOW_SHEET_TAG).assertDoesNotExist()
     }
 
     private class Taps {
