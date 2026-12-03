@@ -86,7 +86,7 @@
     <action>Resize the window to about 600dp wide, then back to at least 900dp wide</action>
     <action>Verify that the thread is still open beside the feed and that the topmost fully visible post of the feed is unchanged</action>
     <action>Resize the window to about 900dp wide and about 450dp tall</action>
-    <action>Verify that a bottom navigation bar is on screen, and tap each of the five tabs to verify that every tab is reachable</action>
+    <action>Verify that the navigation rail is on screen beside the feed and the open thread, with all five tabs fully visible and no bottom navigation bar, and tap each of the five tabs to verify that every tab is reachable</action>
     <action>Press Esc to close the open thread, because at this width an open thread hides the feed, and verify that the Home feed is visible</action>
     <action>Resize the window to about 280dp wide with the Home feed open</action>
     <action>Verify that every post shows all six action buttons including the three-dot overflow button, and that the Compose button shows as an icon without its label</action>
