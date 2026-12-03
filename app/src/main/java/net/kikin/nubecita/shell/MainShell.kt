@@ -827,30 +827,32 @@ internal data class ListDetailPaneExpansion(
  * - Expanded, below 1200dp (unfolded foldables, small tablets): minimum list,
  *   even split, minimum detail — starting even. A fixed 440dp list would leave
  *   the detail pane narrower than a phone here.
- * - Compact (< 600dp): the same anchors as the row above. Nothing is split at
- *   this width, but the expansion state drops a position that is missing from
- *   the current anchors, so a folded foldable must keep its unfolded anchors
- *   for the user's choice to survive a fold.
  * - 1200dp and wider: the same, plus the 440dp list the directive prefers,
  *   which stays the starting point so large tablets keep a wide detail pane.
+ * - Compact (< 600dp): every anchor of the rows above, starting even. Nothing is
+ *   split at this width, but the expansion state replaces a position that is
+ *   missing from the current anchors with this list's starting anchor, for good.
+ *   So a folded foldable must keep its unfolded anchors for the user's choice to
+ *   survive a fold, and a desktop window resized below 600dp and back must keep
+ *   the 440dp list: with only the foldable's anchors here, 440dp became the even
+ *   split and the list came back wider (nubecita-3aa1.7). A Medium window or one
+ *   below 1200dp offers no 440dp anchor, so a resize through those still settles
+ *   on its starting anchor.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun calculateListDetailPaneExpansion(windowWidth: Dp): ListDetailPaneExpansion {
     val even = PaneExpansionAnchor.Proportion(0.5f)
     val minList = PaneExpansionAnchor.Offset.fromStart(MIN_PANE_WIDTH)
     val minDetail = PaneExpansionAnchor.Offset.fromEnd(MIN_PANE_WIDTH)
-    val isMedium =
-        windowWidth >= WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp &&
-            windowWidth < WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND.dp
+    val largeAnchors = listOf(minList, PaneExpansionAnchor.Offset.fromStart(EXPANDED_LIST_PANE_WIDTH), even, minDetail)
     return when {
-        isMedium -> ListDetailPaneExpansion(anchors = listOf(even), initialAnchoredIndex = 0)
+        windowWidth < WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp ->
+            ListDetailPaneExpansion(anchors = largeAnchors, initialAnchoredIndex = largeAnchors.indexOf(even))
+        windowWidth < WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND.dp ->
+            ListDetailPaneExpansion(anchors = listOf(even), initialAnchoredIndex = 0)
         windowWidth < LARGE_WINDOW_WIDTH ->
             ListDetailPaneExpansion(anchors = listOf(minList, even, minDetail), initialAnchoredIndex = 1)
-        else ->
-            ListDetailPaneExpansion(
-                anchors = listOf(minList, PaneExpansionAnchor.Offset.fromStart(EXPANDED_LIST_PANE_WIDTH), even, minDetail),
-                initialAnchoredIndex = 1,
-            )
+        else -> ListDetailPaneExpansion(anchors = largeAnchors, initialAnchoredIndex = 1)
     }
 }
 
