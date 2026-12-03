@@ -15,8 +15,8 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 
 ## 3. Audit (`nubecita-3aa1.2`)
 
-- [ ] 3.1 Run every Tier 3 and Tier 2 test ID on the bench AVDs and record pass / fail / n/a with evidence in `docs/adaptive-testing.md`; verify every row has a result.
-- [ ] 3.2 File one bd fix child per failed row under `nubecita-3aa1`, blocked by `nubecita-3aa1.2`, and note the rows that passed; verify with `bd children nubecita-3aa1`.
+- [x] 3.1 Run every Tier 3 and Tier 2 test ID on the bench AVDs and record pass / fail / n/a with evidence in `docs/adaptive-testing.md`; verify every row has a result.
+- [x] 3.2 File one bd fix child per failed row under `nubecita-3aa1`, blocked by `nubecita-3aa1.2`, and note the rows that passed; verify with `bd children nubecita-3aa1`.
 
 ## 4. Fixes (only for failed audit rows; each its own child)
 
