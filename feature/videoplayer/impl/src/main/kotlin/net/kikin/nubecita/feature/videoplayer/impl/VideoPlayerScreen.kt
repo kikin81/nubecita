@@ -27,6 +27,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
@@ -133,7 +134,7 @@ internal fun VideoPlayerScreen(
                 entryTransition.targetState == EnterExitState.Visible
         if (hasEntered && !isInPip) {
             LaunchedEffect(keyboardFocus) {
-                snapshotFlow { screenHasKeyboardFocus }.collect { hasFocus ->
+                snapshotFlow { screenHasKeyboardFocus }.collectLatest { hasFocus ->
                     if (!hasFocus) keyboardFocus.requestFocusSoon()
                 }
             }
