@@ -30,15 +30,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import net.kikin.nubecita.data.models.VerifiedBadge
+import net.kikin.nubecita.designsystem.adaptive.showsExtendedComposeButton
 import net.kikin.nubecita.designsystem.component.NubecitaPullToRefreshBox
 import net.kikin.nubecita.designsystem.component.OutgoingPostCard
 import net.kikin.nubecita.designsystem.component.PostCallbacks
@@ -93,11 +96,14 @@ internal fun ProfileScreenContent(
      * `@handle `). The host maps it to `ComposerRoute(mentionHandle = …)`.
      */
     onComposeClick: (mentionHandle: String?) -> Unit = {},
-    // Composer-FAB variant selector, hoisted with a window-size default so
-    // previews / screenshot tests can force the phone (icon-only) vs tablet
-    // (labelled Small Extended) layout without manipulating the global window
-    // environment. The FAB is a global "new post" action shown on every
-    // profile (own + other users) — mirrors FeedScreen's composer entry point.
+    // Whether the WINDOW is Compact (a phone), hoisted with a window-size
+    // default so previews / screenshot tests can force the phone layout
+    // without manipulating the global window environment. A Compact window
+    // always gets the icon-only composer FAB; a wider one gets the labelled
+    // Small Extended FAB unless this screen's own pane is narrower than a phone
+    // (see showsExtendedComposeButton). The FAB is a global "new post" action
+    // shown on every profile (own + other users) — mirrors FeedScreen's
+    // composer entry point.
     isCompact: Boolean =
         !currentWindowAdaptiveInfoV2()
             .windowSizeClass
@@ -129,8 +135,13 @@ internal fun ProfileScreenContent(
     ) { mutableStateOf(persistentSetOf<String>()) }
     val onRevealMedia = remember { { id: String -> revealedMedia = revealedMedia.adding(id) } }
 
+    // This screen's own pane width, for the FAB variant. Written only on a
+    // resize and read only in the FAB slot.
+    val density = LocalDensity.current
+    var paneWidth by remember { mutableStateOf(Dp.Unspecified) }
+
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { paneWidth = with(density) { it.width.toDp() } },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             ProfileTopBar(
@@ -144,7 +155,7 @@ internal fun ProfileScreenContent(
             )
         },
         floatingActionButton = {
-            if (isCompact) {
+            if (!showsExtendedComposeButton(windowIsAtLeastMedium = !isCompact, paneWidth = paneWidth)) {
                 FloatingActionButton(onClick = { onComposeClick(composeMentionHandle) }) {
                     NubecitaIcon(
                         name = NubecitaIconName.Edit,
@@ -153,7 +164,7 @@ internal fun ProfileScreenContent(
                     )
                 }
             } else {
-                // Small Extended FAB on tablet width — a "Compose" pill label
+                // Small Extended FAB in a tablet-width pane — a "Compose" pill label
                 // for discoverability. The visible label is cleared from the
                 // semantics tree so TalkBack reads the icon's full
                 // "Compose new post" description once (matches FeedScreen).

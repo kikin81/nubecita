@@ -1,12 +1,19 @@
 package net.kikin.nubecita.feature.feed.impl
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -231,6 +238,49 @@ private fun FeedScreenLoadedWithComposeFabScreenshot() {
                     isRefreshing = false,
                 ),
         )
+    }
+}
+
+/**
+ * The Compose button in a list pane narrower than a phone, inside a Medium window
+ * (nubecita-3aa1.7): a 700dp two-pane window leaves a ~298dp list pane, where the
+ * labelled button covered post text. The window class alone says "labelled"; the
+ * pane width (measured by the screen with onSizeChanged) makes it icon-only. The
+ * 412dp pane beside it is a tablet's list pane and keeps the label.
+ */
+@PreviewTest
+@Preview(name = "loaded-compose-fab-narrow-pane-of-medium-window", showBackground = true, widthDp = 700, heightDp = 600)
+@Composable
+private fun FeedScreenComposeFabNarrowPaneScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        // A Row, so the pane keeps its own width: the canvas theme's Surface
+        // passes its full-window minimum width on to a direct child.
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.width(298.dp).fillMaxHeight()) {
+                FeedScreenScreenshotHost(
+                    items = fixtureFeedItems(count = 3),
+                    viewState = FeedScreenViewState.Loaded(isAppending = false, isRefreshing = false),
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "loaded-compose-fab-tablet-pane-of-medium-window", showBackground = true, widthDp = 700, heightDp = 600)
+@Composable
+private fun FeedScreenComposeFabTabletPaneScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        // A Row, so the pane keeps its own width: the canvas theme's Surface
+        // passes its full-window minimum width on to a direct child.
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.width(412.dp).fillMaxHeight()) {
+                FeedScreenScreenshotHost(
+                    items = fixtureFeedItems(count = 3),
+                    viewState = FeedScreenViewState.Loaded(isAppending = false, isRefreshing = false),
+                )
+            }
+        }
     }
 }
 

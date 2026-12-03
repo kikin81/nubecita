@@ -55,11 +55,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -88,6 +90,7 @@ import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.showsExtendedComposeButton
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostCardShimmer
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -532,10 +535,14 @@ internal fun FeedScreenContent(
     // body itself is a constant-time `is`-check that doesn't need
     // memoization. Compose is happy to re-evaluate this each frame.
     val showComposeFab = viewState is FeedScreenViewState.Loaded
-    val isCompact =
-        !currentWindowAdaptiveInfoV2()
+    val windowIsAtLeastMedium =
+        currentWindowAdaptiveInfoV2()
             .windowSizeClass
             .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    // This screen's own width: its pane, which in a 600–860dp two-pane window is
+    // narrower than a phone. Written only when the pane is resized and read only
+    // in the FAB slot, so a resize recomposes the FAB and nothing else.
+    var paneWidth by remember { mutableStateOf(Dp.Unspecified) }
 
     // Hoist the per-card Surface tokens above the LazyColumn so each
     // visible item doesn't re-subscribe to LocalColorScheme /
@@ -554,7 +561,10 @@ internal fun FeedScreenContent(
         }
 
     Scaffold(
-        modifier = modifier.then(nestedScrollModifier),
+        modifier =
+            modifier
+                .then(nestedScrollModifier)
+                .onSizeChanged { paneWidth = with(density) { it.width.toDp() } },
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = {
             if (showSnackbarHost) {
@@ -617,7 +627,9 @@ internal fun FeedScreenContent(
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
             ) {
-                if (isCompact) {
+                // Icon-only on a phone and in a pane narrower than a phone, where
+                // the label would cover post text (nubecita-3aa1.7).
+                if (!showsExtendedComposeButton(windowIsAtLeastMedium, paneWidth)) {
                     FloatingActionButton(onClick = onComposeClick) {
                         NubecitaIcon(
                             name = NubecitaIconName.Edit,
@@ -626,7 +638,7 @@ internal fun FeedScreenContent(
                         )
                     }
                 } else {
-                    // Small Extended FAB on tablets: 56dp container height
+                    // Small Extended FAB in a tablet-width pane: 56dp container height
                     // (same as the compact FAB) plus a "Compose" pill label
                     // — discoverable on tablet width without the visual
                     // heft of the 96dp Large or 80dp Medium variants.
