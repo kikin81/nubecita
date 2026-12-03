@@ -493,7 +493,7 @@ internal class VideoPlayerViewModelTest {
         }
 
     @Test
-    fun mediaKeyPlay_whenPaused_plays_andWhenPlaying_onlyShowsChrome() =
+    fun mediaKeyPlay_whenPaused_plays() =
         runTest {
             stubVideo()
             val vm = newVm()
@@ -503,20 +503,30 @@ internal class VideoPlayerViewModelTest {
 
             vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Play))
             runCurrent()
-            verify(exactly = 2) { holder.play() } // once on init, once for the key
 
+            verify(exactly = 2) { holder.play() } // once on init, once for the key
+            verify(exactly = 0) { holder.pause() }
+        }
+
+    @Test
+    fun mediaKeyPlay_whenAlreadyPlaying_doesNotTogglePaused_andShowsChrome() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
             isPlayingFlow.value = true
             vm.handleEvent(VideoPlayerEvent.ToggleChrome) // hide the controls
             runCurrent()
+
             vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Play))
             runCurrent()
-            verify(exactly = 2) { holder.play() }
+
             verify(exactly = 0) { holder.pause() }
             assertEquals(true, vm.uiState.value.chromeVisible)
         }
 
     @Test
-    fun mediaKeyPause_whenPlaying_pauses_andWhenPaused_doesNotPlay() =
+    fun mediaKeyPause_whenPlaying_pauses() =
         runTest {
             stubVideo()
             val vm = newVm()
@@ -526,14 +536,29 @@ internal class VideoPlayerViewModelTest {
 
             vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Pause))
             runCurrent()
-            verify(exactly = 1) { holder.pause() }
 
-            isPlayingFlow.value = false
-            runCurrent()
-            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Pause))
-            runCurrent()
             verify(exactly = 1) { holder.pause() }
             verify(exactly = 1) { holder.play() } // init only
+        }
+
+    @Test
+    fun mediaKeyPause_whileBuffering_stillPauses_andShowsChrome() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            // Buffering: the video is ready but isPlaying is false, play-when-ready still set.
+            isPlayingFlow.value = false
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // hide the controls
+            runCurrent()
+            assertEquals(VideoPlayerLoadStatus.Ready, vm.uiState.value.loadStatus)
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Pause))
+            runCurrent()
+
+            verify(exactly = 1) { holder.pause() }
+            verify(exactly = 1) { holder.play() } // init only
+            assertEquals(true, vm.uiState.value.chromeVisible)
         }
 
     @Test

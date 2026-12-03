@@ -308,13 +308,20 @@ internal class VideoPlayerViewModel
             // The playback controls exist only once the video is ready; while it
             // resolves or after an error there is nothing for a key to drive.
             if (uiState.value.loadStatus != VideoPlayerLoadStatus.Ready) return
-            val isPlaying = uiState.value.isPlaying
             when (action) {
                 MediaKeyAction.TogglePlayPause -> handleEvent(VideoPlayerEvent.PlayPauseClicked)
-                MediaKeyAction.Play ->
-                    if (isPlaying) scheduleChromeAutoHide() else handleEvent(VideoPlayerEvent.PlayPauseClicked)
-                MediaKeyAction.Pause ->
-                    if (isPlaying) handleEvent(VideoPlayerEvent.PlayPauseClicked) else scheduleChromeAutoHide()
+                // Explicit Play / Pause drive the player whatever isPlaying says:
+                // isPlaying is false while buffering though play-when-ready is
+                // set, so a guard on it would drop a Pause and let playback
+                // resume once buffering ends. Both calls are idempotent.
+                MediaKeyAction.Play -> {
+                    sharedVideoPlayer.play()
+                    scheduleChromeAutoHide()
+                }
+                MediaKeyAction.Pause -> {
+                    sharedVideoPlayer.pause()
+                    scheduleChromeAutoHide()
+                }
                 MediaKeyAction.SeekBack -> handleEvent(VideoPlayerEvent.SkipBack)
                 MediaKeyAction.SeekForward -> handleEvent(VideoPlayerEvent.SkipForward)
                 MediaKeyAction.ToggleMute -> handleEvent(VideoPlayerEvent.MuteClicked)

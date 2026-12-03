@@ -53,17 +53,30 @@ fun mediaKeyAction(
 
 /**
  * True for a dedicated media key (Play/Pause, Play, Pause, Stop, Rewind,
- * Fast-forward). A screen that handles their key-down also consumes the
- * key-up: left unconsumed, the window would pass a lone release on to the
- * system's media-button routing.
+ * Fast-forward). A screen that handles media keys consumes every event of
+ * one (key-down, auto-repeat and key-up), whether or not it yields an action:
+ * an unconsumed one reaches the window's fallback handler, which hands it to
+ * the system's media-button routing and can toggle another app's playback.
  */
 fun isDedicatedMediaKey(key: Key): Boolean = key in MEDIA_KEYS
+
+/**
+ * Whether [mediaKeyShortcuts] consumes an event: always when it yielded an
+ * [action], and for every event of a dedicated media key even without one (the
+ * repeat of an act-once key, a key-up). Other keys without an action, such as a
+ * held Space, are left to the rest of the tree.
+ */
+fun consumesMediaKey(
+    key: Key,
+    action: MediaKeyAction?,
+): Boolean = action != null || isDedicatedMediaKey(key)
 
 /**
  * Handles hardware media and playback keys ([mediaKeyAction]) in the bubbling
  * key phase: a key reaches it only when the focused element did not consume
  * it, so Space or Enter on a focused button presses that button and letters
- * typed into a text field stay text. Keys an input method sends
+ * typed into a text field stay text. Every event of a dedicated media key is
+ * consumed ([consumesMediaKey]), so none reaches the system. Keys an input method sends
  * (`FLAG_SOFT_KEYBOARD`) are left alone.
  *
  * Put it on the root of the screen, ahead of anything focusable there, and
@@ -85,7 +98,7 @@ fun Modifier.mediaKeyShortcuts(onAction: (MediaKeyAction) -> Unit): Modifier =
                 onAction(action)
                 true
             }
-            else -> event.type == KeyEventType.KeyUp && isDedicatedMediaKey(event.key)
+            else -> consumesMediaKey(event.key, action = null)
         }
     }
 

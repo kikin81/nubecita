@@ -112,4 +112,45 @@ class MediaKeysTest {
         assertNull(press(Key.DirectionDown))
         assertNull(press(Key.A))
     }
+
+    private val dedicatedKeys =
+        listOf(Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaStop, Key.MediaRewind, Key.MediaFastForward)
+
+    @Test
+    fun heldDedicatedKey_hasNoActionButIsStillConsumed() {
+        // The act-once keys yield no action on a repeat; unconsumed, the repeat
+        // would fall through to the system's media-button routing.
+        listOf(Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaStop).forEach { key ->
+            val action = press(key, isRepeat = true)
+            assertNull(action, "$key")
+            assertTrue(consumesMediaKey(key, action), "$key")
+        }
+    }
+
+    @Test
+    fun everyEventOfADedicatedKey_isConsumed() {
+        dedicatedKeys.forEach { key ->
+            listOf(false, true).forEach { repeat ->
+                val action = press(key, isRepeat = repeat)
+                assertTrue(consumesMediaKey(key, action), "$key repeat=$repeat")
+            }
+            assertTrue(consumesMediaKey(key, action = null), "$key up")
+        }
+    }
+
+    @Test
+    fun keyboardKeysWithoutAnAction_areNotConsumed() {
+        // A held Space or K, a Ctrl+K and a plain Enter stay with the rest of the tree.
+        assertFalse(consumesMediaKey(Key.Spacebar, press(Key.Spacebar, isRepeat = true)))
+        assertFalse(consumesMediaKey(Key.K, press(Key.K, isRepeat = true)))
+        assertFalse(consumesMediaKey(Key.K, press(Key.K, isModifierPressed = true)))
+        assertFalse(consumesMediaKey(Key.Spacebar, action = null))
+        assertFalse(consumesMediaKey(Key.Enter, press(Key.Enter)))
+    }
+
+    @Test
+    fun keyboardKeysWithAnAction_areConsumed() {
+        assertTrue(consumesMediaKey(Key.Spacebar, press(Key.Spacebar)))
+        assertTrue(consumesMediaKey(Key.DirectionLeft, press(Key.DirectionLeft, isRepeat = true)))
+    }
 }
