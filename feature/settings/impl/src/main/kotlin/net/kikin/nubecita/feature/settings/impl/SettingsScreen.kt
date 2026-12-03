@@ -246,10 +246,15 @@ internal fun SettingsScreen(
     // ScrollState for good. Neither flow emits per scroll frame:
     // `isScrollInProgress` flips when a scroll starts and stops, and
     // `maxValue` changes only when the page is laid out at a new size.
-    // `rememberSaveable` covers process death, which the ViewModel does not.
+    // `rememberSaveable` covers process death, which the ViewModel does not; the
+    // effect hands that restored offset to the new ViewModel on start, so a fold
+    // or resize before the next scroll ends still has a position to re-apply.
     val scrollState =
         rememberSaveable(saver = ScrollState.Saver) { ScrollState(initial = state.scrollPosition ?: 0) }
     LaunchedEffect(scrollState, viewModel) {
+        if (viewModel.uiState.value.scrollPosition == null && scrollState.value > 0) {
+            viewModel.handleEvent(SettingsEvent.ScrollSaved(scrollState.value))
+        }
         launch {
             snapshotFlow { scrollState.isScrollInProgress }
                 .drop(1)
