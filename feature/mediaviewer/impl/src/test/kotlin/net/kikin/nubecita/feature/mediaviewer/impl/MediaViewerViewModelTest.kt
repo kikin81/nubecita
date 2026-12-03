@@ -278,6 +278,32 @@ internal class MediaViewerViewModelTest {
             assertEquals(before + 1, vm.status.chromeInteractions)
         }
 
+    /** A hardware key works like a tap: the controls come back, and the fade wait restarts. */
+    @Test
+    fun `a key press shows the hidden controls and restarts the fade`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = loaded()
+            vm.handleEvent(MediaViewerEvent.OnChromeAutoFadeTimeout)
+            assertFalse(vm.status.isChromeVisible)
+            val before = vm.status.chromeInteractions
+
+            vm.handleEvent(MediaViewerEvent.OnKeyboardActivity)
+
+            assertTrue(vm.status.isChromeVisible)
+            assertEquals(before + 1, vm.status.chromeInteractions)
+        }
+
+    @Test
+    fun `a key press keeps visible controls visible`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = loaded()
+            assertTrue(vm.status.isChromeVisible)
+
+            vm.handleEvent(MediaViewerEvent.OnKeyboardActivity)
+
+            assertTrue(vm.status.isChromeVisible)
+        }
+
     /** The shared image would otherwise shrink across the incoming screen. */
     @Test
     fun `leaving for another route gives up the shared transition first`() =

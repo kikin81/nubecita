@@ -20,7 +20,18 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -112,6 +123,8 @@ fun NubecitaOverlayIconButton(
                     onClick = onClick,
                     active = active,
                     toggleable = toggleable,
+                    shape = CircleShape,
+                    focusRingColor = MaterialTheme.semanticColors.onVideoOverlay,
                     onClickLabel = onClickLabel,
                     enabled = !busy,
                 ).then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
@@ -166,6 +179,8 @@ fun NubecitaOverlayPill(
                             onClick = onClick,
                             active = false,
                             toggleable = false,
+                            shape = StatShape,
+                            focusRingColor = MaterialTheme.semanticColors.onVideoOverlay,
                             onClickLabel = accessibilityLabel,
                         )
                     } else {
@@ -240,6 +255,8 @@ fun NubecitaOverlayStatButton(
                 onClick = onClick,
                 active = active,
                 toggleable = toggleable,
+                shape = StatShape,
+                focusRingColor = contentColor,
                 onClickLabel = accessibilityLabel,
             ).then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     val glyph: @Composable (Dp) -> Unit = { size ->
@@ -298,8 +315,22 @@ private fun Modifier.overlayInteraction(
     onClick: () -> Unit,
     active: Boolean,
     toggleable: Boolean,
+    shape: Shape,
+    focusRingColor: Color,
     onClickLabel: String? = null,
     enabled: Boolean = true,
+): Modifier =
+    // The ring goes before the click handler so it hears that handler's focus.
+    this
+        .then(OverlayFocusRingElement(shape, focusRingColor))
+        .overlayClick(onClick, active, toggleable, onClickLabel, enabled)
+
+private fun Modifier.overlayClick(
+    onClick: () -> Unit,
+    active: Boolean,
+    toggleable: Boolean,
+    onClickLabel: String?,
+    enabled: Boolean,
 ): Modifier =
     if (toggleable) {
         this.toggleable(
@@ -316,6 +347,59 @@ private fun Modifier.overlayInteraction(
             onClick = onClick,
         )
     }
+
+/**
+ * A ring drawn inside the control's [shape] while it holds keyboard focus.
+ * The default indication's focus overlay is a faint tint that disappears on
+ * the dark scrim, so a keyboard user could not see which control is focused.
+ * Draw-only: focus changes invalidate the draw, nothing recomposes, and a
+ * control that never takes focus (touch) never draws it.
+ */
+private data class OverlayFocusRingElement(
+    val shape: Shape,
+    val color: Color,
+) : ModifierNodeElement<OverlayFocusRingNode>() {
+    override fun create() = OverlayFocusRingNode(shape, color)
+
+    override fun update(node: OverlayFocusRingNode) {
+        node.shape = shape
+        node.color = color
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "overlayFocusRing"
+    }
+}
+
+private class OverlayFocusRingNode(
+    var shape: Shape,
+    var color: Color,
+) : Modifier.Node(),
+    FocusEventModifierNode,
+    DrawModifierNode {
+    private var isFocused = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.isFocused != isFocused) {
+            isFocused = focusState.isFocused
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (isFocused) {
+            val stroke = FOCUS_RING_WIDTH.toPx()
+            // Inset by half the stroke so the whole ring sits inside the clip.
+            inset(stroke / 2) {
+                drawOutline(shape.createOutline(size, layoutDirection, this), color, style = Stroke(stroke))
+            }
+        }
+    }
+}
+
+private val FOCUS_RING_WIDTH = 2.dp
 
 /**
  * A hairline edge so the control's shape stays readable against media that is

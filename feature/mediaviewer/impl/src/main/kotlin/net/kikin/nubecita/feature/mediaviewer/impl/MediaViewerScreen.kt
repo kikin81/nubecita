@@ -43,18 +43,37 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -66,6 +85,7 @@ import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
 import net.kikin.nubecita.core.analytics.ReviewTrigger
+import net.kikin.nubecita.core.common.input.tabFocusDirection
 import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
 import net.kikin.nubecita.core.common.navigation.LocalGalleryStateSync
 import net.kikin.nubecita.core.common.navigation.SharedImageCorners
@@ -86,6 +106,7 @@ import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostRepostAction
 import net.kikin.nubecita.designsystem.component.PostRepostSheet
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spacing
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
@@ -95,6 +116,7 @@ import kotlin.time.Duration.Companion.seconds
 private val CHROME_AUTO_FADE_DELAY = 5.seconds
 private const val SWIPE_DOWN_DISMISS_THRESHOLD_DP: Int = 120
 private const val MIN_ZOOM_TOLERANCE: Float = 0.02f
+private const val INITIAL_FOCUS_ATTEMPTS: Int = 10
 
 @Suppress("ktlint:compose:vm-forwarding-check", "ComposeViewModelForwarding")
 @Composable
@@ -130,6 +152,7 @@ internal fun MediaViewerScreen(
     val onRepostClick = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnRepostClick) } }
     val onRepostDismiss = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnRepostDismiss) } }
     val onInteraction = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnChromeInteraction) } }
+    val onKeyboardActivity = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnKeyboardActivity) } }
 
     LaunchedEffect(Unit) { viewModel.handleEvent(MediaViewerEvent.Load) }
 
@@ -259,6 +282,7 @@ internal fun MediaViewerScreen(
             onRepostClick = onRepostClick,
             onRepostDismiss = onRepostDismiss,
             onInteraction = onInteraction,
+            onKeyboardActivity = onKeyboardActivity,
         )
     }
 }
@@ -285,6 +309,7 @@ internal fun MediaViewerScreenContent(
     onRepostClick: () -> Unit = {},
     onRepostDismiss: () -> Unit = {},
     onInteraction: () -> Unit = {},
+    onKeyboardActivity: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -318,6 +343,7 @@ internal fun MediaViewerScreenContent(
                         onRepostClick = onRepostClick,
                         onRepostDismiss = onRepostDismiss,
                         onInteraction = onInteraction,
+                        onKeyboardActivity = onKeyboardActivity,
                     )
             }
             SnackbarHost(
@@ -391,6 +417,7 @@ private fun LoadedState(
     onRepostClick: () -> Unit,
     onRepostDismiss: () -> Unit,
     onInteraction: () -> Unit,
+    onKeyboardActivity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pagerState =
@@ -402,6 +429,22 @@ private fun LoadedState(
     val currentOnChromeAutoFadeTimeout by rememberUpdatedState(onChromeAutoFadeTimeout)
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val gallerySync = LocalGalleryStateSync.current
+    val currentStatus by rememberUpdatedState(status)
+    val currentOnKeyboardActivity by rememberUpdatedState(onKeyboardActivity)
+
+    // Hardware keyboard support. Every handler below reacts to key events only,
+    // so touch input never reaches them.
+    val hasHardwareKeyboard = rememberHasHardwareKeyboard()
+    val inputModeManager = LocalInputModeManager.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
+    val keyboardFocus = remember { MediaViewerKeyboardFocus() }
+    var isFocusInTopChrome by remember { mutableStateOf(false) }
+    var isFocusInDetails by remember { mutableStateOf(false) }
+    // A control the keyboard is on must not fade out from under it. Touch
+    // input switches the input mode back and the normal fade resumes.
+    val keyboardHoldsChrome =
+        (isFocusInTopChrome || isFocusInDetails) && inputModeManager.inputMode == InputMode.Keyboard
 
     var activePageZoomFraction by remember { mutableFloatStateOf(0f) }
     val isAtMinZoom = activePageZoomFraction <= MIN_ZOOM_TOLERANCE
@@ -431,18 +474,47 @@ private fun LoadedState(
         status.isCommentsOpen,
         status.isRepostSheetOpen,
         status.chromeInteractions,
+        keyboardHoldsChrome,
     ) {
-        if (status.isChromeVisible && !status.isSaving && !status.isCommentsOpen && !status.isRepostSheetOpen) {
+        if (status.isChromeVisible &&
+            !status.isSaving &&
+            !status.isCommentsOpen &&
+            !status.isRepostSheetOpen &&
+            !keyboardHoldsChrome
+        ) {
             kotlinx.coroutines.delay(CHROME_AUTO_FADE_DELAY)
             currentOnChromeAutoFadeTimeout()
         }
+    }
+
+    // A Tab that revealed the faded controls also moves focus, once they are
+    // composed: forward to Close, back to the last post action.
+    LaunchedEffect(status.isChromeVisible) {
+        val direction = keyboardFocus.pendingMove ?: return@LaunchedEffect
+        keyboardFocus.pendingMove = null
+        if (status.isChromeVisible) keyboardFocus.focusChrome(direction)
     }
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .draggable(
+                // The keyboard's tap: any key but Esc / Back shows the controls
+                // and restarts their fade, and is otherwise left alone, so Esc
+                // still closes the viewer in one press. Only a Tab that finds
+                // the controls hidden is held back until they are on screen.
+                .onPreviewKeyEvent { event ->
+                    if (!isChromeActivityKey(event.key, event.type)) return@onPreviewKeyEvent false
+                    val wasHidden = !currentStatus.isChromeVisible
+                    currentOnKeyboardActivity()
+                    val tabDirection = event.tabFocusDirection()
+                    if (wasHidden && tabDirection != null) {
+                        keyboardFocus.pendingMove = tabDirection
+                        true
+                    } else {
+                        false
+                    }
+                }.draggable(
                     orientation = Orientation.Vertical,
                     state = dismissDraggableState,
                     enabled = isAtMinZoom,
@@ -455,6 +527,58 @@ private fun LoadedState(
                     },
                 ),
     ) {
+        val chromeEnter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec())
+        val chromeExit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+        // Focus order follows composition order: Close and the other top
+        // controls, then the post details, then the image. zIndex keeps both
+        // drawn (and hit-tested) above the pager, as when they came after it.
+        AnimatedVisibility(
+            visible = status.isChromeVisible,
+            enter = chromeEnter,
+            exit = chromeExit,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .zIndex(1f)
+                    .onFocusChanged { isFocusInTopChrome = it.hasFocus },
+        ) {
+            OverlayChrome(
+                currentIndex = status.currentIndex,
+                totalImages = status.images.size,
+                hasAltText = !status.images[status.currentIndex].altText.isNullOrBlank(),
+                canSave = status.canSave,
+                isSaving = status.isSaving,
+                onClose = onDismissRequest,
+                onAltBadgeClick = onAltBadgeClick,
+                onSaveClick = onSaveClick,
+                closeFocusRequester = keyboardFocus.close,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = status.isChromeVisible,
+            enter = chromeEnter,
+            exit = chromeExit,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .zIndex(1f)
+                    .onFocusChanged { isFocusInDetails = it.hasFocus },
+        ) {
+            PostDetailsOverlay(
+                post = status.post,
+                callbacks = postCallbacks,
+                onAuthorClick = onAuthorClick,
+                onCaptionClick = onCaptionClick,
+                onCommentsClick = onCommentsClick,
+                onRepostClick = onRepostClick,
+                onInteraction = onInteraction,
+                lastControlFocusRequester = keyboardFocus.lastControl,
+            )
+        }
+
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
@@ -531,7 +655,70 @@ private fun LoadedState(
                             target = transitionScope.transition.targetState,
                         )
                 }
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val pageFocusRequester = remember { FocusRequester() }
+            DisposableEffect(page, pageFocusRequester) {
+                keyboardFocus.pages[page] = pageFocusRequester
+                onDispose { keyboardFocus.pages.remove(page, pageFocusRequester) }
+            }
+            // With a keyboard attached, the image on screen takes focus when
+            // the viewer opens, so the first key reaches the handlers here.
+            // Not before the shared-image transition ends: focus taken during
+            // it is lost when the image leaves the transition overlay.
+            val isTransitionRunning =
+                transitionScope != null &&
+                    isSharedTransitionRunning(
+                        current = transitionScope.transition.currentState,
+                        target = transitionScope.transition.targetState,
+                    )
+            if (hasHardwareKeyboard && page == status.currentIndex && !isTransitionRunning) {
+                LaunchedEffect(pageFocusRequester) {
+                    // The image's focus target is composed during layout, after
+                    // this effect first runs, so try again on the next frames.
+                    var attempts = INITIAL_FOCUS_ATTEMPTS
+                    while (keyboardFocus.needsInitialFocus && attempts-- > 0) {
+                        if (pageFocusRequester.requestFocus()) {
+                            keyboardFocus.needsInitialFocus = false
+                        } else {
+                            withFrameNanos { }
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .focusRequester(pageFocusRequester)
+                        .onPreviewKeyEvent { event ->
+                            // Tab leaves the image for the controls: forward to
+                            // Close, back to the last post action. Left to the
+                            // focus system, Tab would walk into the off-screen
+                            // pages, which the pager composes on demand.
+                            val tabDirection = event.tabFocusDirection()
+                            if (tabDirection != null) {
+                                return@onPreviewKeyEvent keyboardFocus.focusChrome(tabDirection)
+                            }
+                            // Left / Right turn the page at minimum zoom; zoomed,
+                            // they stay with telephoto for panning.
+                            val target =
+                                arrowKeyPage(
+                                    key = event.key,
+                                    type = event.type,
+                                    isModifierPressed =
+                                        event.isShiftPressed || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
+                                    isAtMinZoom = (zoomableState.zoomableState.zoomFraction ?: 0f) <= MIN_ZOOM_TOLERANCE,
+                                    isRtl = isRtl,
+                                    currentPage = pagerState.targetPage,
+                                    pageCount = pagerState.pageCount,
+                                ) ?: return@onPreviewKeyEvent false
+                            scope.launch {
+                                pagerState.animateScrollToPage(target)
+                                keyboardFocus.pages[target]?.requestFocus()
+                            }
+                            true
+                        },
+                contentAlignment = Alignment.Center,
+            ) {
                 ZoomableAsyncImage(
                     model = imageRequest,
                     contentDescription = image.altText,
@@ -546,43 +733,6 @@ private fun LoadedState(
                     onClick = { onTapImage() },
                 )
             }
-        }
-
-        val chromeEnter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec())
-        val chromeExit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
-        AnimatedVisibility(
-            visible = status.isChromeVisible,
-            enter = chromeEnter,
-            exit = chromeExit,
-            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
-        ) {
-            PostDetailsOverlay(
-                post = status.post,
-                callbacks = postCallbacks,
-                onAuthorClick = onAuthorClick,
-                onCaptionClick = onCaptionClick,
-                onCommentsClick = onCommentsClick,
-                onRepostClick = onRepostClick,
-                onInteraction = onInteraction,
-            )
-        }
-
-        AnimatedVisibility(
-            visible = status.isChromeVisible,
-            enter = chromeEnter,
-            exit = chromeExit,
-            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
-        ) {
-            OverlayChrome(
-                currentIndex = status.currentIndex,
-                totalImages = status.images.size,
-                hasAltText = !status.images[status.currentIndex].altText.isNullOrBlank(),
-                canSave = status.canSave,
-                isSaving = status.isSaving,
-                onClose = onDismissRequest,
-                onAltBadgeClick = onAltBadgeClick,
-                onSaveClick = onSaveClick,
-            )
         }
 
         // Outside the fading block, or the auto-fade would take it down mid-choice.
@@ -619,6 +769,33 @@ private fun LoadedState(
     }
 }
 
+/**
+ * Plain holder for the viewer's keyboard focus bookkeeping. Nothing here is
+ * snapshot state: it is read and written only from key handlers and effects,
+ * so it never recomposes anything.
+ */
+private class MediaViewerKeyboardFocus {
+    /** Each composed page's requester, so a keyboard page turn can focus the page it lands on. */
+    val pages = HashMap<Int, FocusRequester>()
+
+    /** Where a Tab that revealed the hidden controls moves focus once they are composed. */
+    var pendingMove: FocusDirection? = null
+
+    var needsInitialFocus = true
+
+    /** The first control in Tab order (Close) and the last one (the post's share action). */
+    val close = FocusRequester()
+    val lastControl = FocusRequester()
+
+    /** Moves focus from the image into the controls; false if [direction] is not Tab's. */
+    fun focusChrome(direction: FocusDirection): Boolean =
+        when (direction) {
+            FocusDirection.Next -> close.requestFocus()
+            FocusDirection.Previous -> lastControl.requestFocus()
+            else -> false
+        }
+}
+
 @Composable
 private fun OverlayChrome(
     currentIndex: Int,
@@ -629,6 +806,7 @@ private fun OverlayChrome(
     onClose: () -> Unit,
     onAltBadgeClick: () -> Unit,
     onSaveClick: () -> Unit,
+    closeFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -642,7 +820,7 @@ private fun OverlayChrome(
             icon = NubecitaIconName.Close,
             accessibilityLabel = stringResource(R.string.mediaviewer_close_content_description),
             onClick = onClose,
-            modifier = Modifier.align(Alignment.TopStart),
+            modifier = Modifier.align(Alignment.TopStart).focusRequester(closeFocusRequester),
         )
         if (totalImages > 1) {
             NubecitaOverlayPill(

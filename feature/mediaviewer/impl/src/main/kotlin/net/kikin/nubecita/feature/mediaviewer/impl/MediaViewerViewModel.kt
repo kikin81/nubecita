@@ -106,6 +106,8 @@ internal class MediaViewerViewModel
                 MediaViewerEvent.OnRepostClick -> updateLoaded { copy(isRepostSheetOpen = true, isChromeVisible = true) }
                 MediaViewerEvent.OnRepostDismiss -> updateLoaded { copy(isRepostSheetOpen = false) }
                 MediaViewerEvent.OnChromeInteraction -> updateLoaded { copy(chromeInteractions = chromeInteractions + 1) }
+                MediaViewerEvent.OnKeyboardActivity ->
+                    updateLoaded { copy(isChromeVisible = true, chromeInteractions = chromeInteractions + 1) }
                 is MediaViewerEvent.OnOpenInMainShell -> openInMainShell(event.route)
                 MediaViewerEvent.OnAuthorClick -> onAuthorClick()
                 MediaViewerEvent.OnCaptionClick -> onCaptionClick()

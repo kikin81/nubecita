@@ -1,0 +1,43 @@
+package net.kikin.nubecita.feature.mediaviewer.impl
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+
+/**
+ * The page a hardware Left / Right arrow turns the viewer to, or null to leave
+ * the key alone. Pages only while the image is at its minimum zoom: a zoomed
+ * image keeps the arrows for telephoto's panning. Null past either end, on
+ * key-up, with a modifier held (Alt+arrow is telephoto's fast pan), and for
+ * every other key. In a right-to-left layout the pager runs right to left, so
+ * the arrows mirror.
+ */
+internal fun arrowKeyPage(
+    key: Key,
+    type: KeyEventType,
+    isModifierPressed: Boolean,
+    isAtMinZoom: Boolean,
+    isRtl: Boolean,
+    currentPage: Int,
+    pageCount: Int,
+): Int? {
+    if (type != KeyEventType.KeyDown || isModifierPressed || !isAtMinZoom) return null
+    val forward =
+        when (key) {
+            Key.DirectionRight -> !isRtl
+            Key.DirectionLeft -> isRtl
+            else -> return null
+        }
+    val target = if (forward) currentPage + 1 else currentPage - 1
+    return target.takeIf { it in 0 until pageCount }
+}
+
+/**
+ * Whether a hardware key event counts as activity on the viewer's controls,
+ * the keyboard's equivalent of a tap: shows them if hidden and restarts their
+ * fade. Esc and Back are left out; they close the viewer, and showing the
+ * controls on the way out would only flash them.
+ */
+internal fun isChromeActivityKey(
+    key: Key,
+    type: KeyEventType,
+): Boolean = type == KeyEventType.KeyDown && key != Key.Escape && key != Key.Back
