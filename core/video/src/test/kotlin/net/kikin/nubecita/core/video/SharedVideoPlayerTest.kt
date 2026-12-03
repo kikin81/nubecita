@@ -360,6 +360,19 @@ class SharedVideoPlayerTest {
         }
 
     @Test
+    fun seekTo_updatesPositionMs_evenWhilePaused() =
+        runTest {
+            // The poller runs only while playing. Without this a paused seek left
+            // positionMs at its old value: the read-out did not move and a second
+            // skip started from the stale position, landing where the first did.
+            val (holder, _) = newHolder(testScope = this)
+
+            holder.seekTo(12_345L)
+
+            assertEquals(12_345L, holder.positionMs.value)
+        }
+
+    @Test
     fun toggleMute_inFullscreen_flipsVolumeBetweenZeroAndOne() =
         runTest {
             val (holder, player) = newHolder(testScope = this)

@@ -2,6 +2,7 @@
 
 package net.kikin.nubecita.core.video.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -212,6 +213,18 @@ public class VerticalVideoPlaylistPlayer(
         this.paused = paused
         val active = slots.firstOrNull { it.index == activeIndex }?.player ?: return
         if (paused) active.pause() else active.play()
+    }
+
+    /**
+     * Seek the active playback by [deltaMs] (negative seeks back), clamped to
+     * the start of the clip and, once it is known, to its end. Prewarmed slots
+     * are untouched. Must be called on the main thread (the UI already is).
+     */
+    public fun seekBy(deltaMs: Long) {
+        val active = slots.firstOrNull { it.index == activeIndex }?.player ?: return
+        val duration = active.duration
+        val target = (active.currentPosition + deltaMs).coerceAtLeast(0L)
+        active.seekTo(if (duration == C.TIME_UNSET) target else target.coerceAtMost(duration))
     }
 
     /**

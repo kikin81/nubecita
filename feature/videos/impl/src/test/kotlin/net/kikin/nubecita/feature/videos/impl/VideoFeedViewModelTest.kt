@@ -16,12 +16,14 @@ import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.VideoFeedSeek
 import net.kikin.nubecita.core.analytics.VideoSeekOutcome
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
 import net.kikin.nubecita.core.video.playback.DataSaverStatus
 import net.kikin.nubecita.core.video.playback.VerticalVideoPlaylistPlayer
 import net.kikin.nubecita.core.videofeed.VideoFeedPage
@@ -602,6 +604,70 @@ class VideoFeedViewModelTest {
             viewModel.handleEvent(VideoFeedEvent.TogglePlayPause)
             assertFalse(viewModel.uiState.value.isPaused)
             verify { pool.setPaused(false) }
+        }
+
+    @Test
+    fun mediaKeyToggle_pausesAndResumesLikeATap() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.TogglePlayPause))
+            assertTrue(viewModel.uiState.value.isPaused)
+            verify { pool.setPaused(true) }
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.TogglePlayPause))
+            assertFalse(viewModel.uiState.value.isPaused)
+            verify { pool.setPaused(false) }
+        }
+
+    @Test
+    fun mediaKeyPlayAndPause_onlyActWhenTheyChangeSomething() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.Play))
+            assertFalse(viewModel.uiState.value.isPaused)
+            verify(exactly = 0) { pool.setPaused(any()) }
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.Pause))
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.Pause))
+            assertTrue(viewModel.uiState.value.isPaused)
+            verify(exactly = 1) { pool.setPaused(true) }
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.Play))
+            assertFalse(viewModel.uiState.value.isPaused)
+            verify(exactly = 1) { pool.setPaused(false) }
+        }
+
+    @Test
+    fun mediaKeySeeks_seekTheActiveClipByTheSkipStep() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.SeekForward))
+            verify { pool.seekBy(VIDEO_SKIP_INCREMENT_MS) }
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.SeekBack))
+            verify { pool.seekBy(-VIDEO_SKIP_INCREMENT_MS) }
+        }
+
+    @Test
+    fun mediaKeyMute_togglesMute() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            viewModel.handleEvent(VideoFeedEvent.MediaKey(MediaKeyAction.ToggleMute))
+
+            assertTrue(viewModel.uiState.value.isMuted)
+            verify { pool.setMuted(true) }
         }
 
     @Test

@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.videoplayer.impl.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.platform.app.InstrumentationRegistry
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerEvent
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerLoadStatus
@@ -19,9 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Hardware keyboard keys on the fullscreen player (nubecita-h6kf.5): the player takes focus
- * when it opens, Space plays / pauses (not the root clickable's chrome toggle), the arrows
- * skip and M mutes. Without a keyboard none of it is set up.
+ * Hardware keyboard keys on the fullscreen player (nubecita-h6kf.5, nubecita-3aa1.10): with
+ * the video focused, the playback keys (Space / K, J / L, the arrows, M, the media keys) reach
+ * the view model as MediaKey events (not the root clickable's chrome toggle), and any key press
+ * counts as activity that shows the controls. Without a keyboard none of it is set up.
  */
 @OptIn(ExperimentalTestApi::class)
 class VideoPlayerKeyboardShortcutsTest {
@@ -44,32 +47,56 @@ class VideoPlayerKeyboardShortcutsTest {
 
     @Test
     fun keys_drivePlayback_whenAKeyboardIsAttached() {
-        setPlayer(keyboardShortcuts = true)
+        setPlayer(hasKeyboard = true)
         composeTestRule.onRoot().performKeyInput {
             pressKey(Key.Spacebar)
+            pressKey(Key.K)
             pressKey(Key.DirectionLeft)
+            pressKey(Key.J)
             pressKey(Key.DirectionRight)
+            pressKey(Key.L)
             pressKey(Key.M)
+            pressKey(Key.MediaPlayPause)
+            pressKey(Key.MediaPlay)
+            pressKey(Key.MediaPause)
+            pressKey(Key.MediaStop)
+            pressKey(Key.MediaRewind)
+            pressKey(Key.MediaFastForward)
         }
         assertEquals(
             listOf(
-                VideoPlayerEvent.PlayPauseClicked,
-                VideoPlayerEvent.SkipBack,
-                VideoPlayerEvent.SkipForward,
-                VideoPlayerEvent.MuteClicked,
+                MediaKeyAction.TogglePlayPause,
+                MediaKeyAction.TogglePlayPause,
+                MediaKeyAction.SeekBack,
+                MediaKeyAction.SeekBack,
+                MediaKeyAction.SeekForward,
+                MediaKeyAction.SeekForward,
+                MediaKeyAction.ToggleMute,
+                MediaKeyAction.TogglePlayPause,
+                MediaKeyAction.Play,
+                MediaKeyAction.Pause,
+                MediaKeyAction.Pause,
+                MediaKeyAction.SeekBack,
+                MediaKeyAction.SeekForward,
             ),
-            events,
+            events.filterIsInstance<VideoPlayerEvent.MediaKey>().map { it.action },
         )
+        // Each press is also the keyboard's tap on the hidden controls.
+        assertEquals(13, events.count { it == VideoPlayerEvent.KeyboardActivity })
     }
 
     @Test
     fun keys_doNothing_withoutAKeyboard() {
-        setPlayer(keyboardShortcuts = false)
+        setPlayer(hasKeyboard = false)
         composeTestRule.onRoot().performKeyInput { pressKey(Key.Spacebar) }
-        assertEquals(emptyList<VideoPlayerEvent>(), events.filter { it == VideoPlayerEvent.PlayPauseClicked })
+        assertEquals(
+            emptyList<VideoPlayerEvent>(),
+            events.filter { it is VideoPlayerEvent.MediaKey || it == VideoPlayerEvent.KeyboardActivity },
+        )
     }
 
-    private fun setPlayer(keyboardShortcuts: Boolean) {
+    private fun setPlayer(hasKeyboard: Boolean) {
+        val focusRequester = FocusRequester()
         composeTestRule.setContent {
             NubecitaTheme {
                 VideoPlayerContent(
@@ -84,10 +111,12 @@ class VideoPlayerKeyboardShortcutsTest {
                         ),
                     player = null,
                     onEvent = { events += it },
-                    keyboardShortcuts = keyboardShortcuts,
+                    keyboardFocusRequester = if (hasKeyboard) focusRequester else null,
                 )
             }
         }
+        // The screen takes this focus once it has entered; here the content stands alone.
+        if (hasKeyboard) composeTestRule.runOnIdle { focusRequester.requestFocus() }
         composeTestRule.waitForIdle()
     }
 }

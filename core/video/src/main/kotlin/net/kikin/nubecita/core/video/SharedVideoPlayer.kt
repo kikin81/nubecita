@@ -438,9 +438,14 @@ class SharedVideoPlayer
             // _isPlaying.value driven by playerStateListener.onIsPlayingChanged.
         }
 
-        /** Seek within the current media item. */
+        /**
+         * Seek within the current media item. [positionMs] follows at once: the
+         * poller only runs while playing, so a paused seek would otherwise leave
+         * the read-out (and the next relative skip) on the old position.
+         */
         fun seekTo(positionMs: Long) {
             requirePlayer().seekTo(positionMs)
+            _positionMs.value = positionMs.coerceAtLeast(0L)
         }
 
         /**
