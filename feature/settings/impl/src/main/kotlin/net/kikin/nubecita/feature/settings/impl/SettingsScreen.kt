@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,6 +60,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.data.models.BillingPeriod
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -252,6 +257,32 @@ internal fun SettingsScreen(
             .windowSizeClass
             .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
+    // Created above the width branch below, so crossing 600dp (a fold, a
+    // window resize) keeps the same scroll state rather than composing a new
+    // one in the other wrapper. `rememberSaveable` covers process death.
+    val scrollState =
+        rememberSaveable(saver = ScrollState.Saver) { ScrollState(initial = state.scrollPosition ?: 0) }
+    // The reader's position lives in the ViewModel, recorded when a scroll
+    // ends, and is re-applied (clamped) whenever the page's maximum changes:
+    // see SettingsViewState.scrollPosition. Neither flow emits per scroll
+    // frame — `isScrollInProgress` flips when a scroll starts and stops, and
+    // `maxValue` changes only when the page is laid out at a new size.
+    LaunchedEffect(scrollState, viewModel) {
+        launch {
+            snapshotFlow { scrollState.isScrollInProgress }
+                .drop(1)
+                .filter { inProgress -> !inProgress }
+                .collect { viewModel.handleEvent(SettingsEvent.ScrollSaved(scrollState.value)) }
+        }
+        snapshotFlow { scrollState.maxValue }.collect { max ->
+            val saved = viewModel.uiState.value.scrollPosition
+            if (saved != null && !scrollState.isScrollInProgress) {
+                val wanted = saved.coerceAtMost(max)
+                if (scrollState.value != wanted) scrollState.dispatchRawDelta((wanted - scrollState.value).toFloat())
+            }
+        }
+    }
+
     if (isAtLeastMedium) {
         SettingsModalWrapper(
             onClose = onBack,
@@ -267,6 +298,7 @@ internal fun SettingsScreen(
                 state = state,
                 onEvent = viewModel::handleEvent,
                 versionLabel = versionLabel,
+                scrollState = scrollState,
             )
         }
     } else {
@@ -280,6 +312,7 @@ internal fun SettingsScreen(
                 onEvent = viewModel::handleEvent,
                 versionLabel = versionLabel,
                 modifier = Modifier.padding(padding),
+                scrollState = scrollState,
             )
         }
     }
@@ -395,6 +428,7 @@ internal fun SettingsContent(
     onEvent: (SettingsEvent) -> Unit,
     versionLabel: String,
     modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     // Header values are session-derived in SettingsViewModel.init: the
     // handle arrives via filterIsInstance<SignedIn>().take(1) on the
@@ -678,7 +712,7 @@ internal fun SettingsContent(
         modifier =
             modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
