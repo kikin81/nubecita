@@ -7,7 +7,7 @@ People using Nubecita on a foldable, tablet or desktop window with a keyboard an
 ## What Changes
 
 - Adaptive dialogs (new post, Edit Profile, Settings sub-routes, Appearance) open as a centered dialog only from **840dp**; windows from 600dp to under 840dp get the full-screen route. **BREAKING** for the documented Medium-width dialog behaviour.
-- The composer's own surfaces (discard prompt, drafts list, audience / language / GIF pickers) choose their presentation by whether the composer fills the window, not by window size class.
+- The composer's own surfaces (discard prompt, drafts list, audience / language / GIF pickers) choose their presentation by whether the composer is a full-screen route or sits in a dialog card or pane, not by window size class.
 - Hardware keyboard and mouse: Enter sends a DM and Shift+Enter adds a line; Esc exits search, the media viewer and fullscreen video one level at a time; right-click on a post opens its overflow menu; Ctrl+mouse wheel zooms images; focus moves into a newly shown pane in keyboard mode; custom controls show hover and focus states and meet 48dp targets. Each lands only where the audit finds a failure.
 - A test bed of bench-only emulators (desktop, 1:1 and 4:3 foldables, tablet), a recorded audit of every Tier 3 and Tier 2 test ID, two new journeys (`desktop_keyboard_mouse`, `config_combinations`) and foldable store screenshots.
 
@@ -24,7 +24,7 @@ People using Nubecita on a foldable, tablet or desktop window with a keyboard an
 - `adaptive-input`: how the app responds to a hardware keyboard and mouse — send, exit, context menu, zoom, focus movement, hover/focus indication and touch target size.
 
 ### Modified Capabilities
-- `feature-composer`: the adaptive-container and discard-confirmation requirements move from window size class (600dp) to the 840dp dialog cutoff and to "does the composer fill the window".
+- `feature-composer`: the adaptive-container and discard-confirmation requirements move from window size class (600dp) to the 840dp dialog cutoff and to "is the composer a full-screen route"; the language-picker, entry-registration and drafts requirements follow.
 - `app-theme-selection`: the Appearance screen is a dialog only from 840dp.
 
 ## Impact

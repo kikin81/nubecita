@@ -26,12 +26,17 @@ In tabletop posture, opening comments from the fullscreen player or the vertical
 
 ### Requirement: The tabletop split follows the fold
 
-The boundary between the upright and flat halves SHALL be placed at the fold reported by the device, accounting for the window's position and any physical hinge gap. When no fold position is reported, the split SHALL fall at the window's horizontal midline.
+The boundary between the upright and flat halves SHALL be placed at the fold reported by the device, accounting for the window's position and any physical hinge gap. The upright half, the gap and the flat half together SHALL never exceed the video surface. When no fold position is reported, or the fold does not cross the inside of the video surface, the split SHALL fall at the surface's horizontal midline.
 
 #### Scenario: Freeform window crossing the fold off-centre
 
 - **WHEN** a freeform window that the fold crosses below its midline is in tabletop posture
 - **THEN** the video ends at the fold and does not straddle it
+
+#### Scenario: Fold at the edge of the video surface
+
+- **WHEN** the fold lies outside the video surface or only overlaps its top or bottom edge
+- **THEN** the split falls at the surface's midline with no gap, and both halves stay inside the surface
 
 #### Scenario: Hinge with a physical gap
 

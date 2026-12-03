@@ -117,7 +117,7 @@ Only the failures get fix children. The expected gaps below are hypotheses until
   - `draftsOpenAsPage`
   - the Audience, Language and Klipy pickers
 
-  Where a check is really about the space the composer has (it will also live in a narrow extra pane in epic 2), base it on the **pane or container width**, not the window size class.
+  Where a check is really about the space the composer has (it will also live in a narrow extra pane in epic 2), base it on the **pane or container width**, not the window size class. Compare that width with the width the shell gives a full-screen route, not with the window: the navigation rail stays visible on sub-routes from 600dp, so a full-screen composer in a 704dp window is about 624dp wide.
 - Update `docs/adaptive-layouts.md` and the adaptive section of CLAUDE.md.
 - Re-run `tab_state_retention` and `pane_boundary_state_retention`.
 - This doesn't depend on the audit. It can land right after 1.1.
@@ -160,17 +160,17 @@ An unfolded foldable is **Expanded** in this codebase (roughly 840–900dp; see 
 | ≥ 1200dp | a list entry | same rule as above: close an open thread first, then list \| composer |
 | < 840dp | the new-post FAB, Ctrl+N, or with no reply/quote target | Full-screen composer (decision on `nubecita-2awr`, see 1.2a) |
 | ≥ 840dp | the new-post FAB, Ctrl+N, or with no reply/quote target | Adaptive dialog card |
-| any | the vertical video feed or the media viewer | As for a new post: full screen below 840dp, dialog from 840dp up. These aren't list entries. *My call.* |
-| Outer shell (fullscreen video player) | anywhere | Unchanged (outer-shell composer entry) |
+| any | the vertical video feed | As for a new post: full screen below 840dp, dialog from 840dp up. It isn't a list entry. *My call.* |
+| Outer shell (fullscreen video player, media viewer) | anywhere | Unchanged (outer-shell composer entry): full screen at every width. The outer `NavDisplay` has no adaptive-dialog strategy, and adding one is out of scope. |
 
 **Pane count.** The list-detail directive today copies `maxHorizontalPartitions` from `calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth`. Cap it at **2 below 1200dp and allow 3 from 1200dp up**. That directive is shared by every list-detail tab, so re-run `tab_state_retention`, `pane_boundary_state_retention` and `search_second_pane` after the change, and add a screenshot fixture at ≥ 1200dp.
 
 **Using the pane beside an open composer** (decided):
 - *Tapping a post, author, or link in the adjacent pane* navigates normally. The new screen goes on top of the stack and the composer is hidden but stays on the stack with its draft. Back returns to it, text and cursor intact.
 - *Tapping Reply or Quote on another post* while the composer is open:
-  - if the open composer is **empty** (no text, no attachments), retarget it to the new post silently;
+  - if the open composer is **empty** (no text, images, GIF or video), retarget it to the new post silently;
   - if it **has content**, show the existing discard prompt (`ComposerDiscardDialog`): discard and retarget, or keep the current draft.
-- *Replying from a list while a thread is open* closes the thread first (table above).
+- *Replying from a list while a thread is open* closes the thread first (table above). Exception: if a composer is hidden in the part of the stack that would be closed (the user opened a profile from the thread while writing), nothing is closed and the new composer opens on top, so that draft is not lost.
 
 **Shape**
 
@@ -228,5 +228,5 @@ An unfolded foldable is **Expanded** in this codebase (roughly 840–900dp; see 
 - **The Desktop (Preview) AVD is Canary-only and may be unstable.** If it can't run the bench build, fall back to the Resizable emulator in desktop mode for audit rows that need resizing, and note it.
 - **Extra-pane behaviour in `material3-adaptive-navigation3` 1.3.0 is unexercised here.** It may have quirks with `ActiveTabScopedSceneStrategy`. Spike it first in epic 2 and check each row of the 2.1 table.
   - **Known suspect:** a reply from a list pushes `[List, Composer(extra)]` with no detail entry. Every list entry sets a `detailPlaceholder`, and Search's is a real pane. The library may then show *placeholder | composer* instead of *list | composer*.
-  - **Decided fallback:** if the list-origin rows fail on 1.3.0, those replies keep the adaptive-dialog behaviour of a new post. Only replies from a thread get the pane. **Do not bump the adaptive library in this epic**: it touches every list-detail tab and the state-retention journeys. If a bump would fix it, file that as its own issue.
+  - **Decided fallback:** if the list-origin rows fail on 1.3.0, those replies keep the new-post behaviour (full screen below 840dp, dialog from 840dp). Only replies from a thread get the pane. **Do not bump the adaptive library in this epic**: it touches every list-detail tab and the state-retention journeys. If a bump would fix it, file that as its own issue.
 - **Play may not accept foldable screenshots through the API yet** (see 1.4).

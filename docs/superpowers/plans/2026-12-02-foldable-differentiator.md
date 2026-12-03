@@ -4,7 +4,7 @@
 
 **Goal:** On an unfolded foldable or tablet, a reply or quote opens as a pane beside the thread or list it came from ("reply beside the thread"), and video gets full tabletop support.
 
-**Architecture:** Reply/quote composer entries get `ListDetailSceneStrategy.extraPane()` metadata, computed per route; new posts keep `adaptiveDialog()`. The list-detail directive allows 2 panes below 1200dp and 3 from 1200dp. `AdaptiveDialogSceneStrategy` also claims a reply composer that sits on top of a non-list-detail entry (video feed, media viewer), and, if the spike shows 1.3.0 can't render list | composer, on top of a list entry. Retargeting an open composer goes through `MainShellNavState`'s existing snapshot-backed results, not an event bus. Tabletop video follows `docs/adaptive-layouts.md` § Foldable tabletop posture.
+**Architecture:** Reply/quote composer entries get `ListDetailSceneStrategy.extraPane()` metadata, computed per route; new posts keep `adaptiveDialog()`. The list-detail directive allows 2 panes below 1200dp and 3 from 1200dp. `AdaptiveDialogSceneStrategy` also claims a reply composer that sits on top of a non-list-detail entry (the vertical video feed), and, if the spike shows 1.3.0 can't render list | composer, on top of a list entry. Retargeting an open composer goes through `MainShellNavState`'s existing snapshot-backed results, not an event bus. Tabletop video follows `docs/adaptive-layouts.md` § Foldable tabletop posture.
 
 **Tech Stack:** Navigation 3 1.2.2 (`entry<K>(metadata = (K) -> Map)` overload), `material3-adaptive-navigation3` 1.3.0 (pinned, **no bump in this epic**), Compose Grid, androidx.window, JUnit Jupiter, MockK, Turbine.
 
@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Pane count: **max 2 horizontal partitions below 1200dp, 3 at ≥ 1200dp** (`LARGE_WINDOW_WIDTH = 1200.dp` in `MainShell.kt`).
-- New post (no reply/quote target): full screen below **840dp**, adaptive dialog from 840dp up. Video feed and media viewer replies follow the new-post rule. Outer-shell composer entry unchanged.
+- New post (no reply/quote target): full screen below **840dp**, adaptive dialog from 840dp up. Vertical video feed replies follow the new-post rule. Replies from the media viewer and the fullscreen video player go through the outer navigator (`MediaViewerNavigationModule` is `@OuterShell`), whose `NavDisplay` has no scene strategies: they keep the outer-shell composer entry, full screen at every width, unchanged by this epic.
 - Callers push with a single width-agnostic call; no width checks at call sites.
 - Do not bump `material3-adaptive-navigation3`. If a bump would fix something, file a separate bd issue.
 - The composer's `ComposerViewModel` and editor `TextFieldState` survive pane ↔ full screen ↔ dialog transitions; a half-written post is never lost on fold, unfold or rotate.
@@ -26,9 +26,9 @@
 
 ## Review Focus
 
-1. **Reply on another post while the composer is open but hidden** (the user tapped an author in the adjacent pane first). The top is no longer the composer, so a second composer is pushed; Back from it must return to the first composer with its draft. Pinned in Task 4 (`openReplyComposer` with a composer below the top pushes normally).
+1. **Reply on another post while the composer is open but hidden** (the user tapped an author in the adjacent pane first). The top is no longer the composer, so a second composer is pushed; Back from it must return to the first composer with its draft. This holds when the reply comes from a list **below** the hidden composer too: `[Feed, Thread, ComposerA, Profile]` shows Feed | Profile, and Reply on a Feed card must not trim ComposerA away. Pinned in Task 4 (`openReplyComposer` with a composer below the top pushes without trimming, for an anchor above and below it).
 2. **Fold to < 600dp with the composer in the extra pane.** The composer becomes the full-screen top entry, same ViewModel; unfold restores the pane. Pinned in Task 6 journey + Task 3 strategy test (compact declines).
-3. **A reply from the media viewer at 700dp** must be full screen, not a pane and not a dialog. Pinned in Task 3 test.
+3. **A reply from the vertical video feed at 700dp** must be full screen, not a pane and not a dialog. Pinned in Task 3 test. (The media viewer is on the outer shell and never reaches this strategy; its replies stay full screen at every width.)
 4. **Retarget to the same post already open.** `replaceTop` with an equal route is a no-op; no dialog. Pinned in Task 5 VM test.
 5. **Process death with a pending retarget result.** The result is a JSON string (Bundle-safe) and is consumed exactly once after restore. Pinned in Task 4 by the encode/decode round-trip test and Task 5's consume-once entry wiring.
 
@@ -121,7 +121,7 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
 ```kotlin
 @Test fun `reply above a thread is left to the list-detail strategy`()      // [List, Detail, Reply] at 880 → null
 @Test fun `reply above the video feed is a dialog from 840dp`()             // [VideoFeed(untagged), Reply] at 880 → OverlayScene
-@Test fun `reply above the media viewer is full screen below 840dp`()       // [Viewer, Reply] at 700 → null
+@Test fun `reply above the video feed is full screen below 840dp`()         // [VideoFeed(untagged), Reply] at 700 → null
 @Test fun `reply above a list is a dialog only when the pane from list is off`() // flag false → OverlayScene; true → null
 @Test fun `reply at compact width declines`()                               // any stack at 400 → null
 ```
@@ -129,7 +129,7 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
 - [ ] **Step 2: Run, verify fail**: `./gradlew :core:common:testDebugUnitTest :feature:composer:impl:testProductionDebugUnitTest :app:testProductionDebugUnitTest` with `--tests` for the three classes (confirm flavoring by grep first).
 - [ ] **Step 3: Implement.** Switch the `@MainShell` entry to `entry<ComposerRoute>(metadata = { route -> composerMetadata(route) })`. Extend the strategy's claim condition; keep the existing `AdaptiveDialogKey` path unchanged so the dialog-run coalescing tests still pass.
 - [ ] **Step 4: Tests + lint** of `:core:common`, `:feature:composer:impl`, `:app` → PASS; the existing `AdaptiveDialogSceneStrategyTest` cases unchanged.
-- [ ] **Step 5: Device check** on `Nubecita_Bench_Fold_4x3`: reply from a thread → thread | composer; on the tablet ≥ 1200dp → feed | thread | composer; reply from the video feed at 880dp → dialog.
+- [ ] **Step 5: Device check** on `Nubecita_Bench_Fold_4x3`: reply from a thread → thread | composer; on the tablet ≥ 1200dp → feed | thread | composer; reply from the video feed at 880dp → dialog; reply from the media viewer's comments at 880dp → full screen, as before this change (outer navigator).
 - [ ] **Step 6: Commit** `feat(composer): open replies and quotes as a pane beside the thread`
 
 ---
@@ -144,7 +144,8 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
 **Interfaces:**
 - Produces: `fun MainShellNavState.addAbove(anchor: NavKey, key: NavKey)` — on the active tab, removes every entry above the **last** occurrence of `anchor`, then pushes `key`, in one rebuild. If `anchor` is not on the active stack, behaves as `add(key)`.
 - Produces in `:feature:composer:api` (string-only, no new dependency): `const val COMPOSER_RETARGET_RESULT = "composer.retarget"`, `fun ComposerRoute.encode(): String` and `fun decodeComposerRoute(json: String): ComposerRoute?` (kotlinx JSON; `null` on malformed). Tests in `ComposerRouteTest`: reply, quote and reply+quote round-trip; `decodeComposerRoute("{bad")` → `null`.
-- Produces: `fun MainShellNavState.openReplyComposer(route: ComposerRoute, from: NavKey)`. If the active top is a `ComposerRoute`, `setResult(COMPOSER_RETARGET_RESULT, route.encode())` and push nothing (Task 5 consumes it). Otherwise `addAbove(from, route)`. Add a `:core:post-interactions-ui` dependency to any caller module that lacks it.
+- Produces: `fun MainShellNavState.openReplyComposer(route: ComposerRoute, from: NavKey)`. If the active top is a `ComposerRoute`, `setResult(COMPOSER_RETARGET_RESULT, route.encode())` and push nothing (Task 5 consumes it). Otherwise, if any `ComposerRoute` sits above the last `from` on the active stack (a hidden composer that may hold a draft), plain `add(route)`: nothing is trimmed and Back walks to that composer. Otherwise `addAbove(from, route)`. Add a `:core:post-interactions-ui` dependency to any caller module that lacks it.
+- Trade-off of the no-trim branch: below 1200dp the list that holds the post may not stay visible beside the new composer. Keeping a draft wins over keeping the list in view (spec anti-goal: never lose a half-written post).
 - My call: a retarget replaces the open composer in place (`replaceTop`), so it does not also close a thread opened beside it. The close-thread-first rule applies when no composer is on top.
 
 - [ ] **Step 1: Failing tests** (`MainShellNavStateTest`):
@@ -153,7 +154,11 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
   - `[Feed, PostDetail(a), Profile, PostDetail(b)]` + `addAbove(PostDetail(b), C)` → `[…, PostDetail(b), C]`
   - anchor absent → plain `add`
   - `[Feed, X]` + `addAbove(Feed, X)` → `[Feed, X]` (single-top no-op preserved)
-- `OpenReplyComposerTest`: top is a composer → no push, result set (Task 5 key); composer below the top (Review Focus 1) → normal `addAbove`.
+- `OpenReplyComposerTest`:
+  - top is a composer → no push, result set (Task 5 key)
+  - `[Feed, Thread, ComposerA, Profile]` + `openReplyComposer(B, from = Feed)` → `[Feed, Thread, ComposerA, Profile, B]` (anchor below the hidden composer: nothing trimmed, Review Focus 1)
+  - `[Feed, Thread, ComposerA, Profile]` + `openReplyComposer(B, from = Profile)` → `[Feed, Thread, ComposerA, Profile, B]` (anchor above it)
+  - `[Feed, Thread]` + `openReplyComposer(B, from = Feed)` → `[Feed, B]` (no composer above the anchor: the thread closes first)
 - [ ] **Step 2: Run, verify fail.** **Step 3: Implement** both; replace the list/thread call sites with `navState.openReplyComposer(ComposerRoute(replyToUri = uri), from = route)`, where `route` is the entry's own key.
 - [ ] **Step 4: Tests + lint** of every touched module → PASS.
 - [ ] **Step 5: Device check**: thread open in the detail pane, tap Reply on a feed card in the list pane → thread closes, feed | composer (or the dialog when `REPLY_PANE_FROM_LIST` is false). Phone: replies behave as today.
@@ -174,7 +179,8 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
   - `ComposerEvent.RetargetRequested(route: ComposerRoute)`, `ComposerEvent.RetargetConfirmed`, `ComposerEvent.RetargetDismissed`
   - `ComposerState.pendingRetarget: ComposerRoute? = null`
   - `ComposerEffect.Retarget(route: ComposerRoute)`
-  - VM rule: equal to the current route → ignore. Empty draft (no text, no attachments, no quote added in-composer) → emit `Retarget` at once. Otherwise set `pendingRetarget`. Confirm → emit `Retarget`, clear. Dismiss → clear.
+  - VM rule: equal to the current route → ignore. Empty draft → emit `Retarget` at once. Otherwise set `pendingRetarget`. Confirm → emit `Retarget`, clear. Dismiss → clear.
+  - "Empty draft" reuses `ComposerState.hasContentToLose(text)` from `internal/ComposerDraftContent.kt` (text, images, a picked or restored GIF, or a video), plus no quote added in-composer. Do not test `attachments` alone: it holds images only, and GIFs and videos live in `pickedGif` / `restoredLink` / `video`.
   - Entry: `LaunchedEffect` + `snapshotFlow { navState.peekResult(COMPOSER_RETARGET_RESULT) }`, `consumeResult` it, decode, send `RetargetRequested`. On `Retarget(route)` call `navState.replaceTop(route)`.
   - UI: `pendingRetarget != null` shows `ComposerDiscardDialog` with title `composer_retarget_title` ("Reply to a different post?"), actions `composer_retarget_confirm` ("Discard and reply") and `composer_retarget_keep` ("Keep writing"), with es-419 and pt-BR copy in the same commit.
 
@@ -186,6 +192,8 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
     - then `RetargetDismissed` → no effect, cleared, text intact
     - `RetargetRequested(currentRoute)` → nothing (Review Focus 4)
     - image attached, no text → treated as content → prompt
+    - GIF picked, no text → prompt
+    - video attached, no text → prompt
 - [ ] **Step 2: Run, verify fail**: `./gradlew :feature:composer:impl:testProductionDebugUnitTest --tests '*ComposerViewModelTest*'`.
 - [ ] **Step 3: Implement** as specified; strings in all three locales.
 - [ ] **Step 4: Tests + `:feature:composer:impl:lintProductionDebug`** → PASS; screenshot fixture of the prompt inside a 420dp pane (`inContainer = true`).
@@ -257,10 +265,10 @@ Tasks 2–7 stack in order. Tasks 8–9 are independent of 2–7 and may sit at 
 - Create: `TabletopRows.kt` + test in `:feature:videoplayer:impl`
 
 **Interfaces:**
-- Produces: `internal data class TabletopRows(val top: Dp, val gap: Dp)` and `internal fun tabletopRows(gridTop: Dp, gridHeight: Dp, hingeTop: Dp, hingeBottom: Dp): TabletopRows` — `top = (hingeTop - gridTop).coerceIn(0.dp, gridHeight)`, `gap = (hingeBottom - hingeTop).coerceAtLeast(0.dp)`.
+- Produces: `internal data class TabletopRows(val top: Dp, val gap: Dp)` and `internal fun tabletopRows(gridTop: Dp, gridHeight: Dp, hingeTop: Dp, hingeBottom: Dp): TabletopRows?`. Both rows come from the part of the hinge that lies inside the grid: with `gridBottom = gridTop + gridHeight`, `clippedTop = hingeTop.coerceIn(gridTop, gridBottom)` and `clippedBottom = hingeBottom.coerceIn(clippedTop, gridBottom)`, then `top = clippedTop - gridTop` and `gap = clippedBottom - clippedTop`, so `top + gap` never exceeds `gridHeight`. Returns `null` when the hinge leaves no room on one side (`top == 0.dp` or `top + gap == gridHeight`): the hinge is outside the grid or only clips its edge, and the caller uses the 50/50 fallback.
 
-- [ ] **Step 1: Failing tests**: centred hinge with no gap → `top = height/2`, gap 0; off-centre hinge in a freeform window → `top = hingeTop - gridTop`; physical-gap hinge → gap = hinge height; hinge above the grid → top 0.
-- [ ] **Step 2: Implement**: read `windowPosture.hingeList` (material3-adaptive), convert window → grid coordinates with `onGloballyPositioned`, feed `tabletopRows` into the Grid's row sizes. Fallback when no hinge is reported: today's 50/50.
+- [ ] **Step 1: Failing tests**: centred hinge with no gap → `top = height/2`, gap 0; off-centre hinge in a freeform window → `top = hingeTop - gridTop`; physical-gap hinge → gap = hinge height; grid 100–300dp with hinge 290–310dp (overlaps the bottom edge) → `null`, and the same hinge on a 100–320dp grid → `top = 190`, `gap = 20`; hinge overlapping the top edge → `null`; hinge wholly above the grid → `null`; hinge wholly below → `null`; for every non-null result `top + gap < gridHeight`.
+- [ ] **Step 2: Implement**: read `windowPosture.hingeList` (material3-adaptive), convert window → grid coordinates with `onGloballyPositioned`, feed `tabletopRows` into the Grid's row sizes. Fallback when no hinge is reported, or `tabletopRows` returns `null`: today's 50/50.
 - [ ] **Step 3:** Tests + lint; re-run `video_player_tabletop` on `Nubecita_Bench_Fold_4x3` and the Resizable emulator in freeform.
 - [ ] **Step 4: Commit** `fix(videoplayer): size the tabletop split from the fold bounds`
 

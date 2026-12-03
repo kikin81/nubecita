@@ -14,16 +14,16 @@ Each group is one child branch in the `gh stack` for epic `nubecita-s3am`. Step-
 
 - [ ] 3.1 Add `ListDetailRole` detection and `replyPane()` metadata in `:core:common`; verify with `ListDetailRolesTest`.
 - [ ] 3.2 Give the `@MainShell` composer entry `composerMetadata(route)`; verify with `ComposerMetadataTest` (reply, quote, reply+quote, new post, mention, shared text).
-- [ ] 3.3 Let `AdaptiveDialogSceneStrategy` claim reply composers above non-list-detail entries from 840dp (and above lists when `REPLY_PANE_FROM_LIST` is false); verify with new `AdaptiveDialogSceneStrategyTest` cases and the existing ones unchanged, plus a device check of thread | composer and the video-feed dialog.
+- [ ] 3.3 Let `AdaptiveDialogSceneStrategy` claim reply composers above non-list-detail entries from 840dp (and above lists when `REPLY_PANE_FROM_LIST` is false); verify with new `AdaptiveDialogSceneStrategyTest` cases and the existing ones unchanged, plus a device check of thread | composer, the video-feed dialog, and a media-viewer reply staying full-screen.
 
 ## 4. Reply from a list (`nubecita-s3am.4`)
 
-- [ ] 4.1 Add `MainShellNavState.addAbove`, `openReplyComposer`, `COMPOSER_RETARGET_RESULT` and route encode/decode; verify with `MainShellNavStateTest`, `OpenReplyComposerTest` and `ComposerRouteTest` round-trips.
+- [ ] 4.1 Add `MainShellNavState.addAbove`, `openReplyComposer`, `COMPOSER_RETARGET_RESULT` and route encode/decode; verify with `MainShellNavStateTest`, `OpenReplyComposerTest` (including a hidden composer above the anchor, which must not be trimmed) and `ComposerRouteTest` round-trips.
 - [ ] 4.2 Route list and thread reply/quote callbacks through `openReplyComposer`; verify on device that replying from the Feed with a thread open closes the thread, and phone behaviour is unchanged.
 
 ## 5. Retarget (`nubecita-s3am.5`)
 
-- [ ] 5.1 Add retarget events, state and effect to the composer, the entry's result observer, and the prompt with en / es-419 / pt-BR strings; verify with `ComposerViewModelTest` (empty, with text, confirm, dismiss, same route, image only) and a prompt screenshot fixture in a 420dp pane.
+- [ ] 5.1 Add retarget events, state and effect to the composer, the entry's result observer, and the prompt with en / es-419 / pt-BR strings; verify with `ComposerViewModelTest` (empty, with text, confirm, dismiss, same route, image only, GIF only, video only) and a prompt screenshot fixture in a 420dp pane.
 
 ## 6. Pane polish (`nubecita-s3am.6`)
 
@@ -37,7 +37,7 @@ Each group is one child branch in the `gh stack` for epic `nubecita-s3am`. Step-
 ## 8. Tabletop video (`nubecita-zgtt`, `nubecita-275s`)
 
 - [ ] 8.1 Tabletop grid for the vertical video feed and comments on the flat half in the fullscreen player; verify with grid-config unit tests, tabletop screenshot fixtures, and the extended `video_player_tabletop` journey plus phone video journeys and `xr_spatial_shell`.
-- [ ] 8.2 Size the tabletop split from the fold bounds; verify with `TabletopRowsTest` (centred, off-centre, gap hinge, hinge above grid) and `video_player_tabletop` on the 4:3 foldable and a freeform window.
+- [ ] 8.2 Size the tabletop split from the fold bounds; verify with `TabletopRowsTest` (centred, off-centre, gap hinge, hinge overlapping an edge, hinge outside the grid, rows never exceed the grid) and `video_player_tabletop` on the 4:3 foldable and a freeform window.
 
 ## 9. Land
 

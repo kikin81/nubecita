@@ -6,19 +6,19 @@ On an unfolded foldable or a tablet, replying to a post covers the thread you ar
 
 ## What Changes
 
-- A reply or quote opens as a pane beside where it came from: thread | composer, or list | composer, on windows from 600dp; feed | thread | composer from 1200dp. Below 600dp it stays full-screen.
+- A reply or quote opens as a pane beside where it came from: thread | composer, or list | composer, on windows from 600dp; feed | thread | composer from 1200dp. Below 600dp it stays full-screen. If the spike shows 1.3.0 cannot show list | composer, list-origin replies keep the new-post rule.
 - The list-detail layout shows at most two panes below 1200dp and up to three from 1200dp.
 - Replying from a list while a thread is open closes the thread first.
 - Tapping Reply on another post while the reply composer is open retargets it when empty, or asks before discarding a draft.
 - The post being replied to is highlighted in the adjacent pane.
-- Replies from the vertical video feed and the media viewer follow the new-post rule (full-screen below 840dp, dialog from 840dp).
+- Replies from the vertical video feed follow the new-post rule (full-screen below 840dp, dialog from 840dp). Replies from the media viewer and the fullscreen video player are unchanged: outer shell, full-screen at every width.
 - Tabletop posture for the vertical video feed, comments on the flat half in the fullscreen player, and the split sized from the real fold bounds.
 
 ## Non-goals
 
 - Bumping `material3-adaptive-navigation3` past 1.3.0 (a bump touches every list-detail tab; file it separately if needed).
 - Drag and drop between panes.
-- Changes to the outer-shell composer used by the fullscreen video player.
+- Changes to the outer-shell composer used by the fullscreen video player and the media viewer.
 - Keyboard and mouse work (change `large-screen-badge-readiness`).
 
 ## Capabilities

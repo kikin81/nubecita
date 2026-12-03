@@ -24,9 +24,9 @@
 
 ## Review Focus
 
-1. **A 600–840dp window after the cutoff change.** Opening the composer from the FAB on a 704dp foldable must be full-screen, and its discard prompt, drafts list and pickers must behave as full-screen (sheets / alert dialog), not as in-card pages. Pinned in Task 2 by `composerInContainer` tests at 704dp.
-2. **A composer inside the 640dp dialog card at ≥ 840dp.** Container width (640) is below the window, so the pickers must stay in-card. Pinned in Task 2.
-3. **Shift+Enter, Enter with IME composing text, and Enter on key-up.** Only a plain Enter key-down sends; Shift+Enter and key-up never send. Pinned in Task 4 tests.
+1. **A 600–840dp window after the cutoff change.** Opening the composer from the FAB on a 704dp foldable must be full-screen, and its discard prompt, drafts list and pickers must behave as full-screen (sheets / alert dialog), not as in-card pages. The navigation rail stays visible on sub-routes from 600dp (`MainShell.kt` `layoutType`), so the full-screen composer is about 624dp wide in a 704dp window: the check compares the composer with the width the shell gives a route, never with the window. Pinned in Task 2 by `composerInContainer` tests and the shell-hosted test with the rail visible.
+2. **A composer inside the 640dp dialog card at ≥ 840dp.** Container width (640) is below the shell's route width, so the pickers must stay in-card. Pinned in Task 2.
+3. **Shift+Enter, Enter with IME composing text, and Enter on key-up.** Only a plain Enter key-down with no active IME composition sends; Shift+Enter, key-up, and an Enter that confirms a composition never send. Pinned in Task 4 tests, and checked on device in both directions (Task 4 Step 5).
 4. **Esc while a text field has text.** Esc in the search field clears/collapses search before it navigates back; Esc never pops two levels. Pinned in Task 5.
 5. **Right-click on a post when the host wired no overflow handler.** No menu, no crash. Pinned in Task 6.
 
@@ -83,12 +83,17 @@ git commit -m "docs(adaptive): add bench AVD test bed for adaptive quality check
 - Modify: `app/src/test/java/net/kikin/nubecita/shell/adaptive/AdaptiveDialogSceneStrategyTest.kt`
 - Create: `feature/composer/impl/src/main/kotlin/net/kikin/nubecita/feature/composer/impl/internal/ComposerContainer.kt`
 - Create: `feature/composer/impl/src/test/kotlin/net/kikin/nubecita/feature/composer/impl/internal/ComposerContainerTest.kt`
+- Create: `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/LocalNavHostWidth.kt`; add `LocalNavHostWidth` to `compose_allowed_composition_locals` in `.editorconfig`
+- Create: `app/src/main/java/net/kikin/nubecita/shell/adaptive/NavHostWidthProvider.kt`; Modify: `app/src/main/java/net/kikin/nubecita/shell/MainShell.kt` (wrap the inner `NavDisplay` in it; no `key(...)`)
+- Create: `app/src/androidTest/java/net/kikin/nubecita/shell/NavHostWidthTest.kt`
 - Modify: `ComposerScreen.kt` (compute once, pass down), `ComposerDiscardDialog.kt:66-70`, `DraftsPicker.kt:36-39`, `AudiencePicker.kt:57-60`, `LanguagePicker.kt:63-66`, `KlipyPicker.kt:90-93` (all under `feature/composer/impl/.../internal/`)
 - Modify: `docs/adaptive-layouts.md`, `CLAUDE.md` § Adaptive layouts ("centered dialog on tablet/foldable (Medium/Expanded)" → "Expanded, ≥ 840dp")
 - Test: screenshot fixtures for the composer at 704dp full-screen
 
 **Interfaces:**
-- Produces: `internal fun composerInContainer(containerWidth: Dp, windowWidth: Dp): Boolean` — true when the composer does not fill the window (dialog card, or the extra pane in epic 2). Epic 2 relies on this name.
+- Produces in `:core:common`: `val LocalNavHostWidth = compositionLocalOf { Dp.Unspecified }` — the width the hosting `NavDisplay` gives a full-screen route (the window minus the navigation rail, where one is shown).
+- Produces in `:app`: `@Composable internal fun NavHostWidthProvider(modifier: Modifier = Modifier, content: @Composable () -> Unit)` — a `Box` that measures itself with `onSizeChanged` and provides `LocalNavHostWidth` to `content`. `MainShell` wraps its inner `NavDisplay` in it. The outer shell does not, so `LocalNavHostWidth` stays `Unspecified` there.
+- Produces: `internal fun composerInContainer(containerWidth: Dp, hostWidth: Dp): Boolean` — true when the composer is narrower than the route area the shell gives it (dialog card, or the extra pane in epic 2). An `Unspecified` host width is never a container: the outer-shell composer and previews are full-screen. Epic 2 relies on this name.
 - Produces: every one of the five call sites takes `inContainer: Boolean` instead of reading the window size class. `draftsOpenAsPage()` becomes `draftsOpenAsPage(inContainer: Boolean): Boolean = inContainer`, or is inlined; builder's choice.
 
 - [ ] **Step 1: Write the failing strategy tests**
@@ -108,29 +113,38 @@ private val medium = WindowSizeClass(widthDp = 704f, heightDp = 900f)
 - [ ] **Step 2: Write the failing container tests**
 
 ```kotlin
-@Test fun `full screen composer on a 704dp window is not in a container`() =
-    assertFalse(composerInContainer(containerWidth = 704.dp, windowWidth = 704.dp))
+// Host width = window minus the 80dp navigation rail, which stays visible on sub-routes from 600dp.
+@Test fun `full screen composer beside the rail on a 704dp window is not in a container`() =
+    assertFalse(composerInContainer(containerWidth = 624.dp, hostWidth = 624.dp))
+@Test fun `full screen composer on a phone is not in a container`() =
+    assertFalse(composerInContainer(containerWidth = 412.dp, hostWidth = 412.dp))
 @Test fun `composer in the 640dp card on a 900dp window is in a container`() =
-    assertTrue(composerInContainer(containerWidth = 640.dp, windowWidth = 900.dp))
+    assertTrue(composerInContainer(containerWidth = 640.dp, hostWidth = 820.dp))
 @Test fun `composer in a 420dp pane on an 880dp window is in a container`() =
-    assertTrue(composerInContainer(containerWidth = 420.dp, windowWidth = 880.dp))
-@Test fun `sub-dp rounding between container and window is still full screen`() =
-    assertFalse(composerInContainer(containerWidth = 703.6.dp, windowWidth = 704.dp))
+    assertTrue(composerInContainer(containerWidth = 420.dp, hostWidth = 800.dp))
+@Test fun `sub-dp rounding between container and host is still full screen`() =
+    assertFalse(composerInContainer(containerWidth = 623.6.dp, hostWidth = 624.dp))
+@Test fun `no host width, as on the outer shell, is full screen`() =
+    assertFalse(composerInContainer(containerWidth = 700.dp, hostWidth = Dp.Unspecified))
 ```
+
+Shell-hosted test, `NavHostWidthTest` (instrumented, `:app`): host a `NavigationSuiteScaffold` forced to `NavigationSuiteType.NavigationRail` whose content is `NavHostWidthProvider { NavDisplay(…) }`, at a forced 704dp × 900dp size.
+- `full screen entry beside the rail is not in a container`: a probe entry reads `LocalNavHostWidth` and its own width from `BoxWithConstraints`; both are below 704dp and `composerInContainer(own, host)` is false.
+- `entry in a 640dp card is in a container`: same host at 900dp, probe wrapped in `Box(Modifier.width(640.dp))` → true.
 
 - [ ] **Step 3: Run, verify they fail**
 
 Run: `./gradlew :app:testProductionDebugUnitTest --tests '*AdaptiveDialogSceneStrategyTest*' :feature:composer:impl:testProductionDebugUnitTest --tests '*ComposerContainerTest*'`
 Expected: medium test FAIL (scene returned), container tests fail to compile.
 
-- [ ] **Step 4: Implement.** Gate on `WIDTH_DP_EXPANDED_LOWER_BOUND`; update the KDoc ("Medium / Expanded" → "Expanded"). `composerInContainer` = `containerWidth < windowWidth - 1.dp`. `ComposerScreen` wraps its root in `BoxWithConstraints`, reads the window width from `LocalWindowInfo.current.containerSize` (px → dp via `LocalDensity`), computes `inContainer` once and passes it to the five call sites. Remove their `currentWindowAdaptiveInfoV2()` reads.
+- [ ] **Step 4: Implement.** Gate on `WIDTH_DP_EXPANDED_LOWER_BOUND`; update the KDoc ("Medium / Expanded" → "Expanded"). `composerInContainer` = `hostWidth.isSpecified && containerWidth < hostWidth - 1.dp`. Add `LocalNavHostWidth` and `NavHostWidthProvider`, and wrap `MainShell`'s inner `NavDisplay` in the provider. `ComposerScreen` wraps its root in `BoxWithConstraints`, reads `LocalNavHostWidth.current`, computes `inContainer` once and passes it to the five call sites. Remove their `currentWindowAdaptiveInfoV2()` reads. Do not compare with the window (`LocalWindowInfo`): the rail makes a full-screen route narrower than the window from 600dp. The dialog card is drawn in a `Dialog` window but inside `MainShell`'s composition, so it still reads the shell's host width.
 - [ ] **Step 5: Run the tests and the module lint**
 
-Run: the Step 3 command, then `./gradlew :feature:composer:impl:lintProductionDebug :app:lintProductionDebug`
+Run: the Step 3 command, then `./gradlew :feature:composer:impl:lintProductionDebug :app:lintProductionDebug` and `:core:common`'s lint (check flavoring by grep). Then, on a bench AVD by serial, `ANDROID_SERIAL=<serial> ./gradlew :app:connectedProductionDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.shell.NavHostWidthTest` (`--dry-run` the task path first). Add the `run-instrumented` label to this PR so CI runs it too.
 Expected: PASS, no new lint.
 
 - [ ] **Step 6: Screenshot fixture** in `feature/composer/impl/src/screenshotTest/` at `widthDp = 704` showing the full-screen composer with the discard alert; regenerate with `:feature:composer:impl:updateScreenshots`, keep only images this change altered (`git checkout --` the rest).
-- [ ] **Step 7: Device check** on `Nubecita_Bench_Fold` (inner ≈ 704dp): FAB opens full-screen composer; Edit Profile full-screen; on `Nubecita_Bench_Tablet` landscape both are dialogs. Run `tab_state_retention` and `pane_boundary_state_retention`.
+- [ ] **Step 7: Device check** on `Nubecita_Bench_Fold` (inner ≈ 704dp, navigation rail visible): FAB opens the composer full-screen beside the rail; with text typed, Back shows the alert dialog; the drafts list and the audience, language and GIF pickers open as sheets, not as in-card pages; Edit Profile full-screen. On `Nubecita_Bench_Tablet` landscape both are dialogs and the composer's pickers stay inside the card. Run `tab_state_retention` and `pane_boundary_state_retention` (the provider wraps the inner `NavDisplay`).
 - [ ] **Step 8: Update docs** (`docs/adaptive-layouts.md`, CLAUDE.md adaptive section) and commit
 
 ```bash
@@ -166,23 +180,25 @@ git commit -am "docs(adaptive): record tier 3 and tier 2 adaptive quality audit"
 - Modify: `ChatScreenContent.kt:324-363` (`ChatComposerRow`)
 
 **Interfaces:**
-- Produces: `internal enum class ChatComposerKeyAction { Send, PassThrough }` and `internal fun chatComposerKeyAction(key: Key, type: KeyEventType, isShiftPressed: Boolean, isSendEnabled: Boolean): ChatComposerKeyAction`.
+- Produces: `internal enum class ChatComposerKeyAction { Send, PassThrough }` and `internal fun chatComposerKeyAction(key: Key, type: KeyEventType, isShiftPressed: Boolean, isSendEnabled: Boolean, isComposing: Boolean): ChatComposerKeyAction`. `isComposing` is `textFieldState.composition != null`: an Enter that reaches the field while the IME holds a composing range confirms the composition and must not send the unfinished message.
 
 - [ ] **Step 1: Failing tests**
 
 ```kotlin
-@Test fun `enter down sends`() = assertEquals(Send, chatComposerKeyAction(Key.Enter, KeyDown, false, true))
-@Test fun `numpad enter down sends`() = assertEquals(Send, chatComposerKeyAction(Key.NumPadEnter, KeyDown, false, true))
-@Test fun `shift enter passes through as newline`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyDown, true, true))
-@Test fun `enter up never sends`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyUp, false, true))
-@Test fun `enter with send disabled is swallowed by nothing`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyDown, false, false))
-@Test fun `other keys pass through`() = assertEquals(PassThrough, chatComposerKeyAction(Key.A, KeyDown, false, true))
+// Arguments: key, type, isShiftPressed, isSendEnabled, isComposing
+@Test fun `enter down sends`() = assertEquals(Send, chatComposerKeyAction(Key.Enter, KeyDown, false, true, false))
+@Test fun `numpad enter down sends`() = assertEquals(Send, chatComposerKeyAction(Key.NumPadEnter, KeyDown, false, true, false))
+@Test fun `shift enter passes through as newline`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyDown, true, true, false))
+@Test fun `enter up never sends`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyUp, false, true, false))
+@Test fun `enter with send disabled is swallowed by nothing`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyDown, false, false, false))
+@Test fun `enter that confirms an IME composition does not send`() = assertEquals(PassThrough, chatComposerKeyAction(Key.Enter, KeyDown, false, true, true))
+@Test fun `other keys pass through`() = assertEquals(PassThrough, chatComposerKeyAction(Key.A, KeyDown, false, true, false))
 ```
 
 - [ ] **Step 2: Run, verify fail**: `./gradlew :feature:chats:impl:testProductionDebugUnitTest --tests '*ChatComposerKeysTest*'` → compile failure.
-- [ ] **Step 3: Implement** the function, and in `ChatComposerRow` add `Modifier.onPreviewKeyEvent { e -> if (chatComposerKeyAction(e.key, e.type, e.isShiftPressed, isSendEnabled) == Send) { onSend(); true } else false }` to the text field. An Enter with send disabled returns `false`, so it inserts a newline as today.
+- [ ] **Step 3: Implement** the function, and in `ChatComposerRow` add `Modifier.onPreviewKeyEvent { e -> if (chatComposerKeyAction(e.key, e.type, e.isShiftPressed, isSendEnabled, isComposing = textFieldState.composition != null) == Send) { onSend(); true } else false }` to the text field. An Enter with send disabled, or during a composition, returns `false`, so the field handles it as today.
 - [ ] **Step 4: Run tests + `:feature:chats:impl:lintProductionDebug`** → PASS.
-- [ ] **Step 5: Device check** on `Nubecita_Bench_Desktop`: Enter sends, Shift+Enter newline; on the phone AVD the soft keyboard behaves exactly as before.
+- [ ] **Step 5: Device check** on `Nubecita_Bench_Desktop` with the host keyboard: Enter sends, Shift+Enter newline; on the phone AVD the soft keyboard behaves exactly as before. Check the composition guard in both directions: (a) type a Latin word and press Enter straight away → it sends (the hardware keyboard must not leave a composition that blocks Send); (b) with a CJK input method (Gboard Japanese or Pinyin) and text still composing, Enter confirms the composition and nothing is sent. If (a) fails, the guard is too broad for this input method: stop and re-plan, do not ship either behaviour.
 - [ ] **Step 6: Commit** `fix(chats): send a DM with Enter on a hardware keyboard`
 
 ---

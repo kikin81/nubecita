@@ -10,7 +10,7 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 ## 2. Dialog cutoff to 840dp (`nubecita-2awr`)
 
 - [ ] 2.1 Raise `AdaptiveDialogSceneStrategy`'s gate to 840dp; verify with new `AdaptiveDialogSceneStrategyTest` cases (704dp declines, 840dp is a dialog) plus the existing cases unchanged.
-- [ ] 2.2 Add `composerInContainer(containerWidth, windowWidth)` and move the discard dialog, drafts, audience, language and Klipy checks to it; verify with `ComposerContainerTest` and a 704dp full-screen composer screenshot fixture.
+- [ ] 2.2 Publish the inner `NavDisplay`'s width as `LocalNavHostWidth`, add `composerInContainer(containerWidth, hostWidth)` and move the discard dialog, drafts, audience, language and Klipy checks to it; verify with `ComposerContainerTest` (including the 624dp-beside-the-rail case), the instrumented `NavHostWidthTest` with the rail visible, and a 704dp full-screen composer screenshot fixture.
 - [ ] 2.3 Update `docs/adaptive-layouts.md` and the CLAUDE.md adaptive section; verify on `Nubecita_Bench_Fold` (full-screen) and `Nubecita_Bench_Tablet` landscape (dialog), and re-run `tab_state_retention` and `pane_boundary_state_retention`.
 
 ## 3. Audit (`nubecita-3aa1.2`)
@@ -20,7 +20,7 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 
 ## 4. Fixes (only for failed audit rows; each its own child)
 
-- [ ] 4.1 Keyboard_Send: Enter sends a DM, Shift+Enter adds a line; verify with `ChatComposerKeysTest` and a desktop AVD check.
+- [ ] 4.1 Keyboard_Send: Enter sends a DM, Shift+Enter adds a line, and an Enter that confirms an IME composition does not send; verify with `ChatComposerKeysTest` and a desktop AVD check with a Latin and a CJK input method.
 - [ ] 4.2 Keyboard_Exit: Esc clears search, closes the media viewer, exits fullscreen video, one level per press; verify with `ExitKeyTest` and a desktop AVD check.
 - [ ] 4.3 Context_Menus: right-click on a post opens the overflow menu; verify with `PostCardContextMenuTest` (instrumented) and unchanged `:designsystem` screenshots.
 - [ ] 4.4 Content_Zoom: Ctrl+wheel zooms the media viewer; verify with `ScrollZoomTest` and a desktop AVD check.

@@ -8,7 +8,7 @@ Defines how Nubecita responds to a hardware keyboard and a mouse on large screen
 
 ### Requirement: Enter sends a direct message from a hardware keyboard
 
-In a direct-message conversation, pressing Enter on a hardware keyboard SHALL send the message when sending is enabled. Shift+Enter SHALL insert a line break. Releasing a key SHALL never send. When sending is disabled, Enter SHALL insert a line break. Soft-keyboard behaviour SHALL be unchanged.
+In a direct-message conversation, pressing Enter on a hardware keyboard SHALL send the message when sending is enabled. Shift+Enter SHALL insert a line break. Releasing a key SHALL never send. When sending is disabled, Enter SHALL insert a line break. An Enter that confirms text the input method is still composing SHALL NOT send. Soft-keyboard behaviour SHALL be unchanged.
 
 #### Scenario: Enter sends
 
@@ -19,6 +19,11 @@ In a direct-message conversation, pressing Enter on a hardware keyboard SHALL se
 
 - **WHEN** the user presses Shift+Enter in the message field
 - **THEN** a line break is inserted and nothing is sent
+
+#### Scenario: Enter confirming a composition does not send
+
+- **WHEN** the input method is still composing text (for example Japanese or Pinyin candidates) and the user presses Enter to confirm it
+- **THEN** the composition is confirmed in the field and nothing is sent
 
 #### Scenario: Enter with an empty field does not send
 

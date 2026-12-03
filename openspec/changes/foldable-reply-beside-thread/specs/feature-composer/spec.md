@@ -4,7 +4,7 @@
 
 ### Requirement: Replies and quotes open beside their origin on wide windows
 
-From 600dp window width, a composer opened to reply to or quote a post SHALL open as a pane beside the screen it was opened from, leaving that screen visible and interactive. Below 600dp it SHALL open full-screen. A composer with no reply or quote target SHALL keep the new-post behaviour (full-screen below 840dp, centered dialog from 840dp). Replies from the vertical video feed and the media viewer SHALL follow the new-post behaviour.
+From 600dp window width, a reply or quote opened from a thread SHALL open as a pane beside that thread, leaving it visible and interactive. One opened from a list SHALL open as a pane beside that list if the pinned adaptive library can show a list and the composer with no thread between them, as recorded by the extra-pane spike in `docs/adaptive-layouts.md`; if it cannot, it SHALL follow the new-post behaviour. Below 600dp both SHALL open full-screen.
 
 #### Scenario: Reply from a thread on an unfolded foldable
 
@@ -21,10 +21,24 @@ From 600dp window width, a composer opened to reply to or quote a post SHALL ope
 - **WHEN** the window is narrower than 600dp and the user taps Reply
 - **THEN** the composer opens full-screen
 
+#### Scenario: Reply from a list when a list and composer cannot be shown together
+
+- **WHEN** the spike recorded that the library cannot show a list beside the composer, the window is 880dp wide, and the user taps Reply on a post in the Feed list
+- **THEN** the composer opens as a centered dialog, as a new post does
+
+### Requirement: Composers outside the list-detail layout keep their presentation
+
+A composer with no reply or quote target SHALL keep the new-post behaviour (full-screen below 840dp, centered dialog from 840dp), and so SHALL a reply from the vertical video feed. A reply from the media viewer or the fullscreen video player, which sit outside the main shell, SHALL stay full-screen at every width, unchanged by this change.
+
 #### Scenario: Reply from the video feed on a tablet
 
 - **WHEN** the window is 880dp wide and the user replies from the vertical video feed
 - **THEN** the composer opens as a centered dialog
+
+#### Scenario: Reply from the media viewer on a tablet
+
+- **WHEN** the window is 880dp wide and the user replies from the media viewer's comments
+- **THEN** the composer opens full-screen
 
 ### Requirement: The draft survives fold, unfold and resize
 
@@ -46,7 +60,7 @@ Tapping a post, author or link in the pane beside an open composer SHALL navigat
 
 ### Requirement: An open reply composer can be retargeted
 
-When the reply composer is the open screen and the user taps Reply or Quote on another post, an empty composer SHALL switch to the new post without asking. A composer with text or attachments SHALL ask whether to discard the draft and reply to the new post, or keep writing. Tapping Reply on the post already being replied to SHALL do nothing.
+When the reply composer is the open screen and the user taps Reply or Quote on another post, an empty composer SHALL switch to the new post without asking. A composer holding text, images, a GIF or a video SHALL ask whether to discard the draft and reply to the new post, or keep writing. Tapping Reply on the post already being replied to SHALL do nothing.
 
 #### Scenario: Empty composer retargets silently
 
@@ -57,6 +71,11 @@ When the reply composer is the open screen and the user taps Reply or Quote on a
 
 - **WHEN** the reply composer has text and the user taps Reply on a different post
 - **THEN** a prompt offers to discard and reply to the new post, or keep writing; keeping leaves the text unchanged
+
+#### Scenario: A GIF or video alone counts as a draft
+
+- **WHEN** the reply composer has no text but holds a GIF or a video, and the user taps Reply on a different post
+- **THEN** the same prompt is shown and nothing is replaced until the user chooses
 
 ### Requirement: The reply pane stays clear of the keyboard and takes focus
 
