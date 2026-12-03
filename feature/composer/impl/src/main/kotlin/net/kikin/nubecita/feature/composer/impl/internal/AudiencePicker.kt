@@ -8,8 +8,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,14 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.window.core.layout.WindowSizeClass
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.ReplyAudience
 
 /**
- * Adaptive wrapper around [AudiencePickerContent]. At Compact width uses
- * [ModalBottomSheet]; at Medium / Expanded uses [Popup] over an M3 [Surface]
- * card — the same width-class branching as [LanguagePicker] / [ComposerDiscardDialog],
+ * Adaptive wrapper around [AudiencePickerContent]. Full-screen it uses
+ * [ModalBottomSheet]; [inContainer] (see [composerInContainer]) it uses [Popup]
+ * over an M3 [Surface] card — the same branching as [LanguagePicker] / [ComposerDiscardDialog],
  * sidestepping the double-scrim when the composer is itself a Compose `Dialog`.
  *
  * Owns the picker's local draft ([draft] audience + [saveAsDefault]); selection
@@ -39,12 +36,13 @@ import net.kikin.nubecita.core.posting.ReplyAudience
  * account default. Drag-down, scrim-tap, back-press, and Cancel map to
  * [onDismiss] without commit.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AudiencePicker(
     initialAudience: PostAudience,
     onConfirm: (audience: PostAudience, saveAsDefault: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    inContainer: Boolean,
     modifier: Modifier = Modifier,
     initialSaveAsDefault: Boolean = false,
 ) {
@@ -53,15 +51,10 @@ internal fun AudiencePicker(
     }
     var saveAsDefault by rememberSaveable(initialSaveAsDefault) { mutableStateOf(initialSaveAsDefault) }
 
-    val isCompact =
-        !currentWindowAdaptiveInfoV2()
-            .windowSizeClass
-            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-
     // Content is inlined into both branches (rather than hoisted into a shared
     // lambda) to match LanguagePicker. Reset clears the whole picker — audience
     // AND the save-as-default checkbox — so "reset" matches user expectation.
-    if (isCompact) {
+    if (!inContainer) {
         val sheetState =
             rememberBottomSheetState(
                 SheetValue.Hidden,

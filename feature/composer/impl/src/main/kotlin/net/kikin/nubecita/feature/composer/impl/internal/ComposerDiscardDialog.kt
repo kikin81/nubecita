@@ -15,8 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,21 +22,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.feature.composer.impl.R
 
 /**
- * Discard-confirmation dialog for the composer. Branches on width
- * class so that:
+ * Discard-confirmation dialog for the composer. Branches on
+ * [inContainer] (see [composerInContainer]) so that:
  *
- * - **Compact** uses [BasicAlertDialog]. The composer at Compact is a
+ * - **Full-screen** uses [BasicAlertDialog]. The composer is a
  *   `NavDisplay` route — there is no other Window in the stack, so
  *   one Compose Dialog hosting the confirmation is the cleanest
  *   shape.
- * - **Medium / Expanded** uses [Popup] wrapping an M3 [Surface] card
- *   with rounded corners + tonalElevation. The composer at these
- *   widths is itself a `Dialog` that already paints a platform scrim;
+ * - **In a container** uses [Popup] wrapping an M3 [Surface] card
+ *   with rounded corners + tonalElevation. The composer there is
+ *   itself a `Dialog` that already paints a platform scrim;
  *   stacking another `Dialog` would composite a second dim layer
  *   ("double-scrim regression"), which screens darker than M3's
  *   single dialog spec. A `Popup` doesn't paint a scrim of its own,
@@ -54,28 +51,25 @@ import net.kikin.nubecita.feature.composer.impl.R
  * exactly `Cancel` + `Discard` but the eventual third "Save draft"
  * action drops in without a layout rewrite.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ComposerDiscardDialog(
     actions: ImmutableList<ComposerDialogAction>,
     onDismiss: () -> Unit,
+    inContainer: Boolean,
     modifier: Modifier = Modifier,
     @StringRes title: Int = R.string.composer_discard_title,
     @StringRes message: Int? = null,
 ) {
-    val isCompact =
-        !currentWindowAdaptiveInfoV2()
-            .windowSizeClass
-            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     // `modifier` is routed to [ComposerDiscardDialogContent] (the
     // visible card) in BOTH branches so caller-supplied sizing
     // constraints (e.g. `widthIn(max = ...)`) target the same surface
-    // regardless of width class. Routing it to BasicAlertDialog at
-    // Compact and to the inner content at Expanded would let the same
+    // either way. Routing it to BasicAlertDialog full-screen and to
+    // the inner content in a container would let the same
     // `modifier` argument size two different surfaces — a footgun for
     // anyone wiring `widthIn` / `padding` etc. through the public
     // signature.
-    if (isCompact) {
+    if (!inContainer) {
         BasicAlertDialog(onDismissRequest = onDismiss) {
             ComposerDiscardDialogContent(actions = actions, modifier = modifier, title = title, message = message)
         }

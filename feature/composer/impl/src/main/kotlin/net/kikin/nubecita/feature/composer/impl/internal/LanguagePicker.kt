@@ -8,8 +8,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,16 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.designsystem.component.NubecitaLanguagePicker
 import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
 
 /**
- * Adaptive wrapper around [NubecitaLanguagePicker]. At Compact width
- * uses [ModalBottomSheet]; at Medium / Expanded uses [Popup] over an
- * M3 [Surface] card — same width-class branching pattern as
+ * Adaptive wrapper around [NubecitaLanguagePicker]. Full-screen it
+ * uses [ModalBottomSheet]; [inContainer] (see [composerInContainer]) it
+ * uses [Popup] over an M3 [Surface] card — same branching pattern as
  * [ComposerDiscardDialog], sidestepping the double-scrim issue when
  * the composer is itself a Compose `Dialog`.
  *
@@ -43,7 +40,7 @@ import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
  * `state.selectedLangs ?: listOf(viewModel.deviceLocaleTag)`) and
  * passed in as [initialSelection].
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LanguagePicker(
     allTags: ImmutableList<String>,
@@ -51,6 +48,7 @@ internal fun LanguagePicker(
     deviceLocaleTag: String,
     onConfirm: (List<String>) -> Unit,
     onDismiss: () -> Unit,
+    inContainer: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var draft by rememberSaveable(initialSelection) {
@@ -59,12 +57,7 @@ internal fun LanguagePicker(
     val toggle: (String) -> Unit = { tag ->
         draft = if (draft.contains(tag)) draft - tag else draft + tag
     }
-    val isCompact =
-        !currentWindowAdaptiveInfoV2()
-            .windowSizeClass
-            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-
-    if (isCompact) {
+    if (!inContainer) {
         val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
         ModalBottomSheet(
             onDismissRequest = onDismiss,

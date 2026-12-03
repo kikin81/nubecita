@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test
  *
  * Two behaviours are pinned:
  *  - Width gate: an `adaptiveDialog()`-tagged entry becomes a dialog
- *    [OverlayScene] only at Medium+ width; at Compact it declines (→ the entry
- *    renders full-screen via the fallback scene).
+ *    [OverlayScene] only at Expanded width (≥ 840dp); at Compact and Medium it
+ *    declines (→ the entry renders full-screen via the fallback scene).
  *  - Coalescing: a *run* of consecutive tagged entries renders as ONE dialog
  *    that owns the whole run (one scrim, no modal-on-modal) — the Play Store
  *    "modal with nested content" behaviour.
@@ -41,6 +41,7 @@ class AdaptiveDialogSceneStrategyTest {
 
     private val expanded = WindowSizeClass(widthDp = 840f, heightDp = 1200f)
     private val compact = WindowSizeClass(widthDp = 400f, heightDp = 800f)
+    private val medium = WindowSizeClass(widthDp = 704f, heightDp = 900f)
 
     private fun entryOf(
         route: NavKey,
@@ -77,6 +78,16 @@ class AdaptiveDialogSceneStrategyTest {
     @Test
     fun `tagged entry at compact width declines so it renders full-screen`() {
         assertNull(sceneFor(compact, tagged = true))
+    }
+
+    @Test
+    fun `tagged entry at medium width declines so the route is full screen`() {
+        assertNull(sceneForStack(medium, listOf(RouteA to false, RouteB to true)))
+    }
+
+    @Test
+    fun `tagged entry at exactly 840dp becomes a dialog`() {
+        assertTrue(sceneForStack(WindowSizeClass(840f, 900f), listOf(RouteA to false, RouteB to true)) is OverlayScene)
     }
 
     @Test

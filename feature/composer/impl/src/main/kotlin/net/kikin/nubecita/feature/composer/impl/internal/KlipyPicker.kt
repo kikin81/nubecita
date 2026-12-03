@@ -8,8 +8,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,15 +21,14 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.window.core.layout.WindowSizeClass
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.feature.composer.impl.KlipyPickerViewModel
 import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEffect
 import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEvent
 
 /**
- * Adaptive KLIPY picker. Compact width → [ModalBottomSheet]; Medium / Expanded →
- * [Popup] over an M3 [Surface] card — the same width-class branch as
+ * Adaptive KLIPY picker. Full-screen → [ModalBottomSheet]; [inContainer] (see
+ * [composerInContainer]) → [Popup] over an M3 [Surface] card — the same branch as
  * [AudiencePicker] / [LanguagePicker], avoiding the double-scrim when the
  * composer is itself a Compose `Dialog`.
  *
@@ -40,11 +37,12 @@ import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEvent
  * an item; [onReportResult] reports whether a submitted report succeeded (for a
  * host snackbar). The stateless grid lives in [KlipyPickerContent].
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KlipyPicker(
     onSelectMedia: (KlipyMediaUi) -> Unit,
     onDismiss: () -> Unit,
+    inContainer: Boolean,
     modifier: Modifier = Modifier,
     onReportResult: (succeeded: Boolean) -> Unit = {},
     viewModel: KlipyPickerViewModel = hiltViewModel(),
@@ -86,12 +84,7 @@ internal fun KlipyPicker(
         )
     }
 
-    val isCompact =
-        !currentWindowAdaptiveInfoV2()
-            .windowSizeClass
-            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-
-    if (isCompact) {
+    if (!inContainer) {
         val sheetState =
             rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {

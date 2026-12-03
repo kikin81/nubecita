@@ -149,13 +149,17 @@ internal class AdaptiveDialogScene<T : Any>(
 /**
  * A [SceneStrategy] that presents entries tagged with
  * [net.kikin.nubecita.core.common.navigation.adaptiveDialog] as a centered
- * [AdaptiveDialogScene] at Medium / Expanded widths, and **declines** (returns
- * `null`) at Compact — where the entry falls through to the normal full-screen
- * scene. This is the single, shared mechanism behind every "full-screen on
- * phone / dialog on tablet" surface: a feature opts in by tagging its route's
- * metadata, nothing more.
+ * [AdaptiveDialogScene] at Expanded width (≥ 840dp), and **declines** (returns
+ * `null`) at Compact and Medium — where the entry falls through to the normal
+ * full-screen scene. This is the single, shared mechanism behind every
+ * "full-screen on phone / dialog on tablet" surface: a feature opts in by
+ * tagging its route's metadata, nothing more.
  *
- * The width gate mirrors `ListDetailSceneStrategy`; the dialog body mirrors
+ * The gate is Expanded, not Medium: from 600dp `MainShell` keeps the navigation
+ * rail beside sub-routes, so a 600–840dp window has too little room left for a
+ * 640dp card over a scrim, and the full-screen route uses that width better.
+ *
+ * The dialog body mirrors
  * navigation3's built-in `DialogSceneStrategy`. Per the overlay-scene contract,
  * register this BEFORE any non-overlay strategy in `NavDisplay`'s
  * `sceneStrategies` list.
@@ -164,8 +168,8 @@ internal class AdaptiveDialogSceneStrategy<T : Any>(
     private val windowSizeClass: WindowSizeClass,
 ) : SceneStrategy<T> {
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
-        // Compact → decline; the entry renders full-screen via the fallback scene.
-        if (!windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
+        // Compact / Medium → decline; the entry renders full-screen via the fallback scene.
+        if (!windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
             return null
         }
         val lastEntry = entries.lastOrNull() ?: return null
