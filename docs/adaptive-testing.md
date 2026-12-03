@@ -403,12 +403,16 @@ Play accepts.
 **Recapture.** One set per run, on the set's AVD. The lane refuses a serial
 whose `emu avd name` is not that AVD, folds or unfolds the device, checks
 `wm size`, turns on SystemUI demo mode (9:30, full battery and Wi-Fi), sets
-the animation scales to 0, builds `:app:assembleBenchDebug` and
+the animation scales to 0, deletes timestamped captures an earlier failed run
+left in `en-US/images/phoneScreenshots`, builds `:app:assembleBenchDebug` and
 `:app:assembleBenchDebugAndroidTest`, and runs `MarketingScreenshotJourney`
 through screengrab on that serial only (screengrab reinstalls the app there).
-Afterwards it restores the animation scales and demo mode, unfolds the device,
-fails if a capture has the wrong size, names any screen the journey missed,
-and frames the set in all three locales:
+Afterwards it restores the animation scales and demo mode, and unfolds the
+device after the folded set (an unfolded set leaves it unfolded). A capture
+of the wrong size fails the run; a screen the journey missed only produces a
+warning naming it. Then it frames the set in all three locales. The set's
+en-US directory is cleared before the capture, so a failed run leaves it
+empty (or holding only the wrong-size captures): rerun before reframing.
 
 ```bash
 adb -s <serial> emu avd name     # must be the set's AVD

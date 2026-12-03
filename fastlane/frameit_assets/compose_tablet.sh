@@ -85,5 +85,10 @@ for f in "$TEN"/[0-9]*.png; do
     q=$((q - 4))
     magick "$WORK/composite.png" -quality "$q" "$out"
   done
+  if [ "$(wc -c < "$out")" -gt 500000 ]; then
+    rm -f "$out"
+    echo "error: ${name}_framed.jpg is over 500 KB even at q$q; not written" >&2
+    exit 1
+  fi
   echo "framed: ${name}_framed.jpg  <-  \"$title\"  (q$q)"
 done

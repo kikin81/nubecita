@@ -245,19 +245,36 @@ def nubecita_stage_wear_screenshots(dest_metadata, locale: "en-US")
   shots.size
 end
 
-# Move the captures screengrab just pulled (timestamped, e.g.
-# 01_feed_1780383507366.png) out of en-US/images/phoneScreenshots — where
-# screengrab puts every capture whatever the device — into [dest], stripping
-# the timestamp. The committed phone *_framed.jpg and title.strings there are
-# untouched. Returns the moved paths.
-def nubecita_relocate_timestamped_captures(dest)
+# A capture screengrab just pulled into en-US/images/phoneScreenshots carries a
+# timestamp suffix (01_feed_1780383507366.png). Only such files are moved or
+# deleted by the two helpers below. They can never be committed files: the
+# only images tracked in phoneScreenshots are *_framed.jpg, and .gitignore
+# ignores every *.png directly in a *Screenshots directory.
+NUBECITA_TIMESTAMPED_CAPTURE = /_\d{6,}\.png\z/
+
+def nubecita_timestamped_captures
   phone = File.join(nubecita_metadata_android_dir, "en-US", "images", "phoneScreenshots")
-  FileUtils.mkdir_p(dest)
-  Dir.glob(File.join(phone, "*.png")).sort.filter_map do |f|
+  Dir.glob(File.join(phone, "*.png")).sort.select do |f|
     name = File.basename(f)
-    next if name.include?("_framed")
-    next unless name =~ /_\d{6,}\.png\z/ # only the just-captured, timestamped shots
-    target = File.join(dest, name.sub(/_\d{6,}(\.png)\z/, '\1'))
+    !name.include?("_framed") && name.match?(NUBECITA_TIMESTAMPED_CAPTURE)
+  end
+end
+
+# Delete timestamped captures left in phoneScreenshots by an earlier run that
+# failed before relocating them, so they cannot stand in for a screen that
+# fails in this run. Returns the deleted paths.
+def nubecita_clear_stale_captures
+  nubecita_timestamped_captures.each { |f| File.delete(f) }
+end
+
+# Move the captures screengrab just pulled out of
+# en-US/images/phoneScreenshots — where screengrab puts every capture whatever
+# the device — into [dest], stripping the timestamp. The committed phone
+# *_framed.jpg and title.strings there are untouched. Returns the moved paths.
+def nubecita_relocate_timestamped_captures(dest)
+  FileUtils.mkdir_p(dest)
+  nubecita_timestamped_captures.map do |f|
+    target = File.join(dest, File.basename(f).sub(/_\d{6,}(\.png)\z/, '\1'))
     FileUtils.mv(f, target)
     target
   end
@@ -658,6 +675,8 @@ platform :android do
   # relocates them with nubecita_relocate_timestamped_captures.
   private_lane :capture_large_screen_marketing_journey do |options|
     serial = options[:device] || UI.user_error!("Pass device:<adb serial>.")
+    stale = nubecita_clear_stale_captures
+    UI.important("Deleted #{stale.size} stale timestamped capture(s) from an earlier run.") unless stale.empty?
     gradle(task: ":app:assembleBenchDebug")
     gradle(task: ":app:assembleBenchDebugAndroidTest")
 
@@ -739,13 +758,24 @@ platform :android do
       missing = expected - shots.map { |f| File.basename(f, ".png") }
       UI.important("#{set_name} is missing #{missing.join(', ')}; see the journey failures above.") unless missing.empty?
     ensure
-      demo.call("exit")
-      adb.call("shell settings put global sysui_demo_allowed #{saved_demo == 'null' ? 0 : saved_demo.shellescape}")
+      # Each restore step runs even if another fails, and a failure here only
+      # warns, so it never hides the error that ended the capture.
+      restore = lambda do |what, &step|
+        step.call
+      rescue StandardError => e
+        UI.error("Could not restore #{what} on #{serial}: #{e.message}")
+      end
+      restore.call("demo mode") { demo.call("exit") }
+      restore.call("sysui_demo_allowed") do
+        adb.call("shell settings put global sysui_demo_allowed #{saved_demo == 'null' ? 0 : saved_demo.shellescape}")
+      end
       saved_scales.each do |k, v|
-        adb.call(v == "null" ? "shell settings delete global #{k}" : "shell settings put global #{k} #{v.shellescape}")
+        restore.call(k) do
+          adb.call(v == "null" ? "shell settings delete global #{k}" : "shell settings put global #{k} #{v.shellescape}")
+        end
       end
       # Leave the foldable unfolded, the state the bench journeys expect.
-      adb.call("emu unfold") if spec[:folded]
+      restore.call("the unfolded state") { adb.call("emu unfold") } if spec[:folded]
     end
 
     frame_foldable_screenshots(set: set_name)
