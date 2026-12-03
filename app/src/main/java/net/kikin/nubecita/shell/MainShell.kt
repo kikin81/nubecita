@@ -370,16 +370,30 @@ fun MainShell(modifier: Modifier = Modifier) {
     // On XR the items always render in SpatialScaffold's vertical capsule, so a
     // narrow panel must still get rail-style items, never bar-style ones.
     val isXr = rememberSpatialSessionEnvironment().isXr
-    val layoutType =
-        when {
-            isInPip -> NavigationSuiteType.None
-            isXr && defaultLayoutType == NavigationSuiteType.NavigationBar ->
-                if (isTopLevel) NavigationSuiteType.NavigationRail else NavigationSuiteType.None
-            defaultLayoutType == NavigationSuiteType.NavigationBar ->
-                if (isTopLevel) NavigationSuiteType.ShortNavigationBarCompact else NavigationSuiteType.None
-            defaultLayoutType == NavigationSuiteType.NavigationDrawer -> NavigationSuiteType.NavigationRail
-            else -> defaultLayoutType
+    // Whether a sub-route sits in the detail pane with its list still on screen, read
+    // from what the list-detail scene is built from: the active tab's segment of the
+    // stack (the slice `ActiveTabScopedSceneStrategy` hands it), each entry's pane
+    // metadata, and the same directive.
+    val backStackKeys = mainShellNavState.backStack.toList()
+    val activeTabKey = mainShellNavState.topLevelKey
+    val isListPaneBeside =
+        remember(backStackKeys, activeTabKey, mainShellEntryProvider, listDetailDirective) {
+            val root = backStackKeys.lastIndexOf(activeTabKey)
+            val segment = if (root >= 0) backStackKeys.subList(root, backStackKeys.size) else backStackKeys
+            isListPaneBesideDetail(
+                paneRoles = segment.map { listDetailPaneRole(mainShellEntryProvider(it).metadata) },
+                maxHorizontalPartitions = listDetailDirective.maxHorizontalPartitions,
+                maxVerticalPartitions = listDetailDirective.maxVerticalPartitions,
+            )
         }
+    val layoutType =
+        navigationSuiteLayoutType(
+            defaultLayoutType = defaultLayoutType,
+            isTopLevel = isTopLevel,
+            isListPaneBeside = isListPaneBeside,
+            isInPip = isInPip,
+            isXr = isXr,
+        )
 
     val onTabClick: (NavKey) -> Unit = { tapped ->
         // Re-tap on the active tab fires the generic tab-re-tap
