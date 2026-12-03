@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.Orientation
@@ -65,6 +66,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -737,6 +741,34 @@ private fun LoadedState(
                         },
                 contentAlignment = Alignment.Center,
             ) {
+                // Ctrl + mouse wheel zooms around the pointer. Telephoto's own
+                // wheel shortcut wants Alt; Ctrl is what desktop users reach
+                // for. Consumed, so the pager never sees it. A plain wheel and
+                // every touch gesture pass straight through.
+                val wheelZoom =
+                    Modifier.pointerInput(zoomableState) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (event.type != PointerEventType.Scroll) continue
+                                val changes = event.changes.filterNot { it.isConsumed }
+                                val pointer = changes.firstOrNull() ?: continue
+                                val factor =
+                                    scrollZoomFactor(
+                                        scrollDeltaY = changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat(),
+                                        isCtrlPressed = event.keyboardModifiers.isCtrlPressed,
+                                    ) ?: continue
+                                changes.forEach { it.consume() }
+                                scope.launch {
+                                    zoomableState.zoomableState.zoomBy(
+                                        zoomFactor = factor,
+                                        centroid = pointer.position,
+                                        animationSpec = SnapSpec(),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 ZoomableAsyncImage(
                     model = imageRequest,
                     contentDescription = image.altText,
@@ -745,7 +777,7 @@ private fun LoadedState(
                         if (fittedRatio != null) {
                             Modifier.aspectRatio(fittedRatio).then(sharedModifier)
                         } else {
-                            Modifier.fillMaxSize().then(sharedModifier)
+                            Modifier.fillMaxSize().then(sharedModifier).then(wheelZoom)
                         },
                     contentScale = ContentScale.Fit,
                     onClick = { onTapImage() },

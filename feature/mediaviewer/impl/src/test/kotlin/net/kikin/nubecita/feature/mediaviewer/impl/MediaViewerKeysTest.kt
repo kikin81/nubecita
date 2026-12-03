@@ -74,4 +74,12 @@ class MediaViewerKeysTest {
     @Test fun `auto repeat with the chrome up is not activity`() = assertFalse(activity(Key.DirectionRight, isRepeat = true))
 
     @Test fun `auto repeat with the chrome hidden still shows it`() = assertTrue(activity(Key.DirectionRight, isRepeat = true, isChromeVisible = false))
+
+    @Test fun `a modifier key on its own is not chrome activity`() {
+        assertFalse(activity(Key.CtrlLeft))
+        assertFalse(activity(Key.CtrlRight, isChromeVisible = false))
+        assertFalse(activity(Key.ShiftLeft))
+        assertFalse(activity(Key.AltRight))
+        assertFalse(activity(Key.MetaLeft))
+    }
 }
