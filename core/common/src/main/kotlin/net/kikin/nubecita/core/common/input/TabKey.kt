@@ -17,6 +17,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFocusManager
+import android.view.KeyEvent as AndroidKeyEvent
 
 /**
  * Which way a hardware Tab key event should move focus out of a multi-line
@@ -40,14 +41,22 @@ fun tabFocusDirection(
         else -> FocusDirection.Next
     }
 
-/** [tabFocusDirection] for a Compose [KeyEvent]. Auto-repeat counts, so holding Tab keeps moving. */
+/**
+ * [tabFocusDirection] for a Compose [KeyEvent]. Auto-repeat counts, so holding
+ * Tab keeps moving. A Tab an input method sent (`FLAG_SOFT_KEYBOARD`) is left
+ * alone, so an on-screen keyboard behaves exactly as before.
+ */
 fun KeyEvent.tabFocusDirection(): FocusDirection? =
-    tabFocusDirection(
-        key = key,
-        type = type,
-        isShiftPressed = isShiftPressed,
-        isOtherModifierPressed = isCtrlPressed || isAltPressed || isMetaPressed,
-    )
+    if (nativeKeyEvent.flags and AndroidKeyEvent.FLAG_SOFT_KEYBOARD != 0) {
+        null
+    } else {
+        tabFocusDirection(
+            key = key,
+            type = type,
+            isShiftPressed = isShiftPressed,
+            isOtherModifierPressed = isCtrlPressed || isAltPressed || isMetaPressed,
+        )
+    }
 
 /**
  * Makes Tab and Shift+Tab move focus to the next and previous focusable

@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import net.kikin.nubecita.core.common.input.tabFocusDirection
+import android.view.KeyEvent as AndroidKeyEvent
 
 internal sealed interface ChatComposerKeyAction {
     data object Send : ChatComposerKeyAction
@@ -53,8 +54,11 @@ internal fun chatComposerKeyAction(
     }
 
 /**
- * The whole key decision for the chat composer, from plain values: Tab and
- * Shift+Tab move focus out of the field (the shared [tabFocusDirection]
+ * The whole key decision for the chat composer, from plain values. A key
+ * event an input method sent ([isFromSoftKeyboard]: the platform's
+ * `FLAG_SOFT_KEYBOARD`) is never interpreted, so an on-screen keyboard's
+ * Enter still types a line break and its Tab is left to the field, exactly
+ * as before. For a hardware key: Tab and Shift+Tab move focus out of the field (the shared [tabFocusDirection]
  * decision, ahead of everything else, so a held Tab keeps moving instead of
  * typing tabs); otherwise an auto-repeated key-down (`repeatCount > 0`) never
  * sends, so holding Enter sends once; otherwise [chatComposerKeyAction] with
@@ -68,7 +72,9 @@ internal fun chatComposerKeyActionOf(
     repeatCount: Int,
     isSendEnabled: Boolean,
     isComposing: Boolean,
+    isFromSoftKeyboard: Boolean,
 ): ChatComposerKeyAction {
+    if (isFromSoftKeyboard) return ChatComposerKeyAction.PassThrough
     tabFocusDirection(key, type, isShiftPressed, isOtherModifierPressed)?.let {
         return ChatComposerKeyAction.MoveFocus(it)
     }
@@ -85,7 +91,11 @@ internal fun chatComposerKeyActionOf(
     }
 }
 
-/** Compose adapter for [chatComposerKeyActionOf]: only extracts the event's values. */
+/**
+ * Compose adapter for [chatComposerKeyActionOf]: only extracts the event's
+ * values. [isSendEnabled] must be read when the key arrives (the draft's
+ * current text), not from a recomposed projection that can lag a keystroke.
+ */
 internal fun chatComposerKeyActionFor(
     event: KeyEvent,
     isSendEnabled: Boolean,
@@ -99,4 +109,5 @@ internal fun chatComposerKeyActionFor(
         repeatCount = event.nativeKeyEvent.repeatCount,
         isSendEnabled = isSendEnabled,
         isComposing = isComposing,
+        isFromSoftKeyboard = event.nativeKeyEvent.flags and AndroidKeyEvent.FLAG_SOFT_KEYBOARD != 0,
     )

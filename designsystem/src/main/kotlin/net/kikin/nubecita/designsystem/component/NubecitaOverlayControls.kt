@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -98,7 +99,10 @@ import net.kikin.nubecita.designsystem.spacing
  *
  * [busy] swaps the glyph for a progress indicator and ignores taps — the
  * media viewer's save action while a download is in flight. The control keeps
- * its place and backing so nothing around it shifts.
+ * its place and backing so nothing around it shifts. It stays focusable while
+ * busy (announced as disabled): disabling it would drop keyboard focus from a
+ * control the user just activated, and in the media viewer's outer-shell window
+ * nothing would hand focus back.
  */
 @Composable
 fun NubecitaOverlayIconButton(
@@ -123,14 +127,14 @@ fun NubecitaOverlayIconButton(
                 .background(MaterialTheme.semanticColors.videoOverlayScrim, CircleShape)
                 .border(HAIRLINE_WIDTH, hairlineColor(), CircleShape)
                 .overlayInteraction(
-                    onClick = onClick,
+                    onClick = { if (!busy) onClick() },
                     active = active,
                     toggleable = toggleable,
                     shape = CircleShape,
                     focusRingColor = MaterialTheme.semanticColors.onVideoOverlay,
                     onClickLabel = onClickLabel,
-                    enabled = !busy,
-                ).then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+                ).then(if (busy) Modifier.semantics { disabled() } else Modifier)
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {

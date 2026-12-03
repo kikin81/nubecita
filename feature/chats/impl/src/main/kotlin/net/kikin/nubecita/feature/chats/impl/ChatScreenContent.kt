@@ -250,6 +250,7 @@ internal fun ChatScreenContent(
                         ChatComposerRow(
                             textFieldState = textFieldState,
                             isSendEnabled = state.isSendEnabled,
+                            canPost = state.canPost,
                             onSend = { onEvent(ChatEvent.Send) },
                             // Anchor to newest (index 0 under reverseLayout) when the
                             // composer gains focus, so the IME never hides the latest run.
@@ -326,6 +327,7 @@ internal fun ChatScreenContent(
 private fun ChatComposerRow(
     textFieldState: TextFieldState,
     isSendEnabled: Boolean,
+    canPost: Boolean,
     onSend: () -> Unit,
     onFocus: () -> Unit,
     modifier: Modifier = Modifier,
@@ -360,7 +362,10 @@ private fun ChatComposerRow(
                             val action =
                                 chatComposerKeyActionFor(
                                     event = event,
-                                    isSendEnabled = isSendEnabled,
+                                    // The send gate as of this key: the draft read now (the
+                                    // projected isSendEnabled can lag a fast type-then-Enter),
+                                    // with canPost, its only other part, from state.
+                                    isSendEnabled = canPost && textFieldState.text.isNotBlank(),
                                     isComposing = textFieldState.composition != null,
                                 )
                             when (action) {

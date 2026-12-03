@@ -34,7 +34,8 @@ class ChatComposerKeysTest {
         repeat: Int = 0,
         sendEnabled: Boolean = true,
         composing: Boolean = false,
-    ) = chatComposerKeyActionOf(key, KeyDown, shift, other, repeat, sendEnabled, composing)
+        soft: Boolean = false,
+    ) = chatComposerKeyActionOf(key, KeyDown, shift, other, repeat, sendEnabled, composing, soft)
 
     @Test fun `tab moves focus forward`() = assertEquals(MoveFocus(FocusDirection.Next), of(Key.Tab))
 
@@ -46,7 +47,7 @@ class ChatComposerKeysTest {
 
     @Test fun `ctrl tab is left to the system`() = assertEquals(PassThrough, of(Key.Tab, other = true))
 
-    @Test fun `tab up is left alone`() = assertEquals(PassThrough, chatComposerKeyActionOf(Key.Tab, KeyUp, false, false, 0, true, false))
+    @Test fun `tab up is left alone`() = assertEquals(PassThrough, chatComposerKeyActionOf(Key.Tab, KeyUp, false, false, 0, true, false, false))
 
     @Test fun `plain enter still sends`() = assertEquals(Send, of(Key.Enter))
 
@@ -55,4 +56,11 @@ class ChatComposerKeysTest {
     @Test fun `ctrl enter does not send`() = assertEquals(PassThrough, of(Key.Enter, other = true))
 
     @Test fun `shift enter does not send`() = assertEquals(PassThrough, of(Key.Enter, shift = true))
+
+    // An input method's key events (FLAG_SOFT_KEYBOARD) keep their old meaning.
+    @Test fun `soft keyboard enter with a sendable draft types a line break`() = assertEquals(PassThrough, of(Key.Enter, soft = true))
+
+    @Test fun `soft keyboard tab is left to the field`() = assertEquals(PassThrough, of(Key.Tab, soft = true))
+
+    @Test fun `soft keyboard shift tab is left to the field`() = assertEquals(PassThrough, of(Key.Tab, shift = true, soft = true))
 }
