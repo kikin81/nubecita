@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.mediaviewer.impl
 
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
@@ -11,6 +12,8 @@ import net.kikin.nubecita.data.models.ImageUi
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
+import net.kikin.nubecita.designsystem.component.FixtureFocus
+import net.kikin.nubecita.designsystem.component.LocalFocusShownInFixture
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
 import kotlin.time.Instant
 
@@ -295,6 +298,31 @@ private fun MediaViewerDetailsLongCaptionScreenshot() {
 @Composable
 private fun MediaViewerDetailsNoCaptionScreenshot() {
     DetailsPreview(previewPost(text = ""))
+}
+
+/**
+ * The keyboard focus ring on the author row and on the caption (T-Drawable_Focus), the two
+ * stops in the details overlay that are not overlay controls. Forced through
+ * [LocalFocusShownInFixture]: the screenshot host renders one frame with no focus owner.
+ */
+@PreviewTest
+@Preview(name = "details-focus-author-light", showBackground = true)
+@Preview(name = "details-focus-author-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun MediaViewerDetailsFocusAuthorScreenshot() {
+    CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.MediaViewerAuthor) {
+        DetailsPreview(previewPost())
+    }
+}
+
+@PreviewTest
+@Preview(name = "details-focus-caption-light", showBackground = true)
+@Preview(name = "details-focus-caption-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun MediaViewerDetailsFocusCaptionScreenshot() {
+    CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.MediaViewerCaption) {
+        DetailsPreview(previewPost())
+    }
 }
 
 @Composable

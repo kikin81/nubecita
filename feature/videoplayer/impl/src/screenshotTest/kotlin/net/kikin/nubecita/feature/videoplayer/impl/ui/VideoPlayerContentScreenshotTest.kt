@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalMediaQueryApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,8 @@ import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.adaptive.PostCommentsSheetScaffold
+import net.kikin.nubecita.designsystem.component.FixtureFocus
+import net.kikin.nubecita.designsystem.component.LocalFocusShownInFixture
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerError
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerLoadStatus
@@ -138,6 +141,35 @@ private fun VideoPlayerContentReadyPausedScreenshot() {
             player = null,
             onEvent = {},
         )
+    }
+}
+
+/**
+ * The centre play / pause button's keyboard focus ring (T-Drawable_Focus). Forced through
+ * [LocalFocusShownInFixture]: the screenshot host renders one frame with no focus owner.
+ */
+@PreviewTest
+@Preview(name = "ready-focus-play-pause-light", showBackground = true, heightDp = CANVAS_HEIGHT_DP)
+@Preview(name = "ready-focus-play-pause-dark", showBackground = true, heightDp = CANVAS_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun VideoPlayerContentReadyFocusPlayPauseScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.PlayPause) {
+            VideoPlayerContent(
+                state =
+                    VideoPlayerState(
+                        loadStatus = VideoPlayerLoadStatus.Ready,
+                        aspectRatio = 16f / 9f,
+                        isPlaying = false,
+                        isMuted = false,
+                        positionMs = 5_400L,
+                        durationMs = 30_000L,
+                        chromeVisible = true,
+                    ),
+                player = null,
+                onEvent = {},
+            )
+        }
     }
 }
 

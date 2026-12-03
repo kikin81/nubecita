@@ -125,12 +125,23 @@ private val FOCUS_RING_WIDTH = 2.dp
  * invalidates draw when focus starts or ends. Touch never focuses a clickable, so a tap
  * never draws it.
  *
- * Place it before the clickable: `Modifier.keyboardFocusRing(…).clickable { … }`.
+ * **Where it goes in a modifier chain:** before the click handler it rings —
+ * `Modifier.keyboardFocusRing(…).clickable { … }` — so it hears that handler's focus. For a
+ * Material component that owns its clickable (a `FilledIconButton`), put it in the
+ * component's `modifier`, which Material applies outside its own `clickable`. Anything
+ * before it in the chain (padding, size) sets the size the ring is drawn at; it adds no
+ * layout of its own.
+ *
  * [outset] draws the ring that far outside the target, for one whose content runs to its own
  * edges (a text row, an avatar); leave it at zero inside a clipped parent, which would cut
  * an outset ring off. [target] names it for [LocalFocusShownInFixture].
+ *
+ * Public for the feature modules' own focusable rows and buttons (the media viewer's
+ * author row and caption, the video player's play / pause button). Prefer a design-system
+ * control that already draws a ring (the `NubecitaOverlay*` controls over media) to adding
+ * this by hand.
  */
-internal fun Modifier.keyboardFocusRing(
+fun Modifier.keyboardFocusRing(
     shape: Shape,
     color: Color,
     target: FixtureFocus,
@@ -186,10 +197,10 @@ private class KeyboardFocusRingNode(
 }
 
 /**
- * The focusable things inside a post whose keyboard focus state a screenshot fixture can
- * force, through [LocalFocusShownInFixture]: the targets drawn with [keyboardFocusRing], and
- * the three link kinds for spans in post and message text. Public only so feature modules'
- * fixtures (a message bubble's links) can force it too.
+ * The focusable things whose keyboard focus state a screenshot fixture can force, through
+ * [LocalFocusShownInFixture]: the targets drawn with [keyboardFocusRing], and the three link
+ * kinds for spans in post and message text. Public so feature modules' fixtures (a message
+ * bubble's links, the media viewer's rows, the video player's play / pause) can force it too.
  */
 enum class FixtureFocus {
     Avatar,
@@ -201,6 +212,18 @@ enum class FixtureFocus {
     Mention,
     Link,
     Tag,
+
+    /** [NubecitaSendButton]. */
+    SendButton,
+
+    /** The media viewer's author row (avatar, name and handle). */
+    MediaViewerAuthor,
+
+    /** The media viewer's caption, which opens the post. */
+    MediaViewerCaption,
+
+    /** The fullscreen video player's centre play / pause button. */
+    PlayPause,
 }
 
 /**
