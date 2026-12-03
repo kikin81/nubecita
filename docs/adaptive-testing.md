@@ -224,6 +224,26 @@ Found in passing, not a Play test: a video that has played to the end cannot be
 reopened until the app restarts, and the player's close button did not respond
 on the Desktop AVD (`nubecita-p9yj`).
 
+### After the fixes
+
+The audit table above is the record of what the audit found. This table is what
+was rechecked on a device afterwards, against the fixed build; a row is "pass"
+only for what the last column says was rechecked.
+
+| Test ID | Fixed in | Result after the fixes | Rechecked by |
+|---|---|---|---|
+| `T-Config_State` | `nubecita-3aa1.5` (crash on unfold in Content filters), `nubecita-3aa1.6` (Settings scroll) | pass, with a note | Crash: instrumented `AdaptiveDialogSceneMoveTest` and a device pass on `Nubecita_Bench_Fold_4x3`. Settings: `config_combinations` on both new foldables and `desktop_keyboard_mouse` (the page stays scrolled to its end across fold, unfold, rotation, split screen and a resize across 840dp). Note: Notifications and the thread pane were found to lose no state; what the audit saw there is a lazy list re-fitting after the viewport grows at the end of a list, or after its top row gets shorter. No change was made for those two. A feed video frozen on returning to the foreground is `nubecita-m9eu` (predates this work). |
+| `T-Config_Combinations` | `nubecita-3aa1.5` | pass, two reports open | `config_combinations` on both new foldables: composer text, feed position, open thread and Settings scroll survive split screen, rotation, fold and unfold; no crash. Open: `nubecita-m9eu`, `nubecita-kxgl`, and one unreproduced report of the selected feed changing in split screen (see "Journeys"). |
+| `T-Layout_Flow` | `nubecita-3aa1.7` | pass | `desktop_keyboard_mouse` (composer and Settings across 600 ↔ 933dp with the top bar clear of the caption bar; bottom bar at 900 × 450dp with a thread open; six action buttons and an icon-only Compose button at 280dp) and device passes at 248–378dp list panes and a 300dp window. Limit: a 600–720dp window still shows two panes narrower than a phone (the two-pane threshold was not changed). |
+| `T-Touch_Targets` | `nubecita-3aa1.8` | pass | `Nubecita_Bench_Tablet`: feed author line 50dp, thread reply row 48.5dp (accessibility bounds); the last post on Home and You scrolls 19–20dp clear of the Compose button. The Compose button still floats over list content while scrolling. |
+| `T-Drawable_Focus` | `nubecita-3aa1.8` | pass, with observations | `desktop_keyboard_mouse`: card, avatar, author line, hashtag, Translate chip and the six action buttons all show focus. Not yet indicated: the conversation's send button, the media viewer's author row and caption, the video player's centre play / pause button. |
+| `T-Keyboard_Navigation` | `nubecita-5j0u`, `nubecita-3aa1.9` | pass | `desktop_keyboard_mouse`: Enter on a post moves focus into the detail pane; Tab leaves the message field for the send button; Tab reaches the media viewer's controls. |
+| `T-Keyboard_Media_Playback` | `nubecita-3aa1.10` | pass | `desktop_keyboard_mouse`: Space and K toggle, Left / J and Right / L seek 10 s, M mutes, in the fullscreen player. Media keys work only while the app window has keyboard focus (no media session). Inline feed video is not covered. |
+| `T-Keyboard_Send` | `nubecita-3aa1.11` | pass | `desktop_keyboard_mouse`: Enter sends, Shift+Enter adds a line. Not checked: an Enter that confirms a CJK composition. |
+| `T-Keyboard_Exit` | `nubecita-3aa1.12` | pass | `desktop_keyboard_mouse`: Esc clears and collapses search, closes the media viewer, the video player, a sheet, a dialog, and a thread, one level per press. |
+| `T-Context_Menus` | `nubecita-3aa1.13` | pass | `desktop_keyboard_mouse`: a right-click on a post opens its overflow sheet without opening the thread; on a message bubble it opens the message menu. |
+| `T-Content_Zoom` | `nubecita-3aa1.14` | pass | `desktop_keyboard_mouse`: Ctrl + wheel zooms in around the pointer and back out to the fitted size; a plain wheel does nothing. |
+
 ### What the audit needed that the sections above do not cover
 
 - **Use an AVD that reports a hardware keyboard for keyboard rows.**
@@ -280,3 +300,74 @@ on the Desktop AVD (`nubecita-p9yj`).
   1.5 seconds apart, with the key press and both captures in one script.
 - **System prompts.** A notification-permission prompt and LeakCanary
   notifications appear during long runs and take focus.
+
+## Journeys
+
+The journeys are plain-language test scripts in `app/src/journeysTest/`, one
+`.journey.xml` file each. They were run by hand on the bench AVDs on
+2026-12-03 for `nubecita-3aa1.3`, on a bench build of the stack top, installed by
+serial. AVD names drop the `Nubecita_Bench_` prefix.
+
+| Journey | AVD | Result | Notes |
+|---|---|---|---|
+| `tab_state_retention` | Fold_1x1, unfolded | pass, 30 of 30 actions | |
+| `tab_state_retention` | Fold_4x3, unfolded | pass, 31 of 31 | |
+| `pane_boundary_state_retention` | Fold_1x1 | pass, except the last check | The last check ("the Home feed keeps loading older posts") cannot be answered on the bench build: the bench timeline is a single page. A control run without a fold ends on the same post. |
+| `pane_boundary_state_retention` | Fold_4x3 | pass, same exception | About 25 further swipes showed new posts after the fold and unfold, then the fixture's own end. |
+| `search_second_pane` | Fold_1x1 | pass, 33 of 33 | |
+| `search_second_pane` | Fold_4x3 | pass, 35 of 35 | |
+| `video_player_tabletop` | Fold | pass, 19 of 19 | Tabletop with `adb emu posture 2` (half-open), flat again with `emu posture 3`. |
+| folded phone-shaped video check (no journey file) | Fold, folded | pass, 9 of 9 | Play / pause, skips, rotation, close button, Back, the vertical video feed. |
+| `desktop_keyboard_mouse` | Desktop | pass, every check | Observations below. |
+| `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
+| `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |
+
+Open reports from `config_combinations` on Fold_4x3:
+
+- With the keyboard open in the composer, then split screen, rotation and a fold
+  (an app window of about 379 × 480 dp), the composer's toolbar was drawn over
+  the text field with no keyboard on screen; unfolding restored it. A composer
+  opened fresh in that same window lays out correctly. Filed as `nubecita-kxgl`.
+- The tester saw the selected Discover feed switch back to Following when the app
+  entered split screen, and again on rotation and fold while in split screen.
+  Four attempts to reproduce it afterwards (a plain rotation; split, rotate,
+  fold, unfold and leaving split with Discover scrolled; the journey's own
+  order; a relaunch from the launcher) all kept Discover selected. Recorded as
+  not reproduced; no issue filed.
+
+Observations from `desktop_keyboard_mouse` (not failures of the journey):
+
+- The filled send button in a conversation shows no visible ring when it holds
+  keyboard focus.
+- In the media viewer, the Tab stops on the author row and on the caption show
+  no focus indicator.
+- In the fullscreen video player, the large centre play / pause button shows no
+  ring when focused; the other controls do.
+- After the journey's sequence of resizes the Home list pane is wider than at
+  the start (the divider settles on the narrower band's position when a window
+  passes through 600–1200dp).
+
+Existing issues met during the runs, not caused by this work: `nubecita-khe8`
+(the fullscreen player torn down about 30 s after opening; seen four times by
+one tester on the folded Fold, not reproduced in three scripted runs on the same
+build) and `nubecita-p9yj` (a clip at its very end shows a play icon that does
+nothing until a seek back; the player's close button ignored taps twice).
+
+### Device facts for future testers
+
+- Fold_1x1: folded is 1053 × 1872 px (9:16). The inner display is square, so
+  rotating while unfolded changes nothing visible.
+- Fold_4x3: unfolded at rotation 0 is landscape, 1024 × 768 dp. Folded is
+  1260 × 2016 px = 480 × 768 dp (10:16); folded and rotated to landscape it is
+  768 × 480 dp and shows two panes.
+- Split screen: launch Settings (`am start -a android.settings.SETTINGS`), then
+  `wm shell splitscreen moveToSideStage <taskId> 1` with the app's task id from
+  `am stack list`; leave with `wm shell splitscreen exitSplitScreen <taskId>`.
+- Rotation also works as `cmd window user-rotation lock <0|1>` and
+  `cmd window user-rotation free`.
+- The composer and the message field capitalise the first letter, so
+  `input keyboard text "two words"` typed as "two" and "words" shows "Two words".
+- Keyboard focus on a hashtag or link inside post text does not show up as a
+  focused node in `uiautomator dump`; judge it from a full-resolution crop.
+- A feed video shows only its total length ("0:15"), not elapsed time; judge
+  playing by two frames about a second apart.

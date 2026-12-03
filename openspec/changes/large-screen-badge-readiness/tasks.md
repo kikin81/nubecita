@@ -30,6 +30,7 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 ## 5. Journeys (`nubecita-3aa1.3`)
 
 - [ ] 5.1 Add `desktop_keyboard_mouse` and `config_combinations` journeys; verify both pass on the desktop and 1:1 / 4:3 foldable AVDs, and `tab_state_retention`, `pane_boundary_state_retention`, `search_second_pane` pass on the new foldables.
+  - Run 2026-12-03: results and open reports in `docs/adaptive-testing.md` § Journeys.
 
 ## 6. Store screenshots (`nubecita-3aa1.4`)
 

@@ -17,46 +17,55 @@
     with the composer closed, the feed position, a thread, Settings and a playing video across
     a second sequence. The cursor position in the composer is not guaranteed after a fold or
     unfold, so only the typed text is a pass condition; whether the field still has focus is
-    an observation to record.
+    an observation to record, and the soft keyboard may have closed after any of these changes.
 
-    Start with the device unfolded, rotation in portrait, the app full screen on the Home
-    feed. The journey returns the device to unfolded, rotation as found and full screen.
+    Start with the device unfolded, in the rotation it starts in (Nubecita_Bench_Fold_4x3
+    starts unfolded in landscape), the app full screen on the Home feed. The journey returns the
+    device to unfolded, rotation as found and full screen.
+
+    To put the app in split screen, put it beside another app, for example Settings: open
+    Settings, then move the app's task to the side stage with the window manager's split-screen
+    command; to leave, use its exit command (docs/adaptive-testing.md, "What the audit needed
+    that the sections above do not cover"). On Nubecita_Bench_Fold_1x1 a rotation changes nothing
+    visible while the device is unfolded, because the display is square, so the rotation checks
+    only have an effect there once the device is folded.
   </description>
   <actions>
-    <action>Verify that the device is unfolded, in portrait, with the app full screen on the Home feed, and record the rotation the device started in</action>
+    <action>Verify that the device is unfolded, in the rotation it starts in, with the app full screen on the Home feed, and record the rotation the device started in</action>
     <action>Open the composer from the Compose button</action>
-    <action>Type the words config draft into the composer</action>
-    <action>Verify that the composer shows the text config draft, and record whether the text field has focus</action>
+    <action>Type the words config and draft into the composer, separated by a space</action>
+    <action>Verify that the composer shows the text Config draft as typed, with the first letter capitalised by the field, and record whether the text field has focus</action>
     <action>Put the app in split screen with another app, with the app taking about half the screen</action>
-    <action>Verify that the composer still shows exactly the text config draft, and record whether the text field has focus</action>
+    <action>Verify that the composer still shows exactly the text Config draft, and record whether the text field has focus</action>
     <action>Rotate the device</action>
-    <action>Verify that the composer still shows exactly the text config draft, and record whether the text field has focus</action>
+    <action>Verify that the composer still shows exactly the text Config draft, and record whether the text field has focus</action>
     <action>Fold the device</action>
-    <action>Verify that the composer still shows exactly the text config draft, and record whether the text field has focus</action>
+    <action>Verify that the composer still shows exactly the text Config draft, and record whether the text field has focus</action>
     <action>Unfold the device</action>
-    <action>Verify that the composer still shows exactly the text config draft, and record whether the text field has focus</action>
+    <action>Verify that the composer still shows exactly the text Config draft, and record whether the text field has focus</action>
     <action>Rotate the device back to the rotation it started in</action>
-    <action>Verify that the composer still shows exactly the text config draft</action>
+    <action>Verify that the composer still shows exactly the text Config draft</action>
     <action>Leave split screen so the app is full screen again</action>
-    <action>Verify that the composer still shows exactly the text config draft, then close the composer and discard the draft</action>
+    <action>Verify that the composer still shows exactly the text Config draft, then close the composer; the app asks "Save this post as a draft?" with Cancel, Discard and Save draft, so tap Discard</action>
     <action>Verify that the Home feed is visible with no composer open</action>
     <action>Scroll the Home feed down slowly until the first post is off screen, and record the text of the topmost fully visible post</action>
     <action>Tap the Discover feed chip, scroll down by touch until a video post is visible, and wait for it to start playing in the feed</action>
-    <action>Verify that the video is playing, and record the elapsed time shown or the frame currently on screen</action>
+    <action>Verify that the video is playing: two frames about a second apart are different (the video shows only its total length, not elapsed time), and record the scene currently on screen</action>
     <action>Put the app in split screen with another app, with the app taking about half the screen</action>
-    <action>Verify that the video kept playing and its elapsed time did not go back to the beginning</action>
+    <action>Verify that the video kept playing (two frames about a second apart are different) and the scene is not back at the clip's opening title card, unless the 15-second clip could have looped</action>
+    <action>If the video is frozen, record it (known: nubecita-m9eu), scroll the feed slightly by touch, and continue</action>
     <action>Rotate the device</action>
-    <action>Verify that the video kept playing without restarting</action>
+    <action>Verify that the video kept playing without restarting (two frames about a second apart are different, and the scene is not back at the opening title card unless the clip could have looped)</action>
     <action>Fold the device</action>
-    <action>Verify that the video kept playing without restarting and the app shows a single pane</action>
+    <action>Verify that the video kept playing without restarting (two frames about a second apart are different, and the scene is not back at the opening title card unless the clip could have looped) and the app shows a single pane when folded in portrait; folded in landscape the window may be wide enough for two panes</action>
     <action>Unfold the device</action>
-    <action>Verify that the video kept playing without restarting</action>
+    <action>Verify that the video kept playing without restarting (two frames about a second apart are different, and the scene is not back at the opening title card unless the clip could have looped)</action>
     <action>Rotate the device back to the rotation it started in</action>
-    <action>Verify that the video kept playing without restarting</action>
+    <action>Verify that the video kept playing without restarting (two frames about a second apart are different, and the scene is not back at the opening title card unless the clip could have looped)</action>
     <action>Leave split screen so the app is full screen again</action>
-    <action>Verify that the video is still playing and its elapsed time did not go back to the beginning</action>
+    <action>Verify that the video is still playing (two frames about a second apart are different) and the scene is not back at the clip's opening title card, unless the 15-second clip could have looped</action>
     <action>Tap the Home tab, tap the Following feed chip, scroll the feed down slowly until the first post is off screen, and record the text of the topmost fully visible post</action>
-    <action>Tap the topmost fully visible post to open its thread in the detail pane, and verify that the thread is open beside the feed, or full screen if the device is folded</action>
+    <action>Tap the text of the topmost fully visible post, in a spot with no hashtag or link (a tap on a hashtag opens the hashtag), to open its thread in the detail pane, and verify that the thread is open beside the feed, or full screen if the device is folded</action>
     <action>Rotate the device</action>
     <action>Verify that the same thread is open and that the topmost fully visible post of the feed is the recorded one</action>
     <action>Fold the device and then unfold it</action>
@@ -74,7 +83,7 @@
     <action>Put the app in split screen with another app, then leave split screen</action>
     <action>Verify that Settings shows the recorded last fully visible row</action>
     <action>Fold the device</action>
-    <action>Verify that Settings is full screen, that its last fully visible row is the recorded one, and that its top bar with the Back arrow is fully visible</action>
+    <action>Verify that Settings is full screen, that the page is still scrolled to its end (the same rows in the same order, the last row at the bottom or clipped by the shorter window), and that the top bar with the Back arrow is fully visible</action>
     <action>Unfold the device</action>
     <action>Verify that Settings is a dialog again and its last fully visible row is the recorded one</action>
     <action>Close Settings and tap the Home tab</action>
