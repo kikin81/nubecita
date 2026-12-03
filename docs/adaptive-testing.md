@@ -38,7 +38,8 @@ Where they came from:
 
 No bench AVD is 704dp wide, the width of the foldable in `nubecita-2awr`. To
 test a Medium-width window, put a temporary density override on
-`Nubecita_Bench_Fold` and remove it afterwards:
+`Nubecita_Bench_Fold` while it is unfolded (the figure below is for its inner
+display) and remove it afterwards:
 
 ```bash
 adb -s <serial> shell wm density 472    # 2076 px / (472 / 160) = 704 dp
@@ -61,7 +62,10 @@ checking which AVD that serial is:
 ./gradlew :app:assembleBenchDebug
 
 serial=emulator-5562
-adb -s "$serial" emu avd name            # first line must be a Nubecita_Bench_* name
+case "$(adb -s "$serial" emu avd name | head -1 | tr -d '\r')" in
+  Nubecita_Bench_*) ;;                    # a bench AVD: carry on
+  *) echo "not a bench AVD, stopping"; exit 1 ;;
+esac
 adb -s "$serial" install -r app/build/outputs/apk/bench/debug/app-bench-debug.apk
 adb -s "$serial" shell am start -a android.intent.action.MAIN \
   -c android.intent.category.LAUNCHER -n net.kikin.nubecita/.MainActivity
@@ -120,11 +124,12 @@ adb -s "$serial" shell input keyboard text "hello"
 ```
 
 **Where focus is.** The accessibility tree marks the focused node. Dump it and
-look for `focused="true"` in the app's package:
+print the nodes with `focused="true"`; the app's node carries
+`package="net.kikin.nubecita"` and its `bounds`:
 
 ```bash
 adb -s "$serial" shell uiautomator dump /sdcard/u.xml
-adb -s "$serial" shell cat /sdcard/u.xml | tr '>' '>\n' | grep 'focused="true"'
+adb -s "$serial" shell cat /sdcard/u.xml | grep -o '<node[^>]*focused="true"[^>]*>'
 ```
 
 **Mouse.** A primary click and the scroll wheel go through `input` with the
@@ -153,8 +158,9 @@ adb -s "$serial" shell am stack list | grep nubecita
 # taskId=1000010: net.kikin.nubecita/…MainActivity bounds=[403,180][2476,1476] …
 ```
 
-Resize the window by task id; the bounds are left, top, right, bottom in
-pixels (divide by 1.5 for dp at 240 dpi):
+Resize the window by task id (`1000010` here is an example; read yours from
+the task list). The bounds are left, top, right, bottom in pixels (divide by
+1.5 for dp at 240 dpi):
 
 ```bash
 adb -s "$serial" shell am task resize 1000010 100 100 1300 1500   # 800 × 933 dp
