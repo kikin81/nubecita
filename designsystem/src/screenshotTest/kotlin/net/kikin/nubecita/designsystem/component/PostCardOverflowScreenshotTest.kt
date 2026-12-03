@@ -173,10 +173,16 @@ private fun PostCardOverflowNarrow250Screenshot() {
     }
 }
 
+/**
+ * Long counts at the narrowest card where any count still shows (310dp). The
+ * first cell keeps "1.2K"; repost's "15K" and like's "128K" give way. With the
+ * fixture's short counts the same width keeps "12" and "4" — so this pins which
+ * counts give way first when they are long. At 300dp and below all three drop.
+ */
 @PreviewTest
-@Preview(name = "overflow-narrow-250dp-large-counts", showBackground = true, widthDp = 250)
+@Preview(name = "overflow-narrow-310dp-large-counts", showBackground = true, widthDp = 310)
 @Composable
-private fun PostCardOverflowNarrow250LargeCountsScreenshot() {
+private fun PostCardOverflowNarrow310LargeCountsScreenshot() {
     NubecitaTheme(dynamicColor = false) {
         PostCard(
             post = overflowScreenshotPost().copy(stats = PostStatsUi(replyCount = 1_204, repostCount = 15_300, likeCount = 128_000)),
