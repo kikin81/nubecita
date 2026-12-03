@@ -14,6 +14,8 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
+import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
+import net.kikin.nubecita.designsystem.input.paneKeyboardAnchor
 
 /**
  * Whether focus should move into a pane that has just appeared: only for keyboard /
@@ -54,18 +56,32 @@ internal fun rememberDetailPaneFocusNavEntryDecorator(): NavEntryDecorator<NavKe
  * Wraps a detail pane's [content] in a focus requester and, when the pane is shown in
  * keyboard input mode, hands focus to its first focusable descendant.
  *
- * The input mode is read inside the effect, never in composition, so switching between
- * touch and keyboard does not recompose the pane. The `Box` passes its constraints
- * through unchanged ([propagateMinConstraints]) and holds no state that changes while
- * scrolling.
+ * The pane is also a [paneKeyboardAnchor], so focus stays in it when the focused element
+ * leaves composition. That happens on every network load of a thread: `PostDetailTopBar`
+ * builds a new `TopAppBar` once the author arrives, the focused Back button is detached,
+ * Compose clears focus from the whole hierarchy, and the shell's
+ * [net.kikin.nubecita.designsystem.input.KeyboardFocusAnchors.restore] used to pick the
+ * newest other anchor, the feed list in the list pane. As the newest anchor, this pane wins
+ * instead, in keyboard input mode only.
+ *
+ * The input mode is read inside the effect and the anchor's callback, never in composition,
+ * so switching between touch and keyboard does not recompose the pane. The `Box` passes its
+ * constraints through unchanged ([propagateMinConstraints]) and holds no state that changes
+ * while scrolling.
  */
 @Composable
-private fun DetailPaneFocus(
+internal fun DetailPaneFocus(
     contentKey: Any,
     content: @Composable () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
+    val keyboardAnchors = LocalKeyboardFocusAnchors.current
+    // Focus lost inside the pane is placed again as if the pane had just been shown.
+    val canRestoreFocus =
+        remember(inputModeManager) {
+            { shouldMoveFocusIntoNewPane(inputModeManager.inputMode, paneWasJustShown = true) }
+        }
     LaunchedEffect(contentKey) {
         if (!shouldMoveFocusIntoNewPane(inputModeManager.inputMode, paneWasJustShown = true)) return@LaunchedEffect
         // One frame so the content's focus targets are attached. If the pane has nothing
@@ -73,7 +89,13 @@ private fun DetailPaneFocus(
         withFrameNanos { }
         focusRequester.requestFocus()
     }
-    Box(modifier = Modifier.focusRequester(focusRequester), propagateMinConstraints = true) {
+    Box(
+        modifier =
+            Modifier
+                .focusRequester(focusRequester)
+                .paneKeyboardAnchor(anchors = keyboardAnchors, canTakeFocus = canRestoreFocus),
+        propagateMinConstraints = true,
+    ) {
         content()
     }
 }
