@@ -41,6 +41,7 @@ import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.NotificationFilter
 import net.kikin.nubecita.data.models.NotificationItemUi
+import net.kikin.nubecita.designsystem.adaptive.keepScrollAnchorOnResize
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.notifications.impl.ui.ActorListSheet
@@ -338,6 +339,11 @@ private fun LoadedNotifications(
         modifier =
             Modifier
                 .fillMaxSize()
+                // A rotation or window resize would otherwise refit the reader's
+                // position to the new size and keep the refitted one: at the end
+                // of the list, a taller window moves the top row up and the
+                // way back does not return it (nubecita-3aa1.6).
+                .keepScrollAnchorOnResize(listState)
                 .testTag(NotificationsTestTags.LIST),
     ) {
         items(

@@ -68,6 +68,7 @@ import net.kikin.nubecita.data.models.ThreadItem
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.data.models.quotedRecord
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.keepScrollAnchorOnResize
 import net.kikin.nubecita.designsystem.component.BlockedPostCard
 import net.kikin.nubecita.designsystem.component.FocusFollowState
 import net.kikin.nubecita.designsystem.component.FocusPostCard
@@ -625,7 +626,15 @@ private fun LoadedThread(
         LazyColumn(
             // Stable tag (surfaced as a bare resource-id via testTagsAsResourceId)
             // so the marketing screenshot journey can await the loaded thread.
-            modifier = Modifier.fillMaxSize().testTag(POST_DETAIL_LIST_TEST_TAG),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    // Rows with images are shorter in a narrower pane. Without
+                    // this, going from two panes to one moves the reader to a
+                    // later row whenever they were far into a tall one, and
+                    // going back keeps the later row (nubecita-3aa1.6).
+                    .keepScrollAnchorOnResize(listState)
+                    .testTag(POST_DETAIL_LIST_TEST_TAG),
             state = listState,
             contentPadding = mergedContentPadding,
         ) {
