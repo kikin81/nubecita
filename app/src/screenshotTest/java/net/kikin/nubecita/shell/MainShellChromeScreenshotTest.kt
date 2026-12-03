@@ -274,6 +274,25 @@ private fun MainShellChromeMediumRailFeedSelected() {
     }
 }
 
+// A phone in landscape: 360dp tall is the shortest window the rail has to fit. The
+// five 48dp items must all be whole, the last one clear of the bottom edge.
+@PreviewTest
+@Preview(name = "compact-height-rail-you-selected", widthDp = 800, heightDp = 360)
+@Composable
+private fun MainShellChromeCompactHeightRailYouSelected() {
+    NubecitaCanvasPreviewTheme {
+        MainShellChrome(
+            activeKey = Profile(handle = null),
+            notificationsUnreadCount = 3,
+            onTabClick = {},
+            layoutType = NavigationSuiteType.NavigationRail,
+            isCompactHeight = true,
+        ) {
+            ChromeContentPlaceholder(label = "You (short and wide / rail)")
+        }
+    }
+}
+
 @PreviewTest
 @Preview(name = "expanded-rail-feed-selected", widthDp = EXPANDED_WIDTH_DP, heightDp = 800)
 @Composable

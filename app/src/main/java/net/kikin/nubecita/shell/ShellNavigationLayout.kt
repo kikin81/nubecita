@@ -15,13 +15,19 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
  * suite's default for the window ([defaultLayoutType]).
  *
  * - Picture-in-Picture: none.
- * - Where the default is a bottom bar (a compact-width or compact-height window), a
- *   tab root gets the short bottom bar (on XR, rail-style items in the spatial
- *   capsule). A sub-route filling the content area alone, as on a phone, gets none,
- *   so it has the whole screen. A sub-route in the detail pane beside its list
- *   ([isListPaneBeside]) keeps the tab root's navigation: the list is still on screen,
- *   and without it the other tabs could not be reached until the detail was closed
- *   (a 1200 × 450dp desktop window, a folded foldable in landscape).
+ * - On XR, where the default is a bottom bar: rail-style items in the spatial capsule
+ *   on a tab root or beside a list, none on a sub-route alone.
+ * - Where the default is a bottom bar only because the window is short (it is at
+ *   least 600dp wide, [isWideWindow], and not in tabletop posture: a phone in
+ *   landscape, a short desktop window): the rail, on tab roots and sub-routes alike.
+ *   Height is the scarce dimension there and a bar would take a fifth of it; the
+ *   icon-only rail fits beside one or two panes.
+ * - Where the default is a bottom bar otherwise (a compact-width window, or
+ *   [isTabletop] posture, whose hinge splits the screen above the bar): a tab root
+ *   gets the short bottom bar. A sub-route filling the content area alone, as on a
+ *   phone, gets none, so it has the whole screen. A sub-route in the detail pane
+ *   beside its list ([isListPaneBeside]) keeps the bar: the list is still on screen,
+ *   and without it the other tabs could not be reached until the detail was closed.
  * - A drawer becomes a rail (five destinations do not need a permanent drawer).
  * - Anything else (the rail at Medium and Expanded widths) is kept.
  */
@@ -31,12 +37,16 @@ internal fun navigationSuiteLayoutType(
     isListPaneBeside: Boolean,
     isInPip: Boolean,
     isXr: Boolean,
+    isWideWindow: Boolean,
+    isTabletop: Boolean,
 ): NavigationSuiteType {
     val keepsNavigation = isTopLevel || isListPaneBeside
     return when {
         isInPip -> NavigationSuiteType.None
         isXr && defaultLayoutType == NavigationSuiteType.NavigationBar ->
             if (keepsNavigation) NavigationSuiteType.NavigationRail else NavigationSuiteType.None
+        defaultLayoutType == NavigationSuiteType.NavigationBar && isWideWindow && !isTabletop ->
+            NavigationSuiteType.NavigationRail
         defaultLayoutType == NavigationSuiteType.NavigationBar ->
             if (keepsNavigation) NavigationSuiteType.ShortNavigationBarCompact else NavigationSuiteType.None
         defaultLayoutType == NavigationSuiteType.NavigationDrawer -> NavigationSuiteType.NavigationRail
