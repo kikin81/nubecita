@@ -21,12 +21,13 @@
     <action>Verify that the app is open on the Home feed in a window at least 840dp wide, with a navigation rail on the side</action>
     <action>Press Tab once with the hardware keyboard</action>
     <action>Verify that a visible focus state is on the first post card (an outline around the card), and record the text of that post</action>
-    <action>Press Tab repeatedly, one press at a time, until focus has visited the avatar, the author line, a hashtag if the post has one, the Translate chip if the post has one, and each of the six action buttons</action>
-    <action>Verify that at every stop a visible focus state was shown: an outline on the post card, a ring on the avatar, an outline on the author line, a filled highlight with an underline on a hashtag, a ring on the Translate chip, and a ring on each action button</action>
+    <action>Press Tab repeatedly, one press at a time, until focus has visited the avatar, the author line, the Translate chip if the post has one, and each of the six action buttons</action>
+    <action>Verify that at every stop a visible focus state was shown: an outline on the post card, a ring on the avatar, an outline on the author line, a ring on the Translate chip, and a ring on each action button</action>
     <action>Press Enter on the focused first post card</action>
     <action>Verify that a thread opens in the detail pane beside the list, and that the focus state is now inside the detail pane</action>
     <action>Press Esc and verify that the thread closes and the detail pane no longer shows the thread</action>
-    <action>On a post that has a hashtag (in the bench feed, the second post), press Tab until the hashtag has focus and press Enter; verify that the hashtag opens, then press Esc to return to the feed</action>
+    <action>Scroll to the second post of the Following feed, by Edith, whose text ends in hashtags such as #ColorADay, and press Tab until one of its hashtags has focus</action>
+    <action>Verify that the focused hashtag shows a filled highlight with an underline, then press Enter and verify that the hashtag opens, then press Esc to return to the feed</action>
     <action>Press Ctrl+4 to switch to the Chats tab, then tap the first conversation to open it</action>
     <action>Tap the message field and type the word first (the field capitalises the first letter)</action>
     <action>Press Shift+Enter</action>
@@ -47,16 +48,17 @@
     <action>Right-click the text of the first post with the mouse</action>
     <action>Verify that the post's overflow menu sheet opens, the same one the three-dot button opens, and that the thread did not open</action>
     <action>Press Esc to close the menu</action>
-    <action>Tap an image in a post to open the media viewer</action>
-    <action>Verify that the media viewer is open with the image fitted to the window</action>
+    <action>Tap the Discover feed chip and scroll to the post by Diego Santos that starts "four frames, four seasons" (four images)</action>
+    <action>Tap the first image of that post to open the media viewer</action>
+    <action>Verify that the media viewer is open with the image fitted to the window and the viewer shows 1/4</action>
     <action>Hold Ctrl and turn the mouse wheel away from you with the pointer over a corner of the image, and verify that the image zooms in around the pointer</action>
     <action>Hold Ctrl and turn the mouse wheel toward you until the image stops shrinking, and verify that the image stops at the fitted size and does not shrink further</action>
     <action>Turn the mouse wheel without Ctrl held and verify that nothing changes in the viewer</action>
-    <action>If the post has more than one image, press the Right arrow and then the Left arrow and verify that the viewer pages between the images</action>
+    <action>Press the Right arrow and verify that the viewer moves from 1/4 to 2/4, then press the Left arrow and verify that it moves back to 1/4</action>
     <action>Press Tab until the viewer's controls are reached, then verify that the close and download controls are visible and show a focus state</action>
     <action>Record whether the Tab stop on the author row shows a visible focus state (an observation, not a pass condition)</action>
     <action>Record whether the Tab stop on the caption shows a visible focus state (an observation, not a pass condition)</action>
-    <action>Press Esc and verify that the viewer closes and the Home feed is visible</action>
+    <action>Press Esc and verify that the viewer closes and the Home feed is visible, then tap the Following feed chip to return to the Following feed</action>
     <action>Scroll the Home feed until a video post is visible, tap it to open the fullscreen video player, and verify that the video is playing</action>
     <action>If the player shows a play icon at the end of the clip (the fixture clip is about 15 seconds long and may be at its end when the player opens), press Left to seek back before the next step</action>
     <action>Press Space, then K, and verify that each press toggles between paused and playing</action>
