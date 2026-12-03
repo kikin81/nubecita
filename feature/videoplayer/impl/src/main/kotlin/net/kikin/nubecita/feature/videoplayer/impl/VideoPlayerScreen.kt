@@ -125,17 +125,26 @@ internal fun VideoPlayerScreen(
     // from the focused element, so without this no key reaches the player: on the outer
     // shell there is no MainShell anchor to fall back on. Not while entering: the
     // MainShell underneath is still composed then, and it pulls focus back into itself.
-    val entryTransition = LocalNavAnimatedContentScope.current.transition
-    val hasEntered =
-        entryTransition.currentState == EnterExitState.Visible &&
-            entryTransition.targetState == EnterExitState.Visible
-    if (hasHardwareKeyboard && hasEntered && !isInPip) {
-        LaunchedEffect(keyboardFocus) {
-            snapshotFlow { screenHasKeyboardFocus }.collect { hasFocus ->
-                if (!hasFocus) keyboardFocus.requestFocusSoon()
+    // Keyboard only: a touch-only device reads no transition and tracks no focus.
+    if (hasHardwareKeyboard) {
+        val entryTransition = LocalNavAnimatedContentScope.current.transition
+        val hasEntered =
+            entryTransition.currentState == EnterExitState.Visible &&
+                entryTransition.targetState == EnterExitState.Visible
+        if (hasEntered && !isInPip) {
+            LaunchedEffect(keyboardFocus) {
+                snapshotFlow { screenHasKeyboardFocus }.collect { hasFocus ->
+                    if (!hasFocus) keyboardFocus.requestFocusSoon()
+                }
             }
         }
     }
+    val screenFocusModifier =
+        if (hasHardwareKeyboard) {
+            remember { Modifier.onFocusChanged { screenHasKeyboardFocus = it.hasFocus } }
+        } else {
+            Modifier
+        }
 
     // Instant PiP snap-to-hidden: bypass exit animation so PiP capture window does not snap a collapsing sheet.
     LaunchedEffect(isInPip) {
@@ -220,7 +229,7 @@ internal fun VideoPlayerScreen(
     }
 
     PostCommentsSheetScaffold(
-        modifier = modifier.onFocusChanged { screenHasKeyboardFocus = it.hasFocus },
+        modifier = modifier.then(screenFocusModifier),
         isCommentsOpen = state.isCommentsOpen && !isInPip,
         onDismiss = onDismissComments,
         sheetState = sheetState,
