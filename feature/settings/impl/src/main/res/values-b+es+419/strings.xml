@@ -2,7 +2,6 @@
 <resources>
     <string name="settings_title">Ajustes</string>
     <string name="settings_back_content_description">Atrás</string>
-    <string name="settings_close_content_description">Cerrar</string>
     <string name="settings_signout">Cerrar sesión</string>
     <string name="settings_signout_dialog_title">¿Cerrar sesión?</string>
     <string name="settings_signout_dialog_body">Esto cierra tu sesión y elimina tus credenciales guardadas de este dispositivo. Tendrás que iniciar sesión de nuevo para usar Nubecita.</string>

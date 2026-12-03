@@ -2,7 +2,6 @@
 <resources>
     <string name="settings_title">Configurações</string>
     <string name="settings_back_content_description">Voltar</string>
-    <string name="settings_close_content_description">Fechar</string>
     <string name="settings_signout">Sair</string>
     <string name="settings_signout_dialog_title">Sair?</string>
     <string name="settings_signout_dialog_body">Isso encerra sua sessão e remove suas credenciais salvas deste dispositivo. Você precisará entrar novamente para usar o Nubecita.</string>

@@ -9,20 +9,14 @@ import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,11 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,20 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.drop
@@ -88,13 +75,10 @@ import net.kikin.nubecita.feature.settings.impl.ui.SwitchAccountRow
  * [SettingsContent] which previews and screenshot tests can exercise
  * with fixture inputs.
  *
- * Adaptive shape (spec: "Settings screen adapts shape to window size
- * class"): the screen renders as a full-screen route below the
- * Medium width breakpoint, and as a centered modal with scrim at-or-
- * above Medium. The window-size-class read uses the project-wide
- * pattern from `:designsystem`/`MainShell`/etc. —
- * `currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeast
- * Breakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)`.
+ * Adaptive shape: the screen always renders one Scaffold. The route is
+ * registered with `adaptiveDialog()`, so `AdaptiveDialogSceneStrategy`
+ * presents it as a centered dialog card from 840dp and full screen below;
+ * the screen itself does not branch on window size.
  *
  * On Sign Out success, the screen unmounts when
  * `SessionStateProvider` transitions and MainActivity replaces to
@@ -252,21 +236,19 @@ internal fun SettingsScreen(
     }
 
     val versionLabel = rememberAppVersionLabel()
-    val isAtLeastMedium =
-        currentWindowAdaptiveInfoV2()
-            .windowSizeClass
-            .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
-    // Created above the width branch below, so crossing 600dp (a fold, a
-    // window resize) keeps the same scroll state rather than composing a new
-    // one in the other wrapper. `rememberSaveable` covers process death.
+    // The reader's position lives in the ViewModel (see
+    // SettingsViewState.scrollPosition): recorded when a scroll ends, used as
+    // the starting value when the page is composed anew in the other window
+    // (crossing 840dp moves this adaptive-dialog route between the dialog
+    // window and the main window), and re-applied, clamped, whenever the
+    // page's maximum changes, because a layout at a smaller maximum clamps a
+    // ScrollState for good. Neither flow emits per scroll frame:
+    // `isScrollInProgress` flips when a scroll starts and stops, and
+    // `maxValue` changes only when the page is laid out at a new size.
+    // `rememberSaveable` covers process death, which the ViewModel does not.
     val scrollState =
         rememberSaveable(saver = ScrollState.Saver) { ScrollState(initial = state.scrollPosition ?: 0) }
-    // The reader's position lives in the ViewModel, recorded when a scroll
-    // ends, and is re-applied (clamped) whenever the page's maximum changes:
-    // see SettingsViewState.scrollPosition. Neither flow emits per scroll
-    // frame — `isScrollInProgress` flips when a scroll starts and stops, and
-    // `maxValue` changes only when the page is laid out at a new size.
     LaunchedEffect(scrollState, viewModel) {
         launch {
             snapshotFlow { scrollState.isScrollInProgress }
@@ -283,45 +265,28 @@ internal fun SettingsScreen(
         }
     }
 
-    if (isAtLeastMedium) {
-        SettingsModalWrapper(
-            onClose = onBack,
-            // Gate dismissal during in-flight sign-out so the outer modal
-            // matches the inner AlertDialog's guard. Without this, a
-            // scrim tap or Back press mid-sign-out tears down the screen,
-            // viewModelScope cancels, and a queued ShowSignOutError
-            // never reaches the (now-gone) snackbar host.
-            isDismissEnabled = state.status !is SettingsStatus.SigningOut,
-            snackbarHostState = snackbarHostState,
-        ) {
-            SettingsContent(
-                state = state,
-                onEvent = viewModel::handleEvent,
-                versionLabel = versionLabel,
-                scrollState = scrollState,
-            )
-        }
-    } else {
-        SettingsScaffoldWrapper(
-            onBack = onBack,
-            snackbarHostState = snackbarHostState,
-            modifier = modifier,
-        ) { padding ->
-            SettingsContent(
-                state = state,
-                onEvent = viewModel::handleEvent,
-                versionLabel = versionLabel,
-                modifier = Modifier.padding(padding),
-                scrollState = scrollState,
-            )
-        }
+    // One shape at every width. `AdaptiveDialogSceneStrategy` decides how the
+    // route is presented: a centered dialog card from 840dp, full screen below.
+    SettingsScaffoldWrapper(
+        onBack = onBack,
+        snackbarHostState = snackbarHostState,
+        modifier = modifier,
+    ) { padding ->
+        SettingsContent(
+            state = state,
+            onEvent = viewModel::handleEvent,
+            versionLabel = versionLabel,
+            modifier = Modifier.padding(padding),
+            scrollState = scrollState,
+        )
     }
 }
 
 /**
- * Phone (Compact-width) wrapper — the existing Scaffold + TopAppBar
- * layout. Back arrow lives in the top-leading slot; snackbar host
- * lives in the Scaffold's standard slot.
+ * The Settings page's Scaffold + TopAppBar, the same shape the Settings
+ * sub-screens use. Back arrow lives in the top-leading slot; snackbar host
+ * lives in the Scaffold's standard slot, inside the dialog card when the
+ * route is presented as a dialog.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -351,75 +316,6 @@ private fun SettingsScaffoldWrapper(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         content = content,
     )
-}
-
-/**
- * Tablet / foldable / desktop (Medium-or-above width) wrapper —
- * centered modal over a scrim with an X-close affordance in the
- * top-trailing slot. Bounded by 640dp max width and 80% of the
- * available height (the section column inside is wrapped in
- * `Modifier.verticalScroll`, so taller content scrolls inside the
- * modal rather than clipping).
- *
- * Dismissal paths: tap outside the surface (scrim), press back
- * (Dialog's default), or tap the close button.
- */
-@Composable
-private fun SettingsModalWrapper(
-    onClose: () -> Unit,
-    isDismissEnabled: Boolean,
-    snackbarHostState: SnackbarHostState,
-    content: @Composable () -> Unit,
-) {
-    // 80% is a CAP, not a fixed height. heightIn(max) lets the Surface
-    // shrink to natural content height when the section roster is
-    // short — important on wide tablet windows where forcing 80%
-    // would leave a large empty modal. When content exceeds the cap,
-    // the inner verticalScroll inside SettingsContent provides
-    // scrolling within the bound.
-    val configuration = LocalConfiguration.current
-    val maxHeightDp = (configuration.screenHeightDp * 0.80f).dp
-
-    Dialog(
-        onDismissRequest = { if (isDismissEnabled) onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            tonalElevation = 6.dp,
-            modifier =
-                Modifier
-                    .widthIn(max = 640.dp)
-                    .fillMaxWidth(fraction = 0.92f)
-                    .heightIn(max = maxHeightDp)
-                    .wrapContentHeight(),
-        ) {
-            Box {
-                Column {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp, end = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        IconButton(onClick = onClose, enabled = isDismissEnabled) {
-                            NubecitaIcon(
-                                name = NubecitaIconName.Close,
-                                contentDescription =
-                                    stringResource(R.string.settings_close_content_description),
-                            )
-                        }
-                    }
-                    content()
-                }
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
-        }
-    }
 }
 
 @Composable

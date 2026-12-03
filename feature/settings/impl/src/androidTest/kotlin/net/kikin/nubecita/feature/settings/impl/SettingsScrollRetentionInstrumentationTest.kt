@@ -1,21 +1,24 @@
 package net.kikin.nubecita.feature.settings.impl
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -33,14 +36,14 @@ import org.junit.Test
  * The Settings page keeps its scroll position when the window changes size
  * (nubecita-3aa1.6).
  *
- * Two things recompose the page at a new size. Crossing 840dp moves the
+ * Two things lose it without help. Crossing 840dp moves the
  * `adaptiveDialog()` entry between `AdaptiveDialogScene`'s dialog window and
  * the main window; Navigation 3 composes it anew there (it does not move), and
  * the entry's `SaveableStateProvider` cannot restore `rememberSaveable` state
- * whose key is positional. Crossing 600dp switches the page between its
- * full-screen and modal wrappers. Each test stages one of them around the real
- * [SettingsScreen] and its Hilt ViewModel, which (like an entry's ViewModel)
- * outlives the move.
+ * whose key is positional. And a layout with a smaller maximum, which a fold
+ * or rotation passes through, clamps the scroll state for good. Each test
+ * stages one of them around the real [SettingsScreen] and its Hilt ViewModel,
+ * which (like an entry's ViewModel) outlives the move.
  */
 @HiltAndroidTest
 class SettingsScrollRetentionInstrumentationTest {
@@ -84,33 +87,33 @@ class SettingsScrollRetentionInstrumentationTest {
         assertEquals("scroll after entering the dialog window again", scrolled, scrollValue(), 1f)
     }
 
+    /**
+     * A fold or rotation lays the page out at sizes in between, and any layout
+     * with a smaller maximum clamps a `ScrollState` for good. Here the page
+     * gets so tall it cannot scroll at all, then its old height back: the
+     * reader's position must come back with it.
+     */
     @Test
-    fun scrollPosition_survivesTheMediumWidthBreakpoint() {
-        var windowWidth by mutableStateOf(768.dp)
+    fun scrollPosition_comesBackAfterALayoutThatClampedIt() {
+        var pageHeight by mutableStateOf(500.dp)
         composeTestRule.setContent {
             NubecitaTheme(dynamicColor = false) {
-                // SettingsScreen picks its wrapper from the window size class.
-                CompositionLocalProvider(LocalWindowInfo provides fakeWindow(windowWidth)) {
-                    SettingsScreen(onBack = {})
+                DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(600.dp, 4000.dp))) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                        Box(Modifier.fillMaxWidth().height(pageHeight)) { SettingsScreen(onBack = {}) }
+                    }
                 }
             }
         }
         val scrolled = scrollToTheBottom()
 
-        // The page reflows at each width, so the offset is kept and clamped to
-        // the new maximum, never reset. The switch between the two wrappers
-        // passes through a layout with a slightly smaller maximum, which takes
-        // a few pixels off (2068 -> 2060 on the 4x3 foldable); a reset would
-        // take all of them.
-        val tolerance = with(composeTestRule.density) { 16.dp.toPx() }
-        composeTestRule.runOnIdle { windowWidth = 480.dp }
+        composeTestRule.runOnIdle { pageHeight = 4000.dp }
         composeTestRule.waitForIdle()
-        val narrow = scrollValue()
-        assertEquals("scroll after narrowing below 600dp", minOf(scrolled, scrollMax()), narrow, tolerance)
+        assertTrue("the tall layout clamped the page: max ${scrollMax()}", scrollMax() < scrolled)
 
-        composeTestRule.runOnIdle { windowWidth = 768.dp }
+        composeTestRule.runOnIdle { pageHeight = 500.dp }
         composeTestRule.waitForIdle()
-        assertEquals("scroll after widening again", minOf(narrow, scrollMax()), scrollValue(), tolerance)
+        assertEquals("scroll after the old height is back", scrolled, scrollValue(), 1f)
     }
 
     private fun scrollToTheBottom(): Float {
@@ -131,15 +134,4 @@ class SettingsScrollRetentionInstrumentationTest {
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
             .fetchSemanticsNode()
             .config[SemanticsProperties.VerticalScrollAxisRange]
-
-    @Composable
-    private fun fakeWindow(width: Dp): WindowInfo {
-        val density = LocalDensity.current
-        val real = LocalWindowInfo.current
-        val size = with(density) { IntSize(width.roundToPx(), real.containerSize.height) }
-        return object : WindowInfo {
-            override val isWindowFocused: Boolean get() = real.isWindowFocused
-            override val containerSize: IntSize get() = size
-        }
-    }
 }
