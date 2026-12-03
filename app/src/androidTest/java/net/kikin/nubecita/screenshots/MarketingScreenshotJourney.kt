@@ -297,7 +297,7 @@ class MarketingScreenshotJourney {
     private fun scrollFeedTo(resId: String): UiObject2 {
         repeat(SCROLL_TRIES) {
             device.findObject(By.res(resId))?.let { return it }
-            device.findObject(By.res(FEED_LIST))?.scroll(Direction.DOWN, 0.8f)
+            device.findObject(By.res(FEED_LIST))?.scroll(Direction.DOWN, SCROLL_PERCENT)
             device.waitForIdle()
         }
         // Final attempt waits a full window: a tile that just scrolled into view
@@ -330,7 +330,14 @@ class MarketingScreenshotJourney {
         const val WAIT_MS = 10_000L
         const val SETTLE_MS = 1_200L
         const val FOCUS_SETTLE_MS = 400L
-        const val SCROLL_TRIES = 5
+
+        // The bench timeline's first video post sits about ten screens down on
+        // a foldable (below the translation posts), and on a phone-shaped
+        // folded display a scroll of 80% of the list flung it past between two
+        // looks. Half-list steps with a bigger budget stop at the first video;
+        // a device that found one before finds the same one or an earlier one.
+        const val SCROLL_PERCENT = 0.5f
+        const val SCROLL_TRIES = 30
 
         @JvmField
         @ClassRule
