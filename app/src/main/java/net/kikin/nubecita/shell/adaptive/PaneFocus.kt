@@ -87,6 +87,9 @@ internal fun DetailPaneFocus(
         // One frame so the content's focus targets are attached. If the pane has nothing
         // focusable yet, requestFocus() returns false and focus stays where it was.
         withFrameNanos { }
+        // Read the mode again: a touch can land while we wait for the frame, and touch must
+        // never get a focus move. The check above only avoids scheduling the frame callback.
+        if (!shouldMoveFocusIntoNewPane(inputModeManager.inputMode, paneWasJustShown = true)) return@LaunchedEffect
         focusRequester.requestFocus()
     }
     Box(
