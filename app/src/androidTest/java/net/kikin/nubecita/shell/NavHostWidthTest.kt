@@ -107,15 +107,30 @@ class NavHostWidthTest {
         }
         composeTestRule.waitForIdle()
 
-        for (step in listOf(668.dp, 632.dp, 596.dp, 560.dp, 530.dp, 500.dp)) {
+        val steps = listOf(668.dp, 632.dp, 596.dp, 560.dp, 530.dp, 500.dp)
+        for (step in steps) {
             composeTestRule.runOnIdle { containerWidth = step }
             composeTestRule.waitForIdle()
+
+            // The host really shrank: the route is the step minus the rail, and
+            // as a full-screen route it is exactly as wide as its host.
+            val latest = synchronized(readings) { readings.last() }
+            assertTrue("own width measured at $step: ${latest.own}", latest.own.isSpecified)
+            assertTrue("own width below the $step step: ${latest.own}", latest.own < step)
+            assertEquals("host equals own at $step", latest.own.value, latest.host.value, 1f)
         }
 
         val snapshot = synchronized(readings) { readings.toList() }
         assertFalse(
             "a full-screen entry read as contained: ${snapshot.filter { it.contained }}",
             snapshot.any { it.contained },
+        )
+        // One width for the start plus one per step: a harness that stops
+        // resizing records fewer and fails here.
+        val distinctOwnWidths = snapshot.map { it.own }.filter { it.isSpecified }.distinct()
+        assertTrue(
+            "the route took a new width at every step: $distinctOwnWidths",
+            distinctOwnWidths.size >= steps.size + 1,
         )
         val last = snapshot.last()
         assertTrue("own width measured: ${last.own}", last.own.isSpecified)
@@ -137,6 +152,12 @@ class NavHostWidthTest {
      * A rail-forced `NavigationSuiteScaffold` [containerWidth] wide, inside a
      * forced [windowWidth] × 900dp window, whose content is
      * `NavHostWidthProvider { NavDisplay(…) }` — the shape `MainShell` has.
+     *
+     * `ForcedSize` measures its content with fixed constraints (min = max =
+     * the forced size), so a width modifier directly under it is coerced back
+     * to the window width. The full-size `Box` takes those fixed constraints
+     * and, like any `Box`, does not pass the minimum on, so the inner one is
+     * laid out at the start edge, really [containerWidth] wide.
      */
     @Composable
     private fun Harness(
@@ -146,36 +167,38 @@ class NavHostWidthTest {
         onReading: (Reading) -> Unit,
     ) {
         DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(windowWidth, 900.dp))) {
-            Box(Modifier.width(containerWidth).fillMaxHeight()) {
-                NavigationSuiteScaffold(
-                    navigationSuiteType = NavigationSuiteType.NavigationRail,
-                    navigationItems = {
-                        NavigationSuiteItem(
-                            navigationSuiteType = NavigationSuiteType.NavigationRail,
-                            selected = true,
-                            onClick = {},
-                            icon = { Box(Modifier.size(24.dp)) },
-                            label = null,
-                        )
-                    },
-                ) {
-                    NavHostWidthProvider(modifier = Modifier.fillMaxSize()) {
-                        NavDisplay(
-                            backStack = listOf(Probe),
-                            onBack = {},
-                            entryProvider =
-                                entryProvider {
-                                    entry<Probe> {
-                                        if (cardWidth == null) {
-                                            WidthProbe(onReading = onReading)
-                                        } else {
-                                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                Box(Modifier.width(cardWidth)) { WidthProbe(onReading = onReading) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                Box(Modifier.width(containerWidth).fillMaxHeight()) {
+                    NavigationSuiteScaffold(
+                        navigationSuiteType = NavigationSuiteType.NavigationRail,
+                        navigationItems = {
+                            NavigationSuiteItem(
+                                navigationSuiteType = NavigationSuiteType.NavigationRail,
+                                selected = true,
+                                onClick = {},
+                                icon = { Box(Modifier.size(24.dp)) },
+                                label = null,
+                            )
+                        },
+                    ) {
+                        NavHostWidthProvider(modifier = Modifier.fillMaxSize()) {
+                            NavDisplay(
+                                backStack = listOf(Probe),
+                                onBack = {},
+                                entryProvider =
+                                    entryProvider {
+                                        entry<Probe> {
+                                            if (cardWidth == null) {
+                                                WidthProbe(onReading = onReading)
+                                            } else {
+                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                    Box(Modifier.width(cardWidth)) { WidthProbe(onReading = onReading) }
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                        )
+                                    },
+                            )
+                        }
                     }
                 }
             }
