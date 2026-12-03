@@ -24,7 +24,7 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 - [ ] 4.2 Keyboard_Exit: Esc clears search, closes the media viewer, exits fullscreen video, one level per press; verify with `ExitKeyTest` and a desktop AVD check.
 - [ ] 4.3 Context_Menus: right-click on a post opens the overflow menu; verify with `PostCardContextMenuTest` (instrumented) and unchanged `:designsystem` screenshots.
 - [ ] 4.4 Content_Zoom: Ctrl+wheel zooms the media viewer; verify with `ScrollZoomTest` and a desktop AVD check.
-- [ ] 4.5 Keyboard_Navigation (`nubecita-5j0u`): focus moves into a newly shown detail pane in keyboard mode only; verify with `PaneFocusTest`, a desktop check, and no IME on fold/unfold on Search.
+- [x] 4.5 Keyboard_Navigation (`nubecita-5j0u`): focus moves into a newly shown detail pane in keyboard mode only; verify with `PaneFocusTest`, a desktop check, and no IME on fold/unfold on Search.
 - [ ] 4.6 Hover_States / Drawable_Focus / Touch_Targets: indication and 48dp targets on the flagged `:designsystem` components; verify with focused-state screenshot fixtures and `FeedScrollBenchmark` showing no regression.
 
 ## 5. Journeys (`nubecita-3aa1.3`)
