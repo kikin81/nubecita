@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.videoplayer.impl
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
@@ -16,10 +17,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.ReviewTrigger
@@ -108,9 +114,28 @@ internal fun VideoPlayerScreen(
     val spatialControls = rememberSpatialSessionEnvironment().isSpatialUiEnabled && !isInPip
     val theaterMode = rememberTheaterMode()
 
-    // Hardware keyboard: Space plays / pauses, arrows skip 10s, M mutes (in the content).
-    // One LocalConfiguration read for the whole player, not per item.
+    // Hardware keyboard: the playback keys (MediaKeys.kt) work while the video holds
+    // keyboard focus. One LocalConfiguration read for the whole player, not per item.
     val hasHardwareKeyboard = rememberHasHardwareKeyboard()
+    val keyboardFocus = remember { FocusRequester() }
+    var screenHasKeyboardFocus by remember { mutableStateOf(false) }
+    // The video takes focus once the screen has finished entering, and takes it back
+    // whenever nothing on the screen holds it (a focused control faded out with the
+    // controls, a comment left the side pane). Compose sends keys only along the path
+    // from the focused element, so without this no key reaches the player: on the outer
+    // shell there is no MainShell anchor to fall back on. Not while entering: the
+    // MainShell underneath is still composed then, and it pulls focus back into itself.
+    val entryTransition = LocalNavAnimatedContentScope.current.transition
+    val hasEntered =
+        entryTransition.currentState == EnterExitState.Visible &&
+            entryTransition.targetState == EnterExitState.Visible
+    if (hasHardwareKeyboard && hasEntered && !isInPip) {
+        LaunchedEffect(keyboardFocus) {
+            snapshotFlow { screenHasKeyboardFocus }.collect { hasFocus ->
+                if (!hasFocus) keyboardFocus.requestFocusSoon()
+            }
+        }
+    }
 
     // Instant PiP snap-to-hidden: bypass exit animation so PiP capture window does not snap a collapsing sheet.
     LaunchedEffect(isInPip) {
@@ -195,6 +220,7 @@ internal fun VideoPlayerScreen(
     }
 
     PostCommentsSheetScaffold(
+        modifier = modifier.onFocusChanged { screenHasKeyboardFocus = it.hasFocus },
         isCommentsOpen = state.isCommentsOpen && !isInPip,
         onDismiss = onDismissComments,
         sheetState = sheetState,
@@ -223,7 +249,6 @@ internal fun VideoPlayerScreen(
         },
         content = {
             Scaffold(
-                modifier = modifier,
                 containerColor = Color.Black,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
             ) { innerPadding ->
@@ -239,10 +264,23 @@ internal fun VideoPlayerScreen(
                     spatialControls = spatialControls,
                     isTheaterMode = theaterMode?.isActive == true,
                     onTheaterModeToggle = theaterMode?.let { it::toggle },
-                    keyboardShortcuts = hasHardwareKeyboard,
+                    keyboardFocusRequester = if (hasHardwareKeyboard) keyboardFocus else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         },
     )
 }
+
+/**
+ * Requests focus, retrying on the next frames while the target is not attached
+ * yet (the player's root is laid out after the effect that asks first starts).
+ */
+private suspend fun FocusRequester.requestFocusSoon() {
+    repeat(FOCUS_ATTEMPTS) {
+        if (requestFocus()) return
+        withFrameNanos { }
+    }
+}
+
+private const val FOCUS_ATTEMPTS: Int = 10

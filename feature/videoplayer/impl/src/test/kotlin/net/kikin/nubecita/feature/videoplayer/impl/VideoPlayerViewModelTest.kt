@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.kikin.nubecita.core.analytics.NoOpAnalyticsClient
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.posts.PostRepository
@@ -471,6 +472,178 @@ internal class VideoPlayerViewModelTest {
             runCurrent()
 
             verify { holder.seekTo(0L) }
+        }
+
+    @Test
+    fun mediaKeyToggle_whenPlaying_pausesLikeThePauseButton_andShowsChrome() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            isPlayingFlow.value = true
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // hide the controls
+            runCurrent()
+            assertEquals(false, vm.uiState.value.chromeVisible)
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.TogglePlayPause))
+            runCurrent()
+
+            verify { holder.pause() }
+            assertEquals(true, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
+    fun mediaKeyPlay_whenPaused_plays_andWhenPlaying_onlyShowsChrome() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            isPlayingFlow.value = false
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Play))
+            runCurrent()
+            verify(exactly = 2) { holder.play() } // once on init, once for the key
+
+            isPlayingFlow.value = true
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // hide the controls
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Play))
+            runCurrent()
+            verify(exactly = 2) { holder.play() }
+            verify(exactly = 0) { holder.pause() }
+            assertEquals(true, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
+    fun mediaKeyPause_whenPlaying_pauses_andWhenPaused_doesNotPlay() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            isPlayingFlow.value = true
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Pause))
+            runCurrent()
+            verify(exactly = 1) { holder.pause() }
+
+            isPlayingFlow.value = false
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Pause))
+            runCurrent()
+            verify(exactly = 1) { holder.pause() }
+            verify(exactly = 1) { holder.play() } // init only
+        }
+
+    @Test
+    fun mediaKeySeeks_useTheSkipButtonsStep() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            positionMsFlow.value = 60_000L
+            durationMsFlow.value = 200_000L
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.SeekForward))
+            runCurrent()
+            verify { holder.seekTo(70_000L) }
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.SeekBack))
+            runCurrent()
+            verify { holder.seekTo(50_000L) }
+        }
+
+    @Test
+    fun mediaKeyMute_togglesMute() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.ToggleMute))
+            runCurrent()
+
+            verify { holder.toggleMute() }
+            assertEquals(true, vm.uiState.value.isMuted)
+        }
+
+    @Test
+    fun mediaKey_beforeTheVideoIsReady_doesNothing() =
+        runTest {
+            stubFailure(IOException("disconnected"))
+            val vm = newVm()
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.TogglePlayPause))
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.SeekForward))
+            runCurrent()
+
+            verify(exactly = 0) { holder.play() }
+            verify(exactly = 0) { holder.pause() }
+            verify(exactly = 0) { holder.seekTo(any()) }
+        }
+
+    @Test
+    fun keyboardActivity_showsHiddenChrome_andRestartsTheFade() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // hide the controls
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.KeyboardActivity)
+            runCurrent()
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            advanceTimeBy(3_000L)
+            runCurrent()
+            assertEquals(false, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
+    fun chromeHoldingKeyboardFocus_doesNotFade_untilFocusLeaves() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = true))
+            advanceTimeBy(10_000L)
+            runCurrent()
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            // A key on a focused control (Space on the pause button) must not
+            // re-arm the fade either.
+            vm.handleEvent(VideoPlayerEvent.PlayPauseClicked)
+            advanceTimeBy(10_000L)
+            runCurrent()
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            vm.handleEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = false))
+            advanceTimeBy(3_000L)
+            runCurrent()
+            assertEquals(false, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
+    fun chromeKeyboardFocusLost_withoutHavingHeldIt_doesNotRearmTheFade() =
+        runTest {
+            // The content reports "no focus" when it first composes, possibly
+            // while the post is still resolving; that must not start the fade
+            // before the controls were ever shown with a ready video.
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            advanceTimeBy(2_000L)
+
+            vm.handleEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = false))
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            assertEquals(false, vm.uiState.value.chromeVisible)
         }
 
     @Test

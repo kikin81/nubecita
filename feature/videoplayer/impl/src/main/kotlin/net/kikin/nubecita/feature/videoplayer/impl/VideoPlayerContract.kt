@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.videoplayer.impl
 
 import androidx.compose.runtime.Immutable
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
@@ -101,6 +102,29 @@ internal sealed interface VideoPlayerEvent : UiEvent {
     ) : VideoPlayerEvent
 
     data object ToggleChrome : VideoPlayerEvent
+
+    /**
+     * A hardware playback key (Space, K, J, L, the arrows, M, the media keys).
+     * Drives the same code as the matching on-screen button and shows the
+     * controls, as a tap does.
+     */
+    data class MediaKey(
+        val action: MediaKeyAction,
+    ) : VideoPlayerEvent
+
+    /**
+     * Any other hardware key press (isChromeActivityKey): the keyboard's tap.
+     * Shows the controls and restarts their fade.
+     */
+    data object KeyboardActivity : VideoPlayerEvent
+
+    /**
+     * Whether one of the controls holds keyboard focus. While it does, the
+     * controls do not fade: fading would take the focused control away.
+     */
+    data class ChromeKeyboardFocusChanged(
+        val hasFocus: Boolean,
+    ) : VideoPlayerEvent
 
     data object BackClicked : VideoPlayerEvent
 

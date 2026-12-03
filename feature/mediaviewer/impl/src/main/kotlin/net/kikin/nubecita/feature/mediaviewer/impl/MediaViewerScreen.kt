@@ -90,6 +90,7 @@ import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
 import net.kikin.nubecita.core.analytics.ReviewTrigger
+import net.kikin.nubecita.core.common.input.isChromeActivityKey
 import net.kikin.nubecita.core.common.input.tabFocusDirection
 import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
 import net.kikin.nubecita.core.common.navigation.LocalGalleryStateSync

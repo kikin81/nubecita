@@ -16,6 +16,7 @@ import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.VideoFeedSeek
 import net.kikin.nubecita.core.analytics.VideoSeekOutcome
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
@@ -23,6 +24,7 @@ import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
 import net.kikin.nubecita.core.video.playback.DataSaverStatus
 import net.kikin.nubecita.core.video.playback.PlaylistPlaybackState
 import net.kikin.nubecita.core.video.playback.VerticalVideoPlaylistPlayer
@@ -136,6 +138,7 @@ class VideoFeedViewModel
                 is VideoFeedEvent.ActiveIndexChanged -> onActiveIndexChanged(event.index)
                 VideoFeedEvent.ToggleMute -> toggleMute()
                 VideoFeedEvent.TogglePlayPause -> togglePlayPause()
+                is VideoFeedEvent.MediaKey -> onMediaKey(event.action)
                 is VideoFeedEvent.DoubleTapLike -> doubleTapLike(event.post)
                 VideoFeedEvent.Retry -> loadFirstPage()
                 is VideoFeedEvent.AuthorTapped ->
@@ -380,6 +383,20 @@ class VideoFeedViewModel
                     ?.firstOrNull { it.post.id == post.id }
                     ?.post ?: post
             if (!current.viewer.isLikedByViewer) onLike(current)
+        }
+
+        private fun onMediaKey(action: MediaKeyAction) {
+            // No clip to drive while the feed loads or after it failed.
+            if (uiState.value.status !is VideoFeedStatus.Content) return
+            val isPaused = uiState.value.isPaused
+            when (action) {
+                MediaKeyAction.TogglePlayPause -> togglePlayPause()
+                MediaKeyAction.Play -> if (isPaused) togglePlayPause()
+                MediaKeyAction.Pause -> if (!isPaused) togglePlayPause()
+                MediaKeyAction.SeekBack -> pool.seekBy(-VIDEO_SKIP_INCREMENT_MS)
+                MediaKeyAction.SeekForward -> pool.seekBy(VIDEO_SKIP_INCREMENT_MS)
+                MediaKeyAction.ToggleMute -> toggleMute()
+            }
         }
 
         private fun togglePlayPause() {

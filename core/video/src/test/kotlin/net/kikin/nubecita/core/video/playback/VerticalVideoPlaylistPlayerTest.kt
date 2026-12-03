@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.video.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -225,6 +226,42 @@ class VerticalVideoPlaylistPlayerTest {
 
             pool.setPaused(false)
             verify(atLeast = 2) { active.play() } // once on settle, once on resume
+        }
+
+    @Test
+    fun seekBy_movesTheActivePlayer_clampedToTheClip() =
+        runTest {
+            val pool = pool()
+            pool.bind(sources(2), startIndex = 0)
+            val active = created.first()
+            every { active.duration } returns 15_000L
+
+            every { active.currentPosition } returns 4_000L
+            pool.seekBy(10_000L)
+            verify { active.seekTo(14_000L) }
+
+            every { active.currentPosition } returns 8_000L
+            pool.seekBy(10_000L)
+            verify { active.seekTo(15_000L) }
+
+            every { active.currentPosition } returns 6_000L
+            pool.seekBy(-10_000L)
+            verify { active.seekTo(0L) }
+            verify(exactly = 0) { created[1].seekTo(any<Long>()) } // the prewarm is untouched
+        }
+
+    @Test
+    fun seekBy_beforeTheDurationIsKnown_onlyClampsAtZero() =
+        runTest {
+            val pool = pool()
+            pool.bind(sources(1), startIndex = 0)
+            val active = created.first()
+            every { active.duration } returns C.TIME_UNSET
+            every { active.currentPosition } returns 2_000L
+
+            pool.seekBy(10_000L)
+
+            verify { active.seekTo(12_000L) }
         }
 
     @Test

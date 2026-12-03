@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.videos.impl
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.ImmutableList
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
@@ -59,6 +60,15 @@ sealed interface VideoFeedEvent : UiEvent {
 
     /** The page was single-tapped — toggle playback of the active clip. */
     data object TogglePlayPause : VideoFeedEvent
+
+    /**
+     * A hardware playback key (Space, K, J, L, the arrows, M, the media keys)
+     * for the active clip: play / pause as a tap does, seek by the fullscreen
+     * player's skip step, mute as the mute button does.
+     */
+    data class MediaKey(
+        val action: MediaKeyAction,
+    ) : VideoFeedEvent
 
     /**
      * The page was double-tapped. Always an affirmative like, never a toggle: a
