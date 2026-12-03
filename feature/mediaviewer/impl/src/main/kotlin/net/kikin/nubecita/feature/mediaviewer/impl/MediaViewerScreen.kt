@@ -83,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
@@ -745,8 +746,18 @@ private fun LoadedState(
                 // wheel shortcut wants Alt; Ctrl is what desktop users reach
                 // for. Consumed, so the pager never sees it. A plain wheel and
                 // every touch gesture pass straight through.
+                val zoomSteps = remember(zoomableState) { Channel<ZoomStep>(Channel.UNLIMITED) }
+                LaunchedEffect(zoomSteps) {
+                    applyZoomSteps(zoomSteps) { factor, centroid ->
+                        zoomableState.zoomableState.zoomBy(
+                            zoomFactor = factor,
+                            centroid = centroid,
+                            animationSpec = SnapSpec(),
+                        )
+                    }
+                }
                 val wheelZoom =
-                    Modifier.pointerInput(zoomableState) {
+                    Modifier.pointerInput(zoomSteps) {
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -759,13 +770,7 @@ private fun LoadedState(
                                         isCtrlPressed = event.keyboardModifiers.isCtrlPressed,
                                     ) ?: continue
                                 changes.forEach { it.consume() }
-                                scope.launch {
-                                    zoomableState.zoomableState.zoomBy(
-                                        zoomFactor = factor,
-                                        centroid = pointer.position,
-                                        animationSpec = SnapSpec(),
-                                    )
-                                }
+                                zoomSteps.trySend(ZoomStep(factor, pointer.position))
                             }
                         }
                     }
