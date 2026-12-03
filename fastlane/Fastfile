@@ -62,6 +62,20 @@ MARKETING_SOURCE_LOCALE = "en-US"
 MARKETING_LOCALIZED = %w[es-419 pt-BR].freeze
 MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 
+# Foldable store screenshot sets (`screenshots_foldable`). Play's API has no
+# foldable image type (supply's SCREENSHOT_TYPES has none either), so these are
+# never uploaded by a lane: they land in images/foldableScreenshots/<set>/,
+# one directory below the *Screenshots buckets that supply and
+# nubecita_stage_marketing_screenshots read, and are uploaded by hand in Play
+# Console (docs/adaptive-testing.md, "Store screenshots"). Each set names the
+# only AVD it may run on, the fold state, the display size the captures must
+# have, and the framing canvas + screenshot width for compose_tablet.sh.
+FOLDABLE_SCREENSHOT_SETS = {
+  "1x1-unfolded" => { avd: "Nubecita_Bench_Fold_1x1", folded: false, size: "2106x2106", canvas: "2400x2780", shot_width: 2040 },
+  "4x3-unfolded" => { avd: "Nubecita_Bench_Fold_4x3", folded: false, size: "2688x2016", canvas: "2560x2390", shot_width: 2200 },
+  "10x16-folded" => { avd: "Nubecita_Bench_Fold_4x3", folded: true, size: "1260x2016", canvas: "1560x2660", shot_width: 1200 },
+}.freeze
+
 # Resolve fastlane/metadata/android robustly. Plain Ruby in a lane body runs
 # with CWD = the fastlane/ dir, while fastlane ACTIONS (gradle, frameit, …)
 # chdir to the project root — so a single relative path can't serve both.
@@ -229,6 +243,24 @@ def nubecita_stage_wear_screenshots(dest_metadata, locale: "en-US")
   FileUtils.mkdir_p(dest_dir)
   FileUtils.cp(shots, dest_dir)
   shots.size
+end
+
+# Move the captures screengrab just pulled (timestamped, e.g.
+# 01_feed_1780383507366.png) out of en-US/images/phoneScreenshots — where
+# screengrab puts every capture whatever the device — into [dest], stripping
+# the timestamp. The committed phone *_framed.jpg and title.strings there are
+# untouched. Returns the moved paths.
+def nubecita_relocate_timestamped_captures(dest)
+  phone = File.join(nubecita_metadata_android_dir, "en-US", "images", "phoneScreenshots")
+  FileUtils.mkdir_p(dest)
+  Dir.glob(File.join(phone, "*.png")).sort.filter_map do |f|
+    name = File.basename(f)
+    next if name.include?("_framed")
+    next unless name =~ /_\d{6,}\.png\z/ # only the just-captured, timestamped shots
+    target = File.join(dest, name.sub(/_\d{6,}(\.png)\z/, '\1'))
+    FileUtils.mv(f, target)
+    target
+  end
 end
 
 platform :android do
@@ -605,6 +637,27 @@ platform :android do
     # AVD). A plain uninstall/reinstall does NOT fix it. Cold-boot the AVD with a
     # data wipe first, then re-run:
     #   $ANDROID_HOME/emulator/emulator -avd Pixel_Tablet -no-snapshot -wipe-data
+    capture_large_screen_marketing_journey(device: serial)
+
+    # screengrab routes every capture to phoneScreenshots regardless of device;
+    # relocate the freshly-captured (timestamped) tablet shots into the tenInch
+    # bucket, stripping the timestamp so the composite + titles line up.
+    base = nubecita_metadata_android_dir
+    ten = File.join(base, "en-US", "images", "tenInchScreenshots")
+    nubecita_relocate_timestamped_captures(ten)
+
+    # Backdrop + headline (no bezel) via ImageMagick — frameit has no modern
+    # tablet frame. Script lives next to the brand assets.
+    script = File.expand_path("../../frameit_assets/compose_tablet.sh", base)
+    sh("bash #{script.shellescape} en-US")
+  end
+
+  # Build the bench APKs and run MarketingScreenshotJourney on ONE device, for
+  # the large-screen sets (tablet, foldables). The captures land in
+  # en-US/images/phoneScreenshots with a timestamp suffix; the calling lane
+  # relocates them with nubecita_relocate_timestamped_captures.
+  private_lane :capture_large_screen_marketing_journey do |options|
+    serial = options[:device] || UI.user_error!("Pass device:<adb serial>.")
     gradle(task: ":app:assembleBenchDebug")
     gradle(task: ":app:assembleBenchDebugAndroidTest")
 
@@ -624,31 +677,104 @@ platform :android do
       use_tests_in_classes: ["net.kikin.nubecita.screenshots.MarketingScreenshotJourney"],
       test_instrumentation_runner: "net.kikin.nubecita.core.testing.android.HiltTestRunner",
       locales: ["en-US"],
-      # Don't wipe the phone bucket — tablet captures are relocated below.
+      # Don't wipe the phone bucket — large-screen captures are relocated by
+      # the caller.
       clear_previous_screenshots: false,
       reinstall_app: true,
       exit_on_test_failure: false,
       specific_device: serial,
     )
+  end
 
-    # screengrab routes every capture to phoneScreenshots regardless of device;
-    # relocate the freshly-captured (timestamped) tablet shots into the tenInch
-    # bucket, stripping the timestamp so the composite + titles line up.
-    base = nubecita_metadata_android_dir
-    phone = File.join(base, "en-US", "images", "phoneScreenshots")
-    ten = File.join(base, "en-US", "images", "tenInchScreenshots")
-    FileUtils.mkdir_p(ten)
-    Dir.glob(File.join(phone, "*.png")).each do |f|
-      name = File.basename(f)
-      next if name.include?("_framed")
-      next unless name =~ /_\d{6,}\.png\z/ # only the just-captured, timestamped tablet shots
-      FileUtils.mv(f, File.join(ten, name.sub(/_\d{6,}(\.png)\z/, '\1')))
+  desc "Capture + backdrop-frame ONE foldable store screenshot set (no upload)."
+  desc "device:<adb serial> set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>. The serial must be"
+  desc "the set's bench AVD. Output: images/foldableScreenshots/<set>/ in every marketing locale."
+  lane :screenshots_foldable do |options|
+    serial = options[:device] || UI.user_error!("Pass device:<adb serial> for a bench foldable AVD.")
+    set_name = options[:set].to_s
+    spec = FOLDABLE_SCREENSHOT_SETS[set_name] ||
+           UI.user_error!("Pass set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
+    dev = serial.shellescape
+    adb = ->(cmd) { sh("adb -s #{dev} #{cmd}", log: false).to_s.strip }
+
+    # Serials are reused across boots, and screengrab reinstalls the app on the
+    # serial it is given: refuse anything that is not the set's bench AVD.
+    avd = adb.call("emu avd name").lines.first.to_s.strip
+    UI.user_error!("#{serial} is '#{avd}', not #{spec[:avd]}; refusing to capture.") unless avd == spec[:avd]
+
+    scales = %w[window_animation_scale transition_animation_scale animator_duration_scale]
+    saved_scales = scales.to_h { |k| [k, adb.call("shell settings get global #{k}")] }
+    saved_demo = adb.call("shell settings get global sysui_demo_allowed")
+    demo = ->(cmd, extras = "") { adb.call("shell am broadcast -a com.android.systemui.demo -e command #{cmd} #{extras}") }
+    begin
+      adb.call(spec[:folded] ? "emu fold" : "emu unfold")
+      sleep(4)
+      adb.call("shell input keyevent KEYCODE_WAKEUP")
+      adb.call("shell wm dismiss-keyguard")
+      size = adb.call("shell wm size")[/Physical size: (\d+x\d+)/, 1]
+      UI.user_error!("#{spec[:avd]} reports #{size}, expected #{spec[:size]} for #{set_name}.") unless size == spec[:size]
+
+      # A fixed, quiet status bar (SystemUI demo mode), as on a marketing device.
+      adb.call("shell settings put global sysui_demo_allowed 1")
+      demo.call("enter")
+      demo.call("clock", "-e hhmm 0930")
+      demo.call("notifications", "-e visible false")
+      demo.call("battery", "-e level 100 -e plugged false")
+      demo.call("network", "-e wifi show -e level 4 -e fully true")
+      demo.call("network", "-e mobile hide")
+
+      dest = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "foldableScreenshots", set_name)
+      FileUtils.mkdir_p(dest)
+      Dir.glob(File.join(dest, "*.{png,jpg}")).each { |f| File.delete(f) }
+      capture_large_screen_marketing_journey(device: serial)
+      shots = nubecita_relocate_timestamped_captures(dest)
+      UI.user_error!("No captures for #{set_name}; see the screengrab output above.") if shots.empty?
+      wrong = shots.reject { |f| sh("identify -format %wx%h #{f.shellescape}", log: false).strip == spec[:size] }
+      UI.user_error!("Captured at the wrong size (expected #{spec[:size]}): #{wrong.join(', ')}") unless wrong.empty?
+      UI.success("Captured #{shots.size} #{set_name} screenshot(s) on #{spec[:avd]}.")
+      # The journey runs with exit_on_test_failure:false, so a failed screen is
+      # simply absent: name it rather than let a short set pass unnoticed.
+      titles = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "phoneScreenshots", "title.strings")
+      expected = File.readlines(titles).map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact
+      missing = expected - shots.map { |f| File.basename(f, ".png") }
+      UI.important("#{set_name} is missing #{missing.join(', ')}; see the journey failures above.") unless missing.empty?
+    ensure
+      demo.call("exit")
+      adb.call("shell settings put global sysui_demo_allowed #{saved_demo == 'null' ? 0 : saved_demo.shellescape}")
+      saved_scales.each do |k, v|
+        adb.call(v == "null" ? "shell settings delete global #{k}" : "shell settings put global #{k} #{v.shellescape}")
+      end
+      # Leave the foldable unfolded, the state the bench journeys expect.
+      adb.call("emu unfold") if spec[:folded]
     end
 
-    # Backdrop + headline (no bezel) via ImageMagick — frameit has no modern
-    # tablet frame. Script lives next to the brand assets.
+    frame_foldable_screenshots(set: set_name)
+  end
+
+  desc "Frame + localize ONE captured foldable set (en-US raw captures → every marketing locale)."
+  desc "set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>. No device needed; nothing is uploaded."
+  lane :frame_foldable_screenshots do |options|
+    set_name = options[:set].to_s
+    spec = FOLDABLE_SCREENSHOT_SETS[set_name] ||
+           UI.user_error!("Pass set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
+    base = nubecita_metadata_android_dir
+    bucket = File.join("foldableScreenshots", set_name)
+    src = File.join(base, MARKETING_SOURCE_LOCALE, "images", bucket)
+    raw = Dir.glob(File.join(src, "[0-9]*.png")).reject { |f| f.include?("_framed") }.sort
+    UI.user_error!("No raw captures in #{src}. Run `screenshots_foldable` first.") if raw.empty?
     script = File.expand_path("../../frameit_assets/compose_tablet.sh", base)
-    sh("bash #{script.shellescape} en-US")
+
+    MARKETING_LOCALES.each do |loc|
+      dst = File.join(base, loc, "images", bucket)
+      unless loc == MARKETING_SOURCE_LOCALE
+        # Reuse the en-US captures (as localize_marketing_screenshots does);
+        # only the title band is localized.
+        FileUtils.mkdir_p(dst)
+        Dir.glob(File.join(dst, "*.{png,jpg}")).each { |f| File.delete(f) }
+        FileUtils.cp(raw, dst)
+      end
+      sh("bash #{script.shellescape} #{loc.shellescape} #{bucket.shellescape} #{spec[:canvas]} #{spec[:shot_width]}")
+    end
   end
 
   desc "Capture the Wear OS Play Store screenshots from the Wear bench flavor."
