@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -22,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
-import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -58,14 +56,11 @@ fun PostOverflowSheet(
     // One selection per open sheet: rows stay tappable during the hide
     // animation, and a second tap must not dispatch a second action.
     var selected by remember { mutableStateOf(false) }
-    ModalBottomSheet(
+    NubecitaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier.testTag(POST_OVERFLOW_SHEET_TAG),
     ) {
-        // The sheet is its own window, which swallows Esc; send it to the
-        // sheet's back handler so Esc closes the sheet as Back does.
-        EscapeKeyGoesBack()
         PostOverflowGroupsContent(
             groups = groups,
             handle = post.author.handle,

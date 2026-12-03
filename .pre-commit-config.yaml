@@ -100,6 +100,16 @@ repos:
         files: '\.kt$'
         pass_filenames: false
 
+      - id: brand-modal-bottom-sheet
+        name: brand modal bottom sheet (no raw ModalBottomSheet)
+        # Every sheet goes through NubecitaModalBottomSheet, which lets a
+        # hardware Esc close it (a raw sheet's window swallows Esc). Pure shell;
+        # scans the whole src/main tree itself.
+        entry: ./scripts/check_modal_bottom_sheets.sh
+        language: system
+        files: '\.kt$'
+        pass_filenames: false
+
       - id: runcatching-cancellation
         name: no bare runCatching inside a suspend fun
         # runCatching catches Throwable, which includes CancellationException,

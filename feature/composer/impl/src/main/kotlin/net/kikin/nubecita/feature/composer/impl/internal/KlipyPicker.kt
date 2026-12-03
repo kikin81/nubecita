@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
@@ -22,12 +21,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import net.kikin.nubecita.data.models.KlipyMediaUi
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.feature.composer.impl.KlipyPickerViewModel
 import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEffect
 import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEvent
 
 /**
- * Adaptive KLIPY picker. Full-screen → [ModalBottomSheet]; [inContainer] (see
+ * Adaptive KLIPY picker. Full-screen → [NubecitaModalBottomSheet]; [inContainer] (see
  * [composerInContainer]) → [Popup] over an M3 [Surface] card — the same branch as
  * [AudiencePicker] / [LanguagePicker], avoiding the double-scrim when the
  * composer is itself a Compose `Dialog`.
@@ -87,7 +87,7 @@ internal fun KlipyPicker(
     if (!inContainer) {
         val sheetState =
             rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-        ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
+        NubecitaModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
             content()
         }
     } else {

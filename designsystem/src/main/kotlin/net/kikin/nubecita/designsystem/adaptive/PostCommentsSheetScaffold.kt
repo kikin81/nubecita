@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -43,7 +42,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
-import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 
 /**
  * Default dimensions and constants for [PostCommentsSheetScaffold].
@@ -156,7 +155,7 @@ fun PostCommentsSheetScaffold(
                         }
                     }
                 } else {
-                    ModalBottomSheet(
+                    NubecitaModalBottomSheet(
                         onDismissRequest = onDismiss,
                         sheetState = sheetState,
                         shape = PostCommentsSheetScaffoldDefaults.BottomSheetShape,
@@ -175,8 +174,6 @@ fun PostCommentsSheetScaffold(
                         // leg (nubecita-09n0).
                         modifier = Modifier.semantics { testTagsAsResourceId = true },
                     ) {
-                        // Own window, which swallows Esc: route it to the sheet's back handler.
-                        EscapeKeyGoesBack()
                         // The sheet measures this content at its FULL height and
                         // slides it down, so at any partial expansion the bottom
                         // of the content is off-screen by exactly the sheet's

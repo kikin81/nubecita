@@ -1,7 +1,6 @@
 package net.kikin.nubecita.feature.moderation.impl.di
 
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +17,7 @@ import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.adaptiveDialog
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.feature.moderation.api.Block
 import net.kikin.nubecita.feature.moderation.api.BlockedAccounts
 import net.kikin.nubecita.feature.moderation.api.Report
@@ -35,7 +35,7 @@ import net.kikin.nubecita.feature.moderation.impl.SafetyAndReportingScreen
  * registers the `Report` NavKey inside `MainShell`'s inner `NavDisplay`.
  *
  * The entry wraps [ReportDialogScreen] in a Material 3
- * [ModalBottomSheet]. Three dismissal paths converge on
+ * [NubecitaModalBottomSheet]. Three dismissal paths converge on
  * `LocalMainShellNavState.current.removeLast()`:
  *
  * 1. The user taps outside the sheet or drags it down — M3's
@@ -102,7 +102,7 @@ internal object ModerationNavigationModule {
                         }
                     }
 
-                ModalBottomSheet(
+                NubecitaModalBottomSheet(
                     onDismissRequest = dismiss,
                     sheetState = sheetState,
                 ) {
@@ -137,7 +137,7 @@ internal object ModerationNavigationModule {
                             Unit
                         }
                     }
-                ModalBottomSheet(
+                NubecitaModalBottomSheet(
                     onDismissRequest = dismiss,
                     sheetState = sheetState,
                 ) {

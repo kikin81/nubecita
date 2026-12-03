@@ -1,7 +1,6 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.kikin.nubecita.core.drafts.SavedDraft
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.feature.composer.impl.DraftsViewModel
 import net.kikin.nubecita.feature.composer.impl.state.DraftsEffect
 import net.kikin.nubecita.feature.composer.impl.state.DraftsEvent
@@ -93,7 +93,7 @@ internal fun DraftsPicker(
             showDeleteError = showDeleteError,
         )
     } else {
-        ModalBottomSheet(
+        NubecitaModalBottomSheet(
             onDismissRequest = onDismiss,
             modifier = modifier,
             // The sheet changes height while open: a row that asks is shorter,

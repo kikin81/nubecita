@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
@@ -22,11 +21,12 @@ import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.designsystem.component.NubecitaLanguagePicker
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
 
 /**
  * Adaptive wrapper around [NubecitaLanguagePicker]. Full-screen it
- * uses [ModalBottomSheet]; [inContainer] (see [composerInContainer]) it
+ * uses [NubecitaModalBottomSheet]; [inContainer] (see [composerInContainer]) it
  * uses [Popup] over an M3 [Surface] card — same branching pattern as
  * [ComposerDiscardDialog], sidestepping the double-scrim issue when
  * the composer is itself a Compose `Dialog`.
@@ -59,7 +59,7 @@ internal fun LanguagePicker(
     }
     if (!inContainer) {
         val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-        ModalBottomSheet(
+        NubecitaModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             modifier = modifier,

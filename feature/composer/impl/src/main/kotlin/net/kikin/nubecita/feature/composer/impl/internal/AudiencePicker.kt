@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
@@ -23,10 +22,11 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.ReplyAudience
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 
 /**
  * Adaptive wrapper around [AudiencePickerContent]. Full-screen it uses
- * [ModalBottomSheet]; [inContainer] (see [composerInContainer]) it uses [Popup]
+ * [NubecitaModalBottomSheet]; [inContainer] (see [composerInContainer]) it uses [Popup]
  * over an M3 [Surface] card — the same branching as [LanguagePicker] / [ComposerDiscardDialog],
  * sidestepping the double-scrim when the composer is itself a Compose `Dialog`.
  *
@@ -60,7 +60,7 @@ internal fun AudiencePicker(
                 SheetValue.Hidden,
                 setOf(SheetValue.Hidden, SheetValue.Expanded),
             )
-        ModalBottomSheet(
+        NubecitaModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             modifier = modifier,
