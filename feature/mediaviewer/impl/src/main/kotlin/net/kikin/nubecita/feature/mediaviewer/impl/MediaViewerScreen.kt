@@ -488,8 +488,15 @@ private fun LoadedState(
     }
 
     // A Tab that revealed the faded controls also moves focus, once they are
-    // composed: forward to Close, back to the last post action.
+    // composed: forward to Close, back to the last post action. Any run takes
+    // the pending move, so it cannot linger until a later (touch) reveal.
     LaunchedEffect(status.isChromeVisible) {
+        if (!status.isChromeVisible) {
+            // The controls left composition without reporting a focus change,
+            // so the hold flags would otherwise stay set.
+            isFocusInTopChrome = false
+            isFocusInDetails = false
+        }
         val direction = keyboardFocus.pendingMove ?: return@LaunchedEffect
         keyboardFocus.pendingMove = null
         if (status.isChromeVisible) keyboardFocus.focusChrome(direction)
@@ -504,14 +511,24 @@ private fun LoadedState(
                 // still closes the viewer in one press. Only a Tab that finds
                 // the controls hidden is held back until they are on screen.
                 .onPreviewKeyEvent { event ->
-                    if (!isChromeActivityKey(event.key, event.type)) return@onPreviewKeyEvent false
                     val wasHidden = !currentStatus.isChromeVisible
+                    val isActivity =
+                        isChromeActivityKey(
+                            key = event.key,
+                            type = event.type,
+                            isRepeat = event.nativeKeyEvent.repeatCount > 0,
+                            isChromeVisible = !wasHidden,
+                        )
+                    if (!isActivity) return@onPreviewKeyEvent false
                     currentOnKeyboardActivity()
                     val tabDirection = event.tabFocusDirection()
                     if (wasHidden && tabDirection != null) {
                         keyboardFocus.pendingMove = tabDirection
                         true
                     } else {
+                        // Visible controls: a move left over from an earlier
+                        // hidden-chrome Tab no longer applies.
+                        keyboardFocus.pendingMove = null
                         false
                     }
                 }.draggable(
@@ -530,8 +547,9 @@ private fun LoadedState(
         val chromeEnter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec())
         val chromeExit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
         // Focus order follows composition order: Close and the other top
-        // controls, then the post details, then the image. zIndex keeps both
-        // drawn (and hit-tested) above the pager, as when they came after it.
+        // controls, then the post details, then the image. zIndex restores the
+        // original draw (and hit-test) order: pager, then details, then the
+        // top controls, so the details' gradient never dims Close / ALT / save.
         AnimatedVisibility(
             visible = status.isChromeVisible,
             enter = chromeEnter,
@@ -540,7 +558,7 @@ private fun LoadedState(
                 Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .zIndex(1f)
+                    .zIndex(2f)
                     .onFocusChanged { isFocusInTopChrome = it.hasFocus },
         ) {
             OverlayChrome(

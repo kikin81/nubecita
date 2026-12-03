@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,8 +29,10 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
@@ -349,6 +352,15 @@ private fun Modifier.overlayClick(
     }
 
 /**
+ * Screenshot hook: true draws every overlay control's focus ring as if it held
+ * keyboard focus. A screenshot host renders a single frame with no focus owner
+ * and no input mode, so requesting focus in a fixture is not deterministic;
+ * this is. Never provided outside fixtures. Allowlisted in `.editorconfig`'s
+ * `compose_allowed_composition_locals`.
+ */
+internal val LocalOverlayFocusRingShown = staticCompositionLocalOf { false }
+
+/**
  * A ring drawn inside the control's [shape] while it holds keyboard focus.
  * The default indication's focus overlay is a faint tint that disappears on
  * the dark scrim, so a keyboard user could not see which control is focused.
@@ -377,7 +389,8 @@ private class OverlayFocusRingNode(
     var color: Color,
 ) : Modifier.Node(),
     FocusEventModifierNode,
-    DrawModifierNode {
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
     private var isFocused = false
 
     override fun onFocusEvent(focusState: FocusState) {
@@ -389,7 +402,7 @@ private class OverlayFocusRingNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (isFocused) {
+        if (isFocused || currentValueOf(LocalOverlayFocusRingShown)) {
             val stroke = FOCUS_RING_WIDTH.toPx()
             // Inset by half the stroke so the whole ring sits inside the clip.
             inset(stroke / 2) {

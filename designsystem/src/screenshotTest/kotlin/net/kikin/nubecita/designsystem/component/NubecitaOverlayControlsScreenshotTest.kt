@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -149,5 +150,26 @@ private fun OverlayControlsOverMidTonePreview() {
         IconButtonRow()
         StatButtonRow()
         PillRow()
+    }
+}
+
+/**
+ * The keyboard focus ring (nubecita-3aa1.9), on the dark backing the media
+ * viewer and video chrome use. Forced through [LocalOverlayFocusRingShown]:
+ * the screenshot host has no focus owner, so a focus request is not
+ * deterministic there.
+ */
+@PreviewTest
+@Preview(name = "overlay controls — focused, over black")
+@Composable
+private fun OverlayControlsFocusedOverBlackPreview() {
+    OverBackdrop(Color.Black) {
+        CompositionLocalProvider(LocalOverlayFocusRingShown provides true) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconButtonRow()
+                StatButtonRow()
+                PillRow()
+            }
+        }
     }
 }

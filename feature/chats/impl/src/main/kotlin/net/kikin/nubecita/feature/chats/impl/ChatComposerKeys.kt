@@ -53,27 +53,50 @@ internal fun chatComposerKeyAction(
     }
 
 /**
- * Compose adapter for [chatComposerKeyAction]: any held Shift/Ctrl/Alt/Meta
- * passes through, and an auto-repeated key-down (`repeatCount > 0`) never
- * sends, so holding Enter sends once. Tab and Shift+Tab move focus out of the
- * field (the shared [tabFocusDirection] decision), so the Send button and the
- * thread are reachable from the keyboard.
+ * The whole key decision for the chat composer, from plain values: Tab and
+ * Shift+Tab move focus out of the field (the shared [tabFocusDirection]
+ * decision, ahead of everything else, so a held Tab keeps moving instead of
+ * typing tabs); otherwise an auto-repeated key-down (`repeatCount > 0`) never
+ * sends, so holding Enter sends once; otherwise [chatComposerKeyAction] with
+ * any held Shift/Ctrl/Alt/Meta counting as a modifier.
  */
-internal fun chatComposerKeyActionFor(
-    event: KeyEvent,
+internal fun chatComposerKeyActionOf(
+    key: Key,
+    type: KeyEventType,
+    isShiftPressed: Boolean,
+    isOtherModifierPressed: Boolean,
+    repeatCount: Int,
     isSendEnabled: Boolean,
     isComposing: Boolean,
 ): ChatComposerKeyAction {
-    event.tabFocusDirection()?.let { return ChatComposerKeyAction.MoveFocus(it) }
-    return if (event.nativeKeyEvent.repeatCount > 0) {
+    tabFocusDirection(key, type, isShiftPressed, isOtherModifierPressed)?.let {
+        return ChatComposerKeyAction.MoveFocus(it)
+    }
+    return if (repeatCount > 0) {
         ChatComposerKeyAction.PassThrough
     } else {
         chatComposerKeyAction(
-            key = event.key,
-            type = event.type,
-            isShiftPressed = event.isShiftPressed || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
+            key = key,
+            type = type,
+            isShiftPressed = isShiftPressed || isOtherModifierPressed,
             isSendEnabled = isSendEnabled,
             isComposing = isComposing,
         )
     }
 }
+
+/** Compose adapter for [chatComposerKeyActionOf]: only extracts the event's values. */
+internal fun chatComposerKeyActionFor(
+    event: KeyEvent,
+    isSendEnabled: Boolean,
+    isComposing: Boolean,
+): ChatComposerKeyAction =
+    chatComposerKeyActionOf(
+        key = event.key,
+        type = event.type,
+        isShiftPressed = event.isShiftPressed,
+        isOtherModifierPressed = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
+        repeatCount = event.nativeKeyEvent.repeatCount,
+        isSendEnabled = isSendEnabled,
+        isComposing = isComposing,
+    )

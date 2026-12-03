@@ -50,16 +50,28 @@ class MediaViewerKeysTest {
         assertNull(page(Key.DirectionDown))
     }
 
+    private fun activity(
+        key: Key,
+        type: androidx.compose.ui.input.key.KeyEventType = KeyDown,
+        isRepeat: Boolean = false,
+        isChromeVisible: Boolean = true,
+    ) = isChromeActivityKey(key, type, isRepeat, isChromeVisible)
+
     @Test fun `a key press is chrome activity`() {
-        assertTrue(isChromeActivityKey(Key.Tab, KeyDown))
-        assertTrue(isChromeActivityKey(Key.DirectionRight, KeyDown))
-        assertTrue(isChromeActivityKey(Key.A, KeyDown))
+        assertTrue(activity(Key.Tab))
+        assertTrue(activity(Key.DirectionRight))
+        assertTrue(activity(Key.A))
     }
 
-    @Test fun `key up is not chrome activity`() = assertFalse(isChromeActivityKey(Key.Tab, KeyUp))
+    @Test fun `key up is not chrome activity`() = assertFalse(activity(Key.Tab, type = KeyUp))
 
     @Test fun `esc and back close the viewer instead of showing the chrome`() {
-        assertFalse(isChromeActivityKey(Key.Escape, KeyDown))
-        assertFalse(isChromeActivityKey(Key.Back, KeyDown))
+        assertFalse(activity(Key.Escape))
+        assertFalse(activity(Key.Back))
+        assertFalse(activity(Key.Escape, isChromeVisible = false))
     }
+
+    @Test fun `auto repeat with the chrome up is not activity`() = assertFalse(activity(Key.DirectionRight, isRepeat = true))
+
+    @Test fun `auto repeat with the chrome hidden still shows it`() = assertTrue(activity(Key.DirectionRight, isRepeat = true, isChromeVisible = false))
 }

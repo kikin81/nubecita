@@ -35,9 +35,17 @@ internal fun arrowKeyPage(
  * Whether a hardware key event counts as activity on the viewer's controls,
  * the keyboard's equivalent of a tap: shows them if hidden and restarts their
  * fade. Esc and Back are left out; they close the viewer, and showing the
- * controls on the way out would only flash them.
+ * controls on the way out would only flash them. An auto-repeat counts only
+ * while the controls are hidden: holding an arrow to pan would otherwise
+ * restart the fade (and recompose the viewer) about 30 times a second.
  */
 internal fun isChromeActivityKey(
     key: Key,
     type: KeyEventType,
-): Boolean = type == KeyEventType.KeyDown && key != Key.Escape && key != Key.Back
+    isRepeat: Boolean,
+    isChromeVisible: Boolean,
+): Boolean =
+    type == KeyEventType.KeyDown &&
+        key != Key.Escape &&
+        key != Key.Back &&
+        !(isRepeat && isChromeVisible)
