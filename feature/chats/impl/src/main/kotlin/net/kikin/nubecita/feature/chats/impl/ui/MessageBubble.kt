@@ -466,6 +466,7 @@ private fun MessageTextBubble(
                         // under the 4.5:1 AA floor. The underline carries the
                         // affordance instead.
                         linkColor = contentColor,
+                        containerColor = containerColor,
                         onFacetTap = onFacetTap,
                     ),
                 style = MaterialTheme.typography.bodyLarge,

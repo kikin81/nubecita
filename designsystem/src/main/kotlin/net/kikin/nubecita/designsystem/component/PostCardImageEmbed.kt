@@ -1,6 +1,8 @@
 package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,6 +16,7 @@ import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.CarouselState
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -140,7 +143,14 @@ private fun SingleImage(
             covered = covered,
         )
     val sharedBoundsModifier = sharedImageModifier(postUri = postUri, index = 0)
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val interactionSource = remember { MutableInteractionSource() }
+    val clickModifier =
+        if (onClick != null) Modifier.clickable(interactionSource, ripple(), onClick = onClick) else Modifier
+    // Keyboard focus ring, outside the image: inside it, no single colour reads against
+    // every photo, and the ripple's focus layer alone is invisible on one. Ahead of the
+    // clip so it is not cut off; the ripple stays inside the rounded corners.
+    val focusRing =
+        if (onClick != null) Modifier.indication(interactionSource, rememberFocusRing(IMAGE_SHAPE, FixtureFocus.Image, outset = OutsideFocusRingOutset)) else Modifier
 
     NubecitaAsyncImage(
         model = imageRequest,
@@ -149,6 +159,7 @@ private fun SingleImage(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(image.displayedAspectRatio())
+                .then(focusRing)
                 .clip(IMAGE_SHAPE)
                 .then(sharedBoundsModifier)
                 .then(clickModifier),
@@ -219,8 +230,14 @@ private fun MultiImageCarousel(
             itemSpacing = EMBED_GAP,
         ) { index ->
             val image = items[index]
+            val interactionSource = remember { MutableInteractionSource() }
             val clickModifier =
-                if (onImageClick != null) Modifier.clickable { onImageClick(index) } else Modifier
+                if (onImageClick != null) Modifier.clickable(interactionSource, ripple()) { onImageClick(index) } else Modifier
+            // As SingleImage, but inside the mask: an item's layout box is wider than the
+            // slice a masked item shows, so a ring outside the mask would outline space
+            // that belongs to its neighbours.
+            val focusRing =
+                if (onImageClick != null) Modifier.indication(interactionSource, rememberFocusRing(IMAGE_SHAPE, FixtureFocus.Image)) else Modifier
             val imageRequest =
                 rememberPostImageRequest(
                     url = image.carouselSlideUrl,
@@ -236,7 +253,8 @@ private fun MultiImageCarousel(
                         .fillMaxSize()
                         .maskClip(IMAGE_SHAPE)
                         .then(sharedBoundsModifier)
-                        .then(clickModifier),
+                        .then(clickModifier)
+                        .then(focusRing),
             ) {
                 NubecitaAsyncImage(
                     model = imageRequest,

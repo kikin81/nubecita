@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -20,6 +21,8 @@ import io.github.kikin81.atproto.runtime.Uri
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.component.FixtureFocus
+import net.kikin.nubecita.designsystem.component.LocalFocusShownInFixture
 import net.kikin.nubecita.feature.chats.impl.MessageSendStatus
 import net.kikin.nubecita.feature.chats.impl.MessageUi
 import net.kikin.nubecita.feature.chats.impl.ReactionUi
@@ -100,6 +103,41 @@ private fun LinkIncoming() {
                     runIndex = 0,
                     runCount = 1,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * A link holding keyboard focus, in both bubble colours: the bubble's own two colours
+ * swapped, so the span reads as clearly as the message around it. Forced through
+ * [LocalFocusShownInFixture], since the screenshot host has no focus owner.
+ */
+@PreviewTest
+@Preview(name = "bubble-link-focused-light", showBackground = true)
+@Preview(name = "bubble-link-focused-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LinkFocused() {
+    NubecitaTheme(dynamicColor = false) {
+        Surface {
+            CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.Link) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    MessageBubble(
+                        mu(isOutgoing = false, text = LINK_TEXT, facets = persistentListOf(linkFacet())),
+                        runIndex = 0,
+                        runCount = 1,
+                    )
+                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                        MessageBubble(
+                            mu(isOutgoing = true, text = LINK_TEXT, facets = persistentListOf(linkFacet())),
+                            runIndex = 0,
+                            runCount = 1,
+                        )
+                    }
+                }
             }
         }
     }

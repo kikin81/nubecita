@@ -1,6 +1,8 @@
 package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalToggleButton
@@ -17,6 +20,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -175,9 +179,16 @@ private fun FocusHeader(
     callbacks: PostCallbacks,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Avatar + both identity lines open the author's profile, as in PostCard.
+        // Avatar + both identity lines open the author's profile, as in PostCard,
+        // with the same keyboard focus ring as PostCard's author line, drawn just
+        // outside the row so it clears the avatar and the text.
+        val headerInteraction = remember { MutableInteractionSource() }
         Row(
-            modifier = Modifier.weight(1f).clickable { callbacks.onAuthorTap(post.author) },
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .clickable(headerInteraction, ripple()) { callbacks.onAuthorTap(post.author) }
+                    .indication(headerInteraction, rememberFocusRing(FocusHeaderRingShape, FixtureFocus.FocusHeader, outset = OutsideFocusRingOutset)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -236,6 +247,10 @@ private fun FocusHeader(
         }
     }
 }
+
+// The header row runs edge to edge with the avatar and text, so its focus ring
+// sits just outside it, like PostCard's author line.
+private val FocusHeaderRingShape = RoundedCornerShape(12.dp)
 
 @Composable
 private fun FocusTimestamp(
