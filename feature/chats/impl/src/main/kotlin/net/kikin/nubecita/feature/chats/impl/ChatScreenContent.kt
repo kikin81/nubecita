@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -349,7 +350,23 @@ private fun ChatComposerRow(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .onFocusChanged { if (it.isFocused) onFocus() },
+                        .onFocusChanged { if (it.isFocused) onFocus() }
+                        // Hardware keyboard: Enter sends, Shift+Enter falls through to a newline.
+                        // `composition` is read at event time so typing does not recompose the row.
+                        .onPreviewKeyEvent { event ->
+                            val action =
+                                chatComposerKeyActionFor(
+                                    event = event,
+                                    isSendEnabled = isSendEnabled,
+                                    isComposing = textFieldState.composition != null,
+                                )
+                            if (action == ChatComposerKeyAction.Send) {
+                                onSend()
+                                true
+                            } else {
+                                false
+                            }
+                        },
                 placeholder = { Text(text = stringResource(R.string.chat_composer_placeholder)) },
                 onKeyboardAction = { if (isSendEnabled) onSend() },
             )
