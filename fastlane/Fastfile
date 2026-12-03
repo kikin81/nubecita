@@ -1,6 +1,7 @@
 require "fileutils"
 require "shellwords"
 require "tmpdir"
+require_relative "screenshots_preview"
 
 # fastlane regenerates fastlane/README.md on every run by default, which
 # clobbers the hand-written invocation / auth / env-var docs we maintain
@@ -62,19 +63,102 @@ MARKETING_SOURCE_LOCALE = "en-US"
 MARKETING_LOCALIZED = %w[es-419 pt-BR].freeze
 MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 
-# Foldable store screenshot sets (`screenshots_foldable`). Play's API has no
-# foldable image type (supply's SCREENSHOT_TYPES has none either), so these are
-# never uploaded by a lane: they land in images/foldableScreenshots/<set>/,
-# one directory below the *Screenshots buckets that supply and
-# nubecita_stage_marketing_screenshots read, and are uploaded by hand in Play
-# Console (docs/adaptive-testing.md, "Store screenshots"). Each set names the
-# only AVD it may run on, the fold state, the display size the captures must
-# have, and the framing canvas + screenshot width for compose_tablet.sh.
-FOLDABLE_SCREENSHOT_SETS = {
-  "1x1-unfolded" => { avd: "Nubecita_Bench_Fold_1x1", folded: false, size: "2106x2106", canvas: "2400x2780", shot_width: 2040 },
-  "4x3-unfolded" => { avd: "Nubecita_Bench_Fold_4x3", folded: false, size: "2688x2016", canvas: "2560x2390", shot_width: 2200 },
-  "10x16-folded" => { avd: "Nubecita_Bench_Fold_4x3", folded: true, size: "1260x2016", canvas: "1560x2660", shot_width: 1200 },
+# Store screenshot sets for form factors Play's API has no image type for
+# (foldable, desktop, XR; supply's SCREENSHOT_TYPES has none either), captured
+# by `screenshots_store_set`. They are never uploaded by a lane: they land in
+# images/<bucket>/ and are uploaded by hand in Play Console
+# (docs/adaptive-testing.md, "Store screenshots"). Each set names:
+#   bucket      the directory under images/
+#   avd         the only AVD it may run on
+#   state       :unfolded / :folded (emu fold), :maximized (the app's desktop
+#               window toggled to maximized), :full_space (XR: the journey moves
+#               each launch to Full Space, where the navigation is an Orbiter)
+#   size        the `wm size` the device must report
+#   capture     the size the journey's captures must have (default: size)
+#   window      desktop: the bounds (WxH+X+Y) the maximized window must have
+#   skip        screens left out on this device, by journey method
+#   panel_check drop a capture whose store crop has no app panel at its
+#               centre (XR: a capture can show only the environment)
+# and how its store images are made, one of:
+#   canvas, shot_width  framed (foldables): compose_tablet.sh puts the capture
+#               on the backdrop under the localized headline, in every
+#               marketing locale (marketing images; Play's foldable section
+#               takes the raw captures, see FOLDABLE_STORE_SELECTION)
+#   store_crop  unframed (desktop, XR): the raw captures go to <bucket>/raw/
+#               and each store image is this WxH+X+Y crop of one, written to
+#               <bucket>/ for en-US only (no headline, so nothing to localize;
+#               Play shows the default language's images for the others)
+STORE_SCREENSHOT_SETS = {
+  "1x1-unfolded" => { bucket: "foldableScreenshots/1x1-unfolded", avd: "Nubecita_Bench_Fold_1x1", state: :unfolded, size: "2106x2106", canvas: "2400x2780", shot_width: 2040 },
+  "4x3-unfolded" => { bucket: "foldableScreenshots/4x3-unfolded", avd: "Nubecita_Bench_Fold_4x3", state: :unfolded, size: "2688x2016", canvas: "2560x2390", shot_width: 2200 },
+  "10x16-folded" => { bucket: "foldableScreenshots/10x16-folded", avd: "Nubecita_Bench_Fold_4x3", state: :folded, size: "1260x2016", canvas: "1560x2660", shot_width: 1200 },
+  # Play's Large screens section: 16:9. The maximized window is 2880 x 1680
+  # (below the 36 px status bar, above the 84 px taskbar), of which the top
+  # 72 px are its caption bar, leaving 2880 x 1608 of app. The store crop is
+  # the largest 16:9 box inside that: 2848 x 1602, which trims 16 px off each
+  # side and 3 px off the top and bottom of the app's content.
+  "desktop" => {
+    bucket: "desktopScreenshots", avd: "Nubecita_Bench_Desktop", state: :maximized, size: "2880x1800",
+    window: "2880x1680+0+36", store_crop: "2848x1602+16+111",
+  },
+  # Play's Android XR section: 8:5, at least 1920 x 1200. One box for every
+  # screen, around the panel, its grab bar and the Orbiter.
+  "xr" => {
+    bucket: "xrScreenshots", avd: "Nubecita_Bench_XR", state: :full_space, size: "2560x2558", capture: "2558x2558",
+    # The XR emulator cannot play video: a feed video aborts the app
+    # (app/src/journeysTest/xr_spatial_shell.journey.xml).
+    skip: { "04_video" => "a04Video" }, store_crop: "2320x1450+5+685", panel_check: true,
+  },
 }.freeze
+
+# Play's Foldables section takes 3 to 8 screenshots in one list, with at least
+# one 1:1 unfolded, one 4:3 unfolded landscape and one 10:16 folded portrait.
+# The raw captures of the three foldable sets have exactly those ratios (the
+# framed ones do not), so the store set is this selection of en-US raw
+# captures, copied to foldableScreenshots/store/ by `foldable_store_selection`:
+# store name => [set, capture].
+FOLDABLE_STORE_SELECTION = {
+  "01_1x1_feed" => ["1x1-unfolded", "01_feed"],
+  "02_1x1_chat" => ["1x1-unfolded", "03_chat"],
+  "03_1x1_video" => ["1x1-unfolded", "04_video"],
+  "04_4x3_feed" => ["4x3-unfolded", "01_feed"],
+  "05_4x3_search_posts" => ["4x3-unfolded", "06_search_posts"],
+  "06_4x3_post_detail" => ["4x3-unfolded", "09_post_detail"],
+  "07_10x16_feed" => ["10x16-folded", "01_feed"],
+  "08_10x16_profile" => ["10x16-folded", "08_profile"],
+}.freeze
+
+# The repository's pre-commit hook rejects files over 500 KB.
+NUBECITA_STORE_IMAGE_MAX_BYTES = 500_000
+
+# Write [src] (cropped to [crop] WxH+X+Y when given) as a store image named
+# [dest_base] + extension: the PNG when it is under the size limit, otherwise
+# a JPEG (no alpha) at the highest quality from 100 down to 70 that fits. Fails
+# loudly when nothing fits. Removes an earlier .png/.jpg of the same name.
+# Returns the written path.
+def nubecita_write_store_image(src, dest_base, crop: nil)
+  %w[.png .jpg].each { |ext| FileUtils.rm_f("#{dest_base}#{ext}") }
+  png = "#{dest_base}.png"
+  crop_args = crop ? "-crop #{crop} +repage " : ""
+  sh("magick #{src.shellescape} #{crop_args}#{png.shellescape}", log: false)
+  return png if File.size(png) <= NUBECITA_STORE_IMAGE_MAX_BYTES
+  jpg = "#{dest_base}.jpg"
+  100.step(70, -1) do |q|
+    sh("magick #{png.shellescape} -background white -alpha remove -alpha off -quality #{q} #{jpg.shellescape}", log: false)
+    next if File.size(jpg) > NUBECITA_STORE_IMAGE_MAX_BYTES
+    File.delete(png)
+    UI.message("store image: #{File.basename(jpg)} (q#{q}, #{File.size(jpg)} bytes)")
+    return jpg
+  end
+  File.delete(jpg)
+  File.delete(png)
+  UI.user_error!("#{File.basename(dest_base)} is over #{NUBECITA_STORE_IMAGE_MAX_BYTES} bytes even as a q70 JPEG.")
+end
+
+# The *Screenshots buckets supply uploads (its SCREENSHOT_TYPES) that the
+# framed marketing set fills. Other buckets (desktopScreenshots, xrScreenshots)
+# have no Play API image type and are never staged.
+NUBECITA_UPLOADED_FRAMED_BUCKETS = %w[phoneScreenshots sevenInchScreenshots tenInchScreenshots].freeze
 
 # Resolve fastlane/metadata/android robustly. Plain Ruby in a lane body runs
 # with CWD = the fastlane/ dir, while fastlane ACTIONS (gradle, frameit, …)
@@ -211,6 +295,7 @@ def nubecita_stage_marketing_screenshots(dest_metadata, locale: "en-US")
   expected = File.readlines(titles).map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact
   staged = 0
   Dir.glob(File.join(base, "*Screenshots")).each do |bucket_dir|
+    next unless NUBECITA_UPLOADED_FRAMED_BUCKETS.include?(File.basename(bucket_dir))
     framed = Dir.glob(File.join(bucket_dir, "*_framed.jpg"))
     next if framed.empty?
     missing = expected - framed.map { |f| File.basename(f).sub(/_framed\.jpg\z/, "") }
@@ -278,6 +363,16 @@ def nubecita_relocate_timestamped_captures(dest)
     FileUtils.mv(f, target)
     target
   end
+end
+
+# Rewrite the local preview page (metadata/android/screenshots.html,
+# git-ignored) from the images on disk; see fastlane/screenshots_preview.rb.
+# Every lane that changes images calls this last.
+def nubecita_write_screenshots_preview
+  path, summary = NubecitaScreenshotsPreview.write(nubecita_metadata_android_dir)
+  summary.each { |section, row, count| UI.verbose("#{section} #{row}: #{count}") }
+  UI.message("Screenshot preview (#{summary.sum { |_, _, n| n }} images): #{path}")
+  path
 end
 
 platform :android do
@@ -536,28 +631,35 @@ platform :android do
     # way the standalone `screengrab` CLI does, so an explicit app_apk_path is
     # required — otherwise screengrab auto-discovers every APK under app/build
     # and can't pick one non-interactively.
-    capture_android_screenshots(
-      app_package_name: "net.kikin.nubecita",
-      tests_package_name: "net.kikin.nubecita.test",
-      # Bench-flavor debug APKs: signed-in fake session + deterministic
-      # timeline with bundled android_asset images.
-      app_apk_path: "app/build/outputs/apk/bench/debug/app-bench-debug.apk",
-      tests_apk_path: "app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
-      # Run only the marketing journey, not the unrelated :app androidTests.
-      use_tests_in_classes: ["net.kikin.nubecita.screenshots.MarketingScreenshotJourney"],
-      # The module runner swaps in HiltTestApplication so the @AndroidEntryPoint
-      # MainActivity launches under the bench Hilt graph.
-      test_instrumentation_runner: "net.kikin.nubecita.core.testing.android.HiltTestRunner",
-      locales: ["en-US"],
-      clear_previous_screenshots: true,
-      reinstall_app: true,
-      # Don't abort the whole run (and skip the pull) if one journey method
-      # fails — keep the screens that did capture.
-      exit_on_test_failure: false,
-      # nil → screengrab's default single-device selection; required only when
-      # more than one emulator/device is attached.
-      specific_device: options[:device],
-    )
+    begin
+      capture_android_screenshots(
+        app_package_name: "net.kikin.nubecita",
+        tests_package_name: "net.kikin.nubecita.test",
+        # Bench-flavor debug APKs: signed-in fake session + deterministic
+        # timeline with bundled android_asset images.
+        app_apk_path: "app/build/outputs/apk/bench/debug/app-bench-debug.apk",
+        tests_apk_path: "app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
+        # Run only the marketing journey, not the unrelated :app androidTests.
+        use_tests_in_classes: ["net.kikin.nubecita.screenshots.MarketingScreenshotJourney"],
+        # The module runner swaps in HiltTestApplication so the @AndroidEntryPoint
+        # MainActivity launches under the bench Hilt graph.
+        test_instrumentation_runner: "net.kikin.nubecita.core.testing.android.HiltTestRunner",
+        locales: ["en-US"],
+        clear_previous_screenshots: true,
+        reinstall_app: true,
+        # Don't abort the whole run (and skip the pull) if one journey method
+        # fails — keep the screens that did capture.
+        exit_on_test_failure: false,
+        # nil → screengrab's default single-device selection; required only when
+        # more than one emulator/device is attached.
+        specific_device: options[:device],
+      )
+    ensure
+      # screengrab rewrites metadata/android/screenshots.html with its own
+      # page (raw captures under phoneScreenshots, whatever the device):
+      # replace it at once, even when the run fails.
+      nubecita_write_screenshots_preview
+    end
 
     # Strip screengrab's timestamp suffix (01_feed_1780383507366.png →
     # 01_feed.png) so frameit's title.strings keys stay stable across runs.
@@ -569,6 +671,7 @@ platform :android do
     end
 
     frame_marketing_screenshots
+    nubecita_write_screenshots_preview
   end
 
   desc "Wrap raw captures in a device frame + backdrop + localized title (fastlane frameit)."
@@ -595,6 +698,7 @@ platform :android do
       sh("magick #{png.shellescape} -quality 90 #{png.sub(/\.png\z/, '.jpg').shellescape}")
       File.delete(png)
     end
+    nubecita_write_screenshots_preview
   end
 
   desc "Generate the LOCALIZED marketing screenshots (es-419, pt-BR …)."
@@ -640,6 +744,7 @@ platform :android do
       sh("bash #{File.expand_path('../../frameit_assets/compose_tablet.sh', base).shellescape} #{loc.shellescape}")
       UI.success("Localized marketing screenshots generated for #{loc}.")
     end
+    nubecita_write_screenshots_preview
   end
 
   desc "Capture + backdrop-frame the TABLET (tenInch) marketing screenshots."
@@ -667,14 +772,23 @@ platform :android do
     # tablet frame. Script lives next to the brand assets.
     script = File.expand_path("../../frameit_assets/compose_tablet.sh", base)
     sh("bash #{script.shellescape} en-US")
+    nubecita_write_screenshots_preview
   end
 
   # Build the bench APKs and run MarketingScreenshotJourney on ONE device, for
-  # the large-screen sets (tablet, foldables). The captures land in
+  # the large-screen sets (tablet, foldables, desktop, XR). The captures land in
   # en-US/images/phoneScreenshots with a timestamp suffix; the calling lane
-  # relocates them with nubecita_relocate_timestamped_captures.
+  # relocates them with nubecita_relocate_timestamped_captures. skip_tests:
+  # journey methods not to run on this device (default: none). xr_full_space:
+  # the journey moves each launch to XR Full Space.
   private_lane :capture_large_screen_marketing_journey do |options|
     serial = options[:device] || UI.user_error!("Pass device:<adb serial>.")
+    journey = "net.kikin.nubecita.screenshots.MarketingScreenshotJourney"
+    skip = Array(options[:skip_tests])
+    # Instrumentation arguments (`am instrument -e <key> <value>`).
+    args = []
+    args << "notClass #{skip.map { |m| "#{journey}##{m}" }.join(',').shellescape}" unless skip.empty?
+    args << "xrFullSpace true" if options[:xr_full_space]
     stale = nubecita_clear_stale_captures
     UI.important("Deleted #{stale.size} stale timestamped capture(s) from an earlier run.") unless stale.empty?
     gradle(task: ":app:assembleBenchDebug")
@@ -688,31 +802,57 @@ platform :android do
       sh("adb -s #{dev} shell settings put global #{scale} 0 || true")
     end
 
-    capture_android_screenshots(
-      app_package_name: "net.kikin.nubecita",
-      tests_package_name: "net.kikin.nubecita.test",
-      app_apk_path: "app/build/outputs/apk/bench/debug/app-bench-debug.apk",
-      tests_apk_path: "app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
-      use_tests_in_classes: ["net.kikin.nubecita.screenshots.MarketingScreenshotJourney"],
-      test_instrumentation_runner: "net.kikin.nubecita.core.testing.android.HiltTestRunner",
-      locales: ["en-US"],
-      # Don't wipe the phone bucket — large-screen captures are relocated by
-      # the caller.
-      clear_previous_screenshots: false,
-      reinstall_app: true,
-      exit_on_test_failure: false,
-      specific_device: serial,
-    )
+    begin
+      capture_android_screenshots(
+        app_package_name: "net.kikin.nubecita",
+        tests_package_name: "net.kikin.nubecita.test",
+        app_apk_path: "app/build/outputs/apk/bench/debug/app-bench-debug.apk",
+        tests_apk_path: "app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
+        use_tests_in_classes: [journey],
+        test_instrumentation_runner: "net.kikin.nubecita.core.testing.android.HiltTestRunner",
+        locales: ["en-US"],
+        # Don't wipe the phone bucket — large-screen captures are relocated by
+        # the caller.
+        clear_previous_screenshots: false,
+        reinstall_app: true,
+        exit_on_test_failure: false,
+        specific_device: serial,
+        # AndroidJUnitRunner's notClass filter (`-e notClass <class>#<method>,…`)
+        # and the journey's xrFullSpace; nil (no extra argument) when neither is set.
+        launch_arguments: args.empty? ? nil : args,
+      )
+    ensure
+      # screengrab rewrites metadata/android/screenshots.html with its own
+      # page (raw captures under phoneScreenshots, whatever the device):
+      # replace it at once, even when the run fails.
+      nubecita_write_screenshots_preview
+    end
+
+    # screengrab pulls only from user 0's paths. Android desktop runs apps as
+    # another user (10 on Nubecita_Bench_Desktop), so the journey's captures
+    # stay on the device: copy them where screengrab would have put them.
+    user = sh("adb -s #{dev} shell am get-current-user", log: false).strip
+    unless user == "0"
+      on_device = "app_screengrab/en-US/images/screenshots"
+      run_as = "run-as net.kikin.nubecita --user #{user.shellescape}"
+      listing = sh("adb -s #{dev} shell #{run_as} ls #{on_device}", log: false, error_callback: ->(_) {})
+      phone = File.join(nubecita_metadata_android_dir, "en-US", "images", "phoneScreenshots")
+      names = listing.to_s.split.select { |n| n.match?(NUBECITA_TIMESTAMPED_CAPTURE) }
+      names.each do |n|
+        sh("adb -s #{dev} exec-out #{run_as} cat #{on_device}/#{n} > #{File.join(phone, n).shellescape}", log: false)
+      end
+      UI.message("Copied #{names.size} capture(s) from user #{user}'s app data on #{serial}.")
+    end
   end
 
-  desc "Capture + backdrop-frame ONE foldable store screenshot set (no upload)."
-  desc "device:<adb serial> set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>. The serial must be"
-  desc "the set's bench AVD. Output: images/foldableScreenshots/<set>/ in every marketing locale."
-  lane :screenshots_foldable do |options|
-    serial = options[:device] || UI.user_error!("Pass device:<adb serial> for a bench foldable AVD.")
+  desc "Capture ONE store screenshot set Play has no API type for, then make its store images (no upload)."
+  desc "device:<adb serial> set:<#{STORE_SCREENSHOT_SETS.keys.join('|')}>. The serial must be"
+  desc "the set's bench AVD. Output: images/<bucket>/ (see STORE_SCREENSHOT_SETS)."
+  lane :screenshots_store_set do |options|
+    serial = options[:device] || UI.user_error!("Pass device:<adb serial> for the set's bench AVD.")
     set_name = options[:set].to_s
-    spec = FOLDABLE_SCREENSHOT_SETS[set_name] ||
-           UI.user_error!("Pass set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
+    spec = STORE_SCREENSHOT_SETS[set_name] ||
+           UI.user_error!("Pass set:<#{STORE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
     dev = serial.shellescape
     adb = ->(cmd) { sh("adb -s #{dev} #{cmd}", log: false).to_s.strip }
 
@@ -725,13 +865,60 @@ platform :android do
     saved_scales = scales.to_h { |k| [k, adb.call("shell settings get global #{k}")] }
     saved_demo = adb.call("shell settings get global sysui_demo_allowed")
     demo = ->(cmd, extras = "") { adb.call("shell am broadcast -a com.android.systemui.demo -e command #{cmd} #{extras}") }
+    # Desktop: the app's window, read from the task list, and the window
+    # state found before the capture, restored afterwards.
+    launch_app = lambda do
+      adb.call("shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " \
+               "-n net.kikin.nubecita/.MainActivity")
+      sleep(3)
+    end
+    app_window = lambda do
+      line = adb.call("shell am stack list").lines.find { |l| l.include?("net.kikin.nubecita/") }.to_s
+      m = line.match(/taskId=(\d+):.*bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/)
+      m && { task: m[1], bounds: m[2..5].map(&:to_i) }
+    end
+    crop_bounds = lambda do
+      w, h, x, y = spec[:window].match(/\A(\d+)x(\d+)\+(\d+)\+(\d+)\z/).captures.map(&:to_i)
+      [x, y, x + w, y + h]
+    end
+    # Desktop windowing's maximize toggle (Meta + =) on the focused window; the
+    # system keeps the state for the package's next launches, including the
+    # journey's (and across screengrab's reinstall).
+    toggle_maximize = lambda do
+      adb.call("shell input keyboard keycombination KEYCODE_META_LEFT KEYCODE_EQUALS")
+      sleep(2)
+    end
+    saved_window = nil
     begin
-      adb.call(spec[:folded] ? "emu fold" : "emu unfold")
-      sleep(4)
+      case spec[:state]
+      when :unfolded, :folded
+        adb.call(spec[:state] == :folded ? "emu fold" : "emu unfold")
+        sleep(4)
+      end
       adb.call("shell input keyevent KEYCODE_WAKEUP")
       adb.call("shell wm dismiss-keyguard")
       size = adb.call("shell wm size")[/Physical size: (\d+x\d+)/, 1]
       UI.user_error!("#{spec[:avd]} reports #{size}, expected #{spec[:size]} for #{set_name}.") unless size == spec[:size]
+
+      if spec[:state] == :maximized
+        launch_app.call
+        saved_window = app_window.call || UI.user_error!("No net.kikin.nubecita window on #{serial} after launch.")
+        toggle_maximize.call unless saved_window[:bounds] == crop_bounds.call
+        now = app_window.call
+        unless now && now[:bounds] == crop_bounds.call
+          UI.user_error!("The app's window is #{now && now[:bounds].inspect}, not maximized to #{crop_bounds.call.inspect}.")
+        end
+        # The emulator's mouse pointer sits mid-screen and the journey's
+        # captures would show it. A touch from the emulator's own touch screen
+        # (not `input tap`, which is injected and leaves the pointer up) hides
+        # it until the next real mouse event; it lands on the empty detail pane
+        # of the Home screen.
+        x = crop_bounds.call[2] * 3 / 4
+        y = crop_bounds.call[3] / 2
+        adb.call("emu event mouse #{x} #{y} 0 1")
+        adb.call("emu event mouse #{x} #{y} 0 0")
+        adb.call("shell am force-stop net.kikin.nubecita")
+      end
 
       # A fixed, quiet status bar (SystemUI demo mode), as on a marketing device.
       adb.call("shell settings put global sysui_demo_allowed 1")
@@ -742,19 +929,36 @@ platform :android do
       demo.call("network", "-e wifi show -e level 4 -e fully true")
       demo.call("network", "-e mobile hide")
 
-      dest = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "foldableScreenshots", set_name)
+      # Unframed sets keep their raw captures in raw/, next to the store images.
+      dest = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", spec[:bucket])
+      dest = File.join(dest, "raw") if spec[:store_crop]
       FileUtils.mkdir_p(dest)
       Dir.glob(File.join(dest, "*.{png,jpg}")).each { |f| File.delete(f) }
-      capture_large_screen_marketing_journey(device: serial)
+      capture_large_screen_marketing_journey(
+        device: serial, skip_tests: (spec[:skip] || {}).values, xr_full_space: spec[:state] == :full_space,
+      )
       shots = nubecita_relocate_timestamped_captures(dest)
       UI.user_error!("No captures for #{set_name}; see the screengrab output above.") if shots.empty?
-      wrong = shots.reject { |f| sh("identify -format %wx%h #{f.shellescape}", log: false).strip == spec[:size] }
-      UI.user_error!("Captured at the wrong size (expected #{spec[:size]}): #{wrong.join(', ')}") unless wrong.empty?
+      capture_size = spec[:capture] || spec[:size]
+      wrong = shots.reject { |f| sh("identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
+      UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
+      if spec[:panel_check]
+        # The app's panel is dark (the XR system theme); the environment
+        # around it is bright. A bright centre of the store crop means the
+        # capture missed the app.
+        empty = shots.select do |f|
+          sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -gravity center -crop 50%x50%+0+0 " \
+             "+repage -colorspace Gray -format '%[fx:mean]' info:", log: false).to_f > 0.35
+        end
+        empty.each { |f| File.delete(f) }
+        shots -= empty
+        UI.important("Dropped #{empty.map { |f| File.basename(f) }.join(', ')}: no app panel in the capture.") unless empty.empty?
+      end
       UI.success("Captured #{shots.size} #{set_name} screenshot(s) on #{spec[:avd]}.")
       # The journey runs with exit_on_test_failure:false, so a failed screen is
       # simply absent: name it rather than let a short set pass unnoticed.
       titles = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "phoneScreenshots", "title.strings")
-      expected = File.readlines(titles).map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact
+      expected = File.readlines(titles, encoding: "UTF-8").map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact - (spec[:skip] || {}).keys
       missing = expected - shots.map { |f| File.basename(f, ".png") }
       UI.important("#{set_name} is missing #{missing.join(', ')}; see the journey failures above.") unless missing.empty?
     ensure
@@ -775,23 +979,45 @@ platform :android do
         end
       end
       # Leave the foldable unfolded, the state the bench journeys expect.
-      restore.call("the unfolded state") { adb.call("emu unfold") } if spec[:folded]
+      restore.call("the unfolded state") { adb.call("emu unfold") } if spec[:state] == :folded
+      # Put the app's desktop window back as it was found (screengrab
+      # reinstalled the app; the window state survives that).
+      if saved_window && saved_window[:bounds] != crop_bounds.call
+        restore.call("the app's window") do
+          launch_app.call
+          toggle_maximize.call if app_window.call&.dig(:bounds) == crop_bounds.call
+          now = app_window.call || raise("no app window after relaunch")
+          adb.call("shell am task resize #{now[:task]} #{saved_window[:bounds].join(' ')}")
+        end
+      end
     end
 
-    frame_foldable_screenshots(set: set_name)
+    frame_store_set(set: set_name)
   end
 
-  desc "Frame + localize ONE captured foldable set (en-US raw captures → every marketing locale)."
-  desc "set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>. No device needed; nothing is uploaded."
-  lane :frame_foldable_screenshots do |options|
+  desc "Make ONE captured set's store images from its en-US raw captures: framed and localized"
+  desc "(foldables) or cropped to Play's ratio (desktop, XR; en-US only)."
+  desc "set:<#{STORE_SCREENSHOT_SETS.keys.join('|')}>. No device needed; nothing is uploaded."
+  lane :frame_store_set do |options|
     set_name = options[:set].to_s
-    spec = FOLDABLE_SCREENSHOT_SETS[set_name] ||
-           UI.user_error!("Pass set:<#{FOLDABLE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
+    spec = STORE_SCREENSHOT_SETS[set_name] ||
+           UI.user_error!("Pass set:<#{STORE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
     base = nubecita_metadata_android_dir
-    bucket = File.join("foldableScreenshots", set_name)
+    bucket = spec[:bucket]
+    if spec[:store_crop]
+      dir = File.join(base, MARKETING_SOURCE_LOCALE, "images", bucket)
+      raw = Dir.glob(File.join(dir, "raw", "[0-9]*.png")).sort
+      UI.user_error!("No raw captures in #{dir}/raw. Run `screenshots_store_set` first.") if raw.empty?
+      # Store images only at the top of the bucket: drop the previous ones.
+      Dir.glob(File.join(dir, "*.{png,jpg}")).each { |f| File.delete(f) }
+      raw.each { |f| nubecita_write_store_image(f, File.join(dir, File.basename(f, ".png")), crop: spec[:store_crop]) }
+      UI.success("#{raw.size} #{set_name} store image(s) (#{spec[:store_crop]}) in #{dir}.")
+      nubecita_write_screenshots_preview
+      next
+    end
     src = File.join(base, MARKETING_SOURCE_LOCALE, "images", bucket)
     raw = Dir.glob(File.join(src, "[0-9]*.png")).reject { |f| f.include?("_framed") }.sort
-    UI.user_error!("No raw captures in #{src}. Run `screenshots_foldable` first.") if raw.empty?
+    UI.user_error!("No raw captures in #{src}. Run `screenshots_store_set` first.") if raw.empty?
     script = File.expand_path("../../frameit_assets/compose_tablet.sh", base)
 
     MARKETING_LOCALES.each do |loc|
@@ -805,6 +1031,34 @@ platform :android do
       end
       sh("bash #{script.shellescape} #{loc.shellescape} #{bucket.shellescape} #{spec[:canvas]} #{spec[:shot_width]}")
     end
+    nubecita_write_screenshots_preview
+  end
+
+  desc "Copy the foldable STORE set (FOLDABLE_STORE_SELECTION: raw en-US captures of the three"
+  desc "foldable sets, Play's ratios) to images/foldableScreenshots/store/. No device needed."
+  lane :foldable_store_selection do
+    base = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "foldableScreenshots")
+    sources = FOLDABLE_STORE_SELECTION.transform_values { |set, shot| File.join(base, set, "#{shot}.png") }
+    missing = sources.values.reject { |f| File.exist?(f) }
+    UI.user_error!("Missing raw captures (run screenshots_store_set): #{missing.join(', ')}") unless missing.empty?
+    dir = File.join(base, "store")
+    FileUtils.mkdir_p(dir)
+    Dir.glob(File.join(dir, "*.{png,jpg}")).each { |f| File.delete(f) }
+    sources.each { |name, src| nubecita_write_store_image(src, File.join(dir, name)) }
+    UI.success("#{sources.size} foldable store image(s) in #{dir}.")
+    nubecita_write_screenshots_preview
+  end
+
+  # The names the foldable sets were introduced under (docs, the 3aa1.4 pull
+  # request); they take any set.
+  desc "Same as screenshots_store_set (kept for the foldable sets): device:<adb serial> set:<name>."
+  lane :screenshots_foldable do |options|
+    screenshots_store_set(options)
+  end
+
+  desc "Same as frame_store_set (kept for the foldable sets): set:<name>."
+  lane :frame_foldable_screenshots do |options|
+    frame_store_set(options)
   end
 
   desc "Capture the Wear OS Play Store screenshots from the Wear bench flavor."
@@ -828,29 +1082,40 @@ platform :android do
     # instead, and the tile step fails rather than capture it.
     gradle(task: ":wear:app:assembleBenchDebug")
     gradle(task: ":wear:app:assembleBenchDebugAndroidTest")
-    capture_android_screenshots(
-      app_package_name: "net.kikin.nubecita",
-      tests_package_name: "net.kikin.nubecita.test",
-      app_apk_path: "wear/app/build/outputs/apk/bench/debug/app-bench-debug.apk",
-      tests_apk_path: "wear/app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
-      use_tests_in_classes: ["net.kikin.nubecita.wear.screenshots.WearMarketingScreenshotJourney"],
-      test_instrumentation_runner: "androidx.test.runner.AndroidJUnitRunner",
-      device_type: "wear",
-      locales: ["en-US"],
-      clear_previous_screenshots: true,
-      reinstall_app: true,
-      exit_on_test_failure: true,
-      specific_device: options[:device],
-    )
+    begin
+      capture_android_screenshots(
+        app_package_name: "net.kikin.nubecita",
+        tests_package_name: "net.kikin.nubecita.test",
+        app_apk_path: "wear/app/build/outputs/apk/bench/debug/app-bench-debug.apk",
+        tests_apk_path: "wear/app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
+        use_tests_in_classes: ["net.kikin.nubecita.wear.screenshots.WearMarketingScreenshotJourney"],
+        test_instrumentation_runner: "androidx.test.runner.AndroidJUnitRunner",
+        device_type: "wear",
+        locales: ["en-US"],
+        clear_previous_screenshots: true,
+        reinstall_app: true,
+        exit_on_test_failure: true,
+        specific_device: options[:device],
+      )
+    ensure
+      # screengrab rewrites metadata/android/screenshots.html with its own
+      # page (raw captures under phoneScreenshots, whatever the device):
+      # replace it at once, even when the run fails.
+      nubecita_write_screenshots_preview
+    end
     # screengrab appends a capture timestamp (01_home_1792977117895.png);
     # strip it so re-running the lane rewrites the same committed files.
     shots = File.expand_path("metadata/android/en-US/images/wearScreenshots", __dir__)
     Dir.glob(File.join(shots, "*.png")).each do |path|
       File.rename(path, path.sub(/_\d{6,}\.png\z/, ".png"))
     end
-    # screengrab's local preview page (gitignored) links the timestamped
-    # names; point it at the renamed files so it still shows them.
-    preview = File.expand_path("metadata/android/screenshots.html", __dir__)
-    File.write(preview, File.read(preview).gsub(%r{(wearScreenshots/[^"/]+?)_\d{6,}\.png}, '\1.png')) if File.exist?(preview)
+    # screengrab's own page links the timestamped names: replace it.
+    nubecita_write_screenshots_preview
+  end
+
+  desc "Write the local preview of every store screenshot set from the images on disk:"
+  desc "metadata/android/screenshots.html (git-ignored). No device needed."
+  lane :screenshots_preview do
+    nubecita_write_screenshots_preview
   end
 end

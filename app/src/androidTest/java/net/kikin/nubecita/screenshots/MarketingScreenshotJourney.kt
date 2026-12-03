@@ -3,6 +3,8 @@ package net.kikin.nubecita.screenshots
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,6 +16,9 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import androidx.xr.runtime.Session
+import androidx.xr.runtime.SessionCreateSuccess
+import androidx.xr.scenecore.scene
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import net.kikin.nubecita.BuildConfig
@@ -48,7 +53,9 @@ import tools.fastlane.screengrab.locale.LocaleTestRule
  *
  * Navigation uses UiAutomator against tags surfaced by MainActivity's
  * `testTagsAsResourceId = true`: bottom-nav items by `contentDescription`
- * (By.desc), lists/rows/fields by their Compose `testTag` (By.res).
+ * (By.desc, limited to the app's package: on Android XR, SystemUI's notification
+ * shade is a node described "Notifications" that covers the display), lists/rows/
+ * fields by their Compose `testTag` (By.res).
  */
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
@@ -66,6 +73,15 @@ class MarketingScreenshotJourney {
         GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
 
     private lateinit var device: UiDevice
+
+    /**
+     * `xrFullSpace=true` (instrumentation argument, passed by the XR store set):
+     * each launch moves the app to Full Space, where the navigation is an
+     * Orbiter outside the panel, and tabs are opened through accessibility
+     * actions because injected taps never reach the Orbiter's window.
+     */
+    private val xrFullSpace: Boolean =
+        InstrumentationRegistry.getArguments().getString("xrFullSpace") == "true"
 
     @Before
     fun setUp() {
@@ -92,7 +108,7 @@ class MarketingScreenshotJourney {
     @Test
     fun a03Chat() =
         capture("03_chat") {
-            tap(By.desc("Chats")) { "Chats bottom-nav tab" }
+            openTab("Chats")
             tap(By.res(CHAT_CONVO_ITEM)) { "first conversation row" }
             awaitTag(CHAT_THREAD_LIST)
         }
@@ -110,7 +126,7 @@ class MarketingScreenshotJourney {
     @Test
     fun a05Notifications() =
         capture("05_notifications") {
-            tap(By.desc("Notifications")) { "Notifications bottom-nav tab" }
+            openTab("Notifications")
             awaitTag(NOTIFICATIONS_LIST)
         }
 
@@ -118,7 +134,7 @@ class MarketingScreenshotJourney {
     @Test
     fun a06SearchPosts() =
         capture("06_search_posts") {
-            tap(By.desc("Search")) { "Search bottom-nav tab" }
+            openTab("Search")
             typeInto(SEARCH_INPUT, "design")
             awaitTag(SEARCH_POSTS_LIST)
         }
@@ -127,9 +143,9 @@ class MarketingScreenshotJourney {
     @Test
     fun a07SearchFeeds() =
         capture("07_search_feeds") {
-            tap(By.desc("Search")) { "Search bottom-nav tab" }
+            openTab("Search")
             typeInto(SEARCH_INPUT, "feeds")
-            tap(By.text("Feeds")) { "Feeds search sub-tab" }
+            tap(By.pkg(BuildConfig.APPLICATION_ID).text("Feeds")) { "Feeds search sub-tab" }
             awaitTag(SEARCH_FEEDS_LIST)
         }
 
@@ -137,7 +153,7 @@ class MarketingScreenshotJourney {
     @Test
     fun a08Profile() =
         capture("08_profile") {
-            tap(By.desc("You")) { "You bottom-nav tab" }
+            openTab("You")
             awaitTag(PROFILE_LIST)
         }
 
@@ -180,6 +196,7 @@ class MarketingScreenshotJourney {
         // already done) rather than fail the journey.
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            enterFullSpaceIfAsked(scenario)
             awaitTag(FEED_LIST)
             // Let MainShell's DeepLinkRouter collector subscribe before delivering
             // — otherwise a fast emission can land before the collector is ready
@@ -212,7 +229,8 @@ class MarketingScreenshotJourney {
         name: String,
         navigate: () -> Unit,
     ) {
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            enterFullSpaceIfAsked(scenario)
             navigate()
             // Marketing shots must show the screen, not the IME. Search auto-focuses
             // its field (and calls keyboardController.show()), and a soft keyboard
@@ -226,24 +244,109 @@ class MarketingScreenshotJourney {
     }
 
     /**
-     * Dismiss the soft keyboard iff it is currently shown. Detects the IME via the
-     * accessibility window list ([AccessibilityWindowInfo.TYPE_INPUT_METHOD]) and
-     * only then dispatches a single back press — which the system routes to the IME
-     * to hide it. The guard matters: a back press with no keyboard up would instead
-     * pop the navigation stack and ruin the capture.
+     * Dismiss the soft keyboard iff it is currently shown, then dispatch a single
+     * back press — which the system routes to the IME to hide it. The guard
+     * matters: a back press with no keyboard up would instead pop the navigation
+     * stack and ruin the capture.
+     *
+     * Whether it is shown comes from `dumpsys input_method` (`mInputShown`). The
+     * accessibility window list is the fallback only: on Android XR it lists the
+     * IME window ([AccessibilityWindowInfo.TYPE_INPUT_METHOD]) while the keyboard
+     * is hidden, and the back press then closed the open chat thread.
      */
     private fun hideKeyboardIfShown() {
-        val windows = InstrumentationRegistry.getInstrumentation().uiAutomation.windows
-        val keyboardShown = windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        // The returned infos are caller-owned pooled instances on API 28–32 (our
-        // minSdk floor); release them so the journey doesn't leak across its eight
-        // captures. recycle() is a documented no-op from API 33 on.
-        @Suppress("DEPRECATION")
-        windows.forEach { it.recycle() }
+        val shownFlag =
+            Regex("""mInputShown=(true|false)""")
+                .find(device.executeShellCommand("dumpsys input_method"))
+                ?.groupValues
+                ?.get(1)
+        val keyboardShown =
+            if (shownFlag != null) {
+                shownFlag == "true"
+            } else {
+                val windows = InstrumentationRegistry.getInstrumentation().uiAutomation.windows
+                val listed = windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                // The returned infos are caller-owned pooled instances on API 28–32
+                // (our minSdk floor); release them so the journey doesn't leak across
+                // its eight captures. recycle() is a documented no-op from API 33 on.
+                @Suppress("DEPRECATION")
+                windows.forEach { it.recycle() }
+                listed
+            }
         if (keyboardShown) {
             device.pressBack()
             device.waitForIdle()
         }
+    }
+
+    /**
+     * A node of the app described [desc]. Limited to the app's package because
+     * other windows can carry the same description: on Android XR, SystemUI's
+     * notification shade is a "Notifications" node covering the display, and a
+     * tap on it lands on the environment and hides the app's panel.
+     */
+    private fun appDesc(desc: String): BySelector = By.pkg(BuildConfig.APPLICATION_ID).desc(desc)
+
+    /** Open the top-level destination described [desc] (Feed, Search, Notifications, Chats, You). */
+    private fun openTab(desc: String) {
+        if (xrFullSpace) clickByAccessibility(desc) else tap(appDesc(desc)) { "$desc navigation item" }
+    }
+
+    /**
+     * Click the app's node described [desc] through an accessibility action, in
+     * whichever window holds it. In XR Full Space the navigation lives in an
+     * Orbiter, a separate window that injected touches never reach.
+     */
+    private fun clickByAccessibility(desc: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.uptimeMillis() + WAIT_MS
+        while (SystemClock.uptimeMillis() < deadline) {
+            val target =
+                automation.windows
+                    .asSequence()
+                    .mapNotNull { it.root }
+                    .flatMap { descendants(it) }
+                    .firstOrNull { it.packageName == BuildConfig.APPLICATION_ID && it.contentDescription?.toString() == desc }
+            var node: AccessibilityNodeInfo? = target
+            while (node != null && !node.isClickable) node = node.parent
+            if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) {
+                device.waitForIdle()
+                return
+            }
+            Thread.sleep(POLL_MS)
+        }
+        throw AssertionError("Could not click the app's '$desc' item within ${WAIT_MS}ms")
+    }
+
+    /**
+     * [root] and every node below it. (`findAccessibilityNodeInfosByText` does
+     * not match a Compose node's content description.)
+     */
+    private fun descendants(root: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> =
+        sequence {
+            yield(root)
+            for (i in 0 until root.childCount) root.getChild(i)?.let { yieldAll(descendants(it)) }
+        }
+
+    /**
+     * With `xrFullSpace`, move the just-launched activity to Full Space (each
+     * test launches a new task, which starts in Home Space) and wait until the
+     * system reports it.
+     */
+    private fun enterFullSpaceIfAsked(scenario: ActivityScenario<MainActivity>) {
+        if (!xrFullSpace) return
+        scenario.onActivity { activity ->
+            when (val result = Session.create(activity)) {
+                is SessionCreateSuccess -> result.session.scene.requestFullSpace()
+                else -> throw AssertionError("No XR session for Full Space: $result")
+            }
+        }
+        val deadline = SystemClock.uptimeMillis() + WAIT_MS
+        while (!device.executeShellCommand("dumpsys activity activities").contains("xrDesktopMode=full-space")) {
+            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("The app did not enter Full Space")
+            Thread.sleep(POLL_MS)
+        }
+        device.waitForIdle()
     }
 
     /** Wait for a Compose testTag (surfaced as a bare resource-id) to appear. */
@@ -330,6 +433,7 @@ class MarketingScreenshotJourney {
         const val WAIT_MS = 10_000L
         const val SETTLE_MS = 1_200L
         const val FOCUS_SETTLE_MS = 400L
+        const val POLL_MS = 200L
 
         // The bench timeline's first video post sits about ten screens down on
         // a foldable (below the translation posts), and on a phone-shaped

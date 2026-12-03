@@ -467,6 +467,10 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.test.uiautomator)
+    // Jetpack XR Session: MarketingScreenshotJourney requests Full Space for the
+    // XR store set (`xrFullSpace` instrumentation argument). Same version as
+    // :designsystem's dependency; test-only.
+    androidTestImplementation(libs.androidx.xr.compose)
     // fastlane screengrab: marketing screenshot capture driven by the bench
     // flavor (deterministic, logged-in fake data). Test-only — never ships in
     // the app APK. The `screenshots` fastlane lane runs the bench androidTest.
