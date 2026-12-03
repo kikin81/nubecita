@@ -122,7 +122,7 @@
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden">
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation">
             <!--
                 Start mode for Android XR: a content client launches into Home Space
                 as a resizable panel alongside the user's other apps. Full Space is
@@ -138,7 +138,9 @@
                 LOAD-BEARING (design D7): entering/leaving PiP is a configuration
                 change, and without these flags Android would recreate MainActivity,
                 tearing down the Nav3 back stack mid-transition. The set covers the
-                PiP transition plus rotation. Keep singleTask (OAuth redirect routing)
+                PiP transition plus rotation, and keyboard / navigation so connecting or
+                removing a hardware keyboard never restarts the activity (keyboard readers
+                observe LocalConfiguration). Keep singleTask (OAuth redirect routing)
                 and adjustResize (IME inset handling).
             -->
             <intent-filter>
