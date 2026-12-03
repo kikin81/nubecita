@@ -1,8 +1,6 @@
 package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -20,7 +18,6 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonSize
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -182,13 +179,16 @@ private fun FocusHeader(
         // Avatar + both identity lines open the author's profile, as in PostCard,
         // with the same keyboard focus ring as PostCard's author line, drawn just
         // outside the row so it clears the avatar and the text.
-        val headerInteraction = remember { MutableInteractionSource() }
         Row(
             modifier =
                 Modifier
                     .weight(1f)
-                    .clickable(headerInteraction, ripple()) { callbacks.onAuthorTap(post.author) }
-                    .indication(headerInteraction, rememberFocusRing(FocusHeaderRingShape, FixtureFocus.FocusHeader, outset = OutsideFocusRingOutset)),
+                    .keyboardFocusRing(
+                        FocusHeaderRingShape,
+                        MaterialTheme.colorScheme.secondary,
+                        FixtureFocus.FocusHeader,
+                        outset = OutsideFocusRingOutset,
+                    ).clickable { callbacks.onAuthorTap(post.author) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

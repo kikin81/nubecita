@@ -3,12 +3,11 @@ package net.kikin.nubecita.designsystem.component
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -16,9 +15,13 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -35,76 +38,18 @@ import kotlinx.coroutines.launch
  * Node-based on purpose: the interaction stream is collected in the node's own coroutine
  * and only invalidates draw, so a feed full of action cells costs no recomposition and no
  * per-cell `collectIsFocusedAsState()` while scrolling.
- *
- * [outset] draws the ring that far outside the component instead of inside it. Use it for
- * a target whose content runs to its own edges (a text row, an avatar), where an inset ring
- * would sit on the glyphs; leave it at zero inside a clipped parent, which would cut an
- * outset ring off.
  */
 @Stable
 internal class FocusRingIndication(
     private val shape: Shape,
     private val color: Color,
     private val width: Dp = FOCUS_RING_WIDTH,
-    private val outset: Dp = 0.dp,
-    private val alwaysShown: Boolean = false,
 ) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = FocusRingNode(interactionSource, shape, color, width, outset, alwaysShown)
+    override fun create(interactionSource: InteractionSource): DelegatableNode = FocusRingNode(interactionSource, shape, color, width)
 
-    override fun equals(other: Any?): Boolean =
-        other is FocusRingIndication &&
-            other.shape == shape &&
-            other.color == color &&
-            other.width == width &&
-            other.outset == outset &&
-            other.alwaysShown == alwaysShown
+    override fun equals(other: Any?): Boolean = other is FocusRingIndication && other.shape == shape && other.color == color && other.width == width
 
-    override fun hashCode(): Int = (((shape.hashCode() * 31 + color.hashCode()) * 31 + width.hashCode()) * 31 + outset.hashCode()) * 31 + alwaysShown.hashCode()
-}
-
-/**
- * The focusable things inside a post whose keyboard focus state a screenshot fixture can
- * force, through [LocalFocusShownInFixture]. Rings for the targets drawn with
- * [rememberFocusRing]; the three link kinds for spans in post and message text. Public
- * only so feature modules' fixtures (a message bubble's links) can force it too.
- */
-enum class FixtureFocus {
-    Avatar,
-    AuthorLine,
-    TranslateChip,
-    ShowOriginal,
-    FocusHeader,
-    Image,
-    Mention,
-    Link,
-    Tag,
-}
-
-/**
- * Fixture-only: draws the named target as if it held keyboard focus. A screenshot host
- * renders one frame with no focus owner and no input mode, so a focus request there is not
- * deterministic; this is. Never provided outside fixtures (same contract as
- * `LocalOverlayFocusRingShown`). Allowlisted in `.editorconfig`'s
- * `compose_allowed_composition_locals`.
- */
-val LocalFocusShownInFixture = staticCompositionLocalOf<FixtureFocus?> { null }
-
-/**
- * The post card's keyboard focus ring for [shape], in the colour the card outline and its
- * action buttons already use. Remembered, so a recomposing card allocates nothing; pair it
- * with the target's own ripple on one interaction source:
- * `clickable(source, ripple()) { … }.indication(source, rememberFocusRing(shape, target))`.
- * [target] names it for [LocalFocusShownInFixture].
- */
-@Composable
-internal fun rememberFocusRing(
-    shape: Shape,
-    target: FixtureFocus,
-    outset: Dp = 0.dp,
-): FocusRingIndication {
-    val color = MaterialTheme.colorScheme.secondary
-    val shown = LocalFocusShownInFixture.current == target
-    return remember(shape, color, outset, shown) { FocusRingIndication(shape, color, outset = outset, alwaysShown = shown) }
+    override fun hashCode(): Int = (shape.hashCode() * 31 + color.hashCode()) * 31 + width.hashCode()
 }
 
 private class FocusRingNode(
@@ -112,8 +57,6 @@ private class FocusRingNode(
     private val shape: Shape,
     private val color: Color,
     private val width: Dp,
-    private val outset: Dp,
-    private val alwaysShown: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode {
     private var focusCount = 0
@@ -137,23 +80,137 @@ private class FocusRingNode(
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (focusCount == 0 && !alwaysShown) return
-        val strokePx = width.toPx()
-        // Built at the inset size and drawn shifted by half the stroke, so the whole ring
-        // stays inside the component: a clipped parent (the pill's CircleShape) would
-        // otherwise cut its outer half off. An outset moves the ring's outer edge that far
-        // past the component instead.
-        val inset = strokePx / 2f - outset.toPx()
-        val ringSize = Size((size.width - 2 * inset).coerceAtLeast(0f), (size.height - 2 * inset).coerceAtLeast(0f))
-        val outline = shape.createOutline(ringSize, layoutDirection, this)
-        translate(left = inset, top = inset) {
-            drawOutline(outline, color, style = Stroke(width = strokePx))
-        }
+        if (focusCount == 0) return
+        drawFocusRing(shape, color, width, outset = 0.dp)
+    }
+}
+
+/**
+ * Draws a focus ring of [width] around this component in [shape]. With no [outset] the ring
+ * is built at the inset size and drawn shifted by half the stroke, so the whole ring stays
+ * inside the component: a clipped parent (the pill's CircleShape) would otherwise cut its
+ * outer half off. An [outset] moves the ring's outer edge that far past the component.
+ */
+private fun ContentDrawScope.drawFocusRing(
+    shape: Shape,
+    color: Color,
+    width: Dp,
+    outset: Dp,
+) {
+    val strokePx = width.toPx()
+    val inset = strokePx / 2f - outset.toPx()
+    val ringSize = Size((size.width - 2 * inset).coerceAtLeast(0f), (size.height - 2 * inset).coerceAtLeast(0f))
+    val outline = shape.createOutline(ringSize, layoutDirection, this)
+    translate(left = inset, top = inset) {
+        drawOutline(outline, color, style = Stroke(width = strokePx))
     }
 }
 
 /** 2dp: visible from across a room on XR without crowding a 26dp pill on a tablet. */
 private val FOCUS_RING_WIDTH = 2.dp
+
+/**
+ * The same ring for a target that is clicked through a plain `clickable { }`: drawn while the
+ * clickable below it holds focus, and never otherwise.
+ *
+ * Not an indication on purpose. A `clickable` with no interaction source creates its
+ * indication (the theme's ripple) only on the first press, focus or hover, which keeps the
+ * avatar, the author line and the other small targets of a post free while a feed scrolls.
+ * Passing an indication that also draws this ring would need either an eager interaction
+ * source — a ripple node and a collecting coroutine per target per card — or a single
+ * indication node that draws both, which the theme's ripple cannot be part of (it is a
+ * delegating node whose drawing node is internal to Material, and a node with two drawing
+ * delegates draws the content under it twice). This node instead observes focus through
+ * [FocusEventModifierNode]: no interaction source, no coroutine, no ripple; it only
+ * invalidates draw when focus starts or ends. Touch never focuses a clickable, so a tap
+ * never draws it.
+ *
+ * Place it before the clickable: `Modifier.keyboardFocusRing(…).clickable { … }`.
+ * [outset] draws the ring that far outside the target, for one whose content runs to its own
+ * edges (a text row, an avatar); leave it at zero inside a clipped parent, which would cut
+ * an outset ring off. [target] names it for [LocalFocusShownInFixture].
+ */
+internal fun Modifier.keyboardFocusRing(
+    shape: Shape,
+    color: Color,
+    target: FixtureFocus,
+    outset: Dp = 0.dp,
+): Modifier = this then KeyboardFocusRingElement(shape, color, target, outset)
+
+/** A data class, so an unchanged ring compares equal and recomposition never updates the node. */
+private data class KeyboardFocusRingElement(
+    val shape: Shape,
+    val color: Color,
+    val target: FixtureFocus,
+    val outset: Dp,
+) : ModifierNodeElement<KeyboardFocusRingNode>() {
+    override fun create() = KeyboardFocusRingNode(shape, color, target, outset)
+
+    override fun update(node: KeyboardFocusRingNode) {
+        node.shape = shape
+        node.color = color
+        node.target = target
+        node.outset = outset
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "keyboardFocusRing"
+    }
+}
+
+private class KeyboardFocusRingNode(
+    var shape: Shape,
+    var color: Color,
+    var target: FixtureFocus,
+    var outset: Dp,
+) : Modifier.Node(),
+    FocusEventModifierNode,
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+    private var isFocused = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.isFocused != isFocused) {
+            isFocused = focusState.isFocused
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (isFocused || currentValueOf(LocalFocusShownInFixture) == target) {
+            drawFocusRing(shape, color, FOCUS_RING_WIDTH, outset)
+        }
+    }
+}
+
+/**
+ * The focusable things inside a post whose keyboard focus state a screenshot fixture can
+ * force, through [LocalFocusShownInFixture]: the targets drawn with [keyboardFocusRing], and
+ * the three link kinds for spans in post and message text. Public only so feature modules'
+ * fixtures (a message bubble's links) can force it too.
+ */
+enum class FixtureFocus {
+    Avatar,
+    AuthorLine,
+    TranslateChip,
+    ShowOriginal,
+    FocusHeader,
+    Image,
+    Mention,
+    Link,
+    Tag,
+}
+
+/**
+ * Fixture-only: draws the named target as if it held keyboard focus. A screenshot host
+ * renders one frame with no focus owner and no input mode, so a focus request there is not
+ * deterministic; this is. Read in the ring's draw pass, so it costs nothing to create. Never
+ * provided outside fixtures (same contract as `LocalOverlayFocusRingShown`). Allowlisted in
+ * `.editorconfig`'s `compose_allowed_composition_locals`.
+ */
+val LocalFocusShownInFixture = staticCompositionLocalOf<FixtureFocus?> { null }
 
 /**
  * The outset for a ring drawn outside a target whose content runs to its edges (the

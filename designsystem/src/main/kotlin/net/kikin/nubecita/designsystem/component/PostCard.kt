@@ -215,16 +215,16 @@ fun PostCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The avatar and the author line each draw the card's focus ring
-                // (outside themselves: their content runs to their edges) on top of
+                // (outside themselves: their content runs to their edges) as well as
                 // the ripple, whose 10% focus layer alone is too faint to find.
-                val avatarInteraction = remember { MutableInteractionSource() }
+                val focusRingColor = MaterialTheme.colorScheme.secondary
                 NubecitaAvatar(
                     model = post.author.avatarUrl,
                     contentDescription = post.author.displayName,
                     modifier =
                         Modifier
-                            .clickable(avatarInteraction, ripple()) { callbacks.onAuthorTap(post.author) }
-                            .indication(avatarInteraction, rememberFocusRing(CircleShape, FixtureFocus.Avatar, outset = OutsideFocusRingOutset)),
+                            .keyboardFocusRing(CircleShape, focusRingColor, FixtureFocus.Avatar, outset = OutsideFocusRingOutset)
+                            .clickable { callbacks.onAuthorTap(post.author) },
                 )
                 // weight(1f) — claim the remaining width after the avatar. Was
                 // fillMaxWidth() which overflows past the avatar on narrow screens.
@@ -235,15 +235,14 @@ fun PostCard(
                     // 19–23dp tall: keepsMinimumTouchTargetInOverlap lets Compose's own
                     // touch target keep the strip it shares with the body below, and
                     // ProvideTallerTouchTarget keeps it 48dp when the card clips it.
-                    val authorInteraction = remember { MutableInteractionSource() }
                     ProvideTallerTouchTarget {
                         AuthorLine(
                             post = post,
                             modifier =
                                 Modifier
                                     .keepsMinimumTouchTargetInOverlap()
-                                    .clickable(authorInteraction, ripple()) { callbacks.onAuthorTap(post.author) }
-                                    .indication(authorInteraction, rememberFocusRing(AuthorLineFocusShape, FixtureFocus.AuthorLine, outset = OutsideFocusRingOutset)),
+                                    .keyboardFocusRing(AuthorLineFocusShape, focusRingColor, FixtureFocus.AuthorLine, outset = OutsideFocusRingOutset)
+                                    .clickable { callbacks.onAuthorTap(post.author) },
                         )
                     }
                     Spacer(Modifier.height(4.dp))
@@ -539,7 +538,6 @@ internal fun TranslationFooter(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val showOriginal = stringResource(R.string.post_show_original)
-                val showOriginalInteraction = remember { MutableInteractionSource() }
                 Text(
                     text = showOriginal,
                     style = MaterialTheme.typography.labelSmall,
@@ -551,13 +549,12 @@ internal fun TranslationFooter(
                             // target. The padding is inside the clickable, so
                             // it is target area, and brings it to 24dp — WCAG
                             // 2.2 AA's floor.
-                            .clickable(
-                                interactionSource = showOriginalInteraction,
-                                indication = ripple(),
-                                role = Role.Button,
-                                onClickLabel = showOriginal,
-                                onClick = onToggle,
-                            ).indication(showOriginalInteraction, rememberFocusRing(ShowOriginalFocusShape, FixtureFocus.ShowOriginal, outset = OutsideFocusRingOutset))
+                            .keyboardFocusRing(
+                                ShowOriginalFocusShape,
+                                MaterialTheme.colorScheme.secondary,
+                                FixtureFocus.ShowOriginal,
+                                outset = OutsideFocusRingOutset,
+                            ).clickable(role = Role.Button, onClickLabel = showOriginal, onClick = onToggle)
                             .padding(vertical = 4.dp),
                 )
             }
@@ -596,7 +593,6 @@ private fun TranslateChip(
     modifier: Modifier = Modifier,
     busy: Boolean = false,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier =
             modifier
@@ -615,16 +611,11 @@ private fun TranslateChip(
                         // Role + label so TalkBack announces "Translate from
                         // Japanese, button" rather than reading the row's text
                         // with no indication it does anything, matching
-                        // PostStat's contract. The ring sits inside the pill
+                        // PostStat's contract. The focus ring sits inside the pill
                         // (it is clipped) over the 1dp border.
                         Modifier
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = ripple(),
-                                role = Role.Button,
-                                onClickLabel = label,
-                                onClick = onClick,
-                            ).indication(interactionSource, rememberFocusRing(TranslateChipShape, FixtureFocus.TranslateChip))
+                            .keyboardFocusRing(TranslateChipShape, MaterialTheme.colorScheme.secondary, FixtureFocus.TranslateChip)
+                            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                     } else {
                         Modifier
                     },
