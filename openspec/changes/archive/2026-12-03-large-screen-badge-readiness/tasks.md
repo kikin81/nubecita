@@ -21,13 +21,13 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 ## 4. Fixes (only for failed audit rows; each its own child)
 
 - [ ] 4.1 Keyboard_Send: Enter sends a DM, Shift+Enter adds a line, and an Enter that confirms an IME composition does not send; verify with `ChatComposerKeysTest` and a desktop AVD check with a Latin and a CJK input method.
-  - Owed: the Enter that confirms a CJK composition has JVM coverage in `ChatComposerKeysTest` but no device check.
+  - Owed, tracked as `nubecita-2f77`: the Enter that confirms a CJK composition has JVM coverage in `ChatComposerKeysTest` but no device check.
 - [x] 4.2 Keyboard_Exit: Esc clears search, closes the media viewer, exits fullscreen video, one level per press; verify with `ExitKeyTest` and a desktop AVD check.
 - [x] 4.3 Context_Menus: right-click on a post opens the overflow menu; verify with `PostCardContextMenuTest` (instrumented) and unchanged `:designsystem` screenshots.
 - [x] 4.4 Content_Zoom: Ctrl+wheel zooms the media viewer; verify with `ScrollZoomTest` and a desktop AVD check.
 - [x] 4.5 Keyboard_Navigation (`nubecita-5j0u`): focus moves into a newly shown detail pane in keyboard mode only; verify with `PaneFocusTest`, a desktop check, and no IME on fold/unfold on Search.
-- [ ] 4.6 Hover_States / Drawable_Focus / Touch_Targets: indication and 48dp targets on the flagged `:designsystem` components; verify with focused-state screenshot fixtures and `FeedScrollBenchmark` showing no regression.
-  - Owed: targets and indication are done; `FeedScrollBenchmark` needs a physical device and has not been run.
+- [x] 4.6 Hover_States / Drawable_Focus / Touch_Targets: indication and 48dp targets on the flagged `:designsystem` components; verify with focused-state screenshot fixtures and `FeedScrollBenchmark` showing no regression.
+  - `FeedScrollBenchmark` run 2026-12-03 on a Samsung foldable (SM-F971U1) against `main`: within run-to-run noise (numbers in `docs/adaptive-testing.md` § After the fixes).
 - [x] 4.7 Config_State / Config_Combinations (`nubecita-3aa1.5`): no crash on unfold with Content filters open; verified with the instrumented `AdaptiveDialogSceneMoveTest` and a device pass on `Nubecita_Bench_Fold_4x3`.
 - [x] 4.8 Config_State (`nubecita-3aa1.6`): Settings keeps its scroll position across fold, rotation and resize; verified with `config_combinations` on both new foldables and `desktop_keyboard_mouse`.
 - [x] 4.9 Layout_Flow (`nubecita-3aa1.7`): navigation beside a detail pane in a short window, the overflow button and an icon-only Compose button in a narrow pane, Search tabs and the composer toolbar at narrow widths; verified with `ShellNavigationLayoutTest`, `desktop_keyboard_mouse` and device passes at 248–378dp list panes.
@@ -37,7 +37,7 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 ## 5. Journeys (`nubecita-3aa1.3`)
 
 - [ ] 5.1 Add `desktop_keyboard_mouse` and `config_combinations` journeys; verify both pass on the desktop and 1:1 / 4:3 foldable AVDs, and `tab_state_retention`, `pane_boundary_state_retention`, `search_second_pane` pass on the new foldables.
-  - Run 2026-12-03: results and open reports in `docs/adaptive-testing.md` § Journeys.
+  - Run 2026-12-03: results and open reports in `docs/adaptive-testing.md` § Journeys. Left unticked: `config_combinations` passes with two open reports (`nubecita-m9eu`, which predates this change, and `nubecita-kxgl`).
 
 ## 6. Store screenshots (`nubecita-3aa1.4`)
 
@@ -56,8 +56,9 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 
 ## 7. Land
 
-- [ ] 7.1 Full gate on the top branch (`:app:assembleDebug`, touched modules' lint, `compose-expert` review of `git diff origin/main...HEAD`, bench smoke on phone and fold), then `gh stack merge --squash --yes`; verify one Release run.
-  - Owed: the gate itself, run once the review of this wave is done.
+- [x] 7.1 Full gate on the top branch (`:app:assembleDebug`, touched modules' lint, `compose-expert` review of `git diff origin/main...HEAD`, bench smoke on phone and fold), then `gh stack merge --squash --yes`; verify one Release run.
+  - Done 2026-12-03: the gate passed on the stack top; 18 PRs (#1305, #1306, #1308–#1323) merged in one push; one Release run for that push cut `v1.392.0` and uploaded it to Play's internal track.
+  - The first merge attempt was refused because three PRs carried a cancelled duplicate CI run on their head commit; re-running those runs cleared it.
 
 ## Workflow follow-up
 

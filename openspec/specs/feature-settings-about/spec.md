@@ -2,7 +2,9 @@
 
 ## Purpose
 The Settings → About surfaces: the About entry in Settings, an adaptive presentation of those surfaces, the About header and source link, Special Thanks rows backed by live profile data, and the open-source licenses screen.
+
 ## Requirements
+
 ### Requirement: About entry in Settings
 The Settings screen SHALL present an "About" row that navigates to the About sub-screen.
 
@@ -12,14 +14,14 @@ The Settings screen SHALL present an "About" row that navigates to the About sub
 - **AND** pressing back returns to the Settings screen
 
 ### Requirement: Adaptive presentation of the Settings/About surfaces
-The Settings, About, and About-licenses routes SHALL present full-screen on Compact widths and as a single shared, content-swapping dialog on Medium/Expanded widths (the contributor opting in only via the `adaptiveDialog` tag, with no per-feature navigation logic).
+The Settings, About, and About-licenses routes SHALL present full-screen below 840dp of width and, from 840dp, as a single shared, content-swapping centered dialog, like the other routes tagged `adaptiveDialog` (the contributor opting in only via that tag, with no per-feature navigation logic).
 
 #### Scenario: Phone pushes full-screen pages
-- **WHEN** the user is on a Compact-width device and navigates Settings → About → Open source licenses
+- **WHEN** the window is narrower than 840dp (a phone, an unfolded foldable, a tablet in portrait) and the user navigates Settings → About → Open source licenses
 - **THEN** each destination is presented as a full-screen page pushed onto the back stack
 
 #### Scenario: Tablet swaps content within one dialog
-- **WHEN** the user is on a Medium or Expanded width device and navigates Settings → About → Open source licenses
+- **WHEN** the window is at least 840dp wide (a tablet in landscape, a desktop window) and the user navigates Settings → About → Open source licenses
 - **THEN** the content is swapped within a single centered dialog (one scrim and card), not stacked as multiple dialogs
 - **AND** a back affordance returns to the previous content within the same dialog
 - **AND** dismissing the first dialog level closes the dialog and returns to the underlying screen

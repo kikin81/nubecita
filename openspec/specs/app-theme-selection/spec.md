@@ -13,7 +13,9 @@ theme is one more entry in the same list rather than a second dimension. Two
 types carry the choice — `ThemePreference` (`:core:preferences`) persists it and
 `AppTheme` (`:designsystem`) renders it; see the `design-system` capability for
 the rendering contract.
+
 ## Requirements
+
 ### Requirement: The app offers exactly three mutually-exclusive themes
 
 The app MUST offer a mutually-exclusive choice among three themes: `Dynamic`, `Light`, and `Dark`, modeled as `net.kikin.nubecita.designsystem.AppTheme` for rendering and `net.kikin.nubecita.core.preferences.ThemePreference` for persistence. Exactly one theme is active at any time. `Dynamic` resolves to Material You wallpaper-derived colors, while `Light` and `Dark` resolve to the Nubecita brand palette regardless of the OS setting.
@@ -144,16 +146,16 @@ The Appearance screen MUST render the three options with `NubecitaListGroup` / `
 
 ### Requirement: The Appearance screen is adaptive
 
-The `Appearance` NavKey MUST be registered on `@MainShell` and tagged with `adaptiveDialog()`, so it presents full-screen on Compact width and as a centered dialog on Medium/Expanded — identical to the other Settings sub-routes. The push site MUST be a plain `navState.add(Appearance)` with no width check.
+The `Appearance` NavKey MUST be registered on `@MainShell` and tagged with `adaptiveDialog()`, so it presents full-screen below 840dp window width and as a centered dialog from 840dp window width — identical to the other Settings sub-routes. The push site MUST be a plain `navState.add(Appearance)` with no width check.
 
 #### Scenario: Phone presents full-screen
 
-- **WHEN** the Appearance row is tapped on a Compact-width device
+- **WHEN** the Appearance row is tapped on a window narrower than 840dp
 - **THEN** the screen occupies the full window and the bottom navigation bar is hidden.
 
 #### Scenario: Tablet presents as a dialog
 
-- **WHEN** the Appearance row is tapped on a Medium- or Expanded-width device
+- **WHEN** the Appearance row is tapped on a window 840dp wide or wider
 - **THEN** the screen renders inside the adaptive dialog scene and the Settings screen behind it stays composed.
 
 ### Requirement: The theme choice is reported to analytics without a new wire value
