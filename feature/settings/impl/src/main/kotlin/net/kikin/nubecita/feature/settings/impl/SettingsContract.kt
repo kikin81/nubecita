@@ -107,6 +107,20 @@ data class SettingsViewState(
     val hasWatchApp: Boolean = false,
     /** How many feeds sync to the watch, for the Watch row's caption. */
     val watchFeedCount: Int = 1,
+    /**
+     * Where the reader left the page, in pixels: recorded each time a scroll
+     * ends, null until the first one.
+     *
+     * The page's own scroll state cannot hold this across a size change. A
+     * layout at a smaller size clamps it for good (and a rotation or fold
+     * passes through such layouts), and crossing 840dp moves the
+     * adaptive-dialog route between the dialog window and the main window,
+     * which composes the page anew where `rememberSaveable` cannot restore it
+     * (its key is positional). The screen re-applies this value, clamped to
+     * the page's current maximum, whenever that maximum changes
+     * (nubecita-3aa1.6).
+     */
+    val scrollPosition: Int? = null,
 ) : UiState
 
 /**
@@ -259,6 +273,11 @@ sealed interface SettingsEvent : UiEvent {
 
     /** User tapped the Watch row. The VM answers with [SettingsEffect.OpenWatchSettings]. */
     data object WatchTapped : SettingsEvent
+
+    /** A scroll of the page ended at [position] px; kept in [SettingsViewState.scrollPosition]. */
+    data class ScrollSaved(
+        val position: Int,
+    ) : SettingsEvent
 }
 
 /**

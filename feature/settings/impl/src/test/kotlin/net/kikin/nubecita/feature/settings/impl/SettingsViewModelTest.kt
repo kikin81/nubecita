@@ -203,6 +203,21 @@ internal class SettingsViewModelTest {
         }
 
     @Test
+    fun `the reader's scroll position is kept until the next scroll ends`() =
+        runTest(mainDispatcher.dispatcher) {
+            // The screen re-applies this after a size change or after the page
+            // is composed anew in another window (nubecita-3aa1.6).
+            val vm = createVm(auth = mockk(relaxed = true))
+            assertNull(vm.uiState.value.scrollPosition)
+
+            vm.handleEvent(SettingsEvent.ScrollSaved(position = 1905))
+            assertEquals(1905, vm.uiState.value.scrollPosition)
+
+            vm.handleEvent(SettingsEvent.ScrollSaved(position = 0))
+            assertEquals(0, vm.uiState.value.scrollPosition)
+        }
+
+    @Test
     fun `DismissDialog closes the confirmation dialog`() =
         runTest(mainDispatcher.dispatcher) {
             val auth = mockk<AuthRepository>(relaxed = true)

@@ -25,11 +25,9 @@ import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
  * - **signing-out** — dialog overlay, SigningOut status, Confirm
  *   shows the spinner.
  *
- * The wrapper-level adaptive shape (Compact = Scaffold + back arrow;
- * Medium+ = centered modal with X-close) lives outside this test —
- * Compose tooling's `@Preview` doesn't render Dialog windows, so
- * the modal wrapper is verified on-device per the screen-shape spec
- * scenarios (`feature-settings` → "Tablet width renders modal…").
+ * The adaptive shape (full screen below 840dp, a dialog card from 840dp)
+ * comes from `AdaptiveDialogSceneStrategy` in `:app`, not from this
+ * screen, so it lives outside this test.
  *
  * The TopAppBar + SnackbarHost aren't exercised here either —
  * those live in the wrapper, not the body.
