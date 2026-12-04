@@ -40,7 +40,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialogCo
  *    bd 8.4 "scrim density" regression check. Renders the discard
  *    card centered over a darkened canvas that simulates the platform
  *    scrim painted by the composer's `Dialog` (the production setup
- *    at Medium / Expanded). Reviewers eyeball that there's exactly
+ *    at Expanded). Reviewers eyeball that there's exactly
  *    one dim layer behind the card and one tonal-elevated card on
  *    top — no double-scrim.
  *
@@ -56,7 +56,7 @@ private const val EXPANDED_HEIGHT_DP: Int = 720
 
 /**
  * Stand-in for the platform scrim that the composer's Dialog paints
- * at Medium / Expanded widths. Layoutlib doesn't render Dialogs, so
+ * at Expanded width. Layoutlib doesn't render Dialogs, so
  * the fixture composites the equivalent dim layer directly. Color +
  * alpha mirror M3's `DialogProperties.usePlatformDefaultWidth = false`
  * default scrim.

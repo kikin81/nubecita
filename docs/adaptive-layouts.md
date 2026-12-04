@@ -47,9 +47,12 @@ and the screen/ViewModel stay feature-`internal`.
 `app/src/main/java/net/kikin/nubecita/shell/adaptive/AdaptiveDialogSceneStrategy.kt`)
 is a width-gated `OverlayScene` strategy:
 
-- **Compact (`< 600dp`)** → `calculateScene` returns `null`, so the entry falls
-  through to the default single-pane scene = **full-screen**.
-- **Medium / Expanded (`>= 600dp`)** → if the entry carries the `adaptiveDialog()`
+- **Compact and Medium (`< 840dp`)** → `calculateScene` returns `null`, so the
+  entry falls through to the default single-pane scene = **full-screen**. From
+  600dp `MainShell` keeps the navigation rail beside sub-routes, so a 600–840dp
+  window (a foldable's inner screen) has too little room left for a 640dp card
+  over a scrim; the full-screen route uses that width better.
+- **Expanded (`>= 840dp`)** → if the entry carries the `adaptiveDialog()`
   metadata, it renders inside a `Dialog` (`usePlatformDefaultWidth = false`,
   `decorFitsSystemWindows = false`) with a manual scrim + a centered **640dp**
   `Surface` card. Because it's an `OverlayScene`, the **previous destination
@@ -69,8 +72,8 @@ NavDisplay(
 ```
 
 The strategy is a near-verbatim clone of navigation3's built-in
-`DialogSceneStrategy` (which always dialogs) plus `ListDetailSceneStrategy`'s
-Compact width gate, with the scrim/card chrome the built-in lacks.
+`DialogSceneStrategy` (which always dialogs) plus an Expanded width gate, with
+the scrim/card chrome the built-in lacks.
 
 ## Do / don't
 
@@ -88,6 +91,8 @@ Compact width gate, with the scrim/card chrome the built-in lacks.
 | `adaptiveDialog()` + `AdaptiveDialogKey` (pure metadata opt-in feature modules reference) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/AdaptiveDialogMetadata.kt` |
 | `AdaptiveDialogSceneStrategy` / `AdaptiveDialogScene` / `rememberAdaptiveDialogSceneStrategy` (the `OverlayScene` + width gate + Dialog chrome) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/AdaptiveDialogSceneStrategy.kt` |
 | `MainShell` `sceneStrategies` wiring (registers the strategy on the inner `NavDisplay`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/MainShell.kt` |
+| `LocalNavHostWidth` + `isNarrowerThanNavHost` (the width a full-screen route gets: the window minus the rail, and the rule against it) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/LocalNavHostWidth.kt` |
+| `NavHostWidthProvider` (measures the inner `NavDisplay`'s area and provides `LocalNavHostWidth`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/NavHostWidthProvider.kt` |
 | Reference opt-in (one metadata tag) | `:feature:profile:impl` | `.../feature/profile/impl/di/EditProfileNavigationModule.kt` |
 
 ## Dialogs and pickers inside a screen
@@ -95,13 +100,28 @@ Compact width gate, with the scrim/card chrome the built-in lacks.
 The scene strategy sizes a **route**. A confirmation or a picker opened from
 inside a screen is not a route, so it sizes itself. The rules:
 
+- **Decide "full-screen or in a card" from the container, not the window.**
+  A screen measures its own width with `onSizeChanged` (in pixels, converted
+  with `LocalDensity` during composition) and reads `LocalNavHostWidth`; it is
+  in a container when `isNarrowerThanNavHost(own, host)` (the composer's
+  `composerInContainer`). Measure it with `onSizeChanged`, never
+  `BoxWithConstraints`: the shell measures the host that way, so both widths
+  then come from the same layout pass. `BoxWithConstraints` sees a new size a
+  frame before `onSizeChanged` reports the host's, so while a window shrinks a
+  full-screen route reads as narrower than its host and its overlays flip
+  between sheet and popup. The window size class is the wrong test: from 600dp
+  the rail stays beside sub-routes, so a full-screen route on a 704dp window is
+  about 624dp wide, and the dialog card only appears from 840dp.
+  `LocalNavHostWidth` is `Dp.Unspecified` outside `MainShell` (the outer shell,
+  previews), which counts as full-screen.
+
 - **At most one layer above a route.** A route shown as the adaptive dialog is
   already a floating card; a card on that card, with a third on top, reads as a
   pile. Only a full-screen surface should carry more than one.
-- **A list that has actions of its own takes the card over** on wide windows:
+- **A list that has actions of its own takes the card over** inside the dialog card:
   it replaces the route's content inside the same card, with a top bar and a
-  way back, and adds no layer. On Compact it is a `ModalBottomSheet` over the
-  full-screen route. Compose Material 3 has no side sheet; don't hand-build one
+  way back, and adds no layer. Full-screen it is a `ModalBottomSheet` over the
+  route. Compose Material 3 has no side sheet; don't hand-build one
   to sit beside a 640dp card.
 - **Confirm a row's destructive action in the row.** The row turns into the
   question and its two answers. The words take the space the buttons leave and
@@ -114,9 +134,9 @@ inside a screen is not a route, so it sizes itself. The rules:
   give its action row `fillMaxWidth`: a row that fills its width makes the card
   take the widest size it is allowed.
 - **A simple picker** (one choice, no actions of its own) is a
-  `ModalBottomSheet` on Compact and a centered card capped at 480dp on wider
-  windows.
-- **On a wide window, a layer over the adaptive dialog is a `Popup`, not a
+  `ModalBottomSheet` over a full-screen route and a centered card capped at
+  480dp inside the dialog card.
+- **Inside the dialog card, a layer over it is a `Popup`, not a
   second `Dialog`** (a second `Dialog` paints a second scrim). A `Popup` hands
   its content the whole window and paints no scrim, so the card carries its own
   width bounds and its own shadow.

@@ -93,6 +93,7 @@ import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.navigation.NavigationEntryPoint
 import net.kikin.nubecita.shell.adaptive.ActiveTabScopedSceneStrategy
+import net.kikin.nubecita.shell.adaptive.NavHostWidthProvider
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveDialogSceneStrategy
 
 /**
@@ -509,21 +510,26 @@ fun MainShell(modifier: Modifier = Modifier) {
                             )
                         },
                     )
-                NavDisplay(
-                    entries = entries,
-                    onBack = { mainShellNavState.removeLast() },
-                    // The list-detail strategy is scoped to the active tab's segment
-                    // so a tab switch doesn't render the previous tab's detail entry
-                    // next to the new tab's list (nubecita-xqp7 / nubecita-s1f3).
-                    // Overlay (dialog) strategy stays first.
-                    sceneStrategies =
-                        listOf(
-                            dialogStrategy,
-                            ActiveTabScopedSceneStrategy(sceneStrategy) {
-                                mainShellNavState.topLevelKey
-                            },
-                        ),
-                )
+                // Gives routes the width a full-screen route gets (the window minus the
+                // rail), so a screen can tell full-screen from the dialog card. Wraps only
+                // the NavDisplay; it must not re-key it (see the decorators above).
+                NavHostWidthProvider(modifier = Modifier.fillMaxSize()) {
+                    NavDisplay(
+                        entries = entries,
+                        onBack = { mainShellNavState.removeLast() },
+                        // The list-detail strategy is scoped to the active tab's segment
+                        // so a tab switch doesn't render the previous tab's detail entry
+                        // next to the new tab's list (nubecita-xqp7 / nubecita-s1f3).
+                        // Overlay (dialog) strategy stays first.
+                        sceneStrategies =
+                            listOf(
+                                dialogStrategy,
+                                ActiveTabScopedSceneStrategy(sceneStrategy) {
+                                    mainShellNavState.topLevelKey
+                                },
+                            ),
+                    )
+                }
                 SnackbarHost(
                     hostState = shellSnackbarHostState,
                     modifier =

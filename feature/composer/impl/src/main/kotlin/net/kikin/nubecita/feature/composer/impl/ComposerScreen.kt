@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -62,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -71,6 +75,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.navigation.LocalNavHostWidth
 import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.drafts.SavedDraft
@@ -107,6 +112,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
+import net.kikin.nubecita.feature.composer.impl.internal.composerInContainer
 import net.kikin.nubecita.feature.composer.impl.internal.draftsOpenAsPage
 import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
 import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
@@ -499,203 +505,220 @@ internal fun ComposerScreen(
         }
     }
     val onDraftDelete: (String) -> Unit = { draftId -> viewModel.handleEvent(ComposerEvent.DraftDeleted(draftId)) }
-    // On a wide window the composer is already a floating card, so the drafts
-    // list takes the card over rather than stacking a second card on it. The
-    // post itself lives in the view model, so it is there on the way back.
-    val draftsAsPage = draftsOpenAsPage()
-    val motion = MaterialTheme.motionScheme
-    AnimatedContent(
-        targetState = showDraftsPicker && draftsAsPage,
-        modifier = modifier,
-        // Built in the lambda: this function recomposes on every keystroke.
-        transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) },
-        label = "composer-or-drafts",
-    ) { showDraftsPage ->
-        if (showDraftsPage) {
+    // The composer is full-screen, or inside a container (the adaptive dialog
+    // card, a pane) narrower than the route area the shell gives it. Computed
+    // once here; the pickers, the drafts list and the discard dialog follow it.
+    // Our width comes from onSizeChanged, as the shell's does, so both are from
+    // the same layout pass and a resize never compares a new width with an old
+    // one. Kept in pixels and converted here, so a density change is picked up.
+    // No BoxWithConstraints: this function recomposes on every keystroke.
+    var ownWidthPx by remember { mutableIntStateOf(UNMEASURED_WIDTH) }
+    val ownWidth = if (ownWidthPx == UNMEASURED_WIDTH) Dp.Unspecified else with(LocalDensity.current) { ownWidthPx.toDp() }
+    val inContainer = composerInContainer(containerWidth = ownWidth, hostWidth = LocalNavHostWidth.current)
+    Box(modifier = modifier.onSizeChanged { size -> ownWidthPx = size.width }) {
+        // In a container the composer is already a floating card, so the drafts
+        // list takes the card over rather than stacking a second card on it. The
+        // post itself lives in the view model, so it is there on the way back.
+        val draftsAsPage = draftsOpenAsPage(inContainer)
+        val motion = MaterialTheme.motionScheme
+        AnimatedContent(
+            targetState = showDraftsPicker && draftsAsPage,
+            // Built in the lambda: this function recomposes on every keystroke.
+            transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) },
+            label = "composer-or-drafts",
+        ) { showDraftsPage ->
+            if (showDraftsPage) {
+                DraftsPicker(
+                    asPage = true,
+                    onPick = onDraftPick,
+                    onDraftDelete = onDraftDelete,
+                    onDismiss = { showDraftsPicker = false },
+                )
+            } else {
+                ComposerScreenContent(
+                    state = state,
+                    textFieldState = viewModel.textFieldState,
+                    snackbarHostState = snackbarHostState,
+                    deviceLocaleTag = viewModel.deviceLocaleTag,
+                    onSubmit = onSubmit,
+                    onCloseClick = attemptClose,
+                    onAddImageClick = onAddImageClick,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onPasteImages = onPasteImages,
+                    onMoveAttachment = onMoveAttachment,
+                    onOpenAltEditor = onOpenAltEditor,
+                    onCloseAltEditor = onCloseAltEditor,
+                    onSetAltText = onSetAltText,
+                    onSuggestionClick = onSuggestionClick,
+                    onRetryParentLoad = onRetryParentLoad,
+                    onRetryQuoteLoad = onRetryQuoteLoad,
+                    onRemoveQuote = onRemoveQuote,
+                    onRemoveExternalLink = onRemoveExternalLink,
+                    onRemoveGif = onRemoveGif,
+                    videoProgress = viewModel.videoProgress,
+                    onRemoveVideo = onRemoveVideo,
+                    onRetryVideoUpload = onRetryVideoUpload,
+                    onEditVideoAlt = onEditVideoAlt,
+                    onSetVideoAlt = onSetVideoAlt,
+                    onLanguageChipClick = { showPicker = true },
+                    onAudienceChipClick = { showAudiencePicker = true },
+                    onGifChipClick = { showGifPicker = true },
+                    onDraftsClick = { showDraftsPicker = true },
+                    onRemoveDraftMedia = { viewModel.handleEvent(ComposerEvent.RemoveDraftMedia) },
+                )
+            }
+        }
+
+        if (showPicker) {
+            // Caller resolves the initial selection — `selectedLangs` if
+            // the user has previously committed one, otherwise the device
+            // locale so the device's language is preselected on first open
+            // (and the picker's chip label stays consistent with what the
+            // repo's wtq.12 default would send on a null-state submit).
+            //
+            // Tags are normalized to their language portion via
+            // `Locale.forLanguageTag(it).language` so they match the bare
+            // language tags in BLUESKY_LANGUAGE_TAGS. Without this, a
+            // device locale like "en-US" or a previously-committed tag
+            // like "ja-JP" would never compare equal to the picker's
+            // "en" / "ja" rows, leaving them visually unchecked on
+            // first open even though they're conceptually selected.
+            // `distinct()` collapses any pair like ["ja-JP", "ja-Hira"]
+            // that maps to the same bare language.
+            val initial =
+                (state.selectedLangs ?: persistentListOf(viewModel.deviceLocaleTag))
+                    .map { Locale.forLanguageTag(it).language }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .toImmutableList()
+            LanguagePicker(
+                allTags = BLUESKY_LANGUAGE_TAGS,
+                initialSelection = initial,
+                deviceLocaleTag = viewModel.deviceLocaleTag,
+                onConfirm = { tags ->
+                    viewModel.handleEvent(ComposerEvent.LanguageSelectionConfirmed(tags))
+                    showPicker = false
+                },
+                onDismiss = { showPicker = false },
+                inContainer = inContainer,
+            )
+        }
+
+        if (showAudiencePicker) {
+            AudiencePicker(
+                initialAudience = state.audience,
+                onConfirm = { audience, saveAsDefault ->
+                    viewModel.handleEvent(ComposerEvent.AudienceSelectionConfirmed(audience, saveAsDefault))
+                    showAudiencePicker = false
+                },
+                onDismiss = { showAudiencePicker = false },
+                inContainer = inContainer,
+            )
+        }
+
+        if (showGifPicker) {
+            // KlipyPicker owns its own KlipyPickerViewModel and closes itself on
+            // selection (onSelectMedia then onDismiss). We just route the pick into
+            // the composer VM and flip the flag.
+            KlipyPicker(
+                onSelectMedia = { media ->
+                    viewModel.handleEvent(ComposerEvent.GifPicked(media))
+                    showGifPicker = false
+                },
+                onDismiss = { showGifPicker = false },
+                inContainer = inContainer,
+            )
+        }
+
+        if (showDraftsPicker && !draftsAsPage) {
             DraftsPicker(
-                asPage = true,
+                asPage = false,
                 onPick = onDraftPick,
                 onDraftDelete = onDraftDelete,
                 onDismiss = { showDraftsPicker = false },
             )
-        } else {
-            ComposerScreenContent(
-                state = state,
-                textFieldState = viewModel.textFieldState,
-                snackbarHostState = snackbarHostState,
-                deviceLocaleTag = viewModel.deviceLocaleTag,
-                onSubmit = onSubmit,
-                onCloseClick = attemptClose,
-                onAddImageClick = onAddImageClick,
-                onRemoveAttachment = onRemoveAttachment,
-                onPasteImages = onPasteImages,
-                onMoveAttachment = onMoveAttachment,
-                onOpenAltEditor = onOpenAltEditor,
-                onCloseAltEditor = onCloseAltEditor,
-                onSetAltText = onSetAltText,
-                onSuggestionClick = onSuggestionClick,
-                onRetryParentLoad = onRetryParentLoad,
-                onRetryQuoteLoad = onRetryQuoteLoad,
-                onRemoveQuote = onRemoveQuote,
-                onRemoveExternalLink = onRemoveExternalLink,
-                onRemoveGif = onRemoveGif,
-                videoProgress = viewModel.videoProgress,
-                onRemoveVideo = onRemoveVideo,
-                onRetryVideoUpload = onRetryVideoUpload,
-                onEditVideoAlt = onEditVideoAlt,
-                onSetVideoAlt = onSetVideoAlt,
-                onLanguageChipClick = { showPicker = true },
-                onAudienceChipClick = { showAudiencePicker = true },
-                onGifChipClick = { showGifPicker = true },
-                onDraftsClick = { showDraftsPicker = true },
-                onRemoveDraftMedia = { viewModel.handleEvent(ComposerEvent.RemoveDraftMedia) },
+        }
+
+        draftAwaitingReplace?.let { picked ->
+            val cancel =
+                ComposerDialogAction(
+                    label = R.string.composer_discard_cancel,
+                    onClick = { draftAwaitingReplace = null },
+                )
+            val discardAndOpen =
+                ComposerDialogAction(
+                    label = R.string.composer_drafts_replace_discard,
+                    destructive = true,
+                    onClick = {
+                        draftAwaitingReplace = null
+                        viewModel.handleEvent(ComposerEvent.DraftPicked(picked))
+                    },
+                )
+            val saveAndOpen =
+                ComposerDialogAction(
+                    label = R.string.composer_drafts_replace_save,
+                    emphasized = true,
+                    onClick = {
+                        draftAwaitingReplace = null
+                        viewModel.handleEvent(ComposerEvent.SaveDraftThenOpen(picked))
+                    },
+                )
+            ComposerDiscardDialog(
+                // "Save and open" only when a draft can hold what's here: offering
+                // it for a video alone would discard the video under a button
+                // that says Save.
+                actions = if (canSaveDraft) persistentListOf(cancel, discardAndOpen, saveAndOpen) else persistentListOf(cancel, discardAndOpen),
+                onDismiss = { draftAwaitingReplace = null },
+                inContainer = inContainer,
+                title = R.string.composer_drafts_replace_title,
+                // Either way the video goes: say so, as the close dialog does.
+                message = R.string.composer_save_draft_video_note.takeIf { state.video != null && canSaveDraft },
             )
         }
-    }
 
-    if (showPicker) {
-        // Caller resolves the initial selection — `selectedLangs` if
-        // the user has previously committed one, otherwise the device
-        // locale so the device's language is preselected on first open
-        // (and the picker's chip label stays consistent with what the
-        // repo's wtq.12 default would send on a null-state submit).
-        //
-        // Tags are normalized to their language portion via
-        // `Locale.forLanguageTag(it).language` so they match the bare
-        // language tags in BLUESKY_LANGUAGE_TAGS. Without this, a
-        // device locale like "en-US" or a previously-committed tag
-        // like "ja-JP" would never compare equal to the picker's
-        // "en" / "ja" rows, leaving them visually unchecked on
-        // first open even though they're conceptually selected.
-        // `distinct()` collapses any pair like ["ja-JP", "ja-Hira"]
-        // that maps to the same bare language.
-        val initial =
-            (state.selectedLangs ?: persistentListOf(viewModel.deviceLocaleTag))
-                .map { Locale.forLanguageTag(it).language }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .toImmutableList()
-        LanguagePicker(
-            allTags = BLUESKY_LANGUAGE_TAGS,
-            initialSelection = initial,
-            deviceLocaleTag = viewModel.deviceLocaleTag,
-            onConfirm = { tags ->
-                viewModel.handleEvent(ComposerEvent.LanguageSelectionConfirmed(tags))
-                showPicker = false
-            },
-            onDismiss = { showPicker = false },
-        )
-    }
-
-    if (showAudiencePicker) {
-        AudiencePicker(
-            initialAudience = state.audience,
-            onConfirm = { audience, saveAsDefault ->
-                viewModel.handleEvent(ComposerEvent.AudienceSelectionConfirmed(audience, saveAsDefault))
-                showAudiencePicker = false
-            },
-            onDismiss = { showAudiencePicker = false },
-        )
-    }
-
-    if (showGifPicker) {
-        // KlipyPicker owns its own KlipyPickerViewModel and closes itself on
-        // selection (onSelectMedia then onDismiss). We just route the pick into
-        // the composer VM and flip the flag.
-        KlipyPicker(
-            onSelectMedia = { media ->
-                viewModel.handleEvent(ComposerEvent.GifPicked(media))
-                showGifPicker = false
-            },
-            onDismiss = { showGifPicker = false },
-        )
-    }
-
-    if (showDraftsPicker && !draftsAsPage) {
-        DraftsPicker(
-            asPage = false,
-            onPick = onDraftPick,
-            onDraftDelete = onDraftDelete,
-            onDismiss = { showDraftsPicker = false },
-        )
-    }
-
-    draftAwaitingReplace?.let { picked ->
-        val cancel =
-            ComposerDialogAction(
-                label = R.string.composer_discard_cancel,
-                onClick = { draftAwaitingReplace = null },
-            )
-        val discardAndOpen =
-            ComposerDialogAction(
-                label = R.string.composer_drafts_replace_discard,
-                destructive = true,
-                onClick = {
-                    draftAwaitingReplace = null
-                    viewModel.handleEvent(ComposerEvent.DraftPicked(picked))
-                },
-            )
-        val saveAndOpen =
-            ComposerDialogAction(
-                label = R.string.composer_drafts_replace_save,
-                emphasized = true,
-                onClick = {
-                    draftAwaitingReplace = null
-                    viewModel.handleEvent(ComposerEvent.SaveDraftThenOpen(picked))
-                },
-            )
-        ComposerDiscardDialog(
-            // "Save and open" only when a draft can hold what's here: offering
-            // it for a video alone would discard the video under a button
-            // that says Save.
-            actions = if (canSaveDraft) persistentListOf(cancel, discardAndOpen, saveAndOpen) else persistentListOf(cancel, discardAndOpen),
-            onDismiss = { draftAwaitingReplace = null },
-            title = R.string.composer_drafts_replace_title,
-            // Either way the video goes: say so, as the close dialog does.
-            message = R.string.composer_save_draft_video_note.takeIf { state.video != null && canSaveDraft },
-        )
-    }
-
-    if (showDiscardDialog) {
-        val cancel =
-            ComposerDialogAction(
-                label = R.string.composer_discard_cancel,
-                onClick = { showDiscardDialog = false },
-            )
-        val discard =
-            ComposerDialogAction(
-                label = R.string.composer_discard_confirm,
-                destructive = true,
-                onClick = {
-                    showDiscardDialog = false
-                    currentOnNavigateBack()
-                },
-            )
-        if (canSaveDraft) {
-            ComposerDiscardDialog(
-                actions =
-                    persistentListOf(
-                        cancel,
-                        discard,
-                        ComposerDialogAction(
-                            label = R.string.composer_save_draft_action,
-                            emphasized = true,
-                            onClick = {
-                                showDiscardDialog = false
-                                viewModel.handleEvent(ComposerEvent.SaveDraft)
-                            },
+        if (showDiscardDialog) {
+            val cancel =
+                ComposerDialogAction(
+                    label = R.string.composer_discard_cancel,
+                    onClick = { showDiscardDialog = false },
+                )
+            val discard =
+                ComposerDialogAction(
+                    label = R.string.composer_discard_confirm,
+                    destructive = true,
+                    onClick = {
+                        showDiscardDialog = false
+                        currentOnNavigateBack()
+                    },
+                )
+            if (canSaveDraft) {
+                ComposerDiscardDialog(
+                    actions =
+                        persistentListOf(
+                            cancel,
+                            discard,
+                            ComposerDialogAction(
+                                label = R.string.composer_save_draft_action,
+                                emphasized = true,
+                                onClick = {
+                                    showDiscardDialog = false
+                                    viewModel.handleEvent(ComposerEvent.SaveDraft)
+                                },
+                            ),
                         ),
-                    ),
-                onDismiss = { showDiscardDialog = false },
-                title = R.string.composer_save_draft_title,
-                message = R.string.composer_save_draft_video_note.takeIf { state.video != null },
-            )
-        } else {
-            // A reply (a draft has no reply target), or nothing a draft could hold.
-            ComposerDiscardDialog(
-                actions = persistentListOf(cancel, discard),
-                onDismiss = { showDiscardDialog = false },
-            )
+                    onDismiss = { showDiscardDialog = false },
+                    inContainer = inContainer,
+                    title = R.string.composer_save_draft_title,
+                    message = R.string.composer_save_draft_video_note.takeIf { state.video != null },
+                )
+            } else {
+                // A reply (a draft has no reply target), or nothing a draft could hold.
+                ComposerDiscardDialog(
+                    actions = persistentListOf(cancel, discard),
+                    onDismiss = { showDiscardDialog = false },
+                    inContainer = inContainer,
+                )
+            }
         }
     }
 }
@@ -1230,6 +1253,9 @@ private fun counterContentDescription(state: ComposerState): String {
 
 /** MIME for the synthesized single-item alt entry. Never uploaded — the video already has a blob. */
 private const val VIDEO_ALT_MIME = "video/mp4"
+
+/** [ComposerScreen]'s own width before its first measure. */
+private const val UNMEASURED_WIDTH = -1
 
 /** Posting-identity avatar beside the text field. */
 private val AUTHOR_AVATAR_SIZE = 40.dp

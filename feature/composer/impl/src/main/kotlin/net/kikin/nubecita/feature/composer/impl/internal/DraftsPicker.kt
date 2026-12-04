@@ -2,8 +2,6 @@ package net.kikin.nubecita.feature.composer.impl.internal
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.window.core.layout.WindowSizeClass
 import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.feature.composer.impl.DraftsViewModel
 import net.kikin.nubecita.feature.composer.impl.state.DraftsEffect
@@ -25,18 +22,13 @@ import net.kikin.nubecita.feature.composer.impl.state.DraftsEvent
  * Whether the drafts list takes over the composer instead of opening as a
  * bottom sheet.
  *
- * From the medium width breakpoint up the composer is already a floating card
- * (the adaptive dialog), and a second card on top of it reads as a pile. So
- * there the list replaces the composer's content, inside the same card, and
- * adds no layer. Below the breakpoint the composer is a full-screen route and a
- * sheet over it is the ordinary thing.
+ * In a container ([inContainer], see [composerInContainer]) the composer is
+ * already a floating card (the adaptive dialog), and a second card on top of it
+ * reads as a pile. So there the list replaces the composer's content, inside the
+ * same card, and adds no layer. Full-screen, a sheet over the composer is the
+ * ordinary thing.
  */
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-@Composable
-internal fun draftsOpenAsPage(): Boolean =
-    currentWindowAdaptiveInfoV2()
-        .windowSizeClass
-        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+internal fun draftsOpenAsPage(inContainer: Boolean): Boolean = inContainer
 
 /**
  * The drafts list, in one of two hosts: a bottom sheet beside the composer

@@ -2,10 +2,16 @@ package net.kikin.nubecita.feature.composer.impl
 
 import android.content.res.Configuration
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.github.kikin81.atproto.com.atproto.repo.StrongRef
@@ -18,6 +24,8 @@ import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerDialogAction
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialogContent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
@@ -651,6 +659,60 @@ private fun ComposerScreenLinkCardLoadingScreenshot() {
             onLanguageChipClick = {},
             onAudienceChipClick = {},
         )
+    }
+}
+
+// A 704dp window (a foldable's inner screen): from 840dp down the composer is a
+// full-screen route, so closing it with text typed shows the regular alert
+// dialog over the whole route, not the in-card popup. In the app the route sits
+// beside the navigation rail (~624dp); the fixture gives the composer the whole
+// 704dp so the alert's centering and scrim read against a full-width route.
+// Layoutlib can't host BasicAlertDialog, so the card is drawn over a scrim
+// with the M3 dialog dim (black at 32%).
+@PreviewTest
+@Preview(name = "full-screen-704dp-save-draft-dialog-light", showBackground = true, widthDp = 704, heightDp = 900)
+@Preview(
+    name = "full-screen-704dp-save-draft-dialog-dark",
+    showBackground = true,
+    widthDp = 704,
+    heightDp = 900,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun ComposerScreenFullScreenMediumSaveDraftDialogScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ComposerScreenContent(
+                state = ComposerState(author = PREVIEW_AUTHOR, graphemeCount = 29),
+                textFieldState = remember { TextFieldState(initialText = "Half a thought I want to keep") },
+                snackbarHostState = remember { SnackbarHostState() },
+                onSubmit = {},
+                onCloseClick = {},
+                onAddImageClick = {},
+                onRemoveAttachment = {},
+                onSuggestionClick = {},
+                deviceLocaleTag = "en-US",
+                onRetryParentLoad = {},
+                onRetryQuoteLoad = {},
+                onRemoveQuote = {},
+                onLanguageChipClick = {},
+                onAudienceChipClick = {},
+            )
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                ComposerDiscardDialogContent(
+                    actions =
+                        persistentListOf(
+                            ComposerDialogAction(label = R.string.composer_discard_cancel, onClick = {}),
+                            ComposerDialogAction(label = R.string.composer_discard_confirm, destructive = true, onClick = {}),
+                            ComposerDialogAction(label = R.string.composer_save_draft_action, emphasized = true, onClick = {}),
+                        ),
+                    title = R.string.composer_save_draft_title,
+                )
+            }
+        }
     }
 }
 
