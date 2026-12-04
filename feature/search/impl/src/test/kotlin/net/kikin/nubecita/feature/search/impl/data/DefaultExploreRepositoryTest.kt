@@ -4,6 +4,7 @@ import io.github.kikin81.atproto.runtime.NoAuth
 import io.github.kikin81.atproto.runtime.XrpcClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
@@ -679,7 +680,16 @@ class DefaultExploreRepositoryTest {
     }
 
     private fun newRepo(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): Pair<MockEngine, DefaultExploreRepository> {
-        val engine = MockEngine(handler)
+        // MockEngine runs its handler on Dispatchers.IO by default: the four section requests
+        // would then race each other (and the handlers' plain lists), and could still be on their
+        // way after runCurrent() returns. Unconfined keeps every request on the test thread.
+        val engine =
+            MockEngine(
+                MockEngineConfig().apply {
+                    dispatcher = Dispatchers.Unconfined
+                    addHandler(handler)
+                },
+            )
         val xrpcClient =
             XrpcClient(
                 baseUrl = "https://test.invalid",
