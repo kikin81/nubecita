@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -30,6 +29,7 @@ import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.data.models.VerifierUi
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.component.VerificationBadge
 import net.kikin.nubecita.feature.profile.impl.R
@@ -38,7 +38,7 @@ import java.time.format.FormatStyle
 
 /**
  * Test tags for the verification explanation surfaces. [SHEET] is on the
- * [ModalBottomSheet] window; [CONTENT] is on the screenshot-testable body
+ * [NubecitaModalBottomSheet] window; [CONTENT] is on the screenshot-testable body
  * (layoutlib can't render the modal wrapper — the content is pinned directly).
  */
 internal object VerificationSheetTestTags {
@@ -72,7 +72,7 @@ internal fun VerificationSheet(
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    ModalBottomSheet(
+    NubecitaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,

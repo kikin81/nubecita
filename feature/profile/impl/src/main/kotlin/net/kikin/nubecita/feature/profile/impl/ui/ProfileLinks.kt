@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -39,6 +38,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.designsystem.component.NubecitaLinkChip
 import net.kikin.nubecita.designsystem.component.NubecitaLinkFavicon
+import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.feature.profile.impl.ProfileLinkUi
 import net.kikin.nubecita.feature.profile.impl.R
 import net.kikin.nubecita.feature.profile.impl.links.splitForOverflow
@@ -134,7 +134,7 @@ internal fun ProfileLinksSheet(
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    ModalBottomSheet(
+    NubecitaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,

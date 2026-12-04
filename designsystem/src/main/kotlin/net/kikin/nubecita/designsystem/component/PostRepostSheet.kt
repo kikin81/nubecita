@@ -3,7 +3,6 @@ package net.kikin.nubecita.designsystem.component
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -61,7 +60,7 @@ fun PostRepostSheet(
     // One selection per open sheet: rows stay tappable during the hide
     // animation, and a second tap must not repost twice.
     var selected by remember { mutableStateOf(false) }
-    ModalBottomSheet(
+    NubecitaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier.testTag(POST_REPOST_SHEET_TAG),

@@ -31,6 +31,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import androidx.window.core.layout.WindowSizeClass
+import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.core.common.navigation.AdaptiveDialogKey
 
 private val MAX_CARD_WIDTH = 640.dp
@@ -112,6 +113,11 @@ internal class AdaptiveDialogScene<T : Any>(
                     decorFitsSystemWindows = false,
                 ),
         ) {
+            // Without this, the Dialog window answers Esc by calling
+            // onDismissRequest directly, skipping the entry's own back handlers
+            // (the composer's discard prompt). Routing Esc through the dialog's
+            // back dispatcher gives it exactly what Back does.
+            EscapeKeyGoesBack()
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                 BoxWithConstraints(
                     modifier =

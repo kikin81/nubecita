@@ -29,12 +29,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.input.isExitKeyUp
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 
@@ -45,6 +51,36 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
  * text consistent with the body underneath it.
  */
 internal fun revertTargetFor(phase: SearchPhase): String = (phase as? SearchPhase.Results)?.query ?: ""
+
+/** What a key pressed in the search field does. */
+internal enum class SearchFieldKey {
+    /** Not handled here: typing, Back, anything on the collapsed bar, and Esc during an IME composition. */
+    PassThrough,
+
+    /** Esc going down on the expanded bar: held so the bar's back path does not also see it. */
+    Consume,
+
+    /** Esc released on the expanded bar: revert the typed text and collapse. */
+    CancelAndCollapse,
+}
+
+/**
+ * Only a hardware Esc on the expanded bar is handled; Back keeps going through
+ * the bar's own dismiss path, so what Back does is unchanged. While the input
+ * method is composing ([isComposing]), Esc is left to it so it can cancel the
+ * composition.
+ */
+internal fun searchFieldKey(
+    key: Key,
+    type: KeyEventType,
+    isExpanded: Boolean,
+    isComposing: Boolean,
+): SearchFieldKey =
+    when {
+        !isExpanded || isComposing || key != Key.Escape -> SearchFieldKey.PassThrough
+        isExitKeyUp(key, type) -> SearchFieldKey.CancelAndCollapse
+        else -> SearchFieldKey.Consume
+    }
 
 /**
  * The Material 3 Expressive search bar for the Search tab: a collapsed
@@ -92,6 +128,14 @@ internal fun SearchBarSection(
     val scope = rememberCoroutineScope()
     val isExpanded = searchBarState.targetValue == SearchBarValue.Expanded
     val collapse: () -> Unit = { scope.launch { searchBarState.animateToCollapsed() } }
+    // Leaving the expanded bar without submitting: the back arrow and a
+    // hardware Esc revert the field to [revertTarget] and collapse, so the
+    // pill text matches the body underneath it. Back is left alone: it goes
+    // through the bar's own dismiss path (collapse, typed text kept).
+    val cancelAndCollapse: () -> Unit = {
+        textFieldState.setTextAndPlaceCursorAtEnd(revertTarget)
+        collapse()
+    }
 
     // Tapping a person in the typeahead must collapse the expanded bar BEFORE
     // navigating, otherwise the bar stays Expanded and the overlay's own back
@@ -120,7 +164,31 @@ internal fun SearchBarSection(
                 // fillMaxWidth: the docked dropdown is exactly as wide as its input
                 // field (capped at the collapsed pill's width), so a wrapping
                 // field would leave the dropdown narrower than the pill.
-                modifier = Modifier.fillMaxWidth().testTag("search_input"),
+                //
+                // The Esc intercept runs before the soft-keyboard stage, which is
+                // ahead of the expanded bar's popup turning Esc into a back event,
+                // so Esc can cancel without changing what Back does.
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("search_input")
+                        .onInterceptKeyBeforeSoftKeyboard { event ->
+                            when (
+                                searchFieldKey(
+                                    key = event.key,
+                                    type = event.type,
+                                    isExpanded = isExpanded,
+                                    isComposing = textFieldState.composition != null,
+                                )
+                            ) {
+                                SearchFieldKey.PassThrough -> false
+                                SearchFieldKey.Consume -> true
+                                SearchFieldKey.CancelAndCollapse -> {
+                                    cancelAndCollapse()
+                                    true
+                                }
+                            }
+                        },
                 textFieldState = textFieldState,
                 searchBarState = searchBarState,
                 onSearch = {
@@ -134,12 +202,7 @@ internal fun SearchBarSection(
                 placeholder = { Text(stringResource(R.string.search_input_hint)) },
                 leadingIcon = {
                     if (isExpanded) {
-                        IconButton(
-                            onClick = {
-                                textFieldState.setTextAndPlaceCursorAtEnd(revertTarget)
-                                collapse()
-                            },
-                        ) {
+                        IconButton(onClick = cancelAndCollapse) {
                             NubecitaIcon(
                                 name = NubecitaIconName.ArrowBack,
                                 contentDescription = stringResource(R.string.search_input_back_content_desc),
