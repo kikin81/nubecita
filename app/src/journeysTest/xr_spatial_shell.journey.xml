@@ -1,7 +1,7 @@
 <journey name="XR - Spatial Shell, Panes and Video">
   <description>
     Verifies the Android XR experience on a headset or XR glasses (Android XR emulator
-    XR_Headset, Galaxy XR, XREAL Aura): the navigation capsule inside the panel in Home
+    Nubecita_Bench_XR, Galaxy XR, XREAL Aura): the navigation capsule inside the panel in Home
     Space, the leading navigation Orbiter outside the panel in Full Space, list-detail panes
     on the wide default panel, and the fullscreen video player driven by pinch (tap) input.
     The relaunch below restarts the app, so it does not cover state surviving an in-session

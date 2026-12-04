@@ -374,11 +374,36 @@ nothing until a seek back; the player's close button ignored taps twice).
 
 ## Store screenshots
 
-Three sets of Play store screenshots for foldables, taken from the bench build
-for `nubecita-3aa1.4`. Each set shows the same eight screens as the tablet set
-(`tenInchScreenshots`: feed, chat, video, notifications, search posts, search
-feeds, profile, post detail) with the same headlines, in en-US, es-419 and
-pt-BR.
+Play store screenshots for the form factors the Play Developer API has no image
+type for (foldables, Chromebook / desktop, Android XR), taken from the bench
+build: three foldable sets for `nubecita-3aa1.4`, the Desktop and XR sets for
+`nubecita-3aa1.15`.
+
+**What Play asks for.** From Play Console Help,
+[Add preview assets to showcase your app](https://support.google.com/googleplay/android-developer/answer/9866151),
+read on 2026-12-03:
+
+- Foldables: "Upload between 3 and 8 foldable screenshots (PNG or JPEG, up to
+  8 MB each, with each side between 960 px and 3,840 px)" "to show that your
+  app uses the inner and outer screens without stretching or black bars".
+  "Include at least one screenshot for the 1:1 unfolded square inner screen
+  aspect ratio" and, for apps, "at least one landscape screenshot for the 4:3
+  unfolded wide inner screen aspect ratio and at least one portrait screenshot
+  for the 10:16 folded outer screen aspect ratio"; optionally "up to 5
+  additional foldable screenshots using 4:3, 3:4, 16:10, 10:16, 1:1, 16:9, or
+  9:16 aspect ratios". The folded outer screen of a 1:1 foldable has the phone
+  ratio, and Play uses the phone screenshots there.
+- Large screens (Chromebook and tablets): "you can add a minimum of 4
+  screenshots", "between 1,080 and 7,680px". "Use a 16:9 aspect ratio for
+  landscape and a 9:16 aspect ratio for portrait". "Exclude additional text
+  that is not part of your core app experience, as this can get cut off".
+- Android XR: "you must upload between 4 and 8 screenshots", "PNG or JPEG, up
+  to 8 MB each, 8:5 aspect ratio", "Recommended image resolution: 3840x2400
+  (minimum 1920x1200)".
+
+At most 8 screenshots per device type. The committed tablet set
+(`tenInchScreenshots`, 2560 × 2080 with a headline) predates this page and
+does not follow the Large screens guidance.
 
 **No upload lane.** The Play Developer API's `AppImageType` has no foldable
 type (nor Chromebook or Android XR): `phoneScreenshots`,
@@ -386,51 +411,113 @@ type (nor Chromebook or Android XR): `phoneScreenshots`,
 `wearScreenshots`, `icon`, `featureGraphic`, `tvBanner`
 ([AppImageType](https://developers.google.com/android-publisher/api-ref/rest/v3/AppImageType),
 read on 2026-12-03). fastlane `supply` 2.242.0, the version `Gemfile.lock`
-pins, has the same five screenshot types in `SCREENSHOT_TYPES`. The foldable
-images are uploaded by hand.
+pins, has the same five screenshot types in `SCREENSHOT_TYPES`. These images
+are uploaded by hand.
 
-| Set | AVD and state | Capture | Framed |
+### The store sets
+
+All three are en-US only: they carry no headline and the app's UI is English,
+so there is nothing to localize, and Play shows the default language's
+images for es-419 and pt-BR.
+
+| Section | Folder (under `fastlane/metadata/android/en-US/images/`) | Images |
+|---|---|---|
+| Foldables | `foldableScreenshots/store/` | 8 raw captures: `01_1x1_feed`, `02_1x1_chat`, `03_1x1_video` (2106 × 2106, 1:1), `04_4x3_feed`, `05_4x3_search_posts`, `06_4x3_post_detail` (2688 × 2016, 4:3), `07_10x16_feed`, `08_10x16_profile` (1260 × 2016, 10:16) |
+| Large screens | `desktopScreenshots/` | 8 screens, 2848 × 1602 (16:9), unframed |
+| Android XR | `xrScreenshots/` | 7 screens, 2320 × 1450 (8:5), unframed; no video screen |
+
+Each store image is a PNG when it is under 500 KB, otherwise a JPEG (no alpha)
+at the highest quality from 100 down that fits under 500 KB, the
+repository's pre-commit limit; a lane fails if one cannot fit.
+
+**Foldables.** The framed foldable images (backdrop and headline,
+2400 × 2780, 2560 × 2390 and 1560 × 2660) do not have the foldable ratios, so
+they are marketing images, not the store set. The raw captures do have them,
+and Play takes one list of 3 to 8 for all shapes, so the store set is a
+selection of them (`FOLDABLE_STORE_SELECTION` in the Fastfile), copied to
+`foldableScreenshots/store/` without a device:
+
+```bash
+bundle exec fastlane android foldable_store_selection
+```
+
+**Desktop (Large screens).** `Nubecita_Bench_Desktop`, the app's window
+maximized. The lane launches the app, reads its window from `am stack list`,
+toggles maximize with Meta+= when the window is not already
+2880 × 1680 at (0, 36) (the system keeps the maximized state for the
+package's next launches, the journey's included, and across screengrab's
+reinstall), hides the emulator's mouse pointer with a touch from the emulator
+console (`emu event mouse … 0 1`; an `input tap` does not hide it), and
+afterwards restores the window it found (`am task resize`). Captures are the
+whole display, 2880 × 1800. The store crop, `2848x1602+16+111`, is the
+largest 16:9 box inside the app's content: it drops the status bar, the
+window's 72 px caption bar and the taskbar, 16 px at each side and 3 px at the
+top and bottom of the app.
+
+The desktop image runs apps as user 10, and screengrab pulls only from user
+0's paths, so the capture lane copies the journey's captures out of user 10's
+app data with `run-as --user`.
+
+**XR.** `Nubecita_Bench_XR`, Full Space: with the `xrFullSpace` instrumentation
+argument, `MarketingScreenshotJourney` requests Full Space for each launch
+through a Jetpack XR `Session` and opens tabs through accessibility actions
+(injected taps never reach the navigation Orbiter's window). Captures are
+2558 × 2558 (the environment with the panel and the Orbiter); the store crop,
+`2320x1450+5+685`, is one 8:5 box around the panel and the Orbiter for every
+screen. The video screen is left out: the XR emulator cannot play video (see
+`app/src/journeysTest/xr_spatial_shell.journey.xml`). A capture whose crop has
+no dark app panel at its centre is dropped with a warning.
+
+| Set | AVD and state | Capture | Store image |
 |---|---|---|---|
-| `1x1-unfolded` | `Nubecita_Bench_Fold_1x1`, unfolded | 2106 × 2106 px | 2400 × 2780 px |
-| `4x3-unfolded` | `Nubecita_Bench_Fold_4x3`, unfolded, landscape (rotation 0) | 2688 × 2016 px | 2560 × 2390 px |
-| `10x16-folded` | `Nubecita_Bench_Fold_4x3`, folded, portrait | 1260 × 2016 px | 1560 × 2660 px |
+| `1x1-unfolded` | `Nubecita_Bench_Fold_1x1`, unfolded | 2106 × 2106 px | in `store/` (marketing: 2400 × 2780 px framed) |
+| `4x3-unfolded` | `Nubecita_Bench_Fold_4x3`, unfolded, landscape (rotation 0) | 2688 × 2016 px | in `store/` (marketing: 2560 × 2390 px framed) |
+| `10x16-folded` | `Nubecita_Bench_Fold_4x3`, folded, portrait | 1260 × 2016 px | in `store/` (marketing: 1560 × 2660 px framed) |
+| `desktop` | `Nubecita_Bench_Desktop`, app window maximized | 2880 × 1800 px | 2848 × 1602 px |
+| `xr` | `Nubecita_Bench_XR`, Full Space | 2558 × 2558 px (`wm size` 2560 × 2558) | 2320 × 1450 px |
 
 The folded Fold_1x1 is 1053 × 1872 px (9:16); the folded Fold_4x3 is the 10:16
-one. Framed images are JPEGs under 500 KB with no alpha, every side between
-320 and 3840 px and the longer side under twice the shorter, which is what
-Play accepts.
+one.
 
 **Recapture.** One set per run, on the set's AVD. The lane refuses a serial
-whose `emu avd name` is not that AVD, folds or unfolds the device, checks
-`wm size`, turns on SystemUI demo mode (9:30, full battery and Wi-Fi), sets
-the animation scales to 0, deletes timestamped captures an earlier failed run
-left in `en-US/images/phoneScreenshots`, builds `:app:assembleBenchDebug` and
+whose `emu avd name` is not that AVD, folds or unfolds the device (foldables),
+maximizes the app's window (desktop), checks `wm size`, turns on SystemUI demo
+mode (9:30, full battery and Wi-Fi), sets the animation scales to 0, deletes
+timestamped captures an earlier failed run left in
+`en-US/images/phoneScreenshots`, builds `:app:assembleBenchDebug` and
 `:app:assembleBenchDebugAndroidTest`, and runs `MarketingScreenshotJourney`
 through screengrab on that serial only (screengrab reinstalls the app there).
-Afterwards it restores the animation scales and demo mode, and unfolds the
-device after the folded set (an unfolded set leaves it unfolded). A capture
-of the wrong size fails the run; a screen the journey missed only produces a
-warning naming it. Then it frames the set in all three locales. The set's
-en-US directory is cleared before the capture, so a failed run leaves it
+Afterwards it restores the animation scales, demo mode and the desktop window,
+and unfolds the device after the folded set (an unfolded set leaves it
+unfolded). A capture of the wrong size fails the run; a screen the journey
+missed only produces a warning naming it. Then it makes the store images:
+the foldable sets are framed in all three locales; the desktop and XR raw
+captures go to `<folder>/raw/` and their store images to `<folder>/`. The
+set's en-US capture directory is cleared first, so a failed run leaves it
 empty (or holding only the wrong-size captures): rerun before reframing.
 
 ```bash
 adb -s <serial> emu avd name     # must be the set's AVD
-bundle exec fastlane android screenshots_foldable device:<serial> set:1x1-unfolded
-bundle exec fastlane android screenshots_foldable device:<serial> set:4x3-unfolded
-bundle exec fastlane android screenshots_foldable device:<serial> set:10x16-folded
+bundle exec fastlane android screenshots_store_set device:<serial> set:1x1-unfolded
+bundle exec fastlane android screenshots_store_set device:<serial> set:4x3-unfolded
+bundle exec fastlane android screenshots_store_set device:<serial> set:10x16-folded
+bundle exec fastlane android screenshots_store_set device:<serial> set:desktop
+bundle exec fastlane android screenshots_store_set device:<serial> set:xr
+bundle exec fastlane android foldable_store_selection   # after a foldable recapture
 ```
 
-To reframe without a device (after a title change in a locale's
-`phoneScreenshots/title.strings`):
+`screenshots_foldable` and `frame_foldable_screenshots` are the earlier names
+of `screenshots_store_set` and `frame_store_set` and still work. To remake the
+store images without a device (after a title change in a locale's
+`phoneScreenshots/title.strings`, or a crop change):
 
 ```bash
-bundle exec fastlane android frame_foldable_screenshots set:<set>
+bundle exec fastlane android frame_store_set set:<set>
 ```
 
 `fastlane/frameit_assets/compose_tablet.sh` does the framing for the tablet
-and the foldable sets (backdrop and headline, no bezel); the foldable lane
-passes it each set's canvas and screenshot width. A headline too wide for a
+and the foldable sets (backdrop and headline, no bezel); the lane passes it
+each foldable set's canvas and screenshot width. A headline too wide for a
 narrow canvas wraps onto two lines.
 
 Things seen while taking the sets on 2026-12-03:
@@ -443,22 +530,48 @@ Things seen while taking the sets on 2026-12-03:
   notification icon that demo mode does not hide). Fold_4x3 has none.
 - On the You tab the Compose button sits over part of Edit profile, as it does
   in the app.
+- On the XR emulator SystemUI's notification shade is an accessibility node
+  described "Notifications" that covers the display, and the IME window is
+  listed while the keyboard is hidden. The journey therefore matches
+  navigation items within the app's package only, and asks
+  `dumpsys input_method` (`mInputShown`) whether the keyboard is up before its
+  back press; before that, the Notifications and You captures showed only the
+  environment and the chat capture lost its open thread.
 
 Run fastlane through mise's Ruby: if `bundle exec fastlane` says fastlane is
 not provided by the active Ruby, run `mise exec -- bundle install` once and
-call it as `mise exec -- bundle exec fastlane …`.
+call it as `mise exec -- bundle exec fastlane …`. With a non-UTF-8 locale,
+set `LC_ALL=en_US.UTF-8` (fastlane warns about it, and reading a
+`title.strings` with non-ASCII characters fails without it).
 
-**Where the images live.** The lanes write raw captures and framed JPEGs to
-`fastlane/metadata/android/<locale>/images/foldableScreenshots/<set>/`. Nothing
-there is ignored by `.gitignore` (its PNG rule covers only files directly in a
-`*Screenshots` directory), so keep it out of commits on any other branch: add
-files by path, never `git add -A`. The images are kept on the unmerged branch
+**Where the images live.** The lanes write to
+`fastlane/metadata/android/<locale>/images/foldableScreenshots/`,
+`desktopScreenshots/` and `xrScreenshots/`. `.gitignore` ignores only the PNGs
+directly in a `*Screenshots` directory, so most of these files are not
+ignored: keep them out of commits on any other branch, add files by path,
+never `git add -A`. The images are kept on the unmerged branch
 `chore/nubecita-3aa1.4-foldable-store-images` and published by the
 `promote-to-production` flow. Never merge them to `main` before the feature
 they show is in production: a push to `main` that touches
 `fastlane/metadata/android/**/images/**` publishes to the live store listing.
 
-**Upload.** In Play Console, open the app's store listing and upload the
-`*_framed.jpg` files of each set under the store listing's screenshot section
-that the Large screens / foldables guidance names at upload time, once per
-language (en-US, es-419, pt-BR), keeping the file order (01, 03, 04 … 09).
+**Upload.** In Play Console, open the app's store listing and upload, under
+each section the store listing's screenshot area names at upload time, the
+files of its store set in file order: `foldableScreenshots/store/` for
+Foldables, `desktopScreenshots/` (not `raw/`) for Large screens (Chromebook),
+`xrScreenshots/` (not `raw/`) for Android XR, for the default language
+(en-US).
+
+### Preview page
+
+`bundle exec fastlane screenshots_preview` writes
+`fastlane/metadata/android/screenshots.html`, a local page (git-ignored) that
+shows every store set from the images on disk, opened from the file system.
+Every screenshot lane regenerates it right after screengrab runs (screengrab
+writes its own page there, which links captures the lanes then rename or move)
+and again as its last step. It lists six form factors, Phone, Foldable,
+Tablet, Wear, Desktop and XR, one row per locale, and says "no captures yet"
+for a missing set ("uses the en-US images" for the en-US-only sets). Each
+section states Play's requirement and whether the set on disk meets it, from
+the files' count, pixel sizes and ratio. The Foldable section shows the
+`store/` set first and the framed per-shape marketing images below it.
