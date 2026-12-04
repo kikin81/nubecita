@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.videoplayer.impl.di
 
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -49,7 +50,11 @@ internal object VideoPlayerNavigationModule {
                     hiltViewModel<VideoPlayerViewModel, VideoPlayerViewModel.Factory>(
                         creationCallback = { factory -> factory.create(route) },
                     )
-                VideoPlayerScreen(viewModel = viewModel)
+                VideoPlayerScreen(
+                    viewModel = viewModel,
+                    // Always provided here: an entry's content runs inside NavDisplay.
+                    entryTransition = LocalNavAnimatedContentScope.current.transition,
+                )
             }
         }
 }

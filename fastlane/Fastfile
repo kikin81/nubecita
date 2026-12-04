@@ -78,7 +78,8 @@ MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 #   window      desktop: the bounds (WxH+X+Y) the maximized window must have
 #   skip        screens left out on this device, by journey method
 #   panel_check drop a capture whose store crop has no app panel at its
-#               centre (XR: a capture can show only the environment)
+#               centre, or that is one flat colour (XR: a capture can show only
+#               the environment, or come back all black)
 # and how its store images are made, one of:
 #   canvas, shot_width  framed (foldables): compose_tablet.sh puts the capture
 #               on the backdrop under the localized headline, in every
@@ -102,7 +103,8 @@ STORE_SCREENSHOT_SETS = {
     window: "2880x1680+0+36", store_crop: "2848x1602+16+111",
   },
   # Play's Android XR section: 8:5, at least 1920 x 1200. One box for every
-  # screen, around the panel, its grab bar and the Orbiter.
+  # screen, around the panel and the navigation Orbiter (Full Space draws no
+  # grab bar above the panel).
   "xr" => {
     bucket: "xrScreenshots", avd: "Nubecita_Bench_XR", state: :full_space, size: "2560x2558", capture: "2558x2558",
     # The XR emulator cannot play video: a feed video aborts the app
@@ -131,28 +133,42 @@ FOLDABLE_STORE_SELECTION = {
 # The repository's pre-commit hook rejects files over 500 KB.
 NUBECITA_STORE_IMAGE_MAX_BYTES = 500_000
 
-# Write [src] (cropped to [crop] WxH+X+Y when given) as a store image named
-# [dest_base] + extension: the PNG when it is under the size limit, otherwise
-# a JPEG (no alpha) at the highest quality from 100 down to 70 that fits. Fails
-# loudly when nothing fits. Removes an earlier .png/.jpg of the same name.
-# Returns the written path.
-def nubecita_write_store_image(src, dest_base, crop: nil)
+# Write [src] (cropped to [crop] WxH+X+Y when given) as the store image
+# [dest_base].jpg: always a JPEG, no alpha, at the highest quality from 100
+# down to 70 that fits under the size limit. Fails loudly when nothing fits,
+# or when the image is not [expect] (WxH; ImageMagick clamps a crop that runs
+# off the capture without a word). Removes an earlier .png/.jpg of the same
+# name. Returns the written path.
+def nubecita_write_store_image(src, dest_base, crop: nil, expect: nil)
   %w[.png .jpg].each { |ext| FileUtils.rm_f("#{dest_base}#{ext}") }
-  png = "#{dest_base}.png"
-  crop_args = crop ? "-crop #{crop} +repage " : ""
-  sh("magick #{src.shellescape} #{crop_args}#{png.shellescape}", log: false)
-  return png if File.size(png) <= NUBECITA_STORE_IMAGE_MAX_BYTES
   jpg = "#{dest_base}.jpg"
-  100.step(70, -1) do |q|
-    sh("magick #{png.shellescape} -background white -alpha remove -alpha off -quality #{q} #{jpg.shellescape}", log: false)
-    next if File.size(jpg) > NUBECITA_STORE_IMAGE_MAX_BYTES
-    File.delete(png)
-    UI.message("store image: #{File.basename(jpg)} (q#{q}, #{File.size(jpg)} bytes)")
-    return jpg
+  Dir.mktmpdir("nubecita-store-image") do |tmp|
+    png = File.join(tmp, "image.png")
+    crop_args = crop ? "-crop #{crop} +repage " : ""
+    sh("magick #{src.shellescape} #{crop_args}-background white -alpha remove -alpha off #{png.shellescape}", log: false)
+    size = sh("magick identify -format %wx%h #{png.shellescape}", log: false).strip
+    if expect && size != expect
+      UI.user_error!("#{File.basename(src)} gives a #{size} store image, expected #{expect} (crop #{crop}).")
+    end
+    encode = lambda do |q|
+      sh("magick #{png.shellescape} -quality #{q} #{jpg.shellescape}", log: false)
+      File.size(jpg) <= NUBECITA_STORE_IMAGE_MAX_BYTES
+    end
+    # Highest fitting quality by bisection (file size grows with quality).
+    lo = 70
+    hi = 100
+    unless encode.call(lo)
+      File.delete(jpg)
+      UI.user_error!("#{File.basename(jpg)} is over #{NUBECITA_STORE_IMAGE_MAX_BYTES} bytes even at q#{lo}.")
+    end
+    while lo < hi
+      mid = (lo + hi + 1) / 2
+      encode.call(mid) ? lo = mid : hi = mid - 1
+    end
+    encode.call(lo)
+    UI.message("store image: #{File.basename(jpg)} #{size} (q#{lo}, #{File.size(jpg)} bytes)")
   end
-  File.delete(jpg)
-  File.delete(png)
-  UI.user_error!("#{File.basename(dest_base)} is over #{NUBECITA_STORE_IMAGE_MAX_BYTES} bytes even as a q70 JPEG.")
+  jpg
 end
 
 # The *Screenshots buckets supply uploads (its SCREENSHOT_TYPES) that the
@@ -292,7 +308,7 @@ def nubecita_stage_marketing_screenshots(dest_metadata, locale: "en-US")
   # A locale listed in MARKETING_LOCALES but not yet set up (no title.strings)
   # contributes nothing rather than crashing the upload with Errno::ENOENT.
   return 0 unless File.exist?(titles)
-  expected = File.readlines(titles).map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact
+  expected = File.readlines(titles, encoding: "UTF-8").map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact
   staged = 0
   Dir.glob(File.join(base, "*Screenshots")).each do |bucket_dir|
     next unless NUBECITA_UPLOADED_FRAMED_BUCKETS.include?(File.basename(bucket_dir))
@@ -367,15 +383,39 @@ end
 
 # Rewrite the local preview page (metadata/android/screenshots.html,
 # git-ignored) from the images on disk; see fastlane/screenshots_preview.rb.
-# Every lane that changes images calls this last.
+# Runs right after every screengrab run (which writes its own page there) and,
+# through the platform's after_all / error hooks, after every lane in
+# NUBECITA_IMAGE_LANES, whether it succeeded or failed. It is called from
+# `ensure` blocks and error handlers, so a failure here is logged, never
+# raised: it must not hide the error that ended the lane.
 def nubecita_write_screenshots_preview
   path, summary = NubecitaScreenshotsPreview.write(nubecita_metadata_android_dir)
-  summary.each { |section, row, count| UI.verbose("#{section} #{row}: #{count}") }
   UI.message("Screenshot preview (#{summary.sum { |_, _, n| n }} images): #{path}")
   path
+rescue StandardError => e
+  UI.error("Could not write the screenshot preview: #{e.class}: #{e.message}")
+  nil
 end
 
+# The lanes that change images: the preview page is rewritten after each of
+# them (after_all / error below), as their last step.
+NUBECITA_IMAGE_LANES = %i[
+  screenshots frame_marketing_screenshots localize_marketing_screenshots screenshots_tablet
+  wear_screenshots screenshots_store_set frame_store_set foldable_store_selection
+  screenshots_foldable frame_foldable_screenshots
+].freeze
+
 platform :android do
+  # The preview page is rewritten last after every image lane, also when the
+  # lane fails part-way (after moving, deleting or writing images).
+  after_all do |lane|
+    nubecita_write_screenshots_preview if NUBECITA_IMAGE_LANES.include?(lane)
+  end
+
+  error do |lane, _exception|
+    nubecita_write_screenshots_preview if NUBECITA_IMAGE_LANES.include?(lane)
+  end
+
   desc "Build the signed Wear release AAB and upload it to the Play Console wear:internal track."
   lane :internal_wear do
     missing = REQUIRED_KEYSTORE_ENV.reject { |k| ENV[k] && !ENV[k].empty? }
@@ -671,7 +711,6 @@ platform :android do
     end
 
     frame_marketing_screenshots
-    nubecita_write_screenshots_preview
   end
 
   desc "Wrap raw captures in a device frame + backdrop + localized title (fastlane frameit)."
@@ -698,7 +737,6 @@ platform :android do
       sh("magick #{png.shellescape} -quality 90 #{png.sub(/\.png\z/, '.jpg').shellescape}")
       File.delete(png)
     end
-    nubecita_write_screenshots_preview
   end
 
   desc "Generate the LOCALIZED marketing screenshots (es-419, pt-BR …)."
@@ -744,7 +782,6 @@ platform :android do
       sh("bash #{File.expand_path('../../frameit_assets/compose_tablet.sh', base).shellescape} #{loc.shellescape}")
       UI.success("Localized marketing screenshots generated for #{loc}.")
     end
-    nubecita_write_screenshots_preview
   end
 
   desc "Capture + backdrop-frame the TABLET (tenInch) marketing screenshots."
@@ -772,7 +809,6 @@ platform :android do
     # tablet frame. Script lives next to the brand assets.
     script = File.expand_path("../../frameit_assets/compose_tablet.sh", base)
     sh("bash #{script.shellescape} en-US")
-    nubecita_write_screenshots_preview
   end
 
   # Build the bench APKs and run MarketingScreenshotJourney on ONE device, for
@@ -780,7 +816,9 @@ platform :android do
   # en-US/images/phoneScreenshots with a timestamp suffix; the calling lane
   # relocates them with nubecita_relocate_timestamped_captures. skip_tests:
   # journey methods not to run on this device (default: none). xr_full_space:
-  # the journey moves each launch to XR Full Space.
+  # the journey moves each launch to XR Full Space. expect_window_bounds:
+  # [l, t, r, b] the app's window must have at each capture (else that screen
+  # fails and is not captured).
   private_lane :capture_large_screen_marketing_journey do |options|
     serial = options[:device] || UI.user_error!("Pass device:<adb serial>.")
     journey = "net.kikin.nubecita.screenshots.MarketingScreenshotJourney"
@@ -789,6 +827,7 @@ platform :android do
     args = []
     args << "notClass #{skip.map { |m| "#{journey}##{m}" }.join(',').shellescape}" unless skip.empty?
     args << "xrFullSpace true" if options[:xr_full_space]
+    args << "expectWindowBounds #{options[:expect_window_bounds].join(',')}" if options[:expect_window_bounds]
     stale = nubecita_clear_stale_captures
     UI.important("Deleted #{stale.size} stale timestamped capture(s) from an earlier run.") unless stale.empty?
     gradle(task: ":app:assembleBenchDebug")
@@ -808,7 +847,8 @@ platform :android do
         tests_package_name: "net.kikin.nubecita.test",
         app_apk_path: "app/build/outputs/apk/bench/debug/app-bench-debug.apk",
         tests_apk_path: "app/build/outputs/apk/androidTest/bench/debug/app-bench-debug-androidTest.apk",
-        use_tests_in_classes: [journey],
+        # only_tests: just these journey methods (re-running dropped screens).
+        use_tests_in_classes: options[:only_tests] ? options[:only_tests].map { |m| "#{journey}##{m}" } : [journey],
         test_instrumentation_runner: "net.kikin.nubecita.core.testing.android.HiltTestRunner",
         locales: ["en-US"],
         # Don't wipe the phone bucket — large-screen captures are relocated by
@@ -818,7 +858,7 @@ platform :android do
         exit_on_test_failure: false,
         specific_device: serial,
         # AndroidJUnitRunner's notClass filter (`-e notClass <class>#<method>,…`)
-        # and the journey's xrFullSpace; nil (no extra argument) when neither is set.
+        # and the journey's xrFullSpace / expectWindowBounds; nil when none is set.
         launch_arguments: args.empty? ? nil : args,
       )
     ensure
@@ -839,7 +879,8 @@ platform :android do
       phone = File.join(nubecita_metadata_android_dir, "en-US", "images", "phoneScreenshots")
       names = listing.to_s.split.select { |n| n.match?(NUBECITA_TIMESTAMPED_CAPTURE) }
       names.each do |n|
-        sh("adb -s #{dev} exec-out #{run_as} cat #{on_device}/#{n} > #{File.join(phone, n).shellescape}", log: false)
+        remote = "#{on_device}/#{n}".shellescape
+        sh("adb -s #{dev} exec-out #{run_as} cat #{remote} > #{File.join(phone, n).shellescape}", log: false)
       end
       UI.message("Copied #{names.size} capture(s) from user #{user}'s app data on #{serial}.")
     end
@@ -936,23 +977,51 @@ platform :android do
       Dir.glob(File.join(dest, "*.{png,jpg}")).each { |f| File.delete(f) }
       capture_large_screen_marketing_journey(
         device: serial, skip_tests: (spec[:skip] || {}).values, xr_full_space: spec[:state] == :full_space,
+        # Desktop: a screen whose window is not the maximized one fails
+        # instead of being captured (the capture is the full display either way).
+        expect_window_bounds: spec[:state] == :maximized ? crop_bounds.call : nil,
       )
       shots = nubecita_relocate_timestamped_captures(dest)
       UI.user_error!("No captures for #{set_name}; see the screengrab output above.") if shots.empty?
       capture_size = spec[:capture] || spec[:size]
-      wrong = shots.reject { |f| sh("identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
+      wrong = shots.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
       UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
       if spec[:panel_check]
         # The app's panel is dark (the XR system theme); the environment
-        # around it is bright. A bright centre of the store crop means the
-        # capture missed the app.
-        empty = shots.select do |f|
-          sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -gravity center -crop 50%x50%+0+0 " \
-             "+repage -colorspace Gray -format '%[fx:mean]' info:", log: false).to_f > 0.35
+        # around it is bright, so a bright centre of the store crop means the
+        # capture missed the app. A flat frame (the XR emulator sometimes
+        # returns an all-black screenshot) is not the app either. Such
+        # captures are dropped and their screens re-run, twice at most.
+        without_app = lambda do |files|
+          files.select do |f|
+            centre = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -gravity center " \
+                        "-crop 50%x50%+0+0 +repage -colorspace Gray -format '%[fx:mean]' info:", log: false).to_f
+            spread = sh("magick #{f.shellescape} -colorspace Gray -format '%[fx:standard_deviation]' info:",
+                        log: false).to_f
+            centre > 0.35 || spread < 0.02
+          end
         end
-        empty.each { |f| File.delete(f) }
-        shots -= empty
-        UI.important("Dropped #{empty.map { |f| File.basename(f) }.join(', ')}: no app panel in the capture.") unless empty.empty?
+        bad = without_app.call(shots)
+        2.times do
+          break if bad.empty?
+          names = bad.map { |f| File.basename(f, ".png") }
+          UI.important("No app in #{names.join(', ')}; capturing those screens again.")
+          bad.each { |f| File.delete(f) }
+          shots -= bad
+          capture_large_screen_marketing_journey(
+            device: serial, xr_full_space: spec[:state] == :full_space,
+            # 05_notifications -> a05Notifications
+            only_tests: names.map { |n| n.split("_").then { |num, *words| "a#{num}#{words.map(&:capitalize).join}" } },
+          )
+          again = nubecita_relocate_timestamped_captures(dest)
+          wrong = again.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
+          UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
+          shots += again
+          bad = without_app.call(again)
+        end
+        bad.each { |f| File.delete(f) }
+        shots -= bad
+        UI.important("Dropped #{bad.map { |f| File.basename(f) }.join(', ')}: no app in the capture.") unless bad.empty?
       end
       UI.success("Captured #{shots.size} #{set_name} screenshot(s) on #{spec[:avd]}.")
       # The journey runs with exit_on_test_failure:false, so a failed screen is
@@ -1010,9 +1079,11 @@ platform :android do
       UI.user_error!("No raw captures in #{dir}/raw. Run `screenshots_store_set` first.") if raw.empty?
       # Store images only at the top of the bucket: drop the previous ones.
       Dir.glob(File.join(dir, "*.{png,jpg}")).each { |f| File.delete(f) }
-      raw.each { |f| nubecita_write_store_image(f, File.join(dir, File.basename(f, ".png")), crop: spec[:store_crop]) }
+      expect = spec[:store_crop][/\A\d+x\d+/]
+      raw.each do |f|
+        nubecita_write_store_image(f, File.join(dir, File.basename(f, ".png")), crop: spec[:store_crop], expect: expect)
+      end
       UI.success("#{raw.size} #{set_name} store image(s) (#{spec[:store_crop]}) in #{dir}.")
-      nubecita_write_screenshots_preview
       next
     end
     src = File.join(base, MARKETING_SOURCE_LOCALE, "images", bucket)
@@ -1031,7 +1102,6 @@ platform :android do
       end
       sh("bash #{script.shellescape} #{loc.shellescape} #{bucket.shellescape} #{spec[:canvas]} #{spec[:shot_width]}")
     end
-    nubecita_write_screenshots_preview
   end
 
   desc "Copy the foldable STORE set (FOLDABLE_STORE_SELECTION: raw en-US captures of the three"
@@ -1044,9 +1114,10 @@ platform :android do
     dir = File.join(base, "store")
     FileUtils.mkdir_p(dir)
     Dir.glob(File.join(dir, "*.{png,jpg}")).each { |f| File.delete(f) }
-    sources.each { |name, src| nubecita_write_store_image(src, File.join(dir, name)) }
+    FOLDABLE_STORE_SELECTION.each do |name, (set, _)|
+      nubecita_write_store_image(sources[name], File.join(dir, name), expect: STORE_SCREENSHOT_SETS.fetch(set)[:size])
+    end
     UI.success("#{sources.size} foldable store image(s) in #{dir}.")
-    nubecita_write_screenshots_preview
   end
 
   # The names the foldable sets were introduced under (docs, the 3aa1.4 pull
@@ -1109,8 +1180,6 @@ platform :android do
     Dir.glob(File.join(shots, "*.png")).each do |path|
       File.rename(path, path.sub(/_\d{6,}\.png\z/, ".png"))
     end
-    # screengrab's own page links the timestamped names: replace it.
-    nubecita_write_screenshots_preview
   end
 
   desc "Write the local preview of every store screenshot set from the images on disk:"

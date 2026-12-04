@@ -234,12 +234,13 @@ only for what the last column says was rechecked.
 |---|---|---|---|
 | `T-Config_State` | `nubecita-3aa1.5` (crash on unfold in Content filters), `nubecita-3aa1.6` (Settings scroll) | pass, with a note | Crash: instrumented `AdaptiveDialogSceneMoveTest` and a device pass on `Nubecita_Bench_Fold_4x3`. Settings: `config_combinations` on both new foldables and `desktop_keyboard_mouse` (the page stays scrolled to its end across fold, unfold, rotation, split screen and a resize across 840dp). Note: Notifications and the thread pane were found to lose no state; what the audit saw there is a lazy list re-fitting after the viewport grows at the end of a list, or after its top row gets shorter. No change was made for those two. A feed video frozen on returning to the foreground is `nubecita-m9eu` (predates this work). |
 | `T-Config_Combinations` | `nubecita-3aa1.5` | pass, two reports open | `config_combinations` on both new foldables: composer text, feed position, open thread and Settings scroll survive split screen, rotation, fold and unfold; no crash. Open: `nubecita-m9eu`, `nubecita-kxgl`, and one unreproduced report of the selected feed changing in split screen (see "Journeys"). |
-| `T-Layout_Flow` | `nubecita-3aa1.7` | pass | `desktop_keyboard_mouse` (composer and Settings across 600 ↔ 933dp with the top bar clear of the caption bar; bottom bar at 900 × 450dp with a thread open; six action buttons and an icon-only Compose button at 280dp) and device passes at 248–378dp list panes and a 300dp window. Limit: a 600–720dp window still shows two panes narrower than a phone (the two-pane threshold was not changed). |
+| `T-Layout_Flow` | `nubecita-3aa1.7` | pass | `desktop_keyboard_mouse` (composer and Settings across 600 ↔ 933dp with the top bar clear of the caption bar; six action buttons and an icon-only Compose button at 280dp) and device passes at 248–378dp list panes and a 300dp window. Limit: a 600–720dp window still shows two panes narrower than a phone (the two-pane threshold was not changed). Short wide windows rechecked after `nubecita-3aa1.16` switched them to the navigation rail: on `Nubecita_Bench_Desktop` at 1200 × 450 and 900 × 360dp with a thread open, the rail shows all five destinations (48dp each, the last one 40dp clear of the bottom at 360dp) and each one switches tabs; at 500 × 800dp the bottom bar is on a tab root and gone in a thread. `Nubecita_Bench_Phone` in landscape and `Nubecita_Bench_Fold` folded in landscape show the rail; the Fold in tabletop posture keeps the bottom bar, beside a thread too. |
 | `T-Touch_Targets` | `nubecita-3aa1.8` | pass | `Nubecita_Bench_Tablet`: feed author line 50dp, thread reply row 48.5dp (accessibility bounds); the last post on Home and You scrolls 19–20dp clear of the Compose button. The Compose button still floats over list content while scrolling. |
-| `T-Drawable_Focus` | `nubecita-3aa1.8` | pass, with observations | `desktop_keyboard_mouse`: card, avatar, author line, hashtag, Translate chip and the six action buttons all show focus. Not yet indicated: the conversation's send button, the media viewer's author row and caption, the video player's centre play / pause button. |
+| `T-Drawable_Focus` | `nubecita-3aa1.8` | pass | `desktop_keyboard_mouse`: card, avatar, author line, hashtag, Translate chip and the six action buttons all show focus. The conversation's send button, the media viewer's author row and caption and the video player's centre play / pause button, which the journey found without a ring, got one in a later commit (`fix(designsystem): show keyboard focus on the send button, viewer rows and the play button`), checked on `Nubecita_Bench_Desktop` by that change's own device pass, by screenshot fixtures and by module instrumented tests, not by re-running the journey. |
+| `T-Keyboard_Input` | `nubecita-3aa1.16` | pass | The part the audit left unverified: connecting and disconnecting a hardware keyboard, on `Nubecita_Bench_Tablet` (API 37) with a virtual keyboard through `uinput`. The configuration went from no keys to QWERTY and back; the app's process and activity were not restarted (same pid and activity record), the feed stayed on the same post and a composer draft typed beforehand was still there. Older API levels were not available to test; the manifest now declares `keyboard\|navigation` in `configChanges`. |
 | `T-Keyboard_Navigation` | `nubecita-5j0u`, `nubecita-3aa1.9` | pass | `desktop_keyboard_mouse`: Enter on a post moves focus into the detail pane; Tab leaves the message field for the send button; Tab reaches the media viewer's controls. |
 | `T-Keyboard_Media_Playback` | `nubecita-3aa1.10` | pass | `desktop_keyboard_mouse`: Space and K toggle, Left / J and Right / L seek 10 s, M mutes, in the fullscreen player. Media keys work only while the app window has keyboard focus (no media session). Inline feed video is not covered. |
-| `T-Keyboard_Send` | `nubecita-3aa1.11` | pass | `desktop_keyboard_mouse`: Enter sends, Shift+Enter adds a line. Not checked: an Enter that confirms a CJK composition. |
+| `T-Keyboard_Send` | `nubecita-3aa1.11` | pass | `desktop_keyboard_mouse`: Enter sends, Shift+Enter adds a line. A held Enter sends once and its repeats type nothing (`nubecita-3aa1.16`; `input keyboard keyevent --longpress` on `Nubecita_Bench_Desktop`). Not checked: an Enter that confirms a CJK composition. |
 | `T-Keyboard_Exit` | `nubecita-3aa1.12` | pass | `desktop_keyboard_mouse`: Esc clears and collapses search, closes the media viewer, the video player, a sheet, a dialog, and a thread, one level per press. |
 | `T-Context_Menus` | `nubecita-3aa1.13` | pass | `desktop_keyboard_mouse`: a right-click on a post opens its overflow sheet without opening the thread; on a message bubble it opens the message menu. |
 | `T-Content_Zoom` | `nubecita-3aa1.14` | pass | `desktop_keyboard_mouse`: Ctrl + wheel zooms in around the pointer and back out to the fitted size; a plain wheel does nothing. |
@@ -343,9 +344,19 @@ Observations from `desktop_keyboard_mouse` (not failures of the journey):
   no focus indicator.
 - In the fullscreen video player, the large centre play / pause button shows no
   ring when focused; the other controls do.
+- (The three above were fixed later in the stack; see `T-Drawable_Focus` under
+  "After the fixes" for how that was checked.)
 - After the journey's sequence of resizes the Home list pane is wider than at
   the start (the divider settles on the narrower band's position when a window
   passes through 600–1200dp).
+
+A phone in landscape was checked on `Nubecita_Bench_Phone` (952 × 427 dp) after
+`nubecita-3aa1.16`: the navigation rail is on the leading side with its five
+destinations and no bottom bar, on the Home feed and with a thread open beside
+the feed; with the soft keyboard up in a conversation the message field sits
+directly on the keyboard; rotating portrait → landscape → portrait keeps the
+feed on the same post and the open thread, and portrait shows the bottom bar on
+a tab root.
 
 Existing issues met during the runs, not caused by this work: `nubecita-khe8`
 (the fullscreen player torn down about 30 s after opening; seen four times by
@@ -400,10 +411,16 @@ read on 2026-12-03:
 - Android XR: "you must upload between 4 and 8 screenshots", "PNG or JPEG, up
   to 8 MB each, 8:5 aspect ratio", "Recommended image resolution: 3840x2400
   (minimum 1920x1200)".
+- Phones: "Upload between 2 and 8 phone screenshots (PNG or JPEG, up to 8 MB
+  each, with each side between 320 px and 3,840 px)". "For standard phone and
+  tablet screenshots, the maximum dimension can't be more than 2.3 times as
+  long as the minimum dimension".
 
 At most 8 screenshots per device type. The committed tablet set
-(`tenInchScreenshots`, 2560 × 2080 with a headline) predates this page and
-does not follow the Large screens guidance.
+(`tenInchScreenshots`, 2560 × 2080 with a headline) predates this page and is
+live on Play: it meets the hard limits (count, sides, 2.3:1) but does not follow
+the 16:9 / 9:16 guidance, which the preview page shows as guidance, not as a
+failure. The committed phone set (1080 × 2340, 2.17:1) meets the phone limits.
 
 **No upload lane.** The Play Developer API's `AppImageType` has no foldable
 type (nor Chromebook or Android XR): `phoneScreenshots`,
@@ -420,15 +437,21 @@ All three are en-US only: they carry no headline and the app's UI is English,
 so there is nothing to localize, and Play shows the default language's
 images for es-419 and pt-BR.
 
+The XR set was recaptured on the `nubecita-3aa1.16` build, where a window with
+no top inset (an XR panel) gives its headers a 12dp minimum top inset.
+
 | Section | Folder (under `fastlane/metadata/android/en-US/images/`) | Images |
 |---|---|---|
 | Foldables | `foldableScreenshots/store/` | 8 raw captures: `01_1x1_feed`, `02_1x1_chat`, `03_1x1_video` (2106 × 2106, 1:1), `04_4x3_feed`, `05_4x3_search_posts`, `06_4x3_post_detail` (2688 × 2016, 4:3), `07_10x16_feed`, `08_10x16_profile` (1260 × 2016, 10:16) |
 | Large screens | `desktopScreenshots/` | 8 screens, 2848 × 1602 (16:9), unframed |
 | Android XR | `xrScreenshots/` | 7 screens, 2320 × 1450 (8:5), unframed; no video screen |
 
-Each store image is a PNG when it is under 500 KB, otherwise a JPEG (no alpha)
-at the highest quality from 100 down that fits under 500 KB, the
-repository's pre-commit limit; a lane fails if one cannot fit.
+Every store image (these three folders' top level) is a JPEG, no alpha, at
+the highest quality from 100 down to 70 that fits under 500 KB, the
+repository's pre-commit limit; the lane fails if one cannot fit, or if a crop
+does not come out at the set's store size (ImageMagick clamps a crop that runs
+off the capture without a word). The raw captures stay PNG under `raw/` (and
+in the foldable per-shape folders).
 
 **Foldables.** The framed foldable images (backdrop and headline,
 2400 × 2780, 2560 × 2390 and 1560 × 2660) do not have the foldable ratios, so
@@ -449,7 +472,13 @@ package's next launches, the journey's included, and across screengrab's
 reinstall), hides the emulator's mouse pointer with a touch from the emulator
 console (`emu event mouse … 0 1`; an `input tap` does not hide it), and
 afterwards restores the window it found (`am task resize`). Captures are the
-whole display, 2880 × 1800. The store crop, `2848x1602+16+111`, is the
+whole display, 2880 × 1800, which is the same size whatever the window does,
+so the lane also passes `expectWindowBounds=0,36,2880,1716` to the journey:
+before each capture the resumed activity's window must have exactly those
+bounds, else that screen fails ("the app's window is …, not …; not capturing
+it") and the lane names it as missing. Checked on 2026-12-03: with the window
+at its default size the feed test failed with that message; maximized, the
+feed and post-detail tests passed. The store crop, `2848x1602+16+111`, is the
 largest 16:9 box inside the app's content: it drops the status bar, the
 window's 72 px caption bar and the taskbar, 16 px at each side and 3 px at the
 top and bottom of the app.
@@ -466,7 +495,10 @@ through a Jetpack XR `Session` and opens tabs through accessibility actions
 `2320x1450+5+685`, is one 8:5 box around the panel and the Orbiter for every
 screen. The video screen is left out: the XR emulator cannot play video (see
 `app/src/journeysTest/xr_spatial_shell.journey.xml`). A capture whose crop has
-no dark app panel at its centre is dropped with a warning.
+no dark app panel at its centre, or that is one flat colour (the XR emulator
+sometimes returns an all-black screenshot), is dropped and its screen is
+captured again, twice at most; a screen still without the app is left out
+with a warning.
 
 | Set | AVD and state | Capture | Store image |
 |---|---|---|---|
@@ -530,6 +562,11 @@ Things seen while taking the sets on 2026-12-03:
   notification icon that demo mode does not hide). Fold_4x3 has none.
 - On the You tab the Compose button sits over part of Edit profile, as it does
   in the app.
+- On 2026-12-03 the `4x3-unfolded` set was captured again with the changed
+  journey (package-scoped selectors, the `dumpsys` keyboard check): seven of
+  the eight raw captures were byte-identical to the earlier ones and the video
+  frame differed in 162 pixels; no keyboard, no screen missing. The 4:3 images
+  in `store/` come from that run.
 - On the XR emulator SystemUI's notification shade is an accessibility node
   described "Notifications" that covers the display, and the IME window is
   listed while the keyboard is hidden. The journey therefore matches
@@ -546,10 +583,9 @@ set `LC_ALL=en_US.UTF-8` (fastlane warns about it, and reading a
 
 **Where the images live.** The lanes write to
 `fastlane/metadata/android/<locale>/images/foldableScreenshots/`,
-`desktopScreenshots/` and `xrScreenshots/`. `.gitignore` ignores only the PNGs
-directly in a `*Screenshots` directory, so most of these files are not
-ignored: keep them out of commits on any other branch, add files by path,
-never `git add -A`. The images are kept on the unmerged branch
+`desktopScreenshots/` and `xrScreenshots/`. `.gitignore` ignores these three
+folders outright, so they never land on a stack branch by accident; on the
+images branch, add them by path with `git add -f`, never `git add -A`. The images are kept on the unmerged branch
 `chore/nubecita-3aa1.4-foldable-store-images` and published by the
 `promote-to-production` flow. Never merge them to `main` before the feature
 they show is in production: a push to `main` that touches
@@ -567,11 +603,15 @@ Foldables, `desktopScreenshots/` (not `raw/`) for Large screens (Chromebook),
 `bundle exec fastlane screenshots_preview` writes
 `fastlane/metadata/android/screenshots.html`, a local page (git-ignored) that
 shows every store set from the images on disk, opened from the file system.
-Every screenshot lane regenerates it right after screengrab runs (screengrab
-writes its own page there, which links captures the lanes then rename or move)
-and again as its last step. It lists six form factors, Phone, Foldable,
-Tablet, Wear, Desktop and XR, one row per locale, and says "no captures yet"
-for a missing set ("uses the en-US images" for the en-US-only sets). Each
+It is rewritten right after every screengrab run (screengrab writes its own
+page there, which links captures the lanes then rename or move) and, through
+the Fastfile's `after_all` / `error` hooks, after every lane that changes
+images, also when the lane fails part-way. It lists six form factors, Phone,
+Foldable, Tablet, Wear, Desktop and XR, one row per locale, and says "no
+captures yet" for a missing set, or "uses the en-US images" where Play falls
+back to the default language (Foldable store set, Wear, Desktop, XR). Each
 section states Play's requirement and whether the set on disk meets it, from
-the files' count, pixel sizes and ratio. The Foldable section shows the
-`store/` set first and the framed per-shape marketing images below it.
+the files' count, pixel sizes and ratio; for Tablet a ratio other than 16:9 or
+9:16 is shown as guidance not followed, not as a failure. The Foldable section
+shows the `store/` set first and the framed per-shape marketing images below
+it.

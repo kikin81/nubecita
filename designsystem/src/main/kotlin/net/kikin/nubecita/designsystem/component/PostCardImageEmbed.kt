@@ -146,7 +146,7 @@ private fun SingleImage(
     // clip so it is not cut off; the ripple stays inside the rounded corners.
     val focusRing =
         if (onClick != null) {
-            Modifier.keyboardFocusRing(IMAGE_SHAPE, MaterialTheme.colorScheme.secondary, FixtureFocus.Image, outset = OutsideFocusRingOutset)
+            Modifier.keyboardFocusRing(IMAGE_SHAPE, MaterialTheme.colorScheme.secondary, outset = OutsideFocusRingOutset, fixtureTarget = FixtureFocus.Image)
         } else {
             Modifier
         }
@@ -236,7 +236,7 @@ private fun MultiImageCarousel(
             // slice a masked item shows, so a ring outside the mask would outline space
             // that belongs to its neighbours. Ahead of the clickable, whose focus it reads.
             val focusRing =
-                if (onImageClick != null) Modifier.keyboardFocusRing(IMAGE_SHAPE, ringColor, FixtureFocus.Image) else Modifier
+                if (onImageClick != null) Modifier.keyboardFocusRing(IMAGE_SHAPE, ringColor, fixtureTarget = FixtureFocus.Image) else Modifier
             val imageRequest =
                 rememberPostImageRequest(
                     url = image.carouselSlideUrl,

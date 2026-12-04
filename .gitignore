@@ -93,6 +93,11 @@ fastlane/metadata/android/*/images/*Screenshots/*.png
 # captures from `fastlane wear_screenshots` ARE the listing images.
 !fastlane/metadata/android/*/images/wearScreenshots/*.png
 fastlane/metadata/android/screenshots.html
+# Foldable, desktop and XR sets live on an unmerged images branch (added there with
+# `git add -f`); a push to `main` under images/ publishes the listing.
+fastlane/metadata/android/*/images/foldableScreenshots/
+fastlane/metadata/android/*/images/desktopScreenshots/
+fastlane/metadata/android/*/images/xrScreenshots/
 
 # app-health skill: local health reports contain real user metrics — never commit (public repo)
 health-reports/

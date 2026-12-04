@@ -12,10 +12,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Pins which navigation the shell shows (nubecita-3aa1.7): a sub-route in the detail
- * pane beside its list keeps the tab root's navigation in a compact-height window,
- * while a sub-route alone on screen hides it as on a phone; and the pane check that
- * feeds it follows the list-detail scene.
+ * Pins which navigation the shell shows (nubecita-3aa1.7, nubecita-3aa1.16): a window
+ * at least 600dp wide gets the rail whatever its height, except in tabletop posture,
+ * which keeps the bottom bar (beside a detail pane too); a compact-width window gets
+ * the bottom bar on a tab root and none on a sub-route; and the pane check that feeds
+ * it follows the list-detail scene.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 class ShellNavigationLayoutTest {
@@ -23,27 +24,79 @@ class ShellNavigationLayoutTest {
     private val detail = ListDetailPaneScaffoldRole.Detail
     private val extra = ListDetailPaneScaffoldRole.Extra
 
+    private val rail = NavigationSuiteType.NavigationRail
+    private val bar = NavigationSuiteType.ShortNavigationBarCompact
+    private val none = NavigationSuiteType.None
+
     private fun layout(
         default: NavigationSuiteType = NavigationSuiteType.NavigationBar,
         isTopLevel: Boolean = false,
         isListPaneBeside: Boolean = false,
         isInPip: Boolean = false,
         isXr: Boolean = false,
-    ) = navigationSuiteLayoutType(default, isTopLevel, isListPaneBeside, isInPip, isXr)
+        isWideWindow: Boolean = false,
+        isTabletop: Boolean = false,
+    ) = navigationSuiteLayoutType(default, isTopLevel, isListPaneBeside, isInPip, isXr, isWideWindow, isTabletop)
+
+    // The suite's default is a bottom bar for a compact-height window at any width and
+    // for tabletop posture, so every row below starts from NavigationBar.
 
     @Test
-    fun `a detail beside its list keeps the short bottom bar`() {
-        assertEquals(NavigationSuiteType.ShortNavigationBarCompact, layout(isListPaneBeside = true))
+    fun `wide and short, flat - a tab root gets the rail`() {
+        assertEquals(rail, layout(isWideWindow = true, isTopLevel = true))
     }
 
     @Test
-    fun `a tab root gets the short bottom bar`() {
-        assertEquals(NavigationSuiteType.ShortNavigationBarCompact, layout(isTopLevel = true))
+    fun `wide and short, flat - a sub-route beside its list gets the rail`() {
+        assertEquals(rail, layout(isWideWindow = true, isListPaneBeside = true))
     }
 
     @Test
-    fun `a sub-route alone on screen hides the bottom bar`() {
-        assertEquals(NavigationSuiteType.None, layout())
+    fun `wide and short, flat - a sub-route alone gets the rail`() {
+        assertEquals(rail, layout(isWideWindow = true))
+    }
+
+    @Test
+    fun `wide, tabletop - a tab root gets the short bottom bar`() {
+        assertEquals(bar, layout(isWideWindow = true, isTabletop = true, isTopLevel = true))
+    }
+
+    @Test
+    fun `wide, tabletop - a sub-route beside its list keeps the short bottom bar`() {
+        assertEquals(bar, layout(isWideWindow = true, isTabletop = true, isListPaneBeside = true))
+    }
+
+    @Test
+    fun `wide, tabletop - a sub-route alone gets no navigation`() {
+        assertEquals(none, layout(isWideWindow = true, isTabletop = true))
+    }
+
+    @Test
+    fun `compact width - a tab root gets the short bottom bar`() {
+        assertEquals(bar, layout(isTopLevel = true))
+    }
+
+    @Test
+    fun `compact width - a sub-route gets no navigation`() {
+        assertEquals(none, layout())
+    }
+
+    @Test
+    fun `picture-in-picture hides navigation in every window`() {
+        for (wide in listOf(false, true)) {
+            for (tabletop in listOf(false, true)) {
+                for (default in listOf(NavigationSuiteType.NavigationBar, rail)) {
+                    assertEquals(none, layout(default = default, isTopLevel = true, isListPaneBeside = true, isInPip = true, isWideWindow = wide, isTabletop = tabletop))
+                    assertEquals(none, layout(default = default, isInPip = true, isWideWindow = wide, isTabletop = tabletop))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a detail beside its list in a compact-width window keeps the short bottom bar`() {
+        // Not reachable today (a compact width shows one pane), kept as the rule's edge.
+        assertEquals(bar, layout(isListPaneBeside = true))
     }
 
     @Test
@@ -53,13 +106,18 @@ class ShellNavigationLayoutTest {
     }
 
     @Test
+    fun `on XR a wide short panel keeps the XR rule`() {
+        assertEquals(rail, layout(isXr = true, isWideWindow = true, isTopLevel = true))
+        assertEquals(none, layout(isXr = true, isWideWindow = true))
+    }
+
+    @Test
     fun `picture-in-picture hides navigation even beside a list`() {
         assertEquals(NavigationSuiteType.None, layout(isTopLevel = true, isListPaneBeside = true, isInPip = true))
     }
 
     @Test
     fun `a rail window is unchanged`() {
-        val rail = NavigationSuiteType.NavigationRail
         assertEquals(rail, layout(default = rail))
         assertEquals(rail, layout(default = rail, isListPaneBeside = true))
         assertEquals(rail, layout(default = NavigationSuiteType.NavigationDrawer))

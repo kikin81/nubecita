@@ -53,7 +53,7 @@ fun NubecitaSendButton(
         },
         contentDescription = null,
         onClickLabel = contentDescription,
-        modifier = modifier.keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.secondary, FixtureFocus.SendButton),
+        modifier = modifier.keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.secondary, fixtureTarget = FixtureFocus.SendButton),
         enabled = enabled,
         shapes = shapes,
         colors = colors,

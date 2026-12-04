@@ -18,7 +18,7 @@ require "erb"
 module NubecitaScreenshotsPreview
   # In order of preference when a screen has the same image twice (frameit
   # leaves *_framed.png next to the *_framed.jpg the lanes convert it to).
-  IMAGE_EXTENSIONS = %w[.jpg .jpeg .png .webp].freeze
+  IMAGE_EXTENSIONS = %w[.jpg .jpeg .png].freeze
 
   # A raw capture screengrab pulled but no lane relocated yet
   # (01_feed_1780383507366.png). Not a store image: left out of the page.
@@ -45,6 +45,18 @@ module NubecitaScreenshotsPreview
     min: 4, max: 8, side: [1080, 7680], ratios: [[16, 9], [9, 16]],
   }.freeze
 
+  # The committed tablet set predates the Large screens guidance and is live
+  # on Play: its count and sizes are checked, the 16:9 / 9:16 ratio is shown
+  # as guidance only (Play's limit for standard tablet screenshots is the
+  # 2.3:1 one).
+  TABLET = {
+    text: "Tablet: at least 4 (at most 8), each side 1,080–7,680 px; \"for standard phone and tablet " \
+          "screenshots, the maximum dimension can't be more than 2.3 times as long as the minimum " \
+          "dimension\"; 16:9 landscape or 9:16 portrait recommended (#{PLAY_HELP}).",
+    min: 4, max: 8, side: [1080, 7680], max_ratio: 2.3,
+    guidance_ratios: [[16, 9], [9, 16]], guidance: "Play's large-screen guidance (16:9 or 9:16)",
+  }.freeze
+
   # Sections in page order.
   #   dir        bucket under images/
   #   framed     the store image is the framed file (raw only until framed);
@@ -56,9 +68,10 @@ module NubecitaScreenshotsPreview
     {
       title: "Phone", dir: "phoneScreenshots", framed: true, note: LANE_UPLOAD,
       req: {
-        text: "Phone: 2–8, each side 320–3,840 px, the longer side at most twice the shorter " \
-              "(limits as given in the nubecita-3aa1.15 task, not re-read from Play's page).",
-        min: 2, max: 8, side: [320, 3840], max_ratio: 2.0,
+        text: "Phone: \"between 2 and 8 phone screenshots (PNG or JPEG, up to 8 MB each, with each side " \
+              "between 320 px and 3,840 px)\"; \"the maximum dimension can't be more than 2.3 times as long " \
+              "as the minimum dimension\" (#{PLAY_HELP}).",
+        min: 2, max: 8, side: [320, 3840], max_ratio: 2.3, max_bytes: 8_000_000,
       },
     },
     {
@@ -76,9 +89,9 @@ module NubecitaScreenshotsPreview
         must_include: [[1, 1], [4, 3], [10, 16]],
       },
     },
-    { title: "Tablet", dir: "tenInchScreenshots", framed: true, note: LANE_UPLOAD, req: LARGE_SCREENS },
+    { title: "Tablet", dir: "tenInchScreenshots", framed: true, note: LANE_UPLOAD, req: TABLET },
     {
-      title: "Wear", dir: "wearScreenshots", framed: false,
+      title: "Wear", dir: "wearScreenshots", framed: false, source_only: true,
       note: "#{LANE_UPLOAD} Published unframed (Play rejects framed Wear screenshots). " \
             "A language without its own Wear set shows the en-US one on Play.",
       req: {
@@ -175,15 +188,20 @@ module NubecitaScreenshotsPreview
     (w * rh - h * rw).abs <= 0.005 * w * rh
   end
 
-  def ratio_label(size)
+  # The ratio of [size]: the name of one of [named] ([w, h] pairs) when it
+  # matches (1260 x 2016 reads 10:16, not 5:8), else the reduced fraction.
+  def ratio_label(size, named = [])
+    match = named.find { |r| ratio?(size, r) }
+    return match.join(":") if match
     w, h = size
     g = w.gcd(h)
     rw, rh = w / g, h / g
     rw > 50 ? format("%.3f:1", w.to_f / h) : "#{rw}:#{rh}"
   end
 
-  # [meets?, what is on disk] for [images] against [req].
+  # [meets?, what is on disk, guidance note or nil] for [images] against [req].
   def check(images, req)
+    named = (req[:ratios] || []) + (req[:must_include] || []) + (req[:guidance_ratios] || [])
     sizes = images.map { |i| i[:size] }
     problems = []
     if sizes.any?(&:nil?)
@@ -201,7 +219,7 @@ module NubecitaScreenshotsPreview
     end
     if req[:ratios]
       off = sizes.reject { |s| req[:ratios].any? { |r| ratio?(s, r) } }
-      problems << "#{off.size} image(s) at another ratio (#{off.map { |s| ratio_label(s) }.uniq.join(', ')})" unless off.empty?
+      problems << "#{off.size} image(s) at another ratio (#{off.map { |s| ratio_label(s, named) }.uniq.join(', ')})" unless off.empty?
     end
     (req[:must_include] || []).each do |r|
       problems << "no #{r.join(':')} image" unless sizes.any? { |s| ratio?(s, r) }
@@ -212,9 +230,14 @@ module NubecitaScreenshotsPreview
     if req[:max_bytes] && images.any? { |i| File.size(i[:path]) > req[:max_bytes] }
       problems << "a file over #{req[:max_bytes] / 1_000_000} MB"
     end
-    found = sizes.map { |s| "#{s[0]} × #{s[1]} (#{ratio_label(s)})" }.tally.map { |k, c| "#{c} × #{k}" }.join(", ")
+    guidance = nil
+    if req[:guidance_ratios]
+      off = sizes.reject { |s| req[:guidance_ratios].any? { |r| ratio?(s, r) } }
+      guidance = "Does not follow #{req[:guidance]}: #{off.size} image(s) at #{off.map { |s| ratio_label(s, named) }.uniq.join(', ')}" unless off.empty?
+    end
+    found = sizes.map { |s| "#{s[0]} × #{s[1]} (#{ratio_label(s, named)})" }.tally.map { |k, c| "#{c} × #{k}" }.join(", ")
     disk = n.zero? ? "no images" : "#{n} image#{n == 1 ? '' : 's'}: #{found}"
-    [problems.empty?, problems.empty? ? disk : "#{disk}; #{problems.join('; ')}"]
+    [problems.empty?, problems.empty? ? disk : "#{disk}; #{problems.join('; ')}", guidance]
   end
 
   # Rows of one section: [{ label:, locale:, images:, store:, heading: }].
@@ -267,6 +290,7 @@ module NubecitaScreenshotsPreview
     .note, .req { margin: 0 0 8px; max-width: 80em; }
     .ok { color: var(--ok); font-weight: 600; }
     .bad { color: var(--bad); font-weight: 600; }
+    .guide { color: var(--fg); font-style: italic; }
     .row { display: flex; flex-wrap: wrap; gap: 12px; }
     figure { margin: 0; }
     figure img { display: block; height: 280px; width: auto; border: 1px solid var(--line); border-radius: 6px; }
@@ -308,12 +332,13 @@ module NubecitaScreenshotsPreview
           next
         end
         if row[:store] && !images.empty?
-          ok, disk = check(images, section[:req])
+          ok, disk, guidance = check(images, section[:req])
           verdict = ok ? "meets" : "does not meet"
           css = ok ? "ok" : "bad"
           out << "<p class=\"req\"><span class=\"#{css}\">#{verdict == 'meets' ? 'Meets' : 'Does not meet'} " \
                  "Play's requirement</span> — on disk: #{h(disk)}.</p>\n"
-          summary << [section[:title], row[:label], images.size, verdict]
+          out << "<p class=\"req\"><span class=\"guide\">#{h(guidance)}.</span></p>\n" if guidance
+          summary << [section[:title], row[:label], images.size, guidance ? "#{verdict} (guidance not followed)" : verdict]
         else
           summary << [section[:title], row[:label], images.size, row[:store] ? "no captures" : "marketing"]
         end

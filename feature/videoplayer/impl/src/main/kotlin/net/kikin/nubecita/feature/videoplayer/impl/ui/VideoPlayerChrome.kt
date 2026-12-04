@@ -179,7 +179,7 @@ internal fun VideoPlayerChrome(
                     onClick = { onEvent(VideoPlayerEvent.PlayPauseClicked) },
                     modifier =
                         Modifier
-                            .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, FixtureFocus.PlayPause)
+                            .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, fixtureTarget = FixtureFocus.PlayPause)
                             .size(PLAY_PAUSE_BUTTON_SIZE),
                     shapes = playPauseShapes,
                 ) {

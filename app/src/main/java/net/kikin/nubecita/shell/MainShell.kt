@@ -3,6 +3,7 @@ package net.kikin.nubecita.shell
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Badge
@@ -351,6 +352,9 @@ fun MainShell(modifier: Modifier = Modifier) {
     //  - `NavigationDrawer` at expanded widths on some form factors.
     //    With only five destinations, a permanent drawer is overkill —
     //    collapse to rail in that case.
+    //  - `NavigationBar` also for a short window at least 600dp wide (a phone
+    //    in landscape); there the rail replaces it, except in tabletop
+    //    posture. All of it is decided in `navigationSuiteLayoutType`.
     val activeKey = mainShellNavState.backStack.lastOrNull()
 
     // Manual screen_view for the inner NavDisplay. The flattened back
@@ -392,6 +396,8 @@ fun MainShell(modifier: Modifier = Modifier) {
             isListPaneBeside = isListPaneBeside,
             isInPip = isInPip,
             isXr = isXr,
+            isWideWindow = adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND),
+            isTabletop = adaptiveInfo.windowPosture.isTabletop,
         )
 
     val onTabClick: (NavKey) -> Unit = { tapped ->
@@ -490,6 +496,8 @@ fun MainShell(modifier: Modifier = Modifier) {
             onTabClick = onTabClick,
             layoutType = layoutType,
             modifier = modifier.then(keyboardShortcuts),
+            // XR keeps its own capsule items whatever the panel's height.
+            isCompactHeight = !isXr && !adaptiveInfo.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND),
         ) {
             // The inner `NavDisplay` is deliberately NOT wrapped in a `key(...)` on the pane
             // count. `MainActivity` handles rotation and fold via `configChanges` (no Activity
@@ -585,6 +593,10 @@ fun MainShell(modifier: Modifier = Modifier) {
  * @param layoutType Forces a specific [NavigationSuiteType]. Production
  *   callers compute this from `currentWindowAdaptiveInfoV2()`; previews and
  *   tests pass a fixed value to assert each layout independently.
+ * @param isCompactHeight The window is under 480dp tall (a phone in landscape, a
+ *   short desktop window). A rail there gets 48dp items instead of 56dp, so its five
+ *   destinations fit a 360dp-tall window with nothing clipped; taller windows are
+ *   unchanged.
  * @param content The inner content rendered alongside the bar/rail —
  *   typically the inner `NavDisplay`.
  */
@@ -600,8 +612,15 @@ internal fun MainShellChrome(
     // Notifications badge + layouts — don't all need updating; the dedicated
     // chats-badge screenshot passes a non-zero value explicitly.
     chatsUnreadCount: Int = 0,
+    isCompactHeight: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val itemModifier =
+        if (isCompactHeight && layoutType == NavigationSuiteType.NavigationRail) {
+            Modifier.height(CompactHeightRailItemHeight)
+        } else {
+            Modifier
+        }
     // Use the `navigationItems` / `navigationSuiteType` overload (not the
     // older `navigationSuiteItems` / `layoutType` one). The M3 1.5.0-alpha19
     // library itself recommends this — see NavigationSuiteScaffold.kt:274
@@ -675,6 +694,7 @@ internal fun MainShellChrome(
                     }
                 NavigationSuiteItem(
                     navigationSuiteType = layoutType,
+                    modifier = itemModifier,
                     selected = isSelected,
                     onClick = { onTabClick(destination.key) },
                     icon = {
@@ -718,6 +738,13 @@ private fun formatUnreadCount(count: Int): String =
     }
 
 private const val NOTIFICATIONS_BADGE_OVERFLOW = 99
+
+/**
+ * A rail item's height in a compact-height window: still a 48dp target, with the
+ * 32dp indicator centred in it, 8dp shorter than the rail's 56dp default. Five of
+ * them, with the rail's own 16dp above and 4dp gaps and padding, take 276dp.
+ */
+private val CompactHeightRailItemHeight = 48.dp
 
 internal data class TopLevelDestination(
     val key: NavKey,

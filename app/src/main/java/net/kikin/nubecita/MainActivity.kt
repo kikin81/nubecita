@@ -174,6 +174,9 @@ class MainActivity : ComponentActivity() {
         // applySystemBarStyle once the app's own theme resolves — see setContent.
         enableEdgeToEdge()
         disableNavigationBarContrast()
+        // A window with no top inset (an XR panel, the lower half of a split screen)
+        // still gives its headers 12dp above them; see MinimumTopInset.kt.
+        applyMinimumTopInset()
 
         // Activity PiP bridge: mirrors system PiP mode into PipController and
         // services the in-window play/pause action. PiP is entered strictly upon

@@ -4,6 +4,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType.Companion.KeyDown
 import androidx.compose.ui.input.key.KeyEventType.Companion.KeyUp
+import net.kikin.nubecita.feature.chats.impl.ChatComposerKeyAction.Consume
 import net.kikin.nubecita.feature.chats.impl.ChatComposerKeyAction.MoveFocus
 import net.kikin.nubecita.feature.chats.impl.ChatComposerKeyAction.PassThrough
 import net.kikin.nubecita.feature.chats.impl.ChatComposerKeyAction.Send
@@ -51,7 +52,20 @@ class ChatComposerKeysTest {
 
     @Test fun `plain enter still sends`() = assertEquals(Send, of(Key.Enter))
 
-    @Test fun `held enter sends once`() = assertEquals(PassThrough, of(Key.Enter, repeat = 1))
+    @Test fun `held enter sends once and its repeats type nothing`() = assertEquals(Consume, of(Key.Enter, repeat = 1))
+
+    // After the send the field is empty, so the repeats arrive with sending disabled.
+    @Test fun `held enter repeats after the send are consumed`() = assertEquals(Consume, of(Key.Enter, repeat = 5, sendEnabled = false))
+
+    @Test fun `held numpad enter repeats are consumed`() = assertEquals(Consume, of(Key.NumPadEnter, repeat = 2))
+
+    @Test fun `held shift enter keeps typing line breaks`() = assertEquals(PassThrough, of(Key.Enter, repeat = 3, shift = true))
+
+    @Test fun `held enter that confirms an IME composition is left to the IME`() = assertEquals(PassThrough, of(Key.Enter, repeat = 1, composing = true))
+
+    @Test fun `soft keyboard enter repeat is left to the field`() = assertEquals(PassThrough, of(Key.Enter, repeat = 1, soft = true))
+
+    @Test fun `other held keys pass through`() = assertEquals(PassThrough, of(Key.A, repeat = 4))
 
     @Test fun `ctrl enter does not send`() = assertEquals(PassThrough, of(Key.Enter, other = true))
 

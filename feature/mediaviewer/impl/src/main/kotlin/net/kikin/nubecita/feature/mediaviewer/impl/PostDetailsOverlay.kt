@@ -111,8 +111,8 @@ internal fun PostDetailsOverlay(
                             .keyboardFocusRing(
                                 CaptionFocusShape,
                                 MaterialTheme.semanticColors.onVideoOverlay,
-                                FixtureFocus.MediaViewerCaption,
                                 outset = FOCUS_RING_OUTSET,
+                                fixtureTarget = FixtureFocus.MediaViewerCaption,
                             ).clickable(
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.mediaviewer_open_post),
@@ -146,8 +146,8 @@ private fun AuthorRow(
                 .keyboardFocusRing(
                     AuthorRowFocusShape,
                     MaterialTheme.semanticColors.onVideoOverlay,
-                    FixtureFocus.MediaViewerAuthor,
                     outset = FOCUS_RING_OUTSET,
+                    fixtureTarget = FixtureFocus.MediaViewerAuthor,
                 ).clickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.mediaviewer_open_profile),
