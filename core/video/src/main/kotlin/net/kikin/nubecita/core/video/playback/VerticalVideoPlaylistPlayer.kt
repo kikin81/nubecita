@@ -2,6 +2,7 @@
 
 package net.kikin.nubecita.core.video.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -215,6 +216,16 @@ public class VerticalVideoPlaylistPlayer(
     }
 
     /**
+     * Seek the active playback by [deltaMs] (negative seeks back); see
+     * [seekTarget] for the clamping. Prewarmed slots are untouched. Must be
+     * called on the main thread (the UI already is).
+     */
+    public fun seekBy(deltaMs: Long) {
+        val active = slots.firstOrNull { it.index == activeIndex }?.player ?: return
+        active.seekTo(seekTarget(active.currentPosition, deltaMs, active.duration))
+    }
+
+    /**
      * Enable/disable prewarming the next item. Set **before** [bind] (e.g. from a
      * Data Saver check): with prewarm off the pool runs single-player and only
      * loads the clip the user is actually watching. Toggling after a prewarm slot
@@ -374,6 +385,26 @@ public class VerticalVideoPlaylistPlayer(
         _playbackState.value = PlaylistPlaybackState.Idle
     }
 }
+
+/**
+ * Where a relative seek of [deltaMs] from [positionMs] lands in a looping clip of
+ * [durationMs] ([C.TIME_UNSET] while unknown). Never before the start. A forward
+ * seek stops [SEEK_END_GUARD_MS] short of the end: the feed's players repeat the
+ * clip, so landing on the end would wrap to the start. It never moves back either,
+ * so a forward seek inside that last stretch stays where it is.
+ */
+internal fun seekTarget(
+    positionMs: Long,
+    deltaMs: Long,
+    durationMs: Long,
+): Long {
+    val target = (positionMs + deltaMs).coerceAtLeast(0L)
+    if (durationMs == C.TIME_UNSET || deltaMs <= 0L) return target
+    return target.coerceAtMost(maxOf(positionMs, durationMs - SEEK_END_GUARD_MS))
+}
+
+/** How far short of a clip's end a forward seek stops (see [seekTarget]). */
+internal const val SEEK_END_GUARD_MS: Long = 1_000L
 
 /**
  * The Media3 decoder-error band (init/query/decode/format failures,

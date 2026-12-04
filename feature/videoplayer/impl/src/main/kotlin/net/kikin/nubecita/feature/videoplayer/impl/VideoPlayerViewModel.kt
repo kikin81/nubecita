@@ -16,12 +16,14 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PipAttempt
 import net.kikin.nubecita.core.analytics.PipOutcome
+import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.video
 import net.kikin.nubecita.feature.videoplayer.api.VideoPlayerRoute
@@ -87,6 +89,10 @@ internal class VideoPlayerViewModel
 
         private var autoHideJob: Job? = null
         private var autoHideArmed: Boolean = false
+
+        // A control holds keyboard focus: the controls stay up (see
+        // VideoPlayerEvent.ChromeKeyboardFocusChanged).
+        private var chromeHeldByKeyboard: Boolean = false
 
         // Tracks whether this VM has incremented the holder's refcount so
         // a successful Retry doesn't double-attach. `onCleared` always
@@ -211,7 +217,7 @@ internal class VideoPlayerViewModel
                     scheduleChromeAutoHide()
                 }
                 VideoPlayerEvent.SkipBack -> {
-                    val target = (uiState.value.positionMs - SKIP_INCREMENT_MS).coerceAtLeast(0L)
+                    val target = (uiState.value.positionMs - VIDEO_SKIP_INCREMENT_MS).coerceAtLeast(0L)
                     sharedVideoPlayer.seekTo(target)
                     scheduleChromeAutoHide()
                 }
@@ -220,7 +226,7 @@ internal class VideoPlayerViewModel
                     // still 0 (duration probe lagging) just advance by the
                     // increment so an early tap isn't pinned to 0.
                     val duration = uiState.value.durationMs
-                    val advanced = uiState.value.positionMs + SKIP_INCREMENT_MS
+                    val advanced = uiState.value.positionMs + VIDEO_SKIP_INCREMENT_MS
                     val target = if (duration > 0L) advanced.coerceAtMost(duration) else advanced
                     sharedVideoPlayer.seekTo(target)
                     scheduleChromeAutoHide()
@@ -233,6 +239,18 @@ internal class VideoPlayerViewModel
                 is VideoPlayerEvent.SeekTo -> {
                     sharedVideoPlayer.seekTo(event.positionMs)
                     scheduleChromeAutoHide()
+                }
+                is VideoPlayerEvent.MediaKey -> onMediaKey(event.action)
+                VideoPlayerEvent.KeyboardActivity -> scheduleChromeAutoHide()
+                is VideoPlayerEvent.ChromeKeyboardFocusChanged -> {
+                    // Only a release of a hold re-arms the fade: the content also
+                    // reports "no focus" when it first composes.
+                    val wasHeld = chromeHeldByKeyboard
+                    chromeHeldByKeyboard = event.hasFocus
+                    when {
+                        event.hasFocus -> cancelChromeAutoHide()
+                        wasHeld && uiState.value.chromeVisible -> scheduleChromeAutoHide()
+                    }
                 }
                 VideoPlayerEvent.ToggleChrome -> {
                     val next = !uiState.value.chromeVisible
@@ -283,6 +301,30 @@ internal class VideoPlayerViewModel
                     }
                     scheduleChromeAutoHide()
                 }
+            }
+        }
+
+        private fun onMediaKey(action: MediaKeyAction) {
+            // The playback controls exist only once the video is ready; while it
+            // resolves or after an error there is nothing for a key to drive.
+            if (uiState.value.loadStatus != VideoPlayerLoadStatus.Ready) return
+            when (action) {
+                MediaKeyAction.TogglePlayPause -> handleEvent(VideoPlayerEvent.PlayPauseClicked)
+                // Explicit Play / Pause drive the player whatever isPlaying says:
+                // isPlaying is false while buffering though play-when-ready is
+                // set, so a guard on it would drop a Pause and let playback
+                // resume once buffering ends. Both calls are idempotent.
+                MediaKeyAction.Play -> {
+                    sharedVideoPlayer.play()
+                    scheduleChromeAutoHide()
+                }
+                MediaKeyAction.Pause -> {
+                    sharedVideoPlayer.pause()
+                    scheduleChromeAutoHide()
+                }
+                MediaKeyAction.SeekBack -> handleEvent(VideoPlayerEvent.SkipBack)
+                MediaKeyAction.SeekForward -> handleEvent(VideoPlayerEvent.SkipForward)
+                MediaKeyAction.ToggleMute -> handleEvent(VideoPlayerEvent.MuteClicked)
             }
         }
 
@@ -413,7 +455,7 @@ internal class VideoPlayerViewModel
         private fun scheduleChromeAutoHide() {
             autoHideJob?.cancel()
             setState { copy(chromeVisible = true) }
-            if (uiState.value.isCommentsOpen) return
+            if (uiState.value.isCommentsOpen || chromeHeldByKeyboard) return
             autoHideJob =
                 viewModelScope.launch {
                     delay(CHROME_AUTO_HIDE_MS)
@@ -435,7 +477,6 @@ internal class VideoPlayerViewModel
 
         private companion object {
             const val CHROME_AUTO_HIDE_MS: Long = 3_000L
-            const val SKIP_INCREMENT_MS: Long = 10_000L
             const val NO_VIDEO_EMBED: String = "Post has no video embed"
         }
 

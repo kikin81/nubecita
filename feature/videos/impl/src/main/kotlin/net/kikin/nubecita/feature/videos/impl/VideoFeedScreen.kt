@@ -52,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
+import net.kikin.nubecita.core.common.input.mediaKeyShortcuts
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.screen.KeepScreenOnWhile
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEffect
@@ -63,6 +64,8 @@ import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.adaptive.PostCommentsSheetScaffold
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
+import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
+import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
@@ -147,6 +150,8 @@ internal fun VideoFeedScreen(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    // Non-null only inside MainShell with a hardware keyboard attached.
+    val keyboardAnchors = LocalKeyboardFocusAnchors.current
     val haptics = rememberPostHaptics()
     val callbacks = rememberVideoFeedInteractions(viewModel, snackbarHostState)
     // The nav state holder is a CompositionLocal, which a ViewModel cannot reach —
@@ -221,7 +226,19 @@ internal fun VideoFeedScreen(
         },
         content = {
             Scaffold(
-                modifier = modifier,
+                modifier =
+                    modifier
+                        // Hardware keyboard: the feed is a keyboard focus anchor (MainShell
+                        // hands focus back to it), so the playback keys of mediaKeyAction
+                        // reach the active clip. Inert on touch-only devices.
+                        .keyboardFocusAnchor(enabled = keyboardAnchors != null, anchors = keyboardAnchors)
+                        .then(
+                            if (keyboardAnchors != null) {
+                                Modifier.mediaKeyShortcuts { action -> viewModel.handleEvent(VideoFeedEvent.MediaKey(action)) }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 containerColor = Color.Black,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
             ) { innerPadding ->

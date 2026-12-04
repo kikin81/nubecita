@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Grid
@@ -17,24 +18,43 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import net.kikin.nubecita.core.common.input.isChromeActivityKey
+import net.kikin.nubecita.core.common.input.mediaKeyShortcuts
+import net.kikin.nubecita.core.common.input.tabFocusDirection
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
-import net.kikin.nubecita.designsystem.input.isPlainPress
-import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.designsystem.spatial.BottomControlsOrbiter
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerError
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerEvent
@@ -92,9 +112,11 @@ internal fun VideoPlayerContent(
     // Theater Mode button (Android XR only); null hides it.
     isTheaterMode: Boolean = false,
     onTheaterModeToggle: (() -> Unit)? = null,
-    // A hardware keyboard is attached: the player takes keyboard focus when it opens, and
-    // Space plays / pauses, the arrow keys skip 10s and M mutes. Off for touch-only devices.
-    keyboardShortcuts: Boolean = false,
+    // Non-null while a hardware keyboard is attached: the video takes keyboard focus
+    // through it (the screen decides when), and the playback keys of mediaKeyAction
+    // (Space / K, J / L, the arrows, M, the media keys) drive the player. Null for
+    // touch-only devices, previews and screenshot fixtures.
+    keyboardFocusRequester: FocusRequester? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val layoutDirection = LocalLayoutDirection.current
@@ -128,12 +150,41 @@ internal fun VideoPlayerContent(
             }
         }
 
+    // Hardware keyboard only (keyboardFocusRequester != null): see rememberPlayerKeyboard.
+    // A touch-only device composes none of it.
+    val isChromeShown =
+        state.loadStatus == VideoPlayerLoadStatus.Ready && (state.chromeVisible || isTabletop) && !isInPip
+    val keyboard =
+        keyboardFocusRequester?.let {
+            rememberPlayerKeyboard(
+                focusRequester = it,
+                isChromeShown = isChromeShown,
+                isReady = state.loadStatus == VideoPlayerLoadStatus.Ready,
+                onEvent = onEvent,
+            )
+        }
+    val holdsTab = holdsTabToRevealControls(state.loadStatus, state.chromeVisible || isTabletop, isInPip)
+    val keyboardRootModifier =
+        if (keyboard == null) {
+            Modifier
+        } else {
+            remember(keyboard, isChromeShown, holdsTab, onEvent) {
+                Modifier.playerKeyboardShortcuts(keyboard, isChromeShown, holdsTab, onEvent)
+            }
+        }
+    val chromeFocusModifier = keyboard?.chromeFocusModifier ?: Modifier
+
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .then(if (keyboardShortcuts) Modifier.playerKeyboardShortcuts(onEvent) else Modifier)
+                .then(keyboardRootModifier)
                 .background(Color.Black)
+                // With a keyboard, the tap-to-toggle-controls surface is not a Tab
+                // stop: Space there would toggle the controls instead of playback (the
+                // video's own focus target takes that role). Without one it is left as
+                // it always was: focusable only in keyboard input mode.
+                .then(if (keyboard != null) Modifier.focusProperties(CannotFocus) else Modifier)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -227,6 +278,7 @@ internal fun VideoPlayerContent(
                                     .gridItem(areaId = VideoPlayerArea.Controller)
                                     .fillMaxSize()
                                     .padding(controllerPadding)
+                                    .then(chromeFocusModifier)
                                     .testTag("video_player_controller"),
                         ) {
                             VideoPlayerChrome(
@@ -249,7 +301,7 @@ internal fun VideoPlayerContent(
                             visible = state.chromeVisible && !isInPip,
                             enter = fadeIn(),
                             exit = fadeOut(),
-                            modifier = Modifier.testTag("video_player_controller"),
+                            modifier = chromeFocusModifier.testTag("video_player_controller"),
                         ) {
                             VideoPlayerChrome(
                                 state = state,
@@ -356,20 +408,100 @@ private fun VideoPlayerContentErrorPreview() {
 }
 
 /**
- * Focus anchor plus the player's keys. Ahead of the root's `clickable` in the chain, so the
- * anchor is the node that takes focus and these keys are handled before the clickable's own
- * Enter / Space activation (which would toggle the chrome instead of playback).
+ * Keyboard-only state of the player: whether one of the controls holds keyboard
+ * focus, and a Tab held back while the controls were hidden.
  */
-private fun Modifier.playerKeyboardShortcuts(onEvent: (VideoPlayerEvent) -> Unit): Modifier =
-    keyboardFocusAnchor(enabled = true, anchors = null)
-        .onKeyEvent { event ->
-            val playerEvent =
-                when {
-                    event.isPlainPress(Key.Spacebar) -> VideoPlayerEvent.PlayPauseClicked
-                    event.isPlainPress(Key.DirectionLeft) -> VideoPlayerEvent.SkipBack
-                    event.isPlainPress(Key.DirectionRight) -> VideoPlayerEvent.SkipForward
-                    event.isPlainPress(Key.M) -> VideoPlayerEvent.MuteClicked
-                    else -> null
-                }
-            playerEvent?.let(onEvent) != null
+@Stable
+private class PlayerKeyboard(
+    val focusRequester: FocusRequester,
+) {
+    var chromeHasFocus by mutableStateOf(false)
+    var pendingTab by mutableStateOf<FocusDirection?>(null)
+    val chromeFocusModifier: Modifier = Modifier.onFocusChanged { chromeHasFocus = it.hasFocus }
+}
+
+/**
+ * Sets up the player's keyboard handling while a hardware keyboard is attached:
+ *
+ * - The controls stay up while one of them holds keyboard focus (in keyboard input
+ *   mode), so it cannot fade out from under the user. The hold is released when focus
+ *   leaves the controls, when input switches to touch, and when this leaves
+ *   composition (the keyboard was detached): it can never outlive the keyboard and
+ *   stop the controls auto-hiding for touch.
+ * - A Tab held back while the controls were hidden moves focus into them once they
+ *   have composed.
+ */
+@Composable
+private fun rememberPlayerKeyboard(
+    focusRequester: FocusRequester,
+    isChromeShown: Boolean,
+    isReady: Boolean,
+    onEvent: (VideoPlayerEvent) -> Unit,
+): PlayerKeyboard {
+    val keyboard = remember(focusRequester) { PlayerKeyboard(focusRequester) }
+    val holdsChrome = keyboard.chromeHasFocus && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val currentOnEvent by rememberUpdatedState(onEvent)
+    DisposableEffect(holdsChrome) {
+        currentOnEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = holdsChrome))
+        onDispose {
+            if (holdsChrome) currentOnEvent(VideoPlayerEvent.ChromeKeyboardFocusChanged(hasFocus = false))
         }
+    }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(keyboard, isChromeShown, isReady, keyboard.pendingTab) {
+        if (!isChromeShown) {
+            // Controls that leave composition while focused report no focus change.
+            keyboard.chromeHasFocus = false
+            // No controls will come to take a held Tab (error, PiP): drop it.
+            if (!isReady) keyboard.pendingTab = null
+            return@LaunchedEffect
+        }
+        val direction = keyboard.pendingTab ?: return@LaunchedEffect
+        withFrameNanos { } // composed this frame, attached by the next
+        focusManager.moveFocus(direction)
+        keyboard.pendingTab = null
+    }
+    return keyboard
+}
+
+private val CannotFocus: FocusProperties.() -> Unit = { canFocus = false }
+
+/**
+ * The video's keyboard handling, ahead of everything else in the root's chain:
+ *
+ * - Preview pass: any key press but Esc (isChromeActivityKey) shows the controls,
+ *   as a tap does, without consuming the key. A Tab that reveals hidden controls
+ *   ([holdsTab], see holdsTabToRevealControls) is consumed and replayed once they
+ *   appear, instead of finding nothing to move to; in every other state Tab goes
+ *   through (to the error screen's Retry, for one).
+ * - The video's focus target.
+ * - Bubbling pass: the playback keys (mediaKeyShortcuts). A key a focused control
+ *   did not use (a letter, an arrow) still reaches the player, while Space or
+ *   Enter on a focused button presses that button.
+ */
+private fun Modifier.playerKeyboardShortcuts(
+    keyboard: PlayerKeyboard,
+    isChromeShown: Boolean,
+    holdsTab: Boolean,
+    onEvent: (VideoPlayerEvent) -> Unit,
+): Modifier =
+    onPreviewKeyEvent { event ->
+        val isActivity =
+            isChromeActivityKey(
+                key = event.key,
+                type = event.type,
+                isRepeat = event.nativeKeyEvent.repeatCount > 0,
+                isChromeVisible = isChromeShown,
+            )
+        if (!isActivity) return@onPreviewKeyEvent false
+        onEvent(VideoPlayerEvent.KeyboardActivity)
+        val tab = event.tabFocusDirection()
+        if (tab != null && holdsTab) {
+            keyboard.pendingTab = tab
+            true
+        } else {
+            false
+        }
+    }.focusRequester(keyboard.focusRequester)
+        .focusable()
+        .mediaKeyShortcuts { action -> onEvent(VideoPlayerEvent.MediaKey(action)) }
