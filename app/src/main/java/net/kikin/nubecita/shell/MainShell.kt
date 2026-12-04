@@ -95,6 +95,7 @@ import net.kikin.nubecita.navigation.NavigationEntryPoint
 import net.kikin.nubecita.shell.adaptive.ActiveTabScopedSceneStrategy
 import net.kikin.nubecita.shell.adaptive.NavHostWidthProvider
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveDialogSceneStrategy
+import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorator
 
 /**
  * Top-level adaptive navigation shell hosted by the `Main` `NavEntry`.
@@ -499,7 +500,10 @@ fun MainShell(modifier: Modifier = Modifier) {
                 //
                 // SceneSetupNavEntryDecorator is internal in nav3-ui — NavDisplay applies
                 // it itself. Supply only the public decorators required for hiltViewModel()
-                // and saved state to work inside NavEntries.
+                // and saved state to work inside NavEntries, plus the detail-pane focus
+                // decorator (nubecita-5j0u). The first decorator is the outermost; the
+                // focus one is last so it wraps only the entry's content and stays inside
+                // the saved-state and ViewModel scopes, which it does not touch.
                 val entries =
                     mainShellNavState.rememberDecoratedEntries(
                         entryProvider = mainShellEntryProvider,
@@ -507,6 +511,7 @@ fun MainShell(modifier: Modifier = Modifier) {
                             listOf(
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
+                                rememberDetailPaneFocusNavEntryDecorator(),
                             )
                         },
                     )
@@ -757,6 +762,14 @@ internal val TopLevelDestinations: List<TopLevelDestination> =
  *
  * Applies unchanged to Android XR panels, whose window size class follows the
  * user's freeform resizing.
+ *
+ * Turns the scaffold's own auto-focus off (`shouldAutoFocusCurrentDestination = false`)
+ * because it also fires in touch mode and opens the IME on the Search tab after a fold,
+ * unfold or rotation (nubecita-uapw). The trade-off: the scaffold no longer moves focus
+ * into a newly shown pane at all. The shell's detail-pane focus decorator
+ * (`rememberDetailPaneFocusNavEntryDecorator`, nubecita-5j0u) restores that move for
+ * keyboard / D-pad input only, and only for `detailPane()` entries, so touch keeps the
+ * uapw behaviour and focus is never pushed into a list pane.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun calculateListDetailDirective(adaptiveInfo: WindowAdaptiveInfo): PaneScaffoldDirective {

@@ -81,7 +81,7 @@ class KeyboardFocusAnchors {
     }
 
     /** Focuses the most recently added anchor that can take focus; false if none could. */
-    fun restore(): Boolean = anchors.asReversed().any { it.requestFocus() }
+    fun restore(): Boolean = anchors.asReversed().any { (it !is PaneKeyboardAnchorNode || it.canTakeFocus()) && it.requestFocus() }
 }
 
 /**
@@ -126,6 +126,56 @@ fun Modifier.listKeyboardAnchor(
     enabled: Boolean,
     anchors: KeyboardFocusAnchors?,
 ): Modifier = if (enabled) this then KeyboardFocusAnchorElement(anchors, listKeys = true) then Modifier.focusable() else this
+
+/**
+ * Makes this element (a whole pane, typically) a keyboard focus anchor that is not focusable
+ * itself: while it is on screen and [canTakeFocus] returns true, [KeyboardFocusAnchors.restore]
+ * hands focus to its first focusable descendant instead of an older anchor (such as a list in
+ * another pane). Unlike [keyboardFocusAnchor] it takes no focus when attached. Unchanged when
+ * [anchors] is null (no hardware keyboard).
+ *
+ * This keeps focus in a pane whose focused element leaves composition, e.g. a toolbar rebuilt
+ * when its content finishes loading.
+ */
+fun Modifier.paneKeyboardAnchor(
+    anchors: KeyboardFocusAnchors?,
+    canTakeFocus: () -> Boolean,
+): Modifier = if (anchors == null) this else this then PaneKeyboardAnchorElement(anchors, canTakeFocus)
+
+private data class PaneKeyboardAnchorElement(
+    val anchors: KeyboardFocusAnchors,
+    val canTakeFocus: () -> Boolean,
+) : ModifierNodeElement<PaneKeyboardAnchorNode>() {
+    override fun create() = PaneKeyboardAnchorNode(anchors, canTakeFocus)
+
+    override fun update(node: PaneKeyboardAnchorNode) {
+        node.canTakeFocus = canTakeFocus
+        if (node.anchors === anchors) return
+        if (node.isAttached) {
+            node.anchors.remove(node)
+            anchors.add(node)
+        }
+        node.anchors = anchors
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "paneKeyboardAnchor"
+    }
+}
+
+private class PaneKeyboardAnchorNode(
+    var anchors: KeyboardFocusAnchors,
+    var canTakeFocus: () -> Boolean,
+) : Modifier.Node(),
+    FocusRequesterModifierNode {
+    override fun onAttach() {
+        anchors.add(this)
+    }
+
+    override fun onDetach() {
+        anchors.remove(this)
+    }
+}
 
 private data class KeyboardFocusAnchorElement(
     val anchors: KeyboardFocusAnchors?,
