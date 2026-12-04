@@ -165,6 +165,12 @@ internal sealed interface MediaViewerEvent : UiEvent {
     /** An action in the overlay was used; restarts the auto-fade wait. */
     data object OnChromeInteraction : MediaViewerEvent
 
+    /**
+     * A hardware key was pressed in the viewer: the keyboard's tap. Shows the
+     * controls if they had faded and restarts the auto-fade wait.
+     */
+    data object OnKeyboardActivity : MediaViewerEvent
+
     /** A row in the comments sheet asked for a route inside `MainShell`. */
     data class OnOpenInMainShell(
         val route: NavKey,

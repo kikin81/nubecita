@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -249,6 +250,7 @@ internal fun ChatScreenContent(
                         ChatComposerRow(
                             textFieldState = textFieldState,
                             isSendEnabled = state.isSendEnabled,
+                            canPost = state.canPost,
                             onSend = { onEvent(ChatEvent.Send) },
                             // Anchor to newest (index 0 under reverseLayout) when the
                             // composer gains focus, so the IME never hides the latest run.
@@ -325,10 +327,12 @@ internal fun ChatScreenContent(
 private fun ChatComposerRow(
     textFieldState: TextFieldState,
     isSendEnabled: Boolean,
+    canPost: Boolean,
     onSend: () -> Unit,
     onFocus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusManager = LocalFocusManager.current
     // Inset handling lives entirely in the caller's `modifier` (the Scaffold
     // bottomBar slot passes `.navigationBarsPadding().imePadding()`). This row
     // only paints + lays out its controls; it adds no window-inset padding of
@@ -351,20 +355,29 @@ private fun ChatComposerRow(
                     Modifier
                         .weight(1f)
                         .onFocusChanged { if (it.isFocused) onFocus() }
-                        // Hardware keyboard: Enter sends, Shift+Enter falls through to a newline.
+                        // Hardware keyboard: Enter sends, Shift+Enter falls through to a newline,
+                        // Tab / Shift+Tab leave the field instead of typing a tab character.
                         // `composition` is read at event time so typing does not recompose the row.
                         .onPreviewKeyEvent { event ->
                             val action =
                                 chatComposerKeyActionFor(
                                     event = event,
-                                    isSendEnabled = isSendEnabled,
+                                    // The send gate as of this key: the draft read now (the
+                                    // projected isSendEnabled can lag a fast type-then-Enter),
+                                    // with canPost, its only other part, from state.
+                                    isSendEnabled = canPost && textFieldState.text.isNotBlank(),
                                     isComposing = textFieldState.composition != null,
                                 )
-                            if (action == ChatComposerKeyAction.Send) {
-                                onSend()
-                                true
-                            } else {
-                                false
+                            when (action) {
+                                ChatComposerKeyAction.Send -> {
+                                    onSend()
+                                    true
+                                }
+                                is ChatComposerKeyAction.MoveFocus -> {
+                                    focusManager.moveFocus(action.direction)
+                                    true
+                                }
+                                ChatComposerKeyAction.PassThrough -> false
                             }
                         },
                 placeholder = { Text(text = stringResource(R.string.chat_composer_placeholder)) },

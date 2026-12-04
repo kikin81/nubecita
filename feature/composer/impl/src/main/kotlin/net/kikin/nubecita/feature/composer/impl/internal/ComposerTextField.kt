@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import net.kikin.nubecita.core.common.input.tabMovesFocus
 import net.kikin.nubecita.feature.composer.impl.R
 
 /**
@@ -35,7 +36,8 @@ internal fun ComposerTextField(
     val textStyle = MaterialTheme.typography.bodyLarge
     BasicTextField(
         state = textFieldState,
-        modifier = modifier,
+        // Tab leaves the field for the toolbar instead of typing a tab character.
+        modifier = modifier.tabMovesFocus(),
         enabled = enabled,
         textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

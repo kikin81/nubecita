@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -56,6 +58,7 @@ internal fun PostDetailsOverlay(
     onRepostClick: () -> Unit,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier,
+    lastControlFocusRequester: FocusRequester? = null,
 ) {
     Box(
         contentAlignment = Alignment.BottomCenter,
@@ -110,6 +113,7 @@ internal fun PostDetailsOverlay(
                 onCommentsClick = onCommentsClick,
                 onRepostClick = onRepostClick,
                 onInteraction = onInteraction,
+                lastControlFocusRequester = lastControlFocusRequester,
             )
         }
     }
@@ -164,6 +168,7 @@ private fun ActionRow(
     onCommentsClick: () -> Unit,
     onRepostClick: () -> Unit,
     onInteraction: () -> Unit,
+    lastControlFocusRequester: FocusRequester?,
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -213,6 +218,8 @@ private fun ActionRow(
         NubecitaOverlayIconButton(
             icon = NubecitaIconName.IosShare,
             accessibilityLabel = stringResource(R.string.mediaviewer_action_share),
+            // The viewer's Shift+Tab from the image lands here.
+            modifier = if (lastControlFocusRequester != null) Modifier.focusRequester(lastControlFocusRequester) else Modifier,
             onClick = {
                 onInteraction()
                 callbacks.onShare(post)
