@@ -245,6 +245,17 @@ only for what the last column says was rechecked.
 | `T-Context_Menus` | `nubecita-3aa1.13` | pass | `desktop_keyboard_mouse`: a right-click on a post opens its overflow sheet without opening the thread; on a message bubble it opens the message menu. |
 | `T-Content_Zoom` | `nubecita-3aa1.14` | pass | `desktop_keyboard_mouse`: Ctrl + wheel zooms in around the pointer and back out to the fitted size; a plain wheel does nothing. |
 
+**Scroll performance.** The focus, hover, right-click and touch-target work added modifiers to every post card, so `FeedScrollBenchmark` was run before the stack landed, on a physical Samsung foldable (SM-F971U1, folded, cover display), with the bench `benchmarkRelease` build of the stack top and of `main` before the stack, alternating builds on 2026-12-03 (`CompilationMode.None`, 5 iterations, about 176 frames each):
+
+| Build | `frameDurationCpuMs` P50 | P90 | P95 | P99 | `frameOverrunMs` P99 |
+|---|---|---|---|---|---|
+| Stack top, run 1 | 3.17 | 4.00 | 4.25 | 5.15 | -0.39 |
+| `main`, run 1 | 3.24 | 3.99 | 4.23 | 5.29 | -0.14 |
+| `main`, run 2 | 3.25 | 4.06 | 4.50 | 5.83 | -0.12 |
+| Stack top, run 2 | 3.20 | 4.00 | 4.25 | 5.63 | 0.38 |
+
+The two builds are within run-to-run noise of each other; the battery warmed from 22.8 to 24.6 °C over the four runs. With several devices attached, do not use the Gradle `connected…` task for this (it installs on every device): build `:app:assembleBenchBenchmarkRelease` and `:benchmark:assembleBenchmarkRelease` with `-PdebugSignedRelease=true`, install both APKs with `adb -s <serial> install -r`, and run `adb -s <serial> shell am instrument -w -e class net.kikin.nubecita.benchmark.FeedScrollBenchmark net.kikin.nubecita.benchmark/androidx.test.runner.AndroidJUnitRunner`.
+
 ### What the audit needed that the sections above do not cover
 
 - **Use an AVD that reports a hardware keyboard for keyboard rows.**
