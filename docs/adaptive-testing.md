@@ -371,3 +371,94 @@ nothing until a seek back; the player's close button ignored taps twice).
   focused node in `uiautomator dump`; judge it from a full-resolution crop.
 - A feed video shows only its total length ("0:15"), not elapsed time; judge
   playing by two frames about a second apart.
+
+## Store screenshots
+
+Three sets of Play store screenshots for foldables, taken from the bench build
+for `nubecita-3aa1.4`. Each set shows the same eight screens as the tablet set
+(`tenInchScreenshots`: feed, chat, video, notifications, search posts, search
+feeds, profile, post detail) with the same headlines, in en-US, es-419 and
+pt-BR.
+
+**No upload lane.** The Play Developer API's `AppImageType` has no foldable
+type (nor Chromebook or Android XR): `phoneScreenshots`,
+`sevenInchScreenshots`, `tenInchScreenshots`, `tvScreenshots`,
+`wearScreenshots`, `icon`, `featureGraphic`, `tvBanner`
+([AppImageType](https://developers.google.com/android-publisher/api-ref/rest/v3/AppImageType),
+read on 2026-12-03). fastlane `supply` 2.242.0, the version `Gemfile.lock`
+pins, has the same five screenshot types in `SCREENSHOT_TYPES`. The foldable
+images are uploaded by hand.
+
+| Set | AVD and state | Capture | Framed |
+|---|---|---|---|
+| `1x1-unfolded` | `Nubecita_Bench_Fold_1x1`, unfolded | 2106 × 2106 px | 2400 × 2780 px |
+| `4x3-unfolded` | `Nubecita_Bench_Fold_4x3`, unfolded, landscape (rotation 0) | 2688 × 2016 px | 2560 × 2390 px |
+| `10x16-folded` | `Nubecita_Bench_Fold_4x3`, folded, portrait | 1260 × 2016 px | 1560 × 2660 px |
+
+The folded Fold_1x1 is 1053 × 1872 px (9:16); the folded Fold_4x3 is the 10:16
+one. Framed images are JPEGs under 500 KB with no alpha, every side between
+320 and 3840 px and the longer side under twice the shorter, which is what
+Play accepts.
+
+**Recapture.** One set per run, on the set's AVD. The lane refuses a serial
+whose `emu avd name` is not that AVD, folds or unfolds the device, checks
+`wm size`, turns on SystemUI demo mode (9:30, full battery and Wi-Fi), sets
+the animation scales to 0, deletes timestamped captures an earlier failed run
+left in `en-US/images/phoneScreenshots`, builds `:app:assembleBenchDebug` and
+`:app:assembleBenchDebugAndroidTest`, and runs `MarketingScreenshotJourney`
+through screengrab on that serial only (screengrab reinstalls the app there).
+Afterwards it restores the animation scales and demo mode, and unfolds the
+device after the folded set (an unfolded set leaves it unfolded). A capture
+of the wrong size fails the run; a screen the journey missed only produces a
+warning naming it. Then it frames the set in all three locales. The set's
+en-US directory is cleared before the capture, so a failed run leaves it
+empty (or holding only the wrong-size captures): rerun before reframing.
+
+```bash
+adb -s <serial> emu avd name     # must be the set's AVD
+bundle exec fastlane android screenshots_foldable device:<serial> set:1x1-unfolded
+bundle exec fastlane android screenshots_foldable device:<serial> set:4x3-unfolded
+bundle exec fastlane android screenshots_foldable device:<serial> set:10x16-folded
+```
+
+To reframe without a device (after a title change in a locale's
+`phoneScreenshots/title.strings`):
+
+```bash
+bundle exec fastlane android frame_foldable_screenshots set:<set>
+```
+
+`fastlane/frameit_assets/compose_tablet.sh` does the framing for the tablet
+and the foldable sets (backdrop and headline, no bezel); the foldable lane
+passes it each set's canvas and screenshot width. A headline too wide for a
+narrow canvas wraps onto two lines.
+
+Things seen while taking the sets on 2026-12-03:
+
+- The bench timeline's first video post is about ten screens down. The
+  journey's feed search scrolls in half-list steps with a budget of 30; with
+  the earlier 80% steps the folded display flung past the video and the
+  `04_video` capture failed.
+- Fold_1x1 shows a Safety Center shield icon in its status bar (a system
+  notification icon that demo mode does not hide). Fold_4x3 has none.
+- On the You tab the Compose button sits over part of Edit profile, as it does
+  in the app.
+
+Run fastlane through mise's Ruby: if `bundle exec fastlane` says fastlane is
+not provided by the active Ruby, run `mise exec -- bundle install` once and
+call it as `mise exec -- bundle exec fastlane …`.
+
+**Where the images live.** The lanes write raw captures and framed JPEGs to
+`fastlane/metadata/android/<locale>/images/foldableScreenshots/<set>/`. Nothing
+there is ignored by `.gitignore` (its PNG rule covers only files directly in a
+`*Screenshots` directory), so keep it out of commits on any other branch: add
+files by path, never `git add -A`. The images are kept on the unmerged branch
+`chore/nubecita-3aa1.4-foldable-store-images` and published by the
+`promote-to-production` flow. Never merge them to `main` before the feature
+they show is in production: a push to `main` that touches
+`fastlane/metadata/android/**/images/**` publishes to the live store listing.
+
+**Upload.** In Play Console, open the app's store listing and upload the
+`*_framed.jpg` files of each set under the store listing's screenshot section
+that the Large screens / foldables guidance names at upload time, once per
+language (en-US, es-419, pt-BR), keeping the file order (01, 03, 04 … 09).
