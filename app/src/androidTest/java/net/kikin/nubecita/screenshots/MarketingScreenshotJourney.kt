@@ -2,7 +2,9 @@ package net.kikin.nubecita.screenshots
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -10,6 +12,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
@@ -82,6 +86,22 @@ class MarketingScreenshotJourney {
      */
     private val xrFullSpace: Boolean =
         InstrumentationRegistry.getArguments().getString("xrFullSpace") == "true"
+
+    /**
+     * `expectWindowBounds=left,top,right,bottom` (instrumentation argument,
+     * passed by the desktop store set): before each capture, the resumed
+     * activity's window must have exactly these bounds, i.e. still be the
+     * maximized desktop window. A full-display capture is the same size
+     * whatever the window does, so this is what catches a screen that opened
+     * in a smaller window.
+     */
+    private val expectWindowBounds: Rect? =
+        InstrumentationRegistry
+            .getArguments()
+            .getString("expectWindowBounds")
+            ?.split(",")
+            ?.map { it.trim().toInt() }
+            ?.let { (l, t, r, b) -> Rect(l, t, r, b) }
 
     @Before
     fun setUp() {
@@ -212,6 +232,7 @@ class MarketingScreenshotJourney {
             hideKeyboardIfShown()
             device.waitForIdle()
             Thread.sleep(SETTLE_MS)
+            assertWindowBounds(name)
             Screengrab.screenshot(name)
         } finally {
             try {
@@ -239,6 +260,7 @@ class MarketingScreenshotJourney {
             hideKeyboardIfShown()
             device.waitForIdle()
             Thread.sleep(SETTLE_MS)
+            assertWindowBounds(name)
             Screengrab.screenshot(name)
         }
     }
@@ -286,6 +308,26 @@ class MarketingScreenshotJourney {
      * tap on it lands on the environment and hides the app's panel.
      */
     private fun appDesc(desc: String): BySelector = By.pkg(BuildConfig.APPLICATION_ID).desc(desc)
+
+    /** With `expectWindowBounds`, fail [name] unless the resumed activity's window has those bounds. */
+    private fun assertWindowBounds(name: String) {
+        val expected = expectWindowBounds ?: return
+        // WindowMetrics is API 30+; the desktop image that passes the argument is far newer.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        var actual: Rect? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val resumed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+            actual =
+                resumed
+                    .firstOrNull()
+                    ?.windowManager
+                    ?.currentWindowMetrics
+                    ?.bounds
+        }
+        if (actual != expected) {
+            throw AssertionError("$name: the app's window is $actual, not $expected; not capturing it")
+        }
+    }
 
     /** Open the top-level destination described [desc] (Feed, Search, Notifications, Chats, You). */
     private fun openTab(desc: String) {

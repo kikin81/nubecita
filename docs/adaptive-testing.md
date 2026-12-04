@@ -411,10 +411,16 @@ read on 2026-12-03:
 - Android XR: "you must upload between 4 and 8 screenshots", "PNG or JPEG, up
   to 8 MB each, 8:5 aspect ratio", "Recommended image resolution: 3840x2400
   (minimum 1920x1200)".
+- Phones: "Upload between 2 and 8 phone screenshots (PNG or JPEG, up to 8 MB
+  each, with each side between 320 px and 3,840 px)". "For standard phone and
+  tablet screenshots, the maximum dimension can't be more than 2.3 times as
+  long as the minimum dimension".
 
 At most 8 screenshots per device type. The committed tablet set
-(`tenInchScreenshots`, 2560 × 2080 with a headline) predates this page and
-does not follow the Large screens guidance.
+(`tenInchScreenshots`, 2560 × 2080 with a headline) predates this page and is
+live on Play: it meets the hard limits (count, sides, 2.3:1) but does not follow
+the 16:9 / 9:16 guidance, which the preview page shows as guidance, not as a
+failure. The committed phone set (1080 × 2340, 2.17:1) meets the phone limits.
 
 **No upload lane.** The Play Developer API's `AppImageType` has no foldable
 type (nor Chromebook or Android XR): `phoneScreenshots`,
@@ -431,9 +437,8 @@ All three are en-US only: they carry no headline and the app's UI is English,
 so there is nothing to localize, and Play shows the default language's
 images for es-419 and pt-BR.
 
-The XR set must be recaptured after `nubecita-3aa1.16`: windows with no top inset
-(an XR panel) now give their headers a 12dp minimum top inset, so every XR
-screen's header sits lower than in the current captures.
+The XR set was recaptured on the `nubecita-3aa1.16` build, where a window with
+no top inset (an XR panel) gives its headers a 12dp minimum top inset.
 
 | Section | Folder (under `fastlane/metadata/android/en-US/images/`) | Images |
 |---|---|---|
@@ -441,9 +446,12 @@ screen's header sits lower than in the current captures.
 | Large screens | `desktopScreenshots/` | 8 screens, 2848 × 1602 (16:9), unframed |
 | Android XR | `xrScreenshots/` | 7 screens, 2320 × 1450 (8:5), unframed; no video screen |
 
-Each store image is a PNG when it is under 500 KB, otherwise a JPEG (no alpha)
-at the highest quality from 100 down that fits under 500 KB, the
-repository's pre-commit limit; a lane fails if one cannot fit.
+Every store image (these three folders' top level) is a JPEG, no alpha, at
+the highest quality from 100 down to 70 that fits under 500 KB, the
+repository's pre-commit limit; the lane fails if one cannot fit, or if a crop
+does not come out at the set's store size (ImageMagick clamps a crop that runs
+off the capture without a word). The raw captures stay PNG under `raw/` (and
+in the foldable per-shape folders).
 
 **Foldables.** The framed foldable images (backdrop and headline,
 2400 × 2780, 2560 × 2390 and 1560 × 2660) do not have the foldable ratios, so
@@ -464,7 +472,13 @@ package's next launches, the journey's included, and across screengrab's
 reinstall), hides the emulator's mouse pointer with a touch from the emulator
 console (`emu event mouse … 0 1`; an `input tap` does not hide it), and
 afterwards restores the window it found (`am task resize`). Captures are the
-whole display, 2880 × 1800. The store crop, `2848x1602+16+111`, is the
+whole display, 2880 × 1800, which is the same size whatever the window does,
+so the lane also passes `expectWindowBounds=0,36,2880,1716` to the journey:
+before each capture the resumed activity's window must have exactly those
+bounds, else that screen fails ("the app's window is …, not …; not capturing
+it") and the lane names it as missing. Checked on 2026-12-03: with the window
+at its default size the feed test failed with that message; maximized, the
+feed and post-detail tests passed. The store crop, `2848x1602+16+111`, is the
 largest 16:9 box inside the app's content: it drops the status bar, the
 window's 72 px caption bar and the taskbar, 16 px at each side and 3 px at the
 top and bottom of the app.
@@ -481,7 +495,10 @@ through a Jetpack XR `Session` and opens tabs through accessibility actions
 `2320x1450+5+685`, is one 8:5 box around the panel and the Orbiter for every
 screen. The video screen is left out: the XR emulator cannot play video (see
 `app/src/journeysTest/xr_spatial_shell.journey.xml`). A capture whose crop has
-no dark app panel at its centre is dropped with a warning.
+no dark app panel at its centre, or that is one flat colour (the XR emulator
+sometimes returns an all-black screenshot), is dropped and its screen is
+captured again, twice at most; a screen still without the app is left out
+with a warning.
 
 | Set | AVD and state | Capture | Store image |
 |---|---|---|---|
@@ -545,6 +562,11 @@ Things seen while taking the sets on 2026-12-03:
   notification icon that demo mode does not hide). Fold_4x3 has none.
 - On the You tab the Compose button sits over part of Edit profile, as it does
   in the app.
+- On 2026-12-03 the `4x3-unfolded` set was captured again with the changed
+  journey (package-scoped selectors, the `dumpsys` keyboard check): seven of
+  the eight raw captures were byte-identical to the earlier ones and the video
+  frame differed in 162 pixels; no keyboard, no screen missing. The 4:3 images
+  in `store/` come from that run.
 - On the XR emulator SystemUI's notification shade is an accessibility node
   described "Notifications" that covers the display, and the IME window is
   listed while the keyboard is hidden. The journey therefore matches
@@ -581,11 +603,15 @@ Foldables, `desktopScreenshots/` (not `raw/`) for Large screens (Chromebook),
 `bundle exec fastlane screenshots_preview` writes
 `fastlane/metadata/android/screenshots.html`, a local page (git-ignored) that
 shows every store set from the images on disk, opened from the file system.
-Every screenshot lane regenerates it right after screengrab runs (screengrab
-writes its own page there, which links captures the lanes then rename or move)
-and again as its last step. It lists six form factors, Phone, Foldable,
-Tablet, Wear, Desktop and XR, one row per locale, and says "no captures yet"
-for a missing set ("uses the en-US images" for the en-US-only sets). Each
+It is rewritten right after every screengrab run (screengrab writes its own
+page there, which links captures the lanes then rename or move) and, through
+the Fastfile's `after_all` / `error` hooks, after every lane that changes
+images, also when the lane fails part-way. It lists six form factors, Phone,
+Foldable, Tablet, Wear, Desktop and XR, one row per locale, and says "no
+captures yet" for a missing set, or "uses the en-US images" where Play falls
+back to the default language (Foldable store set, Wear, Desktop, XR). Each
 section states Play's requirement and whether the set on disk meets it, from
-the files' count, pixel sizes and ratio. The Foldable section shows the
-`store/` set first and the framed per-shape marketing images below it.
+the files' count, pixel sizes and ratio; for Tablet a ratio other than 16:9 or
+9:16 is shown as guidance not followed, not as a failure. The Foldable section
+shows the `store/` set first and the framed per-shape marketing images below
+it.
