@@ -51,6 +51,8 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 
 - [x] 6b.1 Focus rings reset on recycled items, an optional fixture target, a held Enter that sends once, the video player outside `NavDisplay`, the composer's min constraints, keyboard `configChanges`, store-image ignores; verified with `FocusRingRecycleTest`, `ChatComposerKeysTest` and device checks on `Nubecita_Bench_Desktop` and `Nubecita_Bench_Tablet`.
 - [x] 6b.2 The navigation rail in windows at least 600dp wide whatever their height, except tabletop posture; verified with `ShellNavigationLayoutTest` and device checks on `Nubecita_Bench_Desktop`, `Nubecita_Bench_Phone` and `Nubecita_Bench_Fold`.
+- [x] 6b.3 A 12dp minimum top inset for windows with less room above their content (an XR panel, the split-screen half without the status bar), raised where insets enter `MainActivity`; verified with `MinimumTopInsetTest` and device checks on `Nubecita_Bench_XR`, `Nubecita_Bench_Phone` (full screen unchanged, split-screen half raised) and `Nubecita_Bench_Desktop` (unchanged).
+  - The API 28–29 path (only the system-window top replaced, so the IME inset survives) was verified by reading androidx.core and by the unit test, not on a device.
 
 ## 7. Land
 

@@ -33,10 +33,28 @@ internal fun flooredStatusBarTop(
 ): Int? = if (isInPip || currentTop >= floor) null else floor
 
 /**
+ * Whether the floor is written as the status-bar inset type (API 30+), or as the top
+ * of the legacy system-window insets (below 30). Below 30, androidx.core's builder
+ * turns a type written with `setInsets` back into system-window insets from the
+ * status bars and the navigation bars alone, whose bottom it has already clamped to
+ * the stable bottom so as to leave the keyboard out; and below 30 the IME inset is
+ * read as "system-window bottom above the stable bottom". Writing the type there
+ * would drop the keyboard inset, so only the top is replaced.
+ */
+internal fun writesStatusBarType(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.R
+
+/** [systemWindow] with only its top replaced, keeping the bottom that carries the IME below API 30. */
+internal fun withSystemWindowTop(
+    systemWindow: Insets,
+    top: Int,
+): Insets = Insets.of(systemWindow.left, top, systemWindow.right, systemWindow.bottom)
+
+/**
  * [insets] with the status bar raised to [floorPx] when the room above the content
  * is below it ([flooredStatusBarTop]); every other type, the IME's included, is kept.
  * [reservedAbove] is the space the window's views already keep above the content.
  */
+@Suppress("DEPRECATION") // systemWindowInsets: the only lossless write below API 30.
 private fun withMinimumTopInset(
     insets: WindowInsetsCompat,
     reservedAbove: Int,
@@ -45,11 +63,15 @@ private fun withMinimumTopInset(
 ): WindowInsetsCompat {
     val types = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.captionBar() or WindowInsetsCompat.Type.displayCutout()
     val top = flooredStatusBarTop(insets.getInsets(types).top + reservedAbove, floorPx, isInPip) ?: return insets
-    val statusBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-    return WindowInsetsCompat
-        .Builder(insets)
-        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(statusBars.left, top, statusBars.right, statusBars.bottom))
-        .build()
+    val builder = WindowInsetsCompat.Builder(insets)
+    if (writesStatusBarType(Build.VERSION.SDK_INT)) {
+        val statusBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+        builder.setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(statusBars.left, top, statusBars.right, statusBars.bottom))
+    } else {
+        // Compose's status-bar, system-bar and safe-drawing tops read this top below 30.
+        builder.setSystemWindowInsets(withSystemWindowTop(insets.systemWindowInsets, top))
+    }
+    return builder.build()
 }
 
 /**
