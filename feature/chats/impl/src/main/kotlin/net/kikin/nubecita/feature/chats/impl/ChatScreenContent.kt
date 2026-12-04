@@ -71,6 +71,7 @@ import net.kikin.nubecita.designsystem.component.avatarFallbackFor
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.icon.mirror
+import net.kikin.nubecita.designsystem.input.onSecondaryClick
 import net.kikin.nubecita.feature.chats.impl.ui.DaySeparatorChip
 import net.kikin.nubecita.feature.chats.impl.ui.EmojiPickerDialog
 import net.kikin.nubecita.feature.chats.impl.ui.MessageBubble
@@ -702,12 +703,15 @@ private fun LoadedBody(
                                     onReactionToggle = { emoji ->
                                         onReactionToggle(item.message.id, emoji)
                                     },
+                                    // A mouse right-click opens the same menu as a long-press.
                                     modifier =
-                                        Modifier.combinedClickable(
-                                            onClick = {},
-                                            onLongClick = { if (canReact) reactionMenuFor = message.id },
-                                            onLongClickLabel = reactLongPressLabel,
-                                        ),
+                                        Modifier
+                                            .onSecondaryClick { if (canReact) reactionMenuFor = message.id }
+                                            .combinedClickable(
+                                                onClick = {},
+                                                onLongClick = { if (canReact) reactionMenuFor = message.id },
+                                                onLongClickLabel = reactLongPressLabel,
+                                            ),
                                 )
                                 if (reactionMenuFor == message.id) {
                                     ReactionMenu(
@@ -762,12 +766,15 @@ private fun LoadedBody(
                                 onReactionToggle = { emoji ->
                                     onReactionToggle(item.message.id, emoji)
                                 },
+                                // A mouse right-click opens the same menu as a long-press.
                                 modifier =
-                                    Modifier.combinedClickable(
-                                        onClick = {},
-                                        onLongClick = { if (canReact) reactionMenuFor = message.id },
-                                        onLongClickLabel = reactLongPressLabel,
-                                    ),
+                                    Modifier
+                                        .onSecondaryClick { if (canReact) reactionMenuFor = message.id }
+                                        .combinedClickable(
+                                            onClick = {},
+                                            onLongClick = { if (canReact) reactionMenuFor = message.id },
+                                            onLongClickLabel = reactLongPressLabel,
+                                        ),
                             )
                             if (reactionMenuFor == message.id) {
                                 ReactionMenu(

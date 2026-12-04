@@ -34,6 +34,7 @@ import net.kikin.nubecita.core.common.time.rememberChatRelativeTimeText
 import net.kikin.nubecita.designsystem.component.GroupAvatarTile
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
 import net.kikin.nubecita.designsystem.component.avatarFallbackFor
+import net.kikin.nubecita.designsystem.input.onSecondaryClick
 import net.kikin.nubecita.feature.chats.impl.ConvoRowUi
 import net.kikin.nubecita.feature.chats.impl.R
 import net.kikin.nubecita.feature.chats.impl.data.DELETED_MESSAGE_SNIPPET
@@ -142,7 +143,10 @@ internal fun ConvoListItem(
         trailingContent = { TrailingMeta(item = item) },
         // Stable tag for the screengrab marketing journey to tap into a DM
         // thread; every row shares it, the journey taps the first match.
-        modifier = modifier.testTag("chat_convo_item"),
+        // A right-click has no menu to open here (long-press selects the row rather
+        // than showing one), so it is swallowed: without this, `clickable` answers
+        // the secondary button too and a right-click opened the conversation.
+        modifier = modifier.testTag("chat_convo_item").onSecondaryClick {},
     ) {
         // Trailing `content` lambda is the headline slot — same convention as
         // ListItem / SegmentedListItem in compose-material3 alpha19. The named

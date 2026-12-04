@@ -23,6 +23,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,7 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.isPlainPress
+import net.kikin.nubecita.designsystem.input.onSecondaryClick
 import net.kikin.nubecita.designsystem.semanticColors
 import java.util.Locale
 import kotlin.time.Clock
@@ -185,12 +187,14 @@ fun PostCard(
     // Shared by the card's ripple and its keyboard / controller focus ring.
     val cardInteractionSource = remember { MutableInteractionSource() }
     val keyboardShortcuts = rememberPostKeyboardShortcuts(post, callbacks)
+    val overflowMenu = rememberPostOverflowMenu(post.id, callbacks)
     Column(
         modifier =
             modifier
                 .then(connectorModifier)
                 .fillMaxWidth()
-                .then(keyboardShortcuts.handler),
+                .then(keyboardShortcuts.handler)
+                .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick),
     ) {
         Column(
             modifier =
@@ -289,6 +293,7 @@ fun PostCard(
                     ActionRow(
                         post = post,
                         callbacks = callbacks,
+                        overflowMenu = overflowMenu,
                         animateLikeTap = animateLikeTap,
                         animateRepostTap = animateRepostTap,
                     )
@@ -896,6 +901,7 @@ private fun EmbedUi.hasRenderedMediaWarning(hasVideoSlot: Boolean): Boolean = me
 internal fun ActionRow(
     post: PostUi,
     callbacks: PostCallbacks,
+    overflowMenu: PostOverflowMenu?,
     animateLikeTap: Boolean,
     animateRepostTap: Boolean,
 ) {
@@ -984,9 +990,14 @@ internal fun ActionRow(
         // the host hasn't wired `onOverflowAction` — mirrors the
         // `onQuotedPostTap == null` and `onShareLongPress == null`
         // suppression patterns. Hosts opt in by passing a non-null
-        // handler.
-        callbacks.onOverflowAction?.let { handler ->
-            PostOverflowAffordance(post = post, onAction = { handler(post, it) })
+        // handler; [rememberPostOverflowMenu] is non-null exactly then.
+        val onOverflowAction = callbacks.onOverflowAction
+        if (onOverflowAction != null && overflowMenu != null) {
+            PostOverflowAffordance(
+                post = post,
+                menu = overflowMenu,
+                onAction = { onOverflowAction(post, it) },
+            )
         }
     }
 }
@@ -1074,29 +1085,67 @@ private fun RepostAction(
  *
  * **Lazy by construction.** The sheet is composed only while open, so a closed
  * overflow adds no sheet state or row content to the 120 Hz scroll path
- * (pinned by `PostOverflowSheetLazinessTest`). Owns its own open state — the
- * parent passes a single dispatch lambda, not visibility.
+ * (pinned by `PostOverflowSheetLazinessTest`). The open state is hoisted to the
+ * card ([rememberPostOverflowMenu]) so a right-click anywhere on the card can open
+ * the same sheet; it is read only here, so opening or closing recomposes this
+ * cell, not the card.
  */
 @Composable
 private fun PostOverflowAffordance(
     post: PostUi,
+    menu: PostOverflowMenu,
     onAction: (PostOverflowAction) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     PostStat(
         name = NubecitaIconName.MoreHoriz,
         count = null,
         accessibilityLabel = stringResource(R.string.postcard_action_more),
-        onClick = { expanded = true },
+        onClick = { menu.expanded = true },
     )
-    if (expanded) {
+    if (menu.expanded) {
         PostOverflowSheet(
             post = post,
-            onDismiss = { expanded = false },
+            onDismiss = { menu.expanded = false },
             onAction = onAction,
         )
     }
 }
+
+/**
+ * Whether a post's overflow sheet is open. Shared by the "…" button and by a mouse
+ * right-click anywhere on the post ([secondaryClick]), which open the same sheet.
+ */
+@Stable
+internal class PostOverflowMenu {
+    var expanded by mutableStateOf(false)
+
+    /**
+     * On the post's outermost container: a right-click opens the sheet and does not
+     * run the click under the pointer (thread, profile, image viewer, hashtag).
+     * Built once per menu, so the modifier compares equal across recompositions and
+     * its node is never updated while the card scrolls.
+     */
+    val secondaryClick: Modifier = Modifier.onSecondaryClick { expanded = true }
+}
+
+/**
+ * A post with no overflow menu swallows a mouse right-click: it opens nothing and does not
+ * run the click under the pointer. One instance for every card: nothing is allocated per
+ * card or per recomposition, and it compares equal across recompositions, so its node is
+ * never updated while the feed scrolls.
+ */
+internal val IgnoreSecondaryClick: Modifier = Modifier.onSecondaryClick {}
+
+/**
+ * The post's [PostOverflowMenu], or null when the host wired no `onOverflowAction`
+ * (no "…" button, no menu, no state). The card then wears [IgnoreSecondaryClick], so a
+ * right-click there is consumed and does nothing.
+ */
+@Composable
+internal fun rememberPostOverflowMenu(
+    postId: String,
+    callbacks: PostCallbacks,
+): PostOverflowMenu? = if (callbacks.onOverflowAction != null) remember(postId) { PostOverflowMenu() } else null
 
 /** The two halves of [rememberPostKeyboardShortcuts]: both [Modifier] when inactive. */
 @Immutable
