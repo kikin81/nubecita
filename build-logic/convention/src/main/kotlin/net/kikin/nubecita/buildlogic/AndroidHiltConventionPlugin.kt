@@ -8,6 +8,7 @@ class AndroidHiltConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.google.dagger.hilt.android")
+            alignHiltKotlinMetadata()
             pluginManager.apply("com.google.devtools.ksp")
 
             dependencies {

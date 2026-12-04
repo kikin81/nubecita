@@ -13,6 +13,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             pluginManager.apply("com.squareup.sort-dependencies")
             pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
             pluginManager.apply("com.google.dagger.hilt.android")
+            alignHiltKotlinMetadata()
             pluginManager.apply("com.google.devtools.ksp")
             pluginManager.apply("nubecita.android.jacoco")
 
