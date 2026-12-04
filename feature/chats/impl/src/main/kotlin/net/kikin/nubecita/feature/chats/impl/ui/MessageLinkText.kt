@@ -18,6 +18,7 @@ import io.github.kikin81.atproto.app.bsky.richtext.Facet
 import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.core.common.text.LinkPatterns
 import net.kikin.nubecita.data.models.FacetTarget
+import net.kikin.nubecita.designsystem.component.linkFocusedStyle
 import net.kikin.nubecita.designsystem.component.rememberTappableBlueskyAnnotatedString
 
 /**
@@ -46,28 +47,44 @@ import net.kikin.nubecita.designsystem.component.rememberTappableBlueskyAnnotate
  * kept deliberately: the link is distinguished by the underline the renderer
  * applies rather than by hue, and the bubble's own content colour is what keeps
  * it legible on every host surface.
+ *
+ * [containerColor] is the bubble's background. A link, mention or tag that holds
+ * keyboard focus swaps the two: [linkColor] fills the span and [containerColor]
+ * draws its text. The swap is the bubble's own text-on-background pair, so the
+ * focused span is exactly as legible as the rest of the message, and its fill
+ * contrasts with the bubble by the same ratio, on either bubble colour, in every
+ * scheme.
  */
 @Composable
 internal fun rememberMessageBodyAnnotatedString(
     text: String,
     facets: ImmutableList<Facet>,
     linkColor: Color,
+    containerColor: Color,
     onFacetTap: (FacetTarget) -> Unit,
-): AnnotatedString =
-    if (facets.isNotEmpty()) {
+): AnnotatedString {
+    // Remembered: a thread recomposes every visible bubble, and these are keys of the
+    // string's own memo, so a fresh object per pass would cost an allocation each time.
+    val focusedLinkStyle =
+        remember(linkColor, containerColor) { linkFocusedStyle(highlight = linkColor, onHighlight = containerColor) }
+    val linkStyles = remember(linkColor, focusedLinkStyle) { bubbleLinkStyles(linkColor, focusedLinkStyle) }
+    return if (facets.isNotEmpty()) {
+        val linkStyle = remember(linkColor) { SpanStyle(color = linkColor) }
         rememberTappableBlueskyAnnotatedString(
             text = text,
             facets = facets,
             onFacetTap = onFacetTap,
-            linkStyle = SpanStyle(color = linkColor),
+            linkStyle = linkStyle,
             // Required, not decorative: without an explicit TextLinkStyles the
             // LinkAnnotation inherits the theme default and repaints the link
             // `primary` rather than the bubble's content colour.
-            linkStyles = bubbleLinkStyles(linkColor),
+            linkStyles = linkStyles,
+            focusedLinkStyle = focusedLinkStyle,
         )
     } else {
-        buildFallbackLinkAnnotatedString(text = text, linkColor = linkColor, onFacetTap = onFacetTap)
+        buildFallbackLinkAnnotatedString(text = text, linkColor = linkColor, linkStyles = linkStyles, onFacetTap = onFacetTap)
     }
+}
 
 /**
  * Regex linkification for facet-less messages.
@@ -83,11 +100,12 @@ internal fun rememberMessageBodyAnnotatedString(
 private fun buildFallbackLinkAnnotatedString(
     text: String,
     linkColor: Color,
+    linkStyles: TextLinkStyles,
     onFacetTap: (FacetTarget) -> Unit,
 ): AnnotatedString {
     val latestOnFacetTap = rememberUpdatedState(onFacetTap)
-    return remember(text, linkColor) {
-        linkifiedAnnotatedString(text, linkColor) { latestOnFacetTap.value(it) }
+    return remember(text, linkColor, linkStyles) {
+        linkifiedAnnotatedString(text, linkColor, linkStyles) { latestOnFacetTap.value(it) }
     }
 }
 
@@ -95,6 +113,7 @@ private fun buildFallbackLinkAnnotatedString(
 private fun linkifiedAnnotatedString(
     text: String,
     linkColor: Color,
+    linkStyles: TextLinkStyles,
     onFacetTap: (FacetTarget) -> Unit,
 ): AnnotatedString =
     buildAnnotatedString {
@@ -105,7 +124,7 @@ private fun linkifiedAnnotatedString(
             val end = url.range.last + 1
             addStyle(SpanStyle(color = linkColor), start, end)
             addLink(
-                LinkAnnotation.Clickable(tag = "link", styles = bubbleLinkStyles(linkColor)) {
+                LinkAnnotation.Clickable(tag = "link", styles = linkStyles) {
                     onFacetTap(FacetTarget.Link(url.value))
                 },
                 start,
@@ -144,8 +163,15 @@ internal fun openMessageLinkInCustomTab(
  * underline. Colour alone can't carry the affordance here — the link has to sit
  * on `primaryContainer` (outgoing) or `surfaceContainerHigh` (incoming), and the
  * one hue that reads as "link" (`primary`) fails AA against the former.
+ *
+ * [focused] is the keyboard-focus style: the bubble's own colours, swapped (see
+ * [rememberMessageBodyAnnotatedString]).
  */
-private fun bubbleLinkStyles(linkColor: Color): TextLinkStyles =
+private fun bubbleLinkStyles(
+    linkColor: Color,
+    focused: SpanStyle,
+): TextLinkStyles =
     TextLinkStyles(
         style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+        focusedStyle = focused,
     )

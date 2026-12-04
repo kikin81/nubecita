@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalToggleButton
@@ -175,9 +176,19 @@ private fun FocusHeader(
     callbacks: PostCallbacks,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Avatar + both identity lines open the author's profile, as in PostCard.
+        // Avatar + both identity lines open the author's profile, as in PostCard,
+        // with the same keyboard focus ring as PostCard's author line, drawn just
+        // outside the row so it clears the avatar and the text.
         Row(
-            modifier = Modifier.weight(1f).clickable { callbacks.onAuthorTap(post.author) },
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .keyboardFocusRing(
+                        FocusHeaderRingShape,
+                        MaterialTheme.colorScheme.secondary,
+                        FixtureFocus.FocusHeader,
+                        outset = OutsideFocusRingOutset,
+                    ).clickable { callbacks.onAuthorTap(post.author) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -236,6 +247,10 @@ private fun FocusHeader(
         }
     }
 }
+
+// The header row runs edge to edge with the avatar and text, so its focus ring
+// sits just outside it, like PostCard's author line.
+private val FocusHeaderRingShape = RoundedCornerShape(12.dp)
 
 @Composable
 private fun FocusTimestamp(

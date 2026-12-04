@@ -1,5 +1,6 @@
 package net.kikin.nubecita.designsystem.component
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
@@ -19,6 +20,11 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
  *
  * Sits next to message and composer inputs, providing a primary-filled circular
  * affordance when active that morphs smoothly on tap.
+ *
+ * Keyboard focus draws a ring around it ([keyboardFocusRing]): the filled button's own focus
+ * state is a faint tint that does not read on a primary fill. The ring follows the 48dp
+ * touch target the 40dp button sits centred in, so it is drawn 2dp clear of the button
+ * without changing its layout. A disabled button takes no focus, so it never shows the ring.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -47,7 +53,7 @@ fun NubecitaSendButton(
         },
         contentDescription = null,
         onClickLabel = contentDescription,
-        modifier = modifier,
+        modifier = modifier.keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.secondary, FixtureFocus.SendButton),
         enabled = enabled,
         shapes = shapes,
         colors = colors,

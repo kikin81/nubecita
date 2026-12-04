@@ -41,6 +41,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import net.kikin.nubecita.data.models.VerifiedBadge
+import net.kikin.nubecita.designsystem.adaptive.FloatingButtonBottomClearance
 import net.kikin.nubecita.designsystem.adaptive.showsExtendedComposeButton
 import net.kikin.nubecita.designsystem.component.NubecitaPullToRefreshBox
 import net.kikin.nubecita.designsystem.component.OutgoingPostCard
@@ -210,7 +211,10 @@ internal fun ProfileScreenContent(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().testTag("profile_list"),
-                contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                // The Compose button is shown on every profile and floats over the
+                // list's end: leave room below the last item so its action row can
+                // be scrolled clear of it. Content padding, so it only shows at the end.
+                contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + FloatingButtonBottomClearance),
             ) {
                 item(key = "hero", contentType = "hero") {
                     ProfileHero(

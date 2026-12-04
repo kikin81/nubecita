@@ -141,6 +141,15 @@ private fun SingleImage(
         )
     val sharedBoundsModifier = sharedImageModifier(postUri = postUri, index = 0)
     val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    // Keyboard focus ring, outside the image: inside it, no single colour reads against
+    // every photo, and the ripple's focus layer alone is invisible on one. Ahead of the
+    // clip so it is not cut off; the ripple stays inside the rounded corners.
+    val focusRing =
+        if (onClick != null) {
+            Modifier.keyboardFocusRing(IMAGE_SHAPE, MaterialTheme.colorScheme.secondary, FixtureFocus.Image, outset = OutsideFocusRingOutset)
+        } else {
+            Modifier
+        }
 
     NubecitaAsyncImage(
         model = imageRequest,
@@ -149,6 +158,7 @@ private fun SingleImage(
             modifier
                 .fillMaxWidth()
                 .aspectRatio(image.displayedAspectRatio())
+                .then(focusRing)
                 .clip(IMAGE_SHAPE)
                 .then(sharedBoundsModifier)
                 .then(clickModifier),
@@ -205,6 +215,7 @@ private fun MultiImageCarousel(
             }
         }
 
+    val ringColor = MaterialTheme.colorScheme.secondary
     BoxWithConstraints(
         modifier =
             modifier
@@ -221,6 +232,11 @@ private fun MultiImageCarousel(
             val image = items[index]
             val clickModifier =
                 if (onImageClick != null) Modifier.clickable { onImageClick(index) } else Modifier
+            // As SingleImage, but inside the mask: an item's layout box is wider than the
+            // slice a masked item shows, so a ring outside the mask would outline space
+            // that belongs to its neighbours. Ahead of the clickable, whose focus it reads.
+            val focusRing =
+                if (onImageClick != null) Modifier.keyboardFocusRing(IMAGE_SHAPE, ringColor, FixtureFocus.Image) else Modifier
             val imageRequest =
                 rememberPostImageRequest(
                     url = image.carouselSlideUrl,
@@ -236,6 +252,7 @@ private fun MultiImageCarousel(
                         .fillMaxSize()
                         .maskClip(IMAGE_SHAPE)
                         .then(sharedBoundsModifier)
+                        .then(focusRing)
                         .then(clickModifier),
             ) {
                 NubecitaAsyncImage(

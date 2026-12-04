@@ -68,6 +68,7 @@ import net.kikin.nubecita.data.models.ThreadItem
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.data.models.quotedRecord
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.FloatingButtonBottomClearance
 import net.kikin.nubecita.designsystem.component.BlockedPostCard
 import net.kikin.nubecita.designsystem.component.FocusFollowState
 import net.kikin.nubecita.designsystem.component.FocusPostCard
@@ -980,13 +981,12 @@ internal const val POST_DETAIL_LIST_TEST_TAG: String = "post_detail_list"
 
 /**
  * Bottom contentPadding added to the LazyColumn so the bottom-most reply
- * scrolls fully above the floating composer FAB at end-of-thread. 88dp =
- * 56dp standard FAB diameter + 16dp Material edge spacing + 16dp safety
- * margin (per design.md Decision 3 occlusion safeguard, target 80–100dp
- * combined). Captured by the screenshot fixture at end-of-thread scroll
- * position.
+ * scrolls fully above the floating composer FAB at end-of-thread (per
+ * design.md Decision 3 occlusion safeguard, target 80–100dp combined). The
+ * same 88dp the Home feed and the You tab leave under their Compose button.
+ * Captured by the screenshot fixture at end-of-thread scroll position.
  */
-private val FAB_BOTTOM_CLEARANCE = 88.dp
+private val FAB_BOTTOM_CLEARANCE = FloatingButtonBottomClearance
 
 private val PREVIEW_NOW = Instant.parse("2026-04-26T12:00:00Z")
 private val PREVIEW_CREATED_AT = Instant.parse("2026-04-26T10:00:00Z")

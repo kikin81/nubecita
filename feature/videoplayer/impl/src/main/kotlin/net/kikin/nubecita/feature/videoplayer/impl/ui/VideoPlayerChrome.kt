@@ -51,8 +51,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.text.rememberCompactCount
+import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.NubecitaOverlayIconButton
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
+import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.semanticColors
@@ -169,9 +171,16 @@ internal fun VideoPlayerChrome(
                 // language: a large filled primary button that morphs round→squircle
                 // on press (design panel C). The `shapes` overload animates between
                 // `shape` and `pressedShape` from the interaction source.
+                // Not an overlay control, so it draws its own keyboard focus ring:
+                // inside its edge like the overlay controls' rings, and like theirs in
+                // the colour of its own content (onPrimary). The overlay controls' white
+                // would vanish on the dark theme's light primary fill.
                 FilledIconButton(
                     onClick = { onEvent(VideoPlayerEvent.PlayPauseClicked) },
-                    modifier = Modifier.size(PLAY_PAUSE_BUTTON_SIZE),
+                    modifier =
+                        Modifier
+                            .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, FixtureFocus.PlayPause)
+                            .size(PLAY_PAUSE_BUTTON_SIZE),
                     shapes = playPauseShapes,
                 ) {
                     NubecitaIcon(

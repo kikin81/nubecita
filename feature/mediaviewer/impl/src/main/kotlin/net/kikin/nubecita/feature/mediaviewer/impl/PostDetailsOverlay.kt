@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,10 +34,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.NubecitaOverlayIconButton
 import net.kikin.nubecita.designsystem.component.NubecitaOverlayStatButton
 import net.kikin.nubecita.designsystem.component.PostCallbacks
+import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.semanticColors
 import net.kikin.nubecita.designsystem.spacing
@@ -47,6 +50,11 @@ import net.kikin.nubecita.designsystem.spacing
  *
  * The gradient isn't clickable, so touches outside the controls fall through to
  * the image for zoom, paging and swipe-down.
+ *
+ * The author row (opens the profile) and the caption (opens the post) are plain
+ * clickables rather than overlay controls, so they draw their own keyboard focus
+ * ring: the overlay controls' ring colour, just outside the row so it clears the
+ * avatar and the text.
  */
 @Composable
 internal fun PostDetailsOverlay(
@@ -100,7 +108,12 @@ internal fun PostDetailsOverlay(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = MIN_TOUCH_HEIGHT)
-                            .clickable(
+                            .keyboardFocusRing(
+                                CaptionFocusShape,
+                                MaterialTheme.semanticColors.onVideoOverlay,
+                                FixtureFocus.MediaViewerCaption,
+                                outset = FOCUS_RING_OUTSET,
+                            ).clickable(
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.mediaviewer_open_post),
                                 onClick = onCaptionClick,
@@ -130,7 +143,12 @@ private fun AuthorRow(
         modifier =
             Modifier
                 .heightIn(min = MIN_TOUCH_HEIGHT)
-                .clickable(
+                .keyboardFocusRing(
+                    AuthorRowFocusShape,
+                    MaterialTheme.semanticColors.onVideoOverlay,
+                    FixtureFocus.MediaViewerAuthor,
+                    outset = FOCUS_RING_OUTSET,
+                ).clickable(
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.mediaviewer_open_profile),
                     onClick = onClick,
@@ -237,3 +255,9 @@ private val SCRIM_LEAD_IN = 96.dp
 private val AVATAR_SIZE = 40.dp
 private val MIN_TOUCH_HEIGHT = 48.dp
 private val MAX_WIDTH = 640.dp
+
+// The rings' shapes and outset match the post card's author row and author line: the
+// 2dp stroke plus 2dp of clear space, drawn outside the row so no layout changes.
+private val AuthorRowFocusShape = RoundedCornerShape(12.dp)
+private val CaptionFocusShape = RoundedCornerShape(8.dp)
+private val FOCUS_RING_OUTSET = 4.dp

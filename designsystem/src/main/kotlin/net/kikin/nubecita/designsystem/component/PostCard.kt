@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -49,7 +50,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -214,21 +214,37 @@ fun PostCard(
                 RepostedByLine(name = name, modifier = Modifier.padding(start = 56.dp, bottom = 4.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The avatar and the author line each draw the card's focus ring
+                // (outside themselves: their content runs to their edges) as well as
+                // the ripple, whose 10% focus layer alone is too faint to find.
+                val focusRingColor = MaterialTheme.colorScheme.secondary
                 NubecitaAvatar(
                     model = post.author.avatarUrl,
                     contentDescription = post.author.displayName,
-                    modifier = Modifier.clickable { callbacks.onAuthorTap(post.author) },
+                    modifier =
+                        Modifier
+                            .keyboardFocusRing(CircleShape, focusRingColor, FixtureFocus.Avatar, outset = OutsideFocusRingOutset)
+                            .clickable { callbacks.onAuthorTap(post.author) },
                 )
                 // weight(1f) — claim the remaining width after the avatar. Was
                 // fillMaxWidth() which overflows past the avatar on narrow screens.
                 Column(modifier = Modifier.weight(1f)) {
                     // The whole author identity row (name · @handle · time) opens the
                     // author's profile, same target as the avatar. Nested inside the
-                    // card's onTap clickable, so this consumes the tap first.
-                    AuthorLine(
-                        post = post,
-                        modifier = Modifier.clickable { callbacks.onAuthorTap(post.author) },
-                    )
+                    // card's onTap clickable, so this consumes the tap first. Only
+                    // 19–23dp tall: keepsMinimumTouchTargetInOverlap lets Compose's own
+                    // touch target keep the strip it shares with the body below, and
+                    // ProvideTallerTouchTarget keeps it 48dp when the card clips it.
+                    ProvideTallerTouchTarget {
+                        AuthorLine(
+                            post = post,
+                            modifier =
+                                Modifier
+                                    .keepsMinimumTouchTargetInOverlap()
+                                    .keyboardFocusRing(AuthorLineFocusShape, focusRingColor, FixtureFocus.AuthorLine, outset = OutsideFocusRingOutset)
+                                    .clickable { callbacks.onAuthorTap(post.author) },
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                     // The original renders first and stays until a
                     // translation actually arrives; a card is never blank
@@ -533,12 +549,22 @@ internal fun TranslationFooter(
                             // target. The padding is inside the clickable, so
                             // it is target area, and brings it to 24dp — WCAG
                             // 2.2 AA's floor.
-                            .clickable(role = Role.Button, onClickLabel = showOriginal, onClick = onToggle)
+                            .keyboardFocusRing(
+                                ShowOriginalFocusShape,
+                                MaterialTheme.colorScheme.secondary,
+                                FixtureFocus.ShowOriginal,
+                                outset = OutsideFocusRingOutset,
+                            ).clickable(role = Role.Button, onClickLabel = showOriginal, onClick = onToggle)
                             .padding(vertical = 4.dp),
                 )
             }
     }
 }
+
+// Focus rings drawn outside the author line and "Show original": neither has
+// padding of its own for an inset ring to sit in.
+private val AuthorLineFocusShape = RoundedCornerShape(8.dp)
+private val ShowOriginalFocusShape = RoundedCornerShape(8.dp)
 
 // Named like NubecitaLinkChip's ChipMinHeight / ChipIconSize, so the two chip
 // shapes in the design system read the same way. The values differ on purpose:
@@ -585,8 +611,11 @@ private fun TranslateChip(
                         // Role + label so TalkBack announces "Translate from
                         // Japanese, button" rather than reading the row's text
                         // with no indication it does anything, matching
-                        // PostStat's contract.
-                        Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                        // PostStat's contract. The focus ring sits inside the pill
+                        // (it is clipped) over the 1dp border.
+                        Modifier
+                            .keyboardFocusRing(TranslateChipShape, MaterialTheme.colorScheme.secondary, FixtureFocus.TranslateChip)
+                            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                     } else {
                         Modifier
                     },
@@ -637,14 +666,18 @@ private fun TranslateChip(
  * hit-testing. [authorHandle] (the account whose text this is) rides along on
  * [FacetTarget.Tag] so the Hashtag screen can offer a "From @author" filter.
  *
- * Memoized on `(text, facets, linkStyle, linkStyles, authorHandle)`; the tap listener reads
+ * Memoized on its inputs (text, facets and styles); the tap listener reads
  * the latest [onFacetTap] via [rememberUpdatedState] so the string isn't rebuilt
  * when the host's lambda identity changes.
  *
- * **Passing [linkStyle] alone does not recolour links.** A bare `LinkAnnotation`
- * takes the theme's default [TextLinkStyles], which overrides the span style —
- * so a host that needs a different link colour must pass [linkStyles] too.
- * Mentions are unaffected (they always carry an explicit style).
+ * **Pass [linkStyles] to restyle links.** Without it a web link rests underlined
+ * in [linkStyle]'s colour — what Material's `Text` gives a bare `LinkAnnotation`
+ * when that colour is the default `primary` — and a host on a coloured
+ * background must pass its own. Mentions and tags always carry an explicit style.
+ *
+ * Every span also gets [focusedLinkStyle] (a highlight behind the span plus an
+ * underline) while it holds keyboard focus; a host's own [linkStyles] replaces
+ * it for web links, so set a `focusedStyle` there too.
  *
  * Public because DM bubbles render the same richtext (`:feature:chats:impl`).
  * Sharing the builder is not just deduplication — it carries the http(s)-only
@@ -662,12 +695,22 @@ fun rememberTappableBlueskyAnnotatedString(
     linkStyle: SpanStyle = SpanStyle(color = MaterialTheme.colorScheme.primary),
     linkStyles: TextLinkStyles? = null,
     authorHandle: String? = null,
+    focusedLinkStyle: SpanStyle? = rememberLinkFocusedStyle(),
 ): AnnotatedString {
     // The listener reads the latest lambda so the string (memoized on the keys
     // below) isn't rebuilt when the host's onFacetTap identity changes.
     val latestOnFacetTap = rememberUpdatedState(onFacetTap)
-    return remember(text, facets, linkStyle, linkStyles, authorHandle) {
-        buildTappableBlueskyAnnotatedString(text, facets, linkStyle, linkStyles, authorHandle) { latestOnFacetTap.value(it) }
+    val shownFocusTag = LocalFocusShownInFixture.current?.linkTag
+    return remember(text, facets, linkStyle, linkStyles, authorHandle, focusedLinkStyle, shownFocusTag) {
+        buildTappableBlueskyAnnotatedString(
+            text = text,
+            facets = facets,
+            linkStyle = linkStyle,
+            linkStyles = linkStyles,
+            authorHandle = authorHandle,
+            focusedLinkStyle = focusedLinkStyle,
+            shownFocusTag = shownFocusTag,
+        ) { latestOnFacetTap.value(it) }
     }
 }
 
@@ -683,15 +726,23 @@ internal fun buildTappableBlueskyAnnotatedString(
     linkStyle: SpanStyle,
     linkStyles: TextLinkStyles? = null,
     authorHandle: String? = null,
+    focusedLinkStyle: SpanStyle? = null,
+    shownFocusTag: String? = null,
     onFacetTap: (FacetTarget) -> Unit,
 ): AnnotatedString {
     // Preserve the established rendering exactly — only tappability is new:
     //  - a @mention or #tag is color-only (no underline), matching the post header handle;
     //  - an inline link keeps the default link underline.
     // A bare LinkAnnotation underlines its span, so mentions need an explicit
-    // textDecoration = None; links pass no styles and inherit the default underline
-    // (in the link color) — pixel-identical to the previous non-tappable rendering.
-    val mentionStyles = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.None))
+    // textDecoration = None; links rest underlined in the link color — pixel-identical
+    // to the previous non-tappable rendering. Built once per string and shared by every
+    // span; only keyboard focus (focusedLinkStyle) changes how a span looks.
+    val styles = PostTextLinkStyles(linkColor = linkStyle.color, focused = focusedLinkStyle)
+    // shownFocusTag: a screenshot fixture draws every span of that kind ("mention",
+    // "link", "tag") focused (LocalFocusShownInFixture). Null everywhere else.
+    val mentionStyles = styles.mention.shownFocused("mention", shownFocusTag)
+    val tagStyles = styles.mention.shownFocused("tag", shownFocusTag)
+    val webLinkStyles = (linkStyles ?: styles.link)?.shownFocused("link", shownFocusTag)
     return buildAnnotatedString {
         appendBlueskyText(text, facets) { feature, startChar, endChar, _ ->
             when (feature) {
@@ -716,16 +767,16 @@ internal fun buildTappableBlueskyAnnotatedString(
                     // styled-but-inert (like a tag). The http(s)-only contract is
                     // enforced here, at the single source every host reads from.
                     if (uri.isHttpUri()) {
-                        // `linkStyles` is load-bearing when non-null: a bare
-                        // LinkAnnotation takes the THEME's default TextLinkStyles,
-                        // which paints the link `primary` and silently overrides the
+                        // `linkStyles` is load-bearing when non-null: our own link
+                        // styles (or, with no focus style, the THEME's default
+                        // TextLinkStyles) paint the link and override the
                         // addStyle(linkStyle) above. On a tinted container that is an
                         // accessibility bug — primary on primaryContainer measures
                         // 4.99:1 in the light scheme since the Azure palette, up from a
                         // sub-AA 3.11:1 — so hosts with a coloured
                         // background must pass their own (nubecita-io24.2).
                         addLink(
-                            LinkAnnotation.Clickable(tag = "link", styles = linkStyles) {
+                            LinkAnnotation.Clickable(tag = "link", styles = webLinkStyles) {
                                 onFacetTap(FacetTarget.Link(uri))
                             },
                             startChar,
@@ -740,7 +791,7 @@ internal fun buildTappableBlueskyAnnotatedString(
                     val tag = feature.tag.removePrefix("#")
                     if (tag.isNotEmpty()) {
                         addLink(
-                            LinkAnnotation.Clickable(tag = "tag", styles = mentionStyles) {
+                            LinkAnnotation.Clickable(tag = "tag", styles = tagStyles) {
                                 onFacetTap(FacetTarget.Tag(tag, authorHandle))
                             },
                             startChar,
