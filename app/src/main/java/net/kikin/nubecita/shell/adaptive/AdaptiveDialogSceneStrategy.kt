@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -138,7 +139,22 @@ internal class AdaptiveDialogScene<T : Any>(
                         // scene (keyed on the top entry), so NavDisplay handles
                         // the push/pop transition between scenes; this card just
                         // renders the current top.
-                        Box { dialogRun.last().Content() }
+                        //
+                        // The LookaheadScope is load-bearing (nubecita-3aa1.5).
+                        // Below Expanded the same entry is full-screen, inside
+                        // the app's SharedTransitionLayout (a lookahead scope);
+                        // on an unfold Navigation 3 MOVES it (movableContentOf)
+                        // into this Dialog, a separate window. Compose UI 1.13
+                        // mishandles a node leaving lookahead: the layout node
+                        // drops its lookahead pass delegate but its coordinators
+                        // keep their lookahead delegates, so the next alignment
+                        // line read (a ListItem reading its supporting text's
+                        // baselines) hits a `!!` on the missing delegate and the
+                        // app dies. Giving the dialog its own lookahead root means
+                        // the entry never leaves lookahead: on attach it gets a
+                        // fresh pass delegate. LookaheadScope is a virtual node,
+                        // so the layout is unchanged.
+                        Box { LookaheadScope { dialogRun.last().Content() } }
                     }
                 }
             }
