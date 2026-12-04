@@ -4,8 +4,8 @@ Each group is one child branch in the `gh stack` for epic `nubecita-3aa1`. Step-
 
 ## 1. Test bed (`nubecita-3aa1.1`)
 
-- [ ] 1.1 Install Android Studio Canary and create `Nubecita_Bench_Desktop`, `Nubecita_Bench_Fold_1x1`, `Nubecita_Bench_Fold_4x3`, `Nubecita_Bench_Tablet`; verify with `emulator -list-avds` and a bench build launching to the Feed on each (installed by serial).
-- [ ] 1.2 Write `docs/adaptive-testing.md` (AVDs, keyboard/mouse passthrough, desktop resizing, install-by-serial); verify the doc names every AVD and system image.
+- [x] 1.1 Install Android Studio Canary and create `Nubecita_Bench_Desktop`, `Nubecita_Bench_Fold_1x1`, `Nubecita_Bench_Fold_4x3`, `Nubecita_Bench_Tablet`; verify with `emulator -list-avds` and a bench build launching to the Feed on each (installed by serial).
+- [x] 1.2 Write `docs/adaptive-testing.md` (AVDs, keyboard/mouse passthrough, desktop resizing, install-by-serial); verify the doc names every AVD and system image.
 
 ## 2. Dialog cutoff to 840dp (`nubecita-2awr`)
 
