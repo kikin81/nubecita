@@ -17,10 +17,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -41,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import net.kikin.nubecita.core.postinteractions.PostTapMarkers
@@ -159,24 +158,20 @@ private fun HashtagTabBar(
     selectedSort: SearchPostsSort,
     onSelect: (SearchPostsSort) -> Unit,
 ) {
-    SecondaryTabRow(selectedTabIndex = selectedSort.ordinal) {
-        SearchPostsSort.entries.forEach { sort ->
-            Tab(
-                selected = sort == selectedSort,
-                onClick = { onSelect(sort) },
-                text = {
-                    Text(
-                        stringResource(
-                            when (sort) {
-                                SearchPostsSort.TOP -> R.string.search_posts_sort_top
-                                SearchPostsSort.LATEST -> R.string.search_posts_sort_latest
-                            },
-                        ),
+    FittingSecondaryTabRow(
+        selectedTabIndex = selectedSort.ordinal,
+        labels =
+            SearchPostsSort.entries
+                .map { sort ->
+                    stringResource(
+                        when (sort) {
+                            SearchPostsSort.TOP -> R.string.search_posts_sort_top
+                            SearchPostsSort.LATEST -> R.string.search_posts_sort_latest
+                        },
                     )
-                },
-            )
-        }
-    }
+                }.toImmutableList(),
+        onSelectTab = { index -> onSelect(SearchPostsSort.entries[index]) },
+    )
 }
 
 @Composable

@@ -148,3 +148,59 @@ private fun PostCardOverflowViewerNeutralScreenshot() {
         )
     }
 }
+
+// ─── Narrow panes (nubecita-3aa1.7) ──────────────────────────────────────────
+//
+// A two-pane window from 600dp leaves a ~250dp list pane. Each card here must show
+// all six action cells, the trailing overflow included: counts give way first
+// (PostActionRowLayout + PostStat's pill), never a button.
+
+@PreviewTest
+@Preview(name = "overflow-narrow-250dp-light", showBackground = true, widthDp = 250)
+@Preview(
+    name = "overflow-narrow-250dp-dark",
+    showBackground = true,
+    widthDp = 250,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun PostCardOverflowNarrow250Screenshot() {
+    NubecitaTheme(dynamicColor = false) {
+        PostCard(
+            post = overflowScreenshotPost(),
+            callbacks = PostCallbacks(onOverflowAction = { _, _ -> }),
+        )
+    }
+}
+
+/**
+ * Long counts at the narrowest card where any count still shows (310dp). The
+ * first cell keeps "1.2K"; repost's "15K" and like's "128K" give way. With the
+ * fixture's short counts the same width keeps "12" and "4" — so this pins which
+ * counts give way first when they are long. At 300dp and below all three drop.
+ */
+@PreviewTest
+@Preview(name = "overflow-narrow-310dp-large-counts", showBackground = true, widthDp = 310)
+@Composable
+private fun PostCardOverflowNarrow310LargeCountsScreenshot() {
+    NubecitaTheme(dynamicColor = false) {
+        PostCard(
+            post = overflowScreenshotPost().copy(stats = PostStatsUi(replyCount = 1_204, repostCount = 15_300, likeCount = 128_000)),
+            callbacks = PostCallbacks(onOverflowAction = { _, _ -> }),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "overflow-narrow-300dp", showBackground = true, widthDp = 300)
+@Composable
+private fun PostCardOverflowNarrow300Screenshot() {
+    // Between a 250dp pane and a phone: the first counts that still fit keep
+    // their numbers, the rest show icons only.
+    NubecitaTheme(dynamicColor = false) {
+        PostCard(
+            post = overflowScreenshotPost(),
+            callbacks = PostCallbacks(onOverflowAction = { _, _ -> }),
+        )
+    }
+}

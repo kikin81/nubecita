@@ -204,3 +204,37 @@ private fun PinnedListsSheetLayoutScreenshot() {
         )
     }
 }
+
+/**
+ * A ~250dp list pane (a 600dp two-pane window, nubecita-3aa1.7): the row is wider
+ * than the pane, so it scrolls; at rest the Lists chip runs off the end and the
+ * [+] is reached by scrolling (touch, a horizontal wheel, or a vertical wheel).
+ * No locale variants: the visible chip labels are feed names from the fixture.
+ */
+@PreviewTest
+@Preview(name = "ready-narrow-250dp", showBackground = true, widthDp = 250, heightDp = 56)
+@Composable
+private fun FeedChipRowReadyNarrowScreenshot() {
+    val chips =
+        persistentListOf(
+            PinnedFeedUi("1", "following-uri", FeedKind.Following, "Following", null),
+            PinnedFeedUi("2", "generator-discover-uri", FeedKind.Generator, "Discover", null),
+        )
+    val lists =
+        persistentListOf(
+            PinnedFeedUi("4", "list-friends-uri", FeedKind.List, "Friends", null),
+        )
+    NubecitaCanvasPreviewTheme {
+        FeedChipRow(
+            feedChips = chips,
+            pinnedLists = lists,
+            selectedFeedUri = "following-uri",
+            status = FeedHostStatus.Ready,
+            onSelectFeed = {},
+            onSelectList = {},
+            onRetry = {},
+            onManageFeedsClick = {},
+            onOpenListsSheet = {},
+        )
+    }
+}

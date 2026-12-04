@@ -17,11 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarState
 import androidx.compose.material3.SearchBarValue
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberSearchBarState
@@ -41,6 +38,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
@@ -52,6 +50,7 @@ import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.feature.search.impl.data.PostSearchFilters
 import net.kikin.nubecita.feature.search.impl.data.SearchTab
 import net.kikin.nubecita.feature.search.impl.ui.DiscoverLanding
+import net.kikin.nubecita.feature.search.impl.ui.FittingSecondaryTabRow
 import net.kikin.nubecita.feature.search.impl.ui.PostFiltersSheet
 import net.kikin.nubecita.feature.starterpack.api.StarterPack
 
@@ -524,26 +523,16 @@ internal fun SearchResultsTabBar(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SecondaryTabRow(selectedTabIndex = selectedTabIndex, modifier = modifier) {
-        Tab(
-            selected = selectedTabIndex == 0,
-            onClick = { onSelectTab(0) },
-            text = { Text(stringResource(R.string.search_tab_posts)) },
-        )
-        Tab(
-            selected = selectedTabIndex == 1,
-            onClick = { onSelectTab(1) },
-            text = { Text(stringResource(R.string.search_tab_people)) },
-        )
-        Tab(
-            selected = selectedTabIndex == 2,
-            onClick = { onSelectTab(2) },
-            text = { Text(stringResource(R.string.search_tab_feeds)) },
-        )
-        Tab(
-            selected = selectedTabIndex == 3,
-            onClick = { onSelectTab(3) },
-            text = { Text(stringResource(R.string.search_tab_packs)) },
-        )
-    }
+    FittingSecondaryTabRow(
+        selectedTabIndex = selectedTabIndex,
+        labels =
+            persistentListOf(
+                stringResource(R.string.search_tab_posts),
+                stringResource(R.string.search_tab_people),
+                stringResource(R.string.search_tab_feeds),
+                stringResource(R.string.search_tab_packs),
+            ),
+        onSelectTab = onSelectTab,
+        modifier = modifier,
+    )
 }

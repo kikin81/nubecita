@@ -914,14 +914,11 @@ internal fun ActionRow(
     // locale-aware compact formatter and the digit-roll animation
     // (gated by `animateUserDelta` per the careful rule in
     // AnimatedCompactCount).
-    // SpaceBetween + fillMaxWidth distributes the (now six) cells across the row
-    // so they never clip on narrow widths — a fixed spacedBy() left-packs and
-    // pushes the trailing overflow cell off-screen once the bookmark cell is
-    // added. Cell count varies (overflow is conditional), and SpaceBetween adapts.
-    Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-    ) {
+    // Cells spread across the full width with SpaceBetween. When they do not
+    // all fit (a card in a ~250dp pane), counts give way before any button is
+    // pushed out of the row, so the trailing overflow cell always stays in view
+    // — see PostActionRowLayout. Cell count varies (overflow is conditional).
+    PostActionRowLayout(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         PostStat(
             name = NubecitaIconName.ChatBubble,
             count = post.stats.replyCount.toLong(),

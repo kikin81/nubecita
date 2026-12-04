@@ -1,5 +1,6 @@
 package net.kikin.nubecita.shell.adaptive
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -13,15 +14,20 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
@@ -118,6 +124,7 @@ internal class AdaptiveDialogScene<T : Any>(
             // (the composer's discard prompt). Routing Esc through the dialog's
             // back dispatcher gives it exactly what Back does.
             EscapeKeyGoesBack()
+            KeepDialogContentBelowCaptionBar()
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                 BoxWithConstraints(
                     modifier =
@@ -164,6 +171,48 @@ internal class AdaptiveDialogScene<T : Any>(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Lays the dialog window's content out below a desktop window's caption bar, the
+ * way the platform lays out the activity's own content, so an entry sees the same
+ * top inset in both presentations (nubecita-3aa1.7).
+ *
+ * In a desktop window the activity's content starts below the caption bar (the app
+ * does not ask for a transparent caption), so the shell's Compose view reports no
+ * caption inset. This `Dialog` window (`decorFitsSystemWindows = false`) covers the
+ * whole task, caption included, so without this its Compose view reports the caption
+ * as a top inset. An entry resolves its insets from the window it was FIRST composed
+ * in (`WindowInsets.systemBars` is bound to that window's view), and Navigation 3
+ * moves the entry between the two windows without recomposing its top bar. So an
+ * entry opened full-screen and moved here kept "no inset" and its top bar went under
+ * the caption, and one opened here and moved full-screen added the caption on top of
+ * the activity's own offset, leaving a blank band. Consuming the caption bar here,
+ * as padding on the window's content frame, gives both windows the same insets.
+ *
+ * A no-op wherever there is no caption bar (phones, foldables, tablets outside
+ * desktop windowing): the listener passes the insets through unchanged.
+ */
+@Composable
+private fun KeepDialogContentBelowCaptionBar() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window =
+            generateSequence(view as View?) { it.parent as? View }
+                .firstNotNullOfOrNull { (it as? DialogWindowProvider)?.window }
+        val contentFrame = window?.decorView?.findViewById<View>(android.R.id.content)
+        if (contentFrame != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(contentFrame) { frame, insets ->
+                val caption = insets.getInsets(WindowInsetsCompat.Type.captionBar())
+                frame.setPadding(caption.left, caption.top, caption.right, caption.bottom)
+                insets.inset(caption)
+            }
+            ViewCompat.requestApplyInsets(contentFrame)
+        }
+        onDispose {
+            if (contentFrame != null) ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null)
         }
     }
 }

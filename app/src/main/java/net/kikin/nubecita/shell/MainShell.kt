@@ -18,6 +18,7 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
+import androidx.compose.material3.adaptive.layout.PaneExpansionState
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
@@ -35,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +64,7 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -298,12 +302,7 @@ fun MainShell(modifier: Modifier = Modifier) {
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
-    val paneExpansion = remember(windowWidth) { calculateListDetailPaneExpansion(windowWidth) }
-    val paneExpansionState =
-        rememberPaneExpansionState(
-            anchors = paneExpansion.anchors,
-            initialAnchoredIndex = paneExpansion.initialAnchoredIndex,
-        )
+    val paneExpansionState = rememberListDetailPaneExpansionState(windowWidth)
     // Adaptive dialog overlay: any entry tagged with `adaptiveDialog()` metadata
     // (e.g. EditProfile) renders as a centered Dialog at Medium / Expanded and
     // full-screen at Compact. Listed BEFORE the list-detail strategy below —
@@ -370,16 +369,30 @@ fun MainShell(modifier: Modifier = Modifier) {
     // On XR the items always render in SpatialScaffold's vertical capsule, so a
     // narrow panel must still get rail-style items, never bar-style ones.
     val isXr = rememberSpatialSessionEnvironment().isXr
-    val layoutType =
-        when {
-            isInPip -> NavigationSuiteType.None
-            isXr && defaultLayoutType == NavigationSuiteType.NavigationBar ->
-                if (isTopLevel) NavigationSuiteType.NavigationRail else NavigationSuiteType.None
-            defaultLayoutType == NavigationSuiteType.NavigationBar ->
-                if (isTopLevel) NavigationSuiteType.ShortNavigationBarCompact else NavigationSuiteType.None
-            defaultLayoutType == NavigationSuiteType.NavigationDrawer -> NavigationSuiteType.NavigationRail
-            else -> defaultLayoutType
+    // Whether a sub-route sits in the detail pane with its list still on screen, read
+    // from what the list-detail scene is built from: the active tab's segment of the
+    // stack (the slice `ActiveTabScopedSceneStrategy` hands it), each entry's pane
+    // metadata, and the same directive.
+    val backStackKeys = mainShellNavState.backStack.toList()
+    val activeTabKey = mainShellNavState.topLevelKey
+    val isListPaneBeside =
+        remember(backStackKeys, activeTabKey, mainShellEntryProvider, listDetailDirective) {
+            val root = backStackKeys.lastIndexOf(activeTabKey)
+            val segment = if (root >= 0) backStackKeys.subList(root, backStackKeys.size) else backStackKeys
+            isListPaneBesideDetail(
+                paneRoles = segment.map { listDetailPaneRole(mainShellEntryProvider(it).metadata) },
+                maxHorizontalPartitions = listDetailDirective.maxHorizontalPartitions,
+                maxVerticalPartitions = listDetailDirective.maxVerticalPartitions,
+            )
         }
+    val layoutType =
+        navigationSuiteLayoutType(
+            defaultLayoutType = defaultLayoutType,
+            isTopLevel = isTopLevel,
+            isListPaneBeside = isListPaneBeside,
+            isInPip = isInPip,
+            isXr = isXr,
+        )
 
     val onTabClick: (NavKey) -> Unit = { tapped ->
         // Re-tap on the active tab fires the generic tab-re-tap
@@ -813,31 +826,91 @@ internal data class ListDetailPaneExpansion(
  * - Expanded, below 1200dp (unfolded foldables, small tablets): minimum list,
  *   even split, minimum detail — starting even. A fixed 440dp list would leave
  *   the detail pane narrower than a phone here.
- * - Compact (< 600dp): the same anchors as the row above. Nothing is split at
- *   this width, but the expansion state drops a position that is missing from
- *   the current anchors, so a folded foldable must keep its unfolded anchors
- *   for the user's choice to survive a fold.
  * - 1200dp and wider: the same, plus the 440dp list the directive prefers,
  *   which stays the starting point so large tablets keep a wide detail pane.
+ * - Compact (< 600dp): every anchor of the rows above, starting even. Nothing is
+ *   split at this width, but the expansion state replaces a position that is
+ *   missing from the current anchors with this list's starting anchor, for good.
+ *   So a folded foldable must keep its unfolded anchors for the user's choice to
+ *   survive a fold, and a desktop window resized below 600dp and back must keep
+ *   the 440dp list: with only the foldable's anchors here, 440dp became the even
+ *   split and the list came back wider (nubecita-3aa1.7). A Medium window or one
+ *   below 1200dp offers no 440dp anchor, so a resize through those still settles
+ *   on its starting anchor.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun calculateListDetailPaneExpansion(windowWidth: Dp): ListDetailPaneExpansion {
     val even = PaneExpansionAnchor.Proportion(0.5f)
     val minList = PaneExpansionAnchor.Offset.fromStart(MIN_PANE_WIDTH)
     val minDetail = PaneExpansionAnchor.Offset.fromEnd(MIN_PANE_WIDTH)
-    val isMedium =
-        windowWidth >= WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp &&
-            windowWidth < WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND.dp
+    val largeAnchors = listOf(minList, PaneExpansionAnchor.Offset.fromStart(EXPANDED_LIST_PANE_WIDTH), even, minDetail)
     return when {
-        isMedium -> ListDetailPaneExpansion(anchors = listOf(even), initialAnchoredIndex = 0)
+        windowWidth < WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp ->
+            ListDetailPaneExpansion(anchors = largeAnchors, initialAnchoredIndex = largeAnchors.indexOf(even))
+        windowWidth < WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND.dp ->
+            ListDetailPaneExpansion(anchors = listOf(even), initialAnchoredIndex = 0)
         windowWidth < LARGE_WINDOW_WIDTH ->
             ListDetailPaneExpansion(anchors = listOf(minList, even, minDetail), initialAnchoredIndex = 1)
-        else ->
-            ListDetailPaneExpansion(
-                anchors = listOf(minList, PaneExpansionAnchor.Offset.fromStart(EXPANDED_LIST_PANE_WIDTH), even, minDetail),
-                initialAnchoredIndex = 1,
-            )
+        else -> ListDetailPaneExpansion(anchors = largeAnchors, initialAnchoredIndex = 1)
     }
+}
+
+/**
+ * The list/detail divider's state for a window of [windowWidth], with the anchors of
+ * [calculateListDetailPaneExpansion].
+ *
+ * Also moves the divider when the window jumps into a band that lacks its anchor.
+ * When the anchors change, the expansion state (adaptive-layout 1.3.0,
+ * `PaneExpansionState.restore`) swaps a current anchor that is missing from the new
+ * list for the new list's starting anchor, but it does that in an effect, after the
+ * scaffold has already measured at the new width with the old anchor, and it does not
+ * move the divider. The divider then stays where the old anchor put it until the width
+ * changes again: a window restored from 1380dp to 700dp kept the 440dp list and left a
+ * detail pane about 180dp wide (nubecita-3aa1.7). So when the band change drops the
+ * anchor, this waits for the swap and animates to the new anchor. When the anchor is
+ * still in the new list it leaves the state alone: the state re-places the divider
+ * itself when it measures the new width.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+internal fun rememberListDetailPaneExpansionState(windowWidth: Dp): PaneExpansionState {
+    val paneExpansion = remember(windowWidth) { calculateListDetailPaneExpansion(windowWidth) }
+    val state =
+        rememberPaneExpansionState(
+            anchors = paneExpansion.anchors,
+            initialAnchoredIndex = paneExpansion.initialAnchoredIndex,
+        )
+    // Read during the composition that brings the new anchors, so before the state's
+    // own effect swaps it. Not observed: a settled drag must not recompose the shell.
+    val anchorBeforeChange = remember(paneExpansion) { Snapshot.withoutReadObservation { state.currentAnchor } }
+    // Keyed on the band's anchors, so it runs once per band change, not on every resize
+    // step. With no move needed it waits, unused, until the next band change cancels it.
+    LaunchedEffect(state, paneExpansion) {
+        val anchor =
+            snapshotFlow { anchorToSettleOn(anchorBeforeChange, state.currentAnchor, paneExpansion.anchors) }
+                .filterNotNull()
+                .first()
+        state.animateTo(anchor)
+    }
+    return state
+}
+
+/**
+ * Where the divider must be moved after a band change, or `null` when it needs no move.
+ *
+ * Only when the band dropped the anchor the divider rested on ([anchorBeforeChange] is
+ * not in [anchors]) and the state has since swapped it for one that is
+ * ([currentAnchor]). `null` while that swap is pending, and whenever the old anchor is
+ * still offered.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun anchorToSettleOn(
+    anchorBeforeChange: PaneExpansionAnchor?,
+    currentAnchor: PaneExpansionAnchor?,
+    anchors: List<PaneExpansionAnchor>,
+): PaneExpansionAnchor? {
+    if (anchorBeforeChange == null || anchorBeforeChange in anchors) return null
+    return currentAnchor?.takeIf { it in anchors }
 }
 
 /** Narrowest either pane may be dragged to; the M3 default pane width. */

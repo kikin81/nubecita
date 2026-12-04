@@ -16,10 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -60,7 +62,7 @@ internal fun ComposerFloatingToolbar(
 ) {
     HorizontalFloatingToolbar(
         expanded = true,
-        modifier = modifier,
+        modifier = modifier.fitWithinNarrowWindow(),
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
         floatingActionButton = {
             ComposerPostFab(
@@ -95,6 +97,61 @@ internal fun ComposerFloatingToolbar(
         }
     }
 }
+
+/**
+ * Keeps the toolbar and its Post FAB inside a narrow window (nubecita-3aa1.7).
+ *
+ * M3's `HorizontalFloatingToolbar` with a FAB reports its full natural width
+ * (tools + gap + FAB) even when it is given less, so in a ~280–310dp window the
+ * framework centred an over-wide layout: the image button was cut on the left
+ * and Post on the right. The tools sit in M3's own horizontal scroll, which only
+ * scrolls when the toolbar is measured narrower than its tools.
+ *
+ * So, only when the natural width (read with an intrinsic query, which is what
+ * the M3 layout itself measures) does not fit inside [NARROW_WINDOW_MARGIN] on
+ * each side, this measures the toolbar with room for the tools alone minus the
+ * gap and FAB, which makes the tools scroll, and places the result so the tools'
+ * start edge and Post's end edge land inside the window. Post never scrolls.
+ * Whenever it fits — every phone width — the toolbar is measured and placed
+ * exactly as before.
+ *
+ * Depends on two values M3 1.5.0 keeps internal (the toolbar-to-FAB gap and the
+ * FAB's width) and on the over-wide report; the 280dp screenshot fixture pins
+ * the result, so a Material update that changes either shows up there.
+ */
+private fun Modifier.fitWithinNarrowWindow(): Modifier =
+    layout { measurable, constraints ->
+        val available = constraints.maxWidth - 2 * NARROW_WINDOW_MARGIN.roundToPx()
+        val natural =
+            if (constraints.hasBoundedWidth) {
+                measurable.maxIntrinsicWidth(if (constraints.hasBoundedHeight) constraints.maxHeight else Constraints.Infinity)
+            } else {
+                0
+            }
+        if (!constraints.hasBoundedWidth || natural <= available) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
+        val gapAndFab = (M3_TOOLBAR_TO_FAB_GAP + M3_TOOLBAR_FAB_WIDTH).roundToPx()
+        val target = available.coerceAtLeast(gapAndFab)
+        val toolbarWidth = (target - gapAndFab).coerceAtLeast(0)
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = toolbarWidth))
+        // The M3 layout is `natural` wide but was handed `toolbarWidth`, so the
+        // framework centres it: its own x = 0 sits at (toolbarWidth - natural) / 2.
+        // Its tools now start at natural - target, and Post ends at natural.
+        val centringOffset = (toolbarWidth - natural) / 2
+        val x = -(centringOffset + natural - target)
+        layout(target, placeable.height) { placeable.placeRelative(x, 0) }
+    }
+
+/** Space kept between a narrowed toolbar and each side of the window. */
+private val NARROW_WINDOW_MARGIN = 16.dp
+
+/** `FloatingToolbarDefaults.ToolbarToFabGap` (internal in Material3 1.5.0). */
+private val M3_TOOLBAR_TO_FAB_GAP = 8.dp
+
+/** The expanded toolbar's FAB width, `FabBaselineTokens.ContainerWidth` (internal in Material3 1.5.0). */
+private val M3_TOOLBAR_FAB_WIDTH = 56.dp
 
 /**
  * Post as the toolbar's FAB. The toolbar FAB has no `enabled` parameter, so a

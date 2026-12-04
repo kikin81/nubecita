@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.feed.impl.ui
 
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -125,9 +130,13 @@ internal fun FeedChipRow(
             if (selectedChipIndex >= 0) chipListState.animateScrollToItem(selectedChipIndex)
         }
 
+        // A mouse's vertical wheel scrolls the row sideways, so a reader with
+        // no horizontal wheel or touch screen can still reach the chips and the
+        // [+] that a narrow pane (~250dp) pushes past the end (nubecita-3aa1.7).
+        val wheelPxPerTick = ViewConfiguration.get(LocalContext.current).scaledVerticalScrollFactor
         LazyRow(
             state = chipListState,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().verticalWheelScrollsSideways(chipListState, wheelPxPerTick),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -235,6 +244,46 @@ internal fun FeedChipRow(
         }
     }
 }
+
+/**
+ * Turns an unconsumed vertical mouse-wheel tick over the row into a sideways
+ * scroll. A horizontal wheel (or a trackpad's sideways swipe) is left to the
+ * row's own scrolling, which already handles it. Only wheel events reach this
+ * code, never touch or drag, so the row's touch behaviour does not change.
+ */
+private fun Modifier.verticalWheelScrollsSideways(
+    state: LazyListState,
+    pxPerTick: Float,
+): Modifier =
+    pointerInput(state, pxPerTick) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type != PointerEventType.Scroll) continue
+                val change = event.changes.firstOrNull() ?: continue
+                if (change.isConsumed) continue
+                val delta = sidewaysWheelDelta(change.scrollDelta, pxPerTick) ?: continue
+                if (!state.canScrollForward && !state.canScrollBackward) continue
+                state.dispatchRawDelta(delta)
+                change.consume()
+            }
+        }
+    }
+
+/**
+ * Pixels to scroll the chip row for one wheel event, or null to leave it alone:
+ * only a purely vertical wheel scroll is turned sideways. A positive scroll
+ * delta (wheel down) moves toward the end of the row.
+ */
+internal fun sidewaysWheelDelta(
+    scrollDelta: Offset,
+    pxPerTick: Float,
+): Float? =
+    if (scrollDelta.x == 0f && scrollDelta.y != 0f && scrollDelta.y.isFinite()) {
+        scrollDelta.y * pxPerTick
+    } else {
+        null
+    }
 
 /**
  * The [FeedChipRow] item index to scroll the selected feed/list to the start.
