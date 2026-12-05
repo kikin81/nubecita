@@ -107,21 +107,59 @@ internal class FeedHostViewModelTest {
         }
 
     @Test
-    fun `load fallback reaches ErrorFallback but does not emit ShowError`() =
+    fun `nothing pinned reaches Ready with the default chips and no ShowError`() =
         runTest(mainDispatcher.dispatcher) {
-            // usedFallback=true is the normal new-install / empty-cache state, not an error.
-            // ShowError must NOT fire; only a failed refresh() triggers that toast.
+            // usedFallback=true with a successful refresh is an account with nothing
+            // pinned (every new account), not an error: no Retry chip, no toast.
             val (vm, _, _) =
                 buildVm(feeds = listOf(following, discover), usedFallback = true)
             advanceUntilIdle()
 
-            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+            assertTrue(vm.uiState.value.status is FeedHostStatus.Ready)
             assertEquals(listOf(following, discover), vm.uiState.value.feedChips)
 
             vm.effects.test {
                 expectNoEvents()
                 cancelAndConsumeRemainingEvents()
             }
+        }
+
+    @Test
+    fun `fallback after a failed refresh reaches ErrorFallback and emits ShowError`() =
+        runTest(mainDispatcher.dispatcher) {
+            // The defaults are on screen because the pinned feeds couldn't be read.
+            val (vm, _, _) =
+                buildVm(
+                    feeds = listOf(following, discover),
+                    usedFallback = true,
+                    refreshResult = Result.failure(IOException("network error")),
+                )
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+            vm.effects.test {
+                assertTrue(awaitItem() is FeedHostEffect.ShowError)
+                cancelAndConsumeRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a Retry that succeeds clears ErrorFallback`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, pinnedRepo, _) =
+                buildVm(
+                    feeds = listOf(following, discover),
+                    usedFallback = true,
+                    refreshResult = Result.failure(IOException("network error")),
+                )
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+
+            coEvery { pinnedRepo.refresh() } returns Result.success(Unit)
+            vm.handleEvent(FeedHostEvent.Retry)
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.status is FeedHostStatus.Ready)
         }
 
     @Test

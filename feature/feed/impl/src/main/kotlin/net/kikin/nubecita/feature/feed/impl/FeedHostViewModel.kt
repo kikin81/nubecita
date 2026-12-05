@@ -37,6 +37,11 @@ class FeedHostViewModel
         private val pinnedFeedsRepository: PinnedFeedsRepository,
         private val userPreferencesRepository: UserPreferencesRepository,
     ) : MviViewModel<FeedHostState, FeedHostEvent, FeedHostEffect>(FeedHostState()) {
+        // Declared before init: Kotlin runs initializers and init blocks in order,
+        // and observeAndRefresh() reads both.
+        private var lastResult: PinnedFeedsResult? = null
+        private var lastRefreshFailed = false
+
         init {
             observeAndRefresh()
         }
@@ -69,11 +74,7 @@ class FeedHostViewModel
                 // Fire the first network refresh concurrently. The DB update it
                 // produces will drive a new emission from observePinnedFeeds().
                 // On failure emit ShowError — the cache (or fallback) keeps the Feed usable.
-                launch {
-                    pinnedFeedsRepository
-                        .refresh()
-                        .onFailure { sendEffect(FeedHostEffect.ShowError) }
-                }
+                launch { refreshPinnedFeeds() }
 
                 pinnedFeedsRepository
                     .observePinnedFeeds()
@@ -90,17 +91,45 @@ class FeedHostViewModel
 
         /** Kicks off a background refresh without blocking the UI. */
         private fun triggerRefresh() {
-            viewModelScope.launch {
-                pinnedFeedsRepository
-                    .refresh()
-                    .onFailure { sendEffect(FeedHostEffect.ShowError) }
-            }
+            viewModelScope.launch { refreshPinnedFeeds() }
         }
+
+        /**
+         * Refresh from the network and remember whether it worked: the fallback
+         * chips are an error only when they are there because the pinned feeds
+         * could not be read, not when the account simply has nothing pinned.
+         */
+        private suspend fun refreshPinnedFeeds() {
+            pinnedFeedsRepository
+                .refresh()
+                .onSuccess {
+                    lastRefreshFailed = false
+                    updateStatus()
+                }.onFailure {
+                    lastRefreshFailed = true
+                    updateStatus()
+                    sendEffect(FeedHostEffect.ShowError)
+                }
+        }
+
+        /** Re-derive [FeedHostStatus] after a refresh outcome, once a result has arrived. */
+        private fun updateStatus() {
+            val result = lastResult ?: return
+            if (uiState.value.status == FeedHostStatus.Loading) return
+            setState { copy(status = statusFor(result)) }
+        }
+
+        // ErrorFallback means "we couldn't read your pinned feeds, showing
+        // defaults" (see FeedHostStatus). The defaults alone are not that: an
+        // account with nothing pinned (every new account) gets them too, and a
+        // Retry chip there could never succeed.
+        private fun statusFor(result: PinnedFeedsResult): FeedHostStatus = if (result.usedFallback && lastRefreshFailed) FeedHostStatus.ErrorFallback else FeedHostStatus.Ready
 
         private fun applyResult(
             result: PinnedFeedsResult,
             persistedUri: String?,
         ) {
+            lastResult = result
             // For the first emission (selectedFeedUri is null), validate the
             // persisted URI against the live pinned set. For subsequent emissions
             // (user already made a selection), validate the current state so a
@@ -112,18 +141,13 @@ class FeedHostViewModel
             val chips = result.feeds.filter { it.kind != FeedKind.List }
             setState {
                 copy(
-                    status =
-                        if (result.usedFallback) {
-                            FeedHostStatus.ErrorFallback
-                        } else {
-                            FeedHostStatus.Ready
-                        },
+                    status = statusFor(result),
                     feedChips = chips.toImmutableList(),
                     pinnedLists = lists.toImmutableList(),
                     selectedFeedUri = validated,
                 )
             }
-            // Do NOT emit ShowError here — usedFallback is the normal new-install / empty-cache
+            // Do NOT emit ShowError here: usedFallback is the normal new-install / nothing-pinned
             // state, not a failure. ShowError fires only when refresh() returns Result.failure.
         }
 
