@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.onboarding.impl.di
 
+import androidx.compose.runtime.LaunchedEffect
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -13,6 +14,7 @@ import net.kikin.nubecita.core.common.navigation.adaptiveDialog
 import net.kikin.nubecita.feature.onboarding.api.NewAccountWelcome
 import net.kikin.nubecita.feature.onboarding.api.Onboarding
 import net.kikin.nubecita.feature.onboarding.impl.OnboardingScreen
+import net.kikin.nubecita.feature.onboarding.impl.welcome.NewAccountOnboardingGate
 import net.kikin.nubecita.feature.onboarding.impl.welcome.NewAccountWelcomeScreen
 
 @Module
@@ -34,11 +36,17 @@ internal object OnboardingNavigationModule {
     @Provides
     @IntoSet
     @MainShell
-    fun provideNewAccountWelcomeEntries(): EntryProviderInstaller =
+    fun provideNewAccountWelcomeEntries(gate: NewAccountOnboardingGate): EntryProviderInstaller =
         {
             entry<NewAccountWelcome>(metadata = adaptiveDialog()) {
                 val navState = LocalMainShellNavState.current
-                NewAccountWelcomeScreen(onClose = { navState.removeLast() })
+                // Pop only while the welcome is on top, so a repeated close can't pop the screen beneath.
+                val close = { if (navState.backStack.lastOrNull() == NewAccountWelcome) navState.removeLast() }
+                if (gate.wasPushedThisProcess) {
+                    NewAccountWelcomeScreen(onClose = close)
+                } else {
+                    LaunchedEffect(Unit) { close() }
+                }
             }
         }
 }

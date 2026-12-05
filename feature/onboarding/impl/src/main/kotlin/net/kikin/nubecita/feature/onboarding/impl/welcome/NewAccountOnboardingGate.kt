@@ -43,6 +43,14 @@ class NewAccountOnboardingGate
     ) {
         private val shownThisProcess = ConcurrentHashMap.newKeySet<String>()
 
+        /**
+         * False for a welcome restored from saved state after process death: the
+         * account is already marked done, so the restored route closes itself
+         * instead of reopening the flow at its first step.
+         */
+        val wasPushedThisProcess: Boolean
+            get() = shownThisProcess.isNotEmpty()
+
         /** Emits [NewAccountWelcome] each time the welcome should be pushed. */
         @OptIn(ExperimentalCoroutinesApi::class)
         val pushRequests: Flow<NewAccountWelcome> =

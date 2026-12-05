@@ -51,6 +51,19 @@ internal class NewAccountOnboardingGateTest {
         }
 
     @Test
+    fun `a welcome restored after process death was not pushed this process`() =
+        runTest {
+            val gate = gate()
+            assertFalse(gate.wasPushedThisProcess)
+
+            gate.pushRequests.test {
+                account.value = account(alice, follows = 0)
+                awaitItem()
+                assertTrue(gate.wasPushedThisProcess)
+            }
+        }
+
+    @Test
     fun `waits while followsCount is null`() =
         runTest {
             gate().pushRequests.test {
