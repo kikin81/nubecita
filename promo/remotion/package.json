@@ -11,11 +11,11 @@
     "render:all": "npm run render:hero && npm run render:features && npm run render:foldable && npm run render:watch"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.545",
-    "@remotion/google-fonts": "4.0.545",
+    "@remotion/cli": "4.0.548",
+    "@remotion/google-fonts": "4.0.548",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.545"
+    "remotion": "4.0.548"
   },
   "devDependencies": {
     "@types/react": "19.3.3",
