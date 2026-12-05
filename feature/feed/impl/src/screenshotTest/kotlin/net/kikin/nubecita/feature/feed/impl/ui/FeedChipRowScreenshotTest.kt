@@ -244,8 +244,8 @@ private fun FeedChipRowReadyNarrowScreenshot() {
 
 /**
  * Pager-driven selection caught mid-swipe from Following to Discover: the pill
- * spans halfway between the two chips, and Discover (the pager's current page)
- * already carries the selected label.
+ * spans halfway between the two chips, both of their outlines show at half
+ * strength, and every chip keeps the same label colour.
  */
 @PreviewTest
 @Preview(name = "pager-mid-swipe", showBackground = true)

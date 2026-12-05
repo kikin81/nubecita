@@ -38,6 +38,47 @@ class FeedChipIndicatorTest {
         assertEquals(ChipIndicatorSpan(start = 0f, width = 100f), chipIndicatorSpan(-0.2f, items))
     }
 
+    @Test
+    fun outlineIsHiddenOnTheRestingPageAndFullOnePageAway() {
+        assertEquals(0f, chipOutlineAlpha(index = 1, position = 1f))
+        assertEquals(1f, chipOutlineAlpha(index = 0, position = 1f))
+        assertEquals(1f, chipOutlineAlpha(index = 3, position = 1f))
+    }
+
+    @Test
+    fun outlineFadesContinuouslyAcrossTheSwipeMidpoint() {
+        // Leaving chip 0 for chip 1: chip 0's outline fades in, chip 1's fades out,
+        // with no jump either side of the halfway point.
+        assertEquals(0.25f, chipOutlineAlpha(index = 0, position = 0.25f))
+        assertEquals(0.75f, chipOutlineAlpha(index = 1, position = 0.25f))
+        assertEquals(0.49f, chipOutlineAlpha(index = 0, position = 0.49f), 1e-6f)
+        assertEquals(0.51f, chipOutlineAlpha(index = 0, position = 0.51f), 1e-6f)
+    }
+
+    @Test
+    fun fullyVisibleChipDoesNotScrollTheRow() {
+        // Viewport content end 400, trailing padding 16: chips 0..316 all fit.
+        assertEquals(ChipReveal.None, chipReveal(1, items, viewportEndOffset = 400, afterContentPadding = 16))
+        assertEquals(ChipReveal.None, chipReveal(2, items, viewportEndOffset = 400, afterContentPadding = 16))
+    }
+
+    @Test
+    fun chipClippedAtTheEndScrollsOnlyFarEnoughToReveal() {
+        // Chip 2 ends at 316; visible end is 300 - 16 = 284, so scroll 32px.
+        assertEquals(ChipReveal.By(32f), chipReveal(2, items, viewportEndOffset = 300, afterContentPadding = 16))
+    }
+
+    @Test
+    fun chipClippedAtTheStartScrollsBackByItsOverhang() {
+        val scrolled = listOf(item(0, -40, 100), item(1, 68, 80))
+        assertEquals(ChipReveal.By(-40f), chipReveal(0, scrolled, viewportEndOffset = 400, afterContentPadding = 16))
+    }
+
+    @Test
+    fun chipNotLaidOutScrollsToIt() {
+        assertEquals(ChipReveal.ToItem, chipReveal(7, items, viewportEndOffset = 400, afterContentPadding = 16))
+    }
+
     private fun item(
         index: Int,
         offset: Int,

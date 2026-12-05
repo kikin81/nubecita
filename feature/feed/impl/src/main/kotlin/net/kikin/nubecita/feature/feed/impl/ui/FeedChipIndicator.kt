@@ -8,9 +8,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -54,9 +56,22 @@ internal fun chipIndicatorSpan(
 }
 
 /**
- * Draws the selection pill behind the row's chips at [position]. Both the
- * position and the row's layout are read here, in the draw phase, so a swipe
- * redraws the row each frame without recomposing it.
+ * How strongly chip [index]'s outline shows for a pager [position]: 0 on the
+ * page the pager rests on, rising linearly to 1 one page away. A swipe fades the
+ * arriving chip's outline out as the pill slides under it and the leaving chip's
+ * outline back in, instead of both flipping at the swipe's midpoint.
+ */
+internal fun chipOutlineAlpha(
+    index: Int,
+    position: Float,
+): Float = abs(position - index).coerceIn(0f, 1f)
+
+/**
+ * Draws, behind the row's chips, each chip's outline faded by [chipOutlineAlpha]
+ * and then the selection pill at [position]. Only items `0 until outlinedCount`
+ * (the feed chips and the lists chip) get an outline; they draw none of their
+ * own in this mode. The position and the row's layout are read here, in the draw
+ * phase, so a swipe redraws the row each frame without recomposing it.
  */
 internal fun Modifier.slidingChipIndicator(
     listState: LazyListState,
@@ -64,18 +79,74 @@ internal fun Modifier.slidingChipIndicator(
     color: Color,
     shape: Shape,
     chipHeight: Dp,
+    outlinedCount: Int,
+    outlineColor: Color,
+    outlineWidth: Dp,
 ): Modifier =
     drawBehind {
         val layoutInfo = listState.layoutInfo
-        val span = chipIndicatorSpan(position(), layoutInfo.visibleItemsInfo) ?: return@drawBehind
+        val pos = position()
+        val height = chipHeight.toPx()
+        val top = (size.height - height) / 2f
+        val rtl = layoutDirection == LayoutDirection.Rtl
+
         // Item offsets are measured from the start of the content, past the
         // leading content padding that viewportStartOffset reports (negated).
-        val start = span.start - layoutInfo.viewportStartOffset
-        val height = chipHeight.toPx()
-        val x = if (layoutDirection == LayoutDirection.Rtl) size.width - start - span.width else start
-        val outline = shape.createOutline(Size(span.width, height), layoutDirection, this)
-        translate(left = x, top = (size.height - height) / 2f) { drawOutline(outline, color) }
+        fun x(
+            start: Float,
+            width: Float,
+        ): Float {
+            val fromStart = start - layoutInfo.viewportStartOffset
+            return if (rtl) size.width - fromStart - width else fromStart
+        }
+        val stroke = outlineWidth.toPx()
+        layoutInfo.visibleItemsInfo.forEach { item ->
+            if (item.index >= outlinedCount) return@forEach
+            val alpha = chipOutlineAlpha(item.index, pos)
+            if (alpha <= 0f) return@forEach
+            val outline = shape.createOutline(Size(item.size - stroke, height - stroke), layoutDirection, this)
+            translate(left = x(item.offset.toFloat(), item.size.toFloat()) + stroke / 2f, top = top + stroke / 2f) {
+                drawOutline(outline, outlineColor, alpha = alpha, style = Stroke(stroke))
+            }
+        }
+        val span = chipIndicatorSpan(pos, layoutInfo.visibleItemsInfo) ?: return@drawBehind
+        val pill = shape.createOutline(Size(span.width, height), layoutDirection, this)
+        translate(left = x(span.start, span.width), top = top) { drawOutline(pill, color) }
     }
+
+/** How the row should scroll so the selected chip is fully on screen. */
+internal sealed interface ChipReveal {
+    /** Already fully visible: leave the row where it is. */
+    data object None : ChipReveal
+
+    /** Not laid out (far off screen): scroll it to the start. */
+    data object ToItem : ChipReveal
+
+    /** Partly clipped: scroll by [px] (negative toward the start). */
+    data class By(
+        val px: Float,
+    ) : ChipReveal
+}
+
+/**
+ * The smallest scroll that brings chip [index] fully into view, inside the
+ * row's content padding. A chip that is already fully visible does not move the
+ * row, so selecting Discover with Following beside it keeps both on screen.
+ */
+internal fun chipReveal(
+    index: Int,
+    items: List<LazyListItemInfo>,
+    viewportEndOffset: Int,
+    afterContentPadding: Int,
+): ChipReveal {
+    val item = items.firstOrNull { it.index == index } ?: return ChipReveal.ToItem
+    val visibleEnd = viewportEndOffset - afterContentPadding
+    return when {
+        item.offset < 0 -> ChipReveal.By(item.offset.toFloat())
+        item.offset + item.size > visibleEnd -> ChipReveal.By((item.offset + item.size - visibleEnd).toFloat())
+        else -> ChipReveal.None
+    }
+}
 
 private fun lerp(
     start: Float,
