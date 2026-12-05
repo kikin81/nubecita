@@ -627,6 +627,39 @@ internal class DefaultPinnedFeedsRepositoryTest {
         }
 
     @Test
+    fun `pin on an account with no saved feeds also keeps Following and Discover`() =
+        runTest {
+            // The seed failed or was overwritten: one pin must not leave that feed alone.
+            var stored: List<GetPreferencesResponsePreferencesUnion> = emptyList()
+            coEvery { dataSource.getFullPreferences() } answers { stored }
+            coEvery { dataSource.putPreferences(any()) } answers {
+                @Suppress("UNCHECKED_CAST")
+                stored = (firstArg<List<PutPreferencesRequestPreferencesUnion>>()) as List<GetPreferencesResponsePreferencesUnion>
+            }
+
+            repo().pinFeed("at://x")
+
+            val items = stored.filterIsInstance<SavedFeedsPrefV2>().single().items
+            assertEquals(listOf("following", PinnedFeedsRepository.DISCOVER_FEED_URI, "at://x"), items.filter { it.pinned }.map { it.value })
+        }
+
+    @Test
+    fun `pinning Discover on an account with no saved feeds writes both defaults`() =
+        runTest {
+            var stored: List<GetPreferencesResponsePreferencesUnion> = emptyList()
+            coEvery { dataSource.getFullPreferences() } answers { stored }
+            coEvery { dataSource.putPreferences(any()) } answers {
+                @Suppress("UNCHECKED_CAST")
+                stored = (firstArg<List<PutPreferencesRequestPreferencesUnion>>()) as List<GetPreferencesResponsePreferencesUnion>
+            }
+
+            repo().pinFeed(PinnedFeedsRepository.DISCOVER_FEED_URI)
+
+            val items = stored.filterIsInstance<SavedFeedsPrefV2>().single().items
+            assertEquals(listOf("following", PinnedFeedsRepository.DISCOVER_FEED_URI), items.filter { it.pinned }.map { it.value })
+        }
+
+    @Test
     fun `a failed seed write is a failure and leaves the cache alone`() =
         runTest {
             coEvery { dataSource.getFullPreferences() } returns emptyList()
@@ -860,7 +893,8 @@ internal class DefaultPinnedFeedsRepositoryTest {
     @Test
     fun `pinFeed new item uses record key as placeholder displayName`() =
         runTest {
-            coEvery { dataSource.getFullPreferences() } returns prefsWithFeeds(items = emptyList())
+            coEvery { dataSource.getFullPreferences() } returns
+                prefsWithFeeds(items = listOf(savedFeed("1", "timeline", "following", pinned = true)))
             coEvery { dataSource.putPreferences(any()) } returns Unit
             val upsertSlot = slot<List<SavedFeedEntity>>()
             coEvery { dao.upsert(capture(upsertSlot)) } returns Unit

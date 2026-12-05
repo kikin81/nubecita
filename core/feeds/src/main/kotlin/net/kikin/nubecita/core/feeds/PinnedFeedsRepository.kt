@@ -313,17 +313,19 @@ internal class DefaultPinnedFeedsRepository
                 runCatchingCancellable {
                     writeMutex.withLock {
                         val fullPrefs = dataSource.getFullPreferences()
-                        val currentItems =
-                            extractSavedFeedItems(fullPrefs)
-                                .orEmpty()
-                                .toMutableList()
+                        val savedItems = extractSavedFeedItems(fullPrefs)
+                        // No saved feeds means the default seed failed or was
+                        // overwritten: start from the defaults so this pin never
+                        // leaves the account with only the pinned feed.
+                        val seedDefaults = savedItems.isNullOrEmpty()
+                        val currentItems = (if (seedDefaults) defaultSavedFeeds() else savedItems.orEmpty()).toMutableList()
 
                         val existingIndex = currentItems.indexOfFirst { it.value == uri }
                         val isNew = existingIndex < 0
                         val priorPinned = if (isNew) false else currentItems[existingIndex].pinned
 
                         // Early return: feed already present and pinned — skip network write.
-                        if (!isNew && priorPinned) return@withLock
+                        if (!isNew && priorPinned && !seedDefaults) return@withLock
 
                         val newItems: List<SavedFeed> =
                             if (!isNew) {
@@ -365,6 +367,9 @@ internal class DefaultPinnedFeedsRepository
                             dataSource.putPreferences(mergeSavedFeedsPrefs(fullPrefs, newItems))
                             // Commit landed — invalidate any in-flight refresh snapshot.
                             mutationGeneration++
+                            // Defaults go to Room only once the server has them, so a
+                            // failed write leaves no rows to roll back.
+                            if (seedDefaults) dao.upsert(defaultFeedEntities())
                         } catch (t: Throwable) {
                             // Rollback: restore Room to the state before the optimistic write.
                             // For NEW items, delete the row entirely — setPinned(uri, false) would
@@ -387,36 +392,39 @@ internal class DefaultPinnedFeedsRepository
                     writeMutex.withLock {
                         val fullPrefs = dataSource.getFullPreferences()
                         if (!extractSavedFeedItems(fullPrefs).isNullOrEmpty()) return@withLock
-                        val defaults =
-                            listOf(
-                                SavedFeed(id = Tid.next(), type = TYPE_TIMELINE, value = PinnedFeedsRepository.FOLLOWING_FEED_URI, pinned = true),
-                                SavedFeed(id = Tid.next(), type = TYPE_FEED, value = PinnedFeedsRepository.DISCOVER_FEED_URI, pinned = true),
-                            )
-                        dataSource.putPreferences(mergeSavedFeedsPrefs(fullPrefs, defaults))
+                        dataSource.putPreferences(mergeSavedFeedsPrefs(fullPrefs, defaultSavedFeeds()))
                         mutationGeneration++
-                        dao.upsert(
-                            listOf(
-                                SavedFeedEntity(
-                                    uri = PinnedFeedsRepository.FOLLOWING_FEED_URI,
-                                    displayName = FOLLOWING_DISPLAY_NAME,
-                                    creatorHandle = null,
-                                    avatarUrl = null,
-                                    pinned = true,
-                                    position = 0,
-                                ),
-                                SavedFeedEntity(
-                                    uri = PinnedFeedsRepository.DISCOVER_FEED_URI,
-                                    displayName = DISCOVER_DISPLAY_NAME,
-                                    creatorHandle = null,
-                                    avatarUrl = null,
-                                    pinned = true,
-                                    position = 1,
-                                ),
-                            ),
-                        )
+                        dao.upsert(defaultFeedEntities())
                     }
                 }
             }
+
+        /** Following then Discover, both pinned, with fresh record ids. */
+        private fun defaultSavedFeeds(): List<SavedFeed> =
+            listOf(
+                SavedFeed(id = Tid.next(), type = TYPE_TIMELINE, value = PinnedFeedsRepository.FOLLOWING_FEED_URI, pinned = true),
+                SavedFeed(id = Tid.next(), type = TYPE_FEED, value = PinnedFeedsRepository.DISCOVER_FEED_URI, pinned = true),
+            )
+
+        private fun defaultFeedEntities(): List<SavedFeedEntity> =
+            listOf(
+                SavedFeedEntity(
+                    uri = PinnedFeedsRepository.FOLLOWING_FEED_URI,
+                    displayName = FOLLOWING_DISPLAY_NAME,
+                    creatorHandle = null,
+                    avatarUrl = null,
+                    pinned = true,
+                    position = 0,
+                ),
+                SavedFeedEntity(
+                    uri = PinnedFeedsRepository.DISCOVER_FEED_URI,
+                    displayName = DISCOVER_DISPLAY_NAME,
+                    creatorHandle = null,
+                    avatarUrl = null,
+                    pinned = true,
+                    position = 1,
+                ),
+            )
 
         override suspend fun unpinFeed(uri: String): Result<Unit> =
             withContext(dispatcher) {
