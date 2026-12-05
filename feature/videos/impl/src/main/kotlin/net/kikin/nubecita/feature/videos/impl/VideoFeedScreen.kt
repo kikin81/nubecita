@@ -62,13 +62,13 @@ import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsViewMode
 import net.kikin.nubecita.core.video.playback.PlaylistPlaybackState
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.adaptive.PostCommentsSheetScaffold
-import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
+import net.kikin.nubecita.feature.videos.impl.ui.VideoFeedLoading
 import net.kikin.nubecita.feature.videos.impl.ui.VideoFeedPage
 import net.kikin.nubecita.feature.videos.impl.ui.VideoPageChrome
 import net.kikin.nubecita.feature.videos.impl.ui.VideoProgressBar
@@ -92,6 +92,7 @@ import net.kikin.nubecita.feature.videos.impl.ui.videoFeedSurfaceAspectRatio
 internal fun VideoFeedScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    startPosterUrl: String? = null,
     viewModel: VideoFeedViewModel = hiltViewModel(),
     commentsViewModel: PostCommentsViewModel = hiltViewModel(),
 ) {
@@ -244,8 +245,7 @@ internal fun VideoFeedScreen(
             ) { innerPadding ->
                 val contentModifier = Modifier.fillMaxSize().padding(innerPadding)
                 when (val status = state.status) {
-                    VideoFeedStatus.Loading ->
-                        Box(contentModifier, contentAlignment = Alignment.Center) { NubecitaWavyProgressIndicator() }
+                    VideoFeedStatus.Loading -> VideoFeedLoading(posterUrl = startPosterUrl, modifier = contentModifier)
 
                     VideoFeedStatus.Error ->
                         Box(contentModifier, contentAlignment = Alignment.Center) {

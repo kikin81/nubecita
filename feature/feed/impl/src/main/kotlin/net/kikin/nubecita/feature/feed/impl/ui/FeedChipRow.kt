@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.feed.impl.ui
 
 import android.view.ViewConfiguration
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +85,33 @@ internal fun FeedChipRow(
     // a switch would jump to the new feed's saved offset before animating. Default
     // is a local state for previews/tests.
     chipListState: LazyListState = rememberLazyListState(),
+    // The feed pager's position (`currentPage + currentPageOffsetFraction`), read
+    // in the draw phase only. When set, a pill drawn behind the chips slides
+    // between them as the pager moves, so a swipe moves the selection with the
+    // finger; chip i is pager page i (see [chipIndicatorSpan]). [highlightedIndex]
+    // is the pager's current page and carries the selected state for
+    // accessibility. In this mode the chips draw no container or outline of their
+    // own and keep one label colour, so nothing flips at the swipe's midpoint: the
+    // pill and the row-drawn outlines (faded by distance from the pager) show the
+    // selection. Null keeps the chips' own selected styling, for hosts without a
+    // pager.
+    pagerPosition: (() -> Float)? = null,
+    highlightedIndex: Int = -1,
 ) {
+    val followsPager = pagerPosition != null
+    val chipColors =
+        if (followsPager) {
+            FilterChipDefaults.filterChipColors().let { colors ->
+                colors.copy(
+                    selectedContainerColor = Color.Transparent,
+                    selectedLabelColor = colors.labelColor,
+                    selectedLeadingIconColor = colors.leadingIconColor,
+                    selectedTrailingIconColor = colors.trailingIconColor,
+                )
+            }
+        } else {
+            FilterChipDefaults.filterChipColors()
+        }
     if (status == FeedHostStatus.Loading) {
         LazyRow(
             modifier = modifier.fillMaxWidth(),
@@ -121,14 +149,30 @@ internal fun FeedChipRow(
                 stringResource(R.string.feed_lists_chip_collapsed)
             }
 
-        // Animate the selected chip to the start on selection so the active chip
-        // stays prominent near the beginning. [chipListState] is hoisted to
-        // FeedHost so this scrolls from the row's persisted position (no per-feed
-        // reset/flicker).
+        // Bring the selected chip fully into view, scrolling only as far as that
+        // takes: a chip already on screen leaves the row still, so the pill glides
+        // between chips instead of the row shoving its neighbours off the edge.
+        // [chipListState] is hoisted to FeedHost so this scrolls from the row's
+        // persisted position (no per-feed reset/flicker).
         val selectedChipIndex = selectedFeedChipIndex(feedChips, pinnedLists, selectedFeedUri)
         LaunchedEffect(selectedChipIndex) {
-            if (selectedChipIndex >= 0) chipListState.animateScrollToItem(selectedChipIndex)
+            if (selectedChipIndex < 0) return@LaunchedEffect
+            val layoutInfo = chipListState.layoutInfo
+            when (
+                val reveal =
+                    chipReveal(
+                        index = selectedChipIndex,
+                        items = layoutInfo.visibleItemsInfo,
+                        viewportEndOffset = layoutInfo.viewportEndOffset,
+                        afterContentPadding = layoutInfo.afterContentPadding,
+                    )
+            ) {
+                ChipReveal.None -> Unit
+                ChipReveal.ToItem -> chipListState.animateScrollToItem(selectedChipIndex)
+                is ChipReveal.By -> chipListState.animateScrollBy(reveal.px)
+            }
         }
+        val outlinedChipCount = feedChips.size + if (pinnedLists.isNotEmpty()) 1 else 0
 
         // A mouse's vertical wheel scrolls the row sideways, so a reader with
         // no horizontal wheel or touch screen can still reach the chips and the
@@ -136,15 +180,37 @@ internal fun FeedChipRow(
         val wheelPxPerTick = ViewConfiguration.get(LocalContext.current).scaledVerticalScrollFactor
         LazyRow(
             state = chipListState,
-            modifier = modifier.fillMaxWidth().verticalWheelScrollsSideways(chipListState, wheelPxPerTick),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .verticalWheelScrollsSideways(chipListState, wheelPxPerTick)
+                    .then(
+                        if (pagerPosition != null) {
+                            Modifier.slidingChipIndicator(
+                                listState = chipListState,
+                                position = pagerPosition,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = FilterChipDefaults.shape,
+                                chipHeight = FilterChipDefaults.Height,
+                                outlinedCount = outlinedChipCount,
+                                outlineColor = MaterialTheme.colorScheme.outlineVariant,
+                                outlineWidth = CHIP_OUTLINE_WIDTH,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(feedChips, key = { it.uri }) { feed ->
-                val isSelected = feed.uri == selectedFeedUri
+            itemsIndexed(feedChips, key = { _, feed -> feed.uri }) { index, feed ->
+                val isSelected = if (followsPager) index == highlightedIndex else feed.uri == selectedFeedUri
                 FilterChip(
                     selected = isSelected,
+                    colors = chipColors,
+                    // In pager mode the row draws this outline, faded by swipe distance.
+                    border = if (followsPager) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
                     onClick = { onSelectFeed(feed.uri) },
                     label = { Text(feed.displayName) },
                     leadingIcon = {
@@ -188,7 +254,15 @@ internal fun FeedChipRow(
                             "Pinned lists. Tap to expand list picker."
                         }
                     FilterChip(
-                        selected = isListSelected,
+                        // The active list is the pager's last page, right after the feed chips.
+                        selected = if (followsPager) highlightedIndex == feedChips.size else isListSelected,
+                        colors = chipColors,
+                        border =
+                            if (followsPager) {
+                                null
+                            } else {
+                                FilterChipDefaults.filterChipBorder(enabled = true, selected = isListSelected)
+                            },
                         onClick = onOpenListsSheet,
                         label = { Text(listsLabel) },
                         trailingIcon = {
@@ -390,3 +464,6 @@ internal fun PinnedListsSheet(
         }
     }
 }
+
+/** The unselected filter chip's outline width (M3 FilterChip token), drawn by the row in pager mode. */
+private val CHIP_OUTLINE_WIDTH = 1.dp

@@ -23,11 +23,16 @@ internal class NubecitaMotionScheme(
             spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
         }
 
+    // Small, quick spatial changes: press feedback, toggles, shape morphs. M3
+    // Expressive's fast spatial token (damping 0.6, stiffness 800): twice the
+    // default spring's stiffness, so it reaches its target sooner and settles in
+    // about three quarters of the time, with a visible overshoot. This used to repeat defaultSpatialSpec, so every
+    // component asking for fast motion moved at the default speed.
     override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
         if (isReduced) {
             tween(durationMillis = 100, easing = LinearEasing)
         } else {
-            spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+            spring(dampingRatio = 0.6f, stiffness = FAST_SPATIAL_STIFFNESS)
         }
 
     override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
@@ -44,10 +49,19 @@ internal class NubecitaMotionScheme(
             tween(durationMillis = 300, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
         }
 
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = defaultEffectsSpec()
+    // Effects (colour, alpha) never overshoot, so they stay on tweens. The fast
+    // variant halves the default duration on the same easing.
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+        if (isReduced) {
+            tween(durationMillis = 100, easing = LinearEasing)
+        } else {
+            tween(durationMillis = 150, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+        }
 
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = defaultEffectsSpec()
 }
+
+private const val FAST_SPATIAL_STIFFNESS = 800f
 
 // Keeping this for ergonomic access via MaterialTheme.motion if needed,
 // though MaterialExpressiveTheme will use the MotionScheme above.

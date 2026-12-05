@@ -37,13 +37,13 @@ import net.kikin.nubecita.feature.feed.impl.R
  * only rendered when [thumbs] is non-empty.
  *
  * @param thumbs the trending thumbnails to show.
- * @param onOpen invoked with the tapped video's post AtUri (a `VideoFeed(startPostUri)`).
+ * @param onOpen invoked with the tapped thumbnail, whose post AtUri and poster seed the `VideoFeed` route.
  * @param onDismiss invoked when the user taps the close affordance.
  */
 @Composable
 internal fun TrendingVideosCarousel(
     thumbs: ImmutableList<TrendingVideoThumb>,
-    onOpen: (String) -> Unit,
+    onOpen: (TrendingVideoThumb) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -79,7 +79,7 @@ internal fun TrendingVideosCarousel(
                             .aspectRatio(0.5625f)
                             .clip(RoundedCornerShape(12.dp))
                             .testTag(FeedTestTags.TRENDING_VIDEO_THUMB)
-                            .clickable { onOpen(thumb.postUri) },
+                            .clickable { onOpen(thumb) },
                 )
             }
         }

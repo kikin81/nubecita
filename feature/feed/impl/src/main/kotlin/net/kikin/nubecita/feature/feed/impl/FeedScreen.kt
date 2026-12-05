@@ -237,7 +237,7 @@ internal fun FeedScreen(
             {
                 TrendingVideosCarousel(
                     thumbs = trendingThumbs,
-                    onOpen = { postUri -> onNavigateTo(VideoFeed(postUri)) },
+                    onOpen = { thumb -> onNavigateTo(VideoFeed(thumb.postUri, startPosterUrl = thumb.posterUrl)) },
                     onDismiss = { trendingDismissed = true },
                 )
             }
