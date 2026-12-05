@@ -1477,3 +1477,9 @@ data class FeedCatchUpExhausted(
             "posts_fetched" to Str(postsFetched.toString()),
         )
 }
+
+/** The new-account welcome was opened for an account that follows nobody. */
+data object OnboardingWelcomeShown : AnalyticsEvent {
+    override val name: String = "onboarding_welcome_shown"
+    override val params: Map<String, AnalyticsValue> = emptyMap()
+}

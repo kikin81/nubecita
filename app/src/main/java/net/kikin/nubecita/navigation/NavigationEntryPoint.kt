@@ -14,6 +14,7 @@ import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.preferences.AutoplayPolicy
 import net.kikin.nubecita.feature.chats.impl.store.ChatsUnreadCountStore
 import net.kikin.nubecita.feature.notifications.impl.store.NotificationsUnreadCountStore
+import net.kikin.nubecita.feature.onboarding.impl.welcome.NewAccountOnboardingGate
 
 /**
  * Hilt entry point that exposes the `EntryProviderInstaller` multibindings
@@ -108,4 +109,11 @@ interface NavigationEntryPoint {
      * `LocalMainShellNavState` / `LocalTabReTapSignal`). See nubecita-049f.2.
      */
     fun analyticsClient(): AnalyticsClient
+
+    /**
+     * Decides when an account that follows nobody gets the new-account welcome.
+     * `MainShell` collects its push requests and adds the route, since
+     * ViewModels never hold the shell's nav state.
+     */
+    fun newAccountOnboardingGate(): NewAccountOnboardingGate
 }

@@ -15,7 +15,10 @@ android {
 dependencies {
     api(project(":feature:onboarding:api"))
 
+    implementation(project(":core:analytics"))
+    implementation(project(":core:feeds"))
     implementation(project(":core:preferences"))
+    implementation(project(":core:profile"))
     implementation(project(":feature:login:api"))
     implementation(libs.timber)
 
@@ -23,6 +26,7 @@ dependencies {
 
     testImplementation(project(":core:testing"))
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.mockk)
     testImplementation(libs.turbine)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
