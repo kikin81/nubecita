@@ -1,7 +1,10 @@
 package net.kikin.nubecita.feature.feed.impl.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.data.models.FeedKind
@@ -296,5 +299,39 @@ private fun FeedChipRowPagerSettledScreenshot() {
             pagerPosition = { 0f },
             highlightedIndex = 0,
         )
+    }
+}
+
+/**
+ * The mid-swipe pill under a right-to-left layout: the chips run from the right,
+ * and the pill must span halfway between the first two from that edge.
+ */
+@PreviewTest
+@Preview(name = "pager-mid-swipe-rtl", showBackground = true)
+@Composable
+private fun FeedChipRowPagerMidSwipeRtlScreenshot() {
+    val chips =
+        persistentListOf(
+            PinnedFeedUi("1", "following-uri", FeedKind.Following, "Following", null),
+            PinnedFeedUi("2", "generator-discover-uri", FeedKind.Generator, "Discover", null),
+            PinnedFeedUi("3", "generator-art-uri", FeedKind.Generator, "Art", null),
+        )
+    // Set directly: layoutlib does not derive RTL from a preview locale.
+    NubecitaCanvasPreviewTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            FeedChipRow(
+                feedChips = chips,
+                pinnedLists = persistentListOf(),
+                selectedFeedUri = "following-uri",
+                status = FeedHostStatus.Ready,
+                onSelectFeed = {},
+                onSelectList = {},
+                onRetry = {},
+                onManageFeedsClick = {},
+                onOpenListsSheet = {},
+                pagerPosition = { 0.5f },
+                highlightedIndex = 1,
+            )
+        }
     }
 }
