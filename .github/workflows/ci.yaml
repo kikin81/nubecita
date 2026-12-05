@@ -293,12 +293,22 @@ jobs:
           :app:compileProductionDebugKotlin :app:hiltJavaCompileProductionDebug
           :core:auth:testProductionDebugUnitTest
 
-  screenshot:
-    name: Screenshot tests
+  # The screenshot suites run in two parallel shards (nubecita-bd6x): a PR that
+  # touches a widely used module (:designsystem, :core:common, the version
+  # catalog, build-logic) re-renders every module, which took 10-14 minutes in
+  # one job. `-PscreenshotShard=i/n` makes each module's `validateScreenshots`
+  # alias a no-op unless the module falls in shard i (by a hash of its path, so
+  # new modules need no list). The `screenshot` aggregator below keeps the
+  # required "Screenshot tests" check name and owns the PR diff comment.
+  screenshot-shard:
+    name: Screenshot tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -330,7 +340,7 @@ jobs:
         # The bench flavor and release variants are deliberately excluded.
         # `:app` is intentionally NOT covered (its Mac-generated baselines are
         # a separately-tracked deferred gap).
-        run: ./gradlew validateScreenshots
+        run: ./gradlew validateScreenshots -PscreenshotShard=${{ matrix.shard }}/2
 
       - name: Collect failing previews
         # The suite's HTML report carries no images, and the engine's diff
@@ -356,15 +366,28 @@ jobs:
         if: failure() && steps.validate.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
-          name: screenshot-diff-report
+          name: screenshot-diff-report-${{ matrix.shard }}
           path: |
             screenshot-failures/
             **/build/reports/tests/test*ScreenshotTestDefaultTestSuite/
           if-no-files-found: ignore
           retention-days: 14
 
+  # Aggregator: keeps the required "Screenshot tests" check name, fails only
+  # when a shard FAILED (not when a superseded run cancelled them, as with
+  # Lint), and posts or clears the PR diff comment once for both shards so a
+  # passing shard never deletes the comment a failing one posted.
+  screenshot:
+    name: Screenshot tests
+    runs-on: ubuntu-latest
+    needs: [screenshot-shard]
+    if: always()
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
       - name: Comment with diff report link on failure
-        if: failure() && steps.validate.outcome == 'failure' && github.event_name == 'pull_request'
+        if: needs.screenshot-shard.result == 'failure' && github.event_name == 'pull_request'
         uses: actions/github-script@v9
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -377,7 +400,7 @@ jobs:
               '',
               'The `Screenshot tests` job detected pixel diffs versus the committed baselines.',
               '',
-              `**Diff report**: download the \`screenshot-diff-report\` artifact from [this run](${process.env.RUN_URL}#artifacts). \`screenshot-failures/\` holds each failing preview as \`.expected.png\` / \`.actual.png\` / \`.diff.png\` (changed pixels in magenta); the per-module \`index.html\` reports list every failure.`,
+              `**Diff report**: download the \`screenshot-diff-report-<shard>\` artifacts from [this run](${process.env.RUN_URL}#artifacts). \`screenshot-failures/\` holds each failing preview as \`.expected.png\` / \`.actual.png\` / \`.diff.png\` (changed pixels in magenta); the per-module \`index.html\` reports list every failure.`,
               '',
               'If the changes are intentional, add the `update-baselines` label to this PR to regenerate baselines automatically.',
             ].join('\n');
@@ -392,7 +415,7 @@ jobs:
             }
 
       - name: Clean up stale failure comment on success
-        if: success() && github.event_name == 'pull_request'
+        if: needs.screenshot-shard.result == 'success' && github.event_name == 'pull_request'
         uses: actions/github-script@v9
         with:
           script: |
@@ -404,6 +427,14 @@ jobs:
             if (stale) {
               await github.rest.issues.deleteComment({ owner, repo, comment_id: stale.id });
             }
+
+      - name: Verify screenshot shards succeeded
+        run: |
+          if [ "${{ needs.screenshot-shard.result }}" == "failure" ]; then
+            echo "Screenshot tests failed in at least one shard"
+            exit 1
+          fi
+          echo "Screenshot tests OK — shards=${{ needs.screenshot-shard.result }}"
 
   instrumented:
     name: Instrumented tests

@@ -467,7 +467,7 @@ Any change under `wear/`, `core/wear-contract/` or `core/wear-sync/` follows `do
 | `lint` | PR, push to `main` | pre-commit, Spotless, Android Lint, checkSortDependencies, semantic-release dry-run |
 | `test` | PR, push to `main` | `jacocoTestReportAggregated` (unit tests incl. flavored modules + JaCoCo coverage), madrapps/jacoco-report comment |
 | `build` | PR, push to `main` | `assembleDebug` |
-| `screenshot` | PR, push to `main` | `validateScreenshots` against committed baselines |
+| `screenshot` | PR, push to `main` | `validateScreenshots` against committed baselines, split across two parallel shard jobs (`-PscreenshotShard=i/2`, modules assigned by path hash); the `Screenshot tests` aggregator is the required check and owns the PR diff comment |
 | `instrumented` | push to `main`, `workflow_dispatch`, PR with `run-instrumented` label | Connected device tests (runs on `ubuntu-latest` with emulator) |
 | Release | push to `main` | semantic-release → GitHub release → Google Play upload |
 
