@@ -20,6 +20,9 @@ object VideoFeedTestTags {
     /** A single page's poster layer, which covers the video until its first frame. */
     const val POSTER: String = "video_feed_poster"
 
+    /** The tapped thumbnail's poster, drawn dimmed while the feed's first page loads. */
+    const val LOADING_POSTER: String = "video_feed_loading_poster"
+
     /** Right-rail like cell. */
     const val RAIL_LIKE: String = "video_feed_like"
 

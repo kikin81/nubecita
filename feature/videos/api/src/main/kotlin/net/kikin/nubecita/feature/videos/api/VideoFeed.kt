@@ -40,4 +40,12 @@ data class VideoFeed(
      * accepts either.
      */
     val authorDid: String? = null,
+    /**
+     * The poster of the video at [startPostUri], when the entry point already
+     * has it on screen (the Trending Videos carousel does). The feed draws it,
+     * dimmed, under its loading indicator while the first page loads, so
+     * opening a video continues from the thumbnail that was tapped instead of
+     * cutting to black. `null` keeps the plain black loading state.
+     */
+    val startPosterUrl: String? = null,
 ) : NavKey

@@ -35,7 +35,11 @@ internal object VideosNavigationModule {
                     hiltViewModel<VideoFeedViewModel, VideoFeedViewModel.Factory>(
                         creationCallback = { factory -> factory.create(route) },
                     )
-                VideoFeedScreen(onBack = { navState.removeLast() }, viewModel = viewModel)
+                VideoFeedScreen(
+                    onBack = { navState.removeLast() },
+                    startPosterUrl = route.startPosterUrl,
+                    viewModel = viewModel,
+                )
             }
         }
 }
