@@ -1,12 +1,14 @@
 package net.kikin.nubecita.core.auth
 
 import io.github.kikin81.atproto.oauth.AtOAuth
+import io.github.kikin81.atproto.oauth.OAuthSignupNotSupportedException
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.common.session.SessionClearable
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -132,6 +134,46 @@ internal class DefaultAuthRepositoryTest {
             val result = repo.completeLogin("app.nubecita:/oauth-redirect?code=x")
 
             assertTrue(result.isSuccess, "telemetry persistence is best-effort — login MUST still succeed")
+        }
+
+    @Test
+    fun `beginSignup pins bsky_social with the prompt=create gate and returns its URL`() =
+        runTest {
+            val url = "https://bsky.social/oauth/authorize?client_id=x&request_uri=urn:x"
+            val atOAuth =
+                mockk<AtOAuth> {
+                    coEvery { beginSignup(authServer = "bsky.social", requirePromptCreateSupport = true) } returns url
+                }
+
+            val result = repository(atOAuth = atOAuth).beginSignup()
+
+            assertEquals(url, result.getOrNull())
+            coVerify(exactly = 1) { atOAuth.beginSignup(authServer = "bsky.social", requirePromptCreateSupport = true) }
+        }
+
+    @Test
+    fun `beginSignup network failure is returned as a failure`() =
+        runTest {
+            val atOAuth = mockk<AtOAuth> { coEvery { beginSignup(any(), any()) } throws IOException("offline") }
+
+            val result = repository(atOAuth = atOAuth).beginSignup()
+
+            assertTrue(result.exceptionOrNull() is IOException)
+        }
+
+    @Test
+    fun `beginSignup keeps OAuthSignupNotSupportedException intact`() =
+        runTest {
+            val notSupported =
+                OAuthSignupNotSupportedException(
+                    authServerUrl = "https://bsky.social",
+                    advertisedPromptValues = listOf("login"),
+                )
+            val atOAuth = mockk<AtOAuth> { coEvery { beginSignup(any(), any()) } throws notSupported }
+
+            val result = repository(atOAuth = atOAuth).beginSignup()
+
+            assertSame(notSupported, result.exceptionOrNull())
         }
 
     private fun repository(
