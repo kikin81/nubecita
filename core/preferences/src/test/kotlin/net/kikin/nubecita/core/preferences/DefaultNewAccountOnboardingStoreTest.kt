@@ -57,6 +57,15 @@ internal class DefaultNewAccountOnboardingStoreTest {
             assertFalse(store.isDone("did:plc:alice").first())
         }
 
+    @Test
+    fun `write IOException is swallowed`() =
+        runTest {
+            val store = DefaultNewAccountOnboardingStore(UnreadableDataStore())
+
+            // A full disk must not crash the shell that collects the gate.
+            store.markDone("did:plc:alice")
+        }
+
     private fun newDataStore(scope: TestScope): DataStore<Preferences> {
         val file = tempDir.resolve("onboarding_${System.nanoTime()}.preferences_pb")
         return PreferenceDataStoreFactory.create(scope = scope.backgroundScope, produceFile = { file })

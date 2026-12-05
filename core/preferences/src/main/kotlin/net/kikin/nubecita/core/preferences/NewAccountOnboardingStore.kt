@@ -42,7 +42,12 @@ internal class DefaultNewAccountOnboardingStore
                 .distinctUntilChanged()
 
         override suspend fun markDone(did: String) {
-            dataStore.edit { prefs -> prefs[KEY] = prefs[KEY].orEmpty() + did }
+            try {
+                dataStore.edit { prefs -> prefs[KEY] = prefs[KEY].orEmpty() + did }
+            } catch (error: IOException) {
+                // Not fatal: the account may see the welcome again on a later launch.
+                Timber.w(error, "Failed to record onboarding done for an account")
+            }
         }
 
         private companion object {
