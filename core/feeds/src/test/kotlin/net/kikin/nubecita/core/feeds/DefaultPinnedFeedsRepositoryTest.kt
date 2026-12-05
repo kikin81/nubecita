@@ -525,6 +525,118 @@ internal class DefaultPinnedFeedsRepositoryTest {
         vararg foreign: GetPreferencesResponsePreferencesUnion,
     ): List<GetPreferencesResponsePreferencesUnion> = foreign.toList() + SavedFeedsPrefV2(items = items)
 
+    // -------------------------------------------------------------------------
+    // seedDefaultFeedsIfEmpty()
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun `seeds following and discover when saved feeds empty`() =
+        runTest {
+            coEvery { dataSource.getFullPreferences() } returns prefsWithFeeds(items = emptyList())
+            val putSlot = slot<List<PutPreferencesRequestPreferencesUnion>>()
+            coEvery { dataSource.putPreferences(capture(putSlot)) } returns Unit
+
+            assertTrue(repo().seedDefaultFeedsIfEmpty().isSuccess)
+
+            val items =
+                putSlot.captured
+                    .filterIsInstance<SavedFeedsPrefV2>()
+                    .single()
+                    .items
+            assertEquals(listOf("timeline" to "following", "feed" to PinnedFeedsRepository.DISCOVER_FEED_URI), items.map { it.type to it.value })
+            assertTrue(items.all { it.pinned })
+            assertEquals(2, items.map { it.id }.toSet().size)
+        }
+
+    @Test
+    fun `seeds when savedFeedsPrefV2 absent`() =
+        runTest {
+            coEvery { dataSource.getFullPreferences() } returns emptyList()
+            val putSlot = slot<List<PutPreferencesRequestPreferencesUnion>>()
+            coEvery { dataSource.putPreferences(capture(putSlot)) } returns Unit
+
+            assertTrue(repo().seedDefaultFeedsIfEmpty().isSuccess)
+
+            assertEquals(
+                2,
+                putSlot.captured
+                    .filterIsInstance<SavedFeedsPrefV2>()
+                    .single()
+                    .items.size,
+            )
+        }
+
+    @Test
+    fun `no-op when saved feeds exist`() =
+        runTest {
+            coEvery { dataSource.getFullPreferences() } returns
+                prefsWithFeeds(items = listOf(savedFeed("1", "feed", "at://a", pinned = false)))
+
+            assertTrue(repo().seedDefaultFeedsIfEmpty().isSuccess)
+
+            coVerify(exactly = 0) { dataSource.putPreferences(any()) }
+            coVerify(exactly = 0) { dao.upsert(any()) }
+        }
+
+    @Test
+    fun `seeding keeps other preferences`() =
+        runTest {
+            val foreign = AdultContentPref(enabled = true)
+            coEvery { dataSource.getFullPreferences() } returns prefsWithFeeds(items = emptyList(), foreign)
+            val putSlot = slot<List<PutPreferencesRequestPreferencesUnion>>()
+            coEvery { dataSource.putPreferences(capture(putSlot)) } returns Unit
+
+            repo().seedDefaultFeedsIfEmpty()
+
+            assertTrue(putSlot.captured.contains(foreign))
+        }
+
+    @Test
+    fun `seeding writes both rows to the cache`() =
+        runTest {
+            coEvery { dataSource.getFullPreferences() } returns emptyList()
+            coEvery { dataSource.putPreferences(any()) } returns Unit
+            val upsertSlot = slot<List<SavedFeedEntity>>()
+            coEvery { dao.upsert(capture(upsertSlot)) } returns Unit
+
+            repo().seedDefaultFeedsIfEmpty()
+
+            assertEquals(
+                listOf(PinnedFeedsRepository.FOLLOWING_FEED_URI to 0, PinnedFeedsRepository.DISCOVER_FEED_URI to 1),
+                upsertSlot.captured.map { it.uri to it.position },
+            )
+            assertTrue(upsertSlot.captured.all { it.pinned })
+        }
+
+    @Test
+    fun `seed then pin keeps Following and Discover`() =
+        runTest {
+            var stored: List<GetPreferencesResponsePreferencesUnion> = emptyList()
+            coEvery { dataSource.getFullPreferences() } answers { stored }
+            coEvery { dataSource.putPreferences(any()) } answers {
+                @Suppress("UNCHECKED_CAST")
+                stored = (firstArg<List<PutPreferencesRequestPreferencesUnion>>()) as List<GetPreferencesResponsePreferencesUnion>
+            }
+            val repo = repo()
+
+            repo.seedDefaultFeedsIfEmpty()
+            repo.pinFeed("at://x")
+
+            val items = stored.filterIsInstance<SavedFeedsPrefV2>().single().items
+            assertEquals(listOf("following", PinnedFeedsRepository.DISCOVER_FEED_URI, "at://x"), items.filter { it.pinned }.map { it.value })
+        }
+
+    @Test
+    fun `a failed seed write is a failure and leaves the cache alone`() =
+        runTest {
+            coEvery { dataSource.getFullPreferences() } returns emptyList()
+            coEvery { dataSource.putPreferences(any()) } throws IOException("offline")
+
+            assertTrue(repo().seedDefaultFeedsIfEmpty().isFailure)
+
+            coVerify(exactly = 0) { dao.upsert(any()) }
+        }
+
     @Test
     fun `pinFeed sets pinned=true on existing unpinned item and preserves foreign prefs`() =
         runTest {

@@ -94,6 +94,15 @@ public interface PinnedFeedsRepository {
     public suspend fun pinFeed(uri: String): Result<Unit>
 
     /**
+     * Writes Bluesky's default saved feeds — Following, then Discover, both
+     * pinned — when the account has none (no `savedFeedsPrefV2`, or an empty
+     * one), so a brand-new account keeps both chips after it pins its first
+     * feed. A no-op when any saved feed exists. Foreign preference entries are
+     * preserved; the Room cache gets both rows once the write lands.
+     */
+    public suspend fun seedDefaultFeedsIfEmpty(): Result<Unit>
+
+    /**
      * Non-destructively unpins the feed at [uri].
      *
      * The `SavedFeed` entry is **kept** in `savedFeedsPrefV2.items` with
@@ -368,6 +377,43 @@ internal class DefaultPinnedFeedsRepository
                             }
                             throw t
                         }
+                    }
+                }
+            }
+
+        override suspend fun seedDefaultFeedsIfEmpty(): Result<Unit> =
+            withContext(dispatcher) {
+                runCatchingCancellable {
+                    writeMutex.withLock {
+                        val fullPrefs = dataSource.getFullPreferences()
+                        if (!extractSavedFeedItems(fullPrefs).isNullOrEmpty()) return@withLock
+                        val defaults =
+                            listOf(
+                                SavedFeed(id = Tid.next(), type = TYPE_TIMELINE, value = PinnedFeedsRepository.FOLLOWING_FEED_URI, pinned = true),
+                                SavedFeed(id = Tid.next(), type = TYPE_FEED, value = PinnedFeedsRepository.DISCOVER_FEED_URI, pinned = true),
+                            )
+                        dataSource.putPreferences(mergeSavedFeedsPrefs(fullPrefs, defaults))
+                        mutationGeneration++
+                        dao.upsert(
+                            listOf(
+                                SavedFeedEntity(
+                                    uri = PinnedFeedsRepository.FOLLOWING_FEED_URI,
+                                    displayName = FOLLOWING_DISPLAY_NAME,
+                                    creatorHandle = null,
+                                    avatarUrl = null,
+                                    pinned = true,
+                                    position = 0,
+                                ),
+                                SavedFeedEntity(
+                                    uri = PinnedFeedsRepository.DISCOVER_FEED_URI,
+                                    displayName = DISCOVER_DISPLAY_NAME,
+                                    creatorHandle = null,
+                                    avatarUrl = null,
+                                    pinned = true,
+                                    position = 1,
+                                ),
+                            ),
+                        )
                     }
                 }
             }

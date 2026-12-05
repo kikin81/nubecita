@@ -68,6 +68,8 @@ public class FakePinnedFeedsRepository
                 ?.takeIf { candidate -> pinned.any { it.uri == candidate } }
                 ?: PinnedFeedsRepository.FOLLOWING_FEED_URI
 
+        override suspend fun seedDefaultFeedsIfEmpty(): Result<Unit> = Result.success(Unit)
+
         override suspend fun pinFeed(uri: String): Result<Unit> = Result.success(Unit)
 
         override suspend fun unpinFeed(uri: String): Result<Unit> {
