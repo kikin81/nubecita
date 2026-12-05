@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -160,6 +161,30 @@ internal class FeedHostViewModelTest {
             advanceUntilIdle()
 
             assertTrue(vm.uiState.value.status is FeedHostStatus.Ready)
+        }
+
+    @Test
+    fun `a collector failure stays ErrorFallback after a successful Retry`() =
+        runTest(mainDispatcher.dispatcher) {
+            val pinnedRepo = mockk<PinnedFeedsRepository>()
+            every { pinnedRepo.observePinnedFeeds() } returns
+                flow {
+                    emit(PinnedFeedsResult(feeds = listOf(following, discover).toImmutableList(), usedFallback = true))
+                    throw IllegalStateException("room closed")
+                }
+            coEvery { pinnedRepo.refresh() } returns Result.success(Unit)
+            every { pinnedRepo.validateSelectedFeedUri(any(), any()) } returns FOLLOWING_FEED_URI
+            val prefs = mockk<UserPreferencesRepository>(relaxed = true)
+            every { prefs.lastSelectedFeedUri } returns flowOf(null)
+            val vm = FeedHostViewModel(pinnedRepo, prefs)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+
+            vm.handleEvent(FeedHostEvent.Retry)
+            advanceUntilIdle()
+
+            // The cache observer is dead; a good refresh can't show anything new.
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
         }
 
     @Test

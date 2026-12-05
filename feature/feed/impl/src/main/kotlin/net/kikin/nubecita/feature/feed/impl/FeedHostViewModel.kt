@@ -112,10 +112,13 @@ class FeedHostViewModel
                 }
         }
 
-        /** Re-derive [FeedHostStatus] after a refresh outcome, once a result has arrived. */
+        /**
+         * Re-derive [FeedHostStatus] after a refresh outcome. A no-op until the
+         * first result arrives: [lastResult] is set only by [applyResult], which
+         * leaves Loading in the same step.
+         */
         private fun updateStatus() {
             val result = lastResult ?: return
-            if (uiState.value.status == FeedHostStatus.Loading) return
             setState { copy(status = statusFor(result)) }
         }
 
@@ -123,7 +126,10 @@ class FeedHostViewModel
         // defaults" (see FeedHostStatus). The defaults alone are not that: an
         // account with nothing pinned (every new account) gets them too, and a
         // Retry chip there could never succeed.
-        private fun statusFor(result: PinnedFeedsResult): FeedHostStatus = if (result.usedFallback && lastRefreshFailed) FeedHostStatus.ErrorFallback else FeedHostStatus.Ready
+        private fun statusFor(result: PinnedFeedsResult): FeedHostStatus {
+            val couldNotReadPinned = result.usedFallback && lastRefreshFailed
+            return if (couldNotReadPinned) FeedHostStatus.ErrorFallback else FeedHostStatus.Ready
+        }
 
         private fun applyResult(
             result: PinnedFeedsResult,
@@ -152,6 +158,10 @@ class FeedHostViewModel
         }
 
         private fun applyUnexpectedFailure() {
+            // The collector is gone, so no result is current any more: without
+            // this a later successful refresh would re-derive Ready from the
+            // stale one and hide the failure.
+            lastResult = null
             setState {
                 copy(
                     status = FeedHostStatus.ErrorFallback,
