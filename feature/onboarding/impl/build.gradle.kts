@@ -17,8 +17,10 @@ dependencies {
 
     implementation(project(":core:analytics"))
     implementation(project(":core:feeds"))
+    implementation(project(":core:post-interactions"))
     implementation(project(":core:preferences"))
     implementation(project(":core:profile"))
+    implementation(project(":core:suggestions"))
     implementation(project(":feature:login:api"))
     implementation(libs.timber)
 

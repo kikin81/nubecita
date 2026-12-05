@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- New-account welcome (nubecita-5yt0). Interest names mirror Bluesky's app. -->
+    <string name="new_account_welcome_title">Boas-vindas ao Bluesky, %1$s</string>
+    <string name="new_account_welcome_body">Vamos configurar seu feed inicial. Leva cerca de um minuto.</string>
+    <string name="new_account_follow_nubecita">Seguir @nubecita.app</string>
+    <string name="new_account_following_nubecita">Seguindo @nubecita.app</string>
+    <string name="new_account_nubecita_supporting">Novidades e dicas sobre este app</string>
+    <string name="new_account_next">Avançar</string>
+    <string name="new_account_skip">Pular</string>
+    <string name="new_account_done">Concluir</string>
+    <string name="new_account_interests_title">Do que você gosta?</string>
+    <string name="new_account_interests_body">Escolha alguns temas para encontrar pessoas e feeds de que você vai gostar.</string>
+    <string name="new_account_follow_title">Siga algumas pessoas</string>
+    <string name="new_account_follow_body">Sugestões para você. Desmarque quem você prefere não seguir.</string>
+    <string name="new_account_follow_continue">Continuar</string>
+    <string name="new_account_follow_empty">Nenhuma sugestão no momento. Você pode encontrar pessoas depois em Buscar.</string>
+    <string name="new_account_feeds_title">Fixe alguns feeds</string>
+    <string name="new_account_feeds_body">Os feeds fixados aparecem como abas acima da sua timeline.</string>
+    <string name="new_account_feeds_empty">Nenhum feed sugerido no momento.</string>
+    <string name="new_account_feed_pin">Fixar</string>
+    <string name="new_account_feed_pinned">Fixado</string>
+    <string name="new_account_error">Algo deu errado. Tente novamente.</string>
+    <plurals name="new_account_follow_selected">
+        <item quantity="one">Seguir %1$d conta</item>
+        <item quantity="other">Seguir %1$d contas</item>
+    </plurals>
+    <plurals name="new_account_follow_partial_failure">
+        <item quantity="one">Não foi possível seguir %1$d conta</item>
+        <item quantity="other">Não foi possível seguir %1$d contas</item>
+    </plurals>
+    <string name="new_account_interest_animals">Animais</string>
+    <string name="new_account_interest_art">Arte</string>
+    <string name="new_account_interest_books">Livros</string>
+    <string name="new_account_interest_comedy">Comédia</string>
+    <string name="new_account_interest_comics">Quadrinhos</string>
+    <string name="new_account_interest_culture">Cultura</string>
+    <string name="new_account_interest_dev">Desenvolvimento de software</string>
+    <string name="new_account_interest_education">Educação</string>
+    <string name="new_account_interest_finance">Finanças</string>
+    <string name="new_account_interest_food">Comida</string>
+    <string name="new_account_interest_gaming">Videogames</string>
+    <string name="new_account_interest_journalism">Jornalismo</string>
+    <string name="new_account_interest_movies">Filmes</string>
+    <string name="new_account_interest_music">Música</string>
+    <string name="new_account_interest_nature">Natureza</string>
+    <string name="new_account_interest_news">Notícias</string>
+    <string name="new_account_interest_pets">Pets</string>
+    <string name="new_account_interest_photography">Fotografia</string>
+    <string name="new_account_interest_politics">Política</string>
+    <string name="new_account_interest_science">Ciência</string>
+    <string name="new_account_interest_sports">Esportes</string>
+    <string name="new_account_interest_tech">Tecnologia</string>
+    <string name="new_account_interest_tv">TV</string>
+    <string name="new_account_interest_writers">Escritores</string>
+</resources>
