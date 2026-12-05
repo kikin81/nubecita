@@ -43,6 +43,9 @@ class NewAccountWelcomeViewModel
         private var nubecitaFollowUri: String? = null
         private var followedCount = 0
 
+        /** Set by the first Skip or Done, so a double tap closes and logs once. */
+        private var closed = false
+
         init {
             viewModelScope.launch {
                 currentAccountRepository.account.filterNotNull().collect { account ->
@@ -65,10 +68,14 @@ class NewAccountWelcomeViewModel
                 NewAccountWelcomeEvent.Next -> next()
                 NewAccountWelcomeEvent.FollowSelected -> followSelected()
                 NewAccountWelcomeEvent.Skip -> {
+                    if (closed) return
+                    closed = true
                     analytics.log(OnboardingWelcomeSkipped(uiState.value.step.toAnalytics()))
                     sendEffect(NewAccountWelcomeEffect.Close)
                 }
                 NewAccountWelcomeEvent.Done -> {
+                    if (closed) return
+                    closed = true
                     val state = uiState.value
                     analytics.log(
                         OnboardingWelcomeCompleted(

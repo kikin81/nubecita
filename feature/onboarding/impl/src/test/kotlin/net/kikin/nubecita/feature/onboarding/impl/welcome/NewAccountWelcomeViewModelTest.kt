@@ -230,6 +230,20 @@ internal class NewAccountWelcomeViewModelTest {
         }
 
     @Test
+    fun `a repeated skip closes and logs once`() =
+        runTest(main.dispatcher) {
+            val vm = vm()
+            vm.effects.test {
+                vm.handleEvent(NewAccountWelcomeEvent.Skip)
+                vm.handleEvent(NewAccountWelcomeEvent.Skip)
+                advanceUntilIdle()
+                assertEquals(NewAccountWelcomeEffect.Close, awaitItem())
+                expectNoEvents()
+            }
+            assertEquals(listOf<AnalyticsEvent>(OnboardingWelcomeSkipped(OnboardingStep.Welcome)), analytics.events)
+        }
+
+    @Test
     fun `done logs completed counts and closes`() =
         runTest(main.dispatcher) {
             val vm = vm()
