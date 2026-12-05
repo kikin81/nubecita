@@ -11,9 +11,23 @@ on:
   push:
     branches: [main]
 
+# Cancel superseded runs on pull requests only. On `main` every merge is
+# followed a few minutes later by semantic-release's `ci(release)` commit;
+# cancelling there killed the merge's run before its jobs finished, and
+# `setup-gradle` saves the Gradle caches only in a job's post step, so the
+# screenshot job (the longest) almost never saved its build cache and every
+# later run re-rendered every preview (nubecita-3va9). With cancelling off on
+# `main`, the release commit's run queues behind the merge's run and restores
+# what it saved.
+#
+# Every setup-gradle step passes `cache-encryption-key` (the
+# GRADLE_ENCRYPTION_KEY secret): setup-gradle persists Gradle's configuration
+# cache only encrypted, so without it each job re-computed the task graph from
+# scratch. When the secret is absent (forks) the input is empty and the
+# configuration cache is just not saved.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -62,6 +76,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
@@ -120,6 +136,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
@@ -185,6 +203,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Unit tests with coverage
         run: ./gradlew jacocoTestReportAggregated
@@ -217,6 +237,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Build debug APK
         # Same flavor-disambiguation reason as the connected-test pin below:
@@ -292,6 +314,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Validate screenshot tests
         id: validate
@@ -411,6 +435,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
 
       # KVM is needed for x86_64 emulator hardware acceleration on the

@@ -3,6 +3,8 @@ package net.kikin.nubecita.buildlogic
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.variant.AndroidComponentsExtension
 import org.gradle.api.Project
+import org.gradle.api.Task
+import org.gradle.api.specs.AndSpec
 import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.withType
@@ -62,6 +64,43 @@ internal fun Project.configureScreenshotTests(vararg extraDependencies: String) 
             failOnNoDiscoveredTests.set(false)
         }
     }
+    // Let the validation renders come from the build cache. AGP 9.5 marks every
+    // test-suite task `outputs.upToDateWhen { false }`, which Gradle treats as a
+    // forced re-run that skips loading from the cache, so CI re-rendered every
+    // preview on every run even with nothing changed (nubecita-3va9). The task's
+    // cache key already covers what a render depends on (compiled previews and
+    // their classpath, resources, reference images, layoutlib and fonts), so a
+    // change to any of them still re-renders, and a failing render is never
+    // cached. Registered in afterEvaluate so it runs after AGP's own
+    // configuration has added the spec. Only the `test…` (validate) tasks: the
+    // `update…` tasks write reference images and must always run.
+    afterEvaluate {
+        tasks.withType<Test>().configureEach {
+            if (name in CANONICAL_SCREENSHOT_TASKS && name.startsWith("test")) {
+                clearUpToDateSpecs()
+            }
+        }
+    }
+}
+
+/**
+ * Removes every `outputs.upToDateWhen` spec from this task, restoring Gradle's
+ * normal up-to-date and build-cache behaviour. Gradle has no public API to
+ * remove a spec, so this resets the internal `upToDateSpec` field; if a Gradle
+ * upgrade renames it, the build logs a warning and keeps AGP's behaviour (slower
+ * CI, never a wrong result).
+ */
+private fun Task.clearUpToDateSpecs() {
+    val field =
+        generateSequence<Class<*>>(outputs.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { it.name == "upToDateSpec" }
+    if (field == null) {
+        logger.warn("$path: could not clear upToDateWhen specs; screenshot renders will not be cached.")
+        return
+    }
+    field.isAccessible = true
+    field.set(outputs, AndSpec.empty<Any>())
 }
 
 /**
