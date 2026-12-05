@@ -1,5 +1,8 @@
 package net.kikin.nubecita.designsystem.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -266,12 +273,23 @@ fun NubecitaOverlayStatButton(
                 focusRingColor = contentColor,
                 onClickLabel = accessibilityLabel,
             ).then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    val tint by animateColorAsState(
+        targetValue = if (active) activeColor ?: contentColor else contentColor,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "overlayStatTint",
+    )
+    val pop = rememberTogglePop(active = active, enabled = toggleable)
     val glyph: @Composable (Dp) -> Unit = { size ->
         NubecitaIcon(
             name = icon,
             contentDescription = if (toggleable) accessibilityLabel else null,
+            modifier =
+                Modifier.graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
             filled = active,
-            tint = if (active) activeColor ?: contentColor else contentColor,
+            tint = tint,
             opticalSize = size,
         )
     }
@@ -312,6 +330,42 @@ fun NubecitaOverlayStatButton(
         }
     }
 }
+
+/**
+ * The glyph's scale when a toggle turns on: a velocity kick into the theme's fast
+ * spatial spring, which carries the icon past full size and settles it back with
+ * one small bounce. Turning off, and the first composition, never pop, so a
+ * page bound to an already-liked post opens still. Under reduced motion the
+ * spec is a tween, which ignores the velocity, so nothing moves.
+ *
+ * Read only inside `graphicsLayer`, so the bounce redraws without recomposing.
+ */
+@Composable
+private fun rememberTogglePop(
+    active: Boolean,
+    enabled: Boolean,
+): Animatable<Float, AnimationVector1D> {
+    val scale = remember { Animatable(1f) }
+    val lastActive = remember { BooleanArray(1) { active } }
+    val spec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    LaunchedEffect(active, enabled) {
+        val turnedOn = enabled && active && !lastActive[0]
+        lastActive[0] = active
+        if (turnedOn) {
+            scale.animateTo(1f, spec, initialVelocity = TOGGLE_POP_VELOCITY)
+        } else if (scale.value != 1f) {
+            scale.animateTo(1f, spec)
+        }
+    }
+    return scale
+}
+
+/**
+ * Scale units per second fed into the fast spring (damping 0.6, stiffness 800):
+ * peaks near 1.15x about 60ms in. Large enough to read as a press response on a
+ * 28dp glyph, small enough to stay inside the capsule's padding.
+ */
+internal const val TOGGLE_POP_VELOCITY = 8f
 
 /**
  * The one place the toggle-vs-button semantics are decided, so the two public
