@@ -80,8 +80,10 @@ never followed anyone, which is also how the test accounts get exercised.
     `did:plc:mjtpxzk2orgb7zq6oikec5hi`. The fallback is active while
     `followsCount == 0`, or `followsCount == 1` and that follow is Nubecita
     (checked with one `getProfile(nubecita DID)` reading `viewer.following`,
-    only when the count is exactly 1). Someone who follows Nubecita in step 1
-    and skips still lands on Discover.
+    only when the count is exactly 1). If that check fails, the fallback is
+    off: the user is treated as following someone other than Nubecita, so a
+    failed call never forces Discover on someone who followed a real account.
+    Someone who follows Nubecita in step 1 and skips still lands on Discover.
 11. **Locked from the builder check:** seed Following + Discover into saved
     feeds on flow entry (§4a); bounded `getProfile` retry after sign-up, a
     missing `followsCount` counting as not loaded (§1); ignore the device-wide
