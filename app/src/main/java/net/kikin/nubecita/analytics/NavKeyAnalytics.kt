@@ -29,6 +29,7 @@ import net.kikin.nubecita.feature.moderation.api.BlockedAccounts
 import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.feature.moderation.api.SafetyAndReporting
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
+import net.kikin.nubecita.feature.onboarding.api.NewAccountWelcome
 import net.kikin.nubecita.feature.onboarding.api.Onboarding
 import net.kikin.nubecita.feature.paywall.api.PaywallRoute
 import net.kikin.nubecita.feature.paywall.api.PaywallSuccessRoute
@@ -144,6 +145,7 @@ internal fun NavKey.toAnalyticsScreenOrNull(): AnalyticsScreen? =
         PaywallSuccessRoute -> null // celebration, not a tracked destination; nubecita-ykpc
         is Report -> null // dialog over the current screen, not a destination
         is Block -> null // confirmation dialog over the current screen
+        NewAccountWelcome -> null // tracked by onboarding_welcome_shown / _completed / _skipped
 
         // New / unknown route → untracked. See KDoc + NavKeyAnalyticsTest.
         else -> null
