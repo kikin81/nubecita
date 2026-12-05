@@ -6,9 +6,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import net.kikin.nubecita.core.preferences.DefaultDmPollCursorStore
 import net.kikin.nubecita.core.preferences.DefaultMessageCheckingPreference
+import net.kikin.nubecita.core.preferences.DefaultNewAccountOnboardingStore
 import net.kikin.nubecita.core.preferences.DefaultWatchFeedsPreference
 import net.kikin.nubecita.core.preferences.DmPollCursorStore
 import net.kikin.nubecita.core.preferences.MessageCheckingPreference
+import net.kikin.nubecita.core.preferences.NewAccountOnboardingStore
 import net.kikin.nubecita.core.preferences.WatchFeedsPreference
 import javax.inject.Singleton
 
@@ -39,4 +41,8 @@ abstract class BackgroundMessagingPreferencesModule {
     @Binds
     @Singleton
     internal abstract fun bindWatchFeedsPreference(impl: DefaultWatchFeedsPreference): WatchFeedsPreference
+
+    @Binds
+    @Singleton
+    internal abstract fun bindNewAccountOnboardingStore(impl: DefaultNewAccountOnboardingStore): NewAccountOnboardingStore
 }
