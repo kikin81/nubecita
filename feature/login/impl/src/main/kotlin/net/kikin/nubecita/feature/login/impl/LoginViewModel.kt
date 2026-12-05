@@ -43,13 +43,6 @@ import java.net.UnknownHostException
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 
-// The unauthenticated bsky.app SPA shows "Create account" + "Sign in" buttons
-// directly; `bsky.app/signup` is NOT a real path (it 404s as of 2026-05-20).
-// When nubecita-lq9t.3.5 ships the OAuth `prompt=create` flow, this static URL
-// goes away in favor of a PAR'd authorization URL the user comes back from
-// already signed in.
-internal const val BLUESKY_SIGNUP_URL = "https://bsky.app/"
-
 @HiltViewModel
 class LoginViewModel
     @Inject
@@ -220,11 +213,43 @@ class LoginViewModel
                 is LoginEvent.SuggestionSelected -> onSuggestionSelected(event.handle)
                 LoginEvent.ClearError -> setState { copy(errorMessage = null) }
                 LoginEvent.SubmitLogin -> submitLogin()
-                LoginEvent.OpenSignup -> sendEffect(LoginEffect.LaunchCustomTab(BLUESKY_SIGNUP_URL))
+                LoginEvent.OpenSignup -> openSignup()
                 // No browser handled the VIEW intent — surface a recoverable error
                 // instead of letting ActivityNotFoundException crash the app.
                 LoginEvent.CustomTabLaunchFailed ->
                     setState { copy(isLoading = false, errorMessage = LoginError.BrowserUnavailable) }
+            }
+        }
+
+        /**
+         * Start sign-up as an OAuth flow: PAR against bsky.social with OIDC
+         * `prompt=create`, so Bluesky shows account creation instead of sign-in and
+         * the normal redirect brings the user back already signed in, through the
+         * same `OAuthRedirectBroker` -> `completeLogin` path as sign-in.
+         */
+        private fun openSignup() {
+            // Same re-tap guard as submitLogin: one PAR at a time.
+            if (uiState.value.isLoading) return
+            setState { copy(isLoading = true, errorMessage = null) }
+            viewModelScope.launch {
+                authRepository
+                    .beginSignup()
+                    .onSuccess { url ->
+                        setState { copy(isLoading = false) }
+                        // Logged for sign-up too: its redirect returns through the same
+                        // path, which logs LoginRedirectReturned, so counting only
+                        // sign-in launches would skew the funnel's return rate.
+                        analytics.log(LoginRedirectLaunched)
+                        sendEffect(LoginEffect.LaunchCustomTab(url))
+                    }.onFailure { failure ->
+                        // No handle exists yet for sign-up. HandleNotFound can't come
+                        // from beginSignup (it resolves no handle), so the empty
+                        // handle never reaches the UI.
+                        val kind = failure.classifyLoginFailure()
+                        val error = kind.toLoginError(handle = "")
+                        logLoginFailure(stage = LoginStage.Begin, kind = kind, error = error, cause = failure)
+                        setState { copy(isLoading = false, errorMessage = error) }
+                    }
             }
         }
 
@@ -303,8 +328,7 @@ class LoginViewModel
                     .onSuccess { url ->
                         setState { copy(isLoading = false) }
                         // Funnel: the OAuth authorization URL is going to the Custom
-                        // Tab. Only the sign-in path emits this — OpenSignup opens a
-                        // generic page and is not part of the auth funnel.
+                        // Tab. Sign-up (openSignup) logs it too.
                         analytics.log(LoginRedirectLaunched)
                         sendEffect(LoginEffect.LaunchCustomTab(url))
                     }.onFailure { failure ->

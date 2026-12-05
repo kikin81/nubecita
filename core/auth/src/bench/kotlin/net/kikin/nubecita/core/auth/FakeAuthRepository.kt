@@ -28,6 +28,8 @@ internal class FakeAuthRepository
             return Result.success(Unit)
         }
 
+        override suspend fun beginSignup(): Result<String> = Result.success("https://bench.invalid/oauth/authorize?bench=true&signup=true")
+
         override suspend fun signOut(): Result<Unit> {
             sessionStateProvider.setSignedIn(false)
             return Result.success(Unit)
