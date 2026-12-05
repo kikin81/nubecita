@@ -16,12 +16,17 @@ import io.github.kikin81.atproto.app.bsky.actor.ProfileViewDetailed
  * [displayName] is unwrapped to `null` when the wire field is absent
  * or blank — callers can treat null as "no name" without a second
  * `isBlank()` check.
+ *
+ * [followsCount] is `null` when the response omits it: "not known", never 0.
+ * [viewerFollowingUri] is the viewer's follow record of this actor, if any.
  */
 data class ActorProfile(
     val did: String,
     val handle: String,
     val displayName: String?,
     val avatarUrl: String?,
+    val followsCount: Long? = null,
+    val viewerFollowingUri: String? = null,
 )
 
 /**
@@ -35,4 +40,6 @@ internal fun ProfileViewDetailed.toActorProfile(): ActorProfile =
         handle = handle.raw,
         displayName = displayName?.takeUnless { it.isBlank() },
         avatarUrl = avatar?.raw,
+        followsCount = followsCount,
+        viewerFollowingUri = viewer?.following?.raw,
     )
