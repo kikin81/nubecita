@@ -2,6 +2,7 @@ package net.kikin.nubecita.buildlogic
 
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.variant.AndroidComponentsExtension
+import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.specs.AndSpec
@@ -137,14 +138,46 @@ internal val CANONICAL_SCREENSHOT_TASKS =
  * pulling it into the aggregate would surface that drift.
  */
 internal fun Project.registerScreenshotAliasTasks() {
+    val inShard = isInScreenshotShard(path, providers.gradleProperty(SCREENSHOT_SHARD_PROPERTY).orNull)
     tasks.register("validateScreenshots") {
         group = "verification"
         description = "Validate Compose screenshot baselines for this module's canonical debug variant."
-        dependsOn(tasks.matching { it.name in CANONICAL_SCREENSHOT_TASKS && it.name.startsWith("test") })
+        if (inShard) {
+            dependsOn(tasks.matching { it.name in CANONICAL_SCREENSHOT_TASKS && it.name.startsWith("test") })
+        }
     }
     tasks.register("updateScreenshots") {
         group = "verification"
         description = "Regenerate Compose screenshot baselines for this module's canonical debug variant."
         dependsOn(tasks.matching { it.name in CANONICAL_SCREENSHOT_TASKS && it.name.startsWith("update") })
     }
+}
+
+/**
+ * `-PscreenshotShard=<i>/<n>` (1-based) limits `validateScreenshots` to the
+ * modules in shard `i` of `n`, so CI can render the suites in parallel jobs.
+ * Without the property every module validates, as before. `updateScreenshots`
+ * is never sharded.
+ */
+internal const val SCREENSHOT_SHARD_PROPERTY = "screenshotShard"
+
+/**
+ * Whether the module at [projectPath] belongs to [shardSpec] (`"<i>/<n>"`, or
+ * null for "every module"). Modules are assigned by a hash of their path, so a
+ * new module lands in a shard with no list to maintain, and the assignment is
+ * stable from run to run. A malformed spec fails the build rather than quietly
+ * validating nothing.
+ */
+internal fun isInScreenshotShard(
+    projectPath: String,
+    shardSpec: String?,
+): Boolean {
+    if (shardSpec.isNullOrBlank()) return true
+    val parts = shardSpec.split("/")
+    val index = parts.getOrNull(0)?.trim()?.toIntOrNull()
+    val count = parts.getOrNull(1)?.trim()?.toIntOrNull()
+    if (parts.size != 2 || index == null || count == null || count < 1 || index !in 1..count) {
+        throw GradleException("-P$SCREENSHOT_SHARD_PROPERTY must be <index>/<count> with 1 <= index <= count, was '$shardSpec'.")
+    }
+    return Math.floorMod(projectPath.hashCode(), count) == index - 1
 }
