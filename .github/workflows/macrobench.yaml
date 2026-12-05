@@ -173,7 +173,14 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :app:generateBenchReleaseBaselineProfile
+          # On failure, keep what the journey saw: the whole logcat (the buffer is
+          # raised first so a 12-minute journey doesn't rotate the early steps
+          # out; BaselineJourney logs every step attempt) and a screenshot of
+          # the screen the app was left on. Uploaded with the benchmark output.
+          script: |
+            adb logcat -G 16M
+            adb logcat -c
+            ./gradlew :app:generateBenchReleaseBaselineProfile || { mkdir -p benchmark/build/diagnostics; adb logcat -d -v time > benchmark/build/diagnostics/logcat.txt; adb exec-out screencap -p > benchmark/build/diagnostics/screen.png; adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml benchmark/build/diagnostics/ui.xml; exit 1; }
 
       - name: Run Macrobench
         uses: reactivecircus/android-emulator-runner@v2
@@ -340,5 +347,6 @@ jobs:
           path: |
             benchmark/build/outputs/connected_android_test_additional_output/
             benchmark/build/reports/
+            benchmark/build/diagnostics/
           if-no-files-found: ignore
           retention-days: 14
