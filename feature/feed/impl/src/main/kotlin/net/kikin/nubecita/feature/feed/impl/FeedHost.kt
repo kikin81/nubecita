@@ -319,6 +319,8 @@ internal fun FeedHost(
                                 onRetry = { hostViewModel.handleEvent(FeedHostEvent.Retry) },
                                 onManageFeedsClick = { onNavigateTo(Feeds) },
                                 onOpenListsSheet = { showPinnedListsSheet = true },
+                                pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                                highlightedIndex = pagerState.currentPage,
                             )
                         }
                         Spacer(

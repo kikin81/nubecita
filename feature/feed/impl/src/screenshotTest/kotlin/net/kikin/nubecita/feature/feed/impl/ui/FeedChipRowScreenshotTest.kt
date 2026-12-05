@@ -238,3 +238,63 @@ private fun FeedChipRowReadyNarrowScreenshot() {
         )
     }
 }
+
+/**
+ * Pager-driven selection caught mid-swipe from Following to Discover: the pill
+ * spans halfway between the two chips, and Discover (the pager's current page)
+ * already carries the selected label.
+ */
+@PreviewTest
+@Preview(name = "pager-mid-swipe", showBackground = true)
+@Composable
+private fun FeedChipRowPagerMidSwipeScreenshot() {
+    val chips =
+        persistentListOf(
+            PinnedFeedUi("1", "following-uri", FeedKind.Following, "Following", null),
+            PinnedFeedUi("2", "generator-discover-uri", FeedKind.Generator, "Discover", null),
+            PinnedFeedUi("3", "generator-art-uri", FeedKind.Generator, "Art", null),
+        )
+    NubecitaCanvasPreviewTheme {
+        FeedChipRow(
+            feedChips = chips,
+            pinnedLists = persistentListOf(),
+            selectedFeedUri = "following-uri",
+            status = FeedHostStatus.Ready,
+            onSelectFeed = {},
+            onSelectList = {},
+            onRetry = {},
+            onManageFeedsClick = {},
+            onOpenListsSheet = {},
+            pagerPosition = { 0.5f },
+            highlightedIndex = 1,
+        )
+    }
+}
+
+/** Pager-driven selection at rest on Following: the pill covers exactly that chip. */
+@PreviewTest
+@Preview(name = "pager-settled", showBackground = true)
+@Composable
+private fun FeedChipRowPagerSettledScreenshot() {
+    val chips =
+        persistentListOf(
+            PinnedFeedUi("1", "following-uri", FeedKind.Following, "Following", null),
+            PinnedFeedUi("2", "generator-discover-uri", FeedKind.Generator, "Discover", null),
+            PinnedFeedUi("3", "generator-art-uri", FeedKind.Generator, "Art", null),
+        )
+    NubecitaCanvasPreviewTheme {
+        FeedChipRow(
+            feedChips = chips,
+            pinnedLists = persistentListOf(),
+            selectedFeedUri = "following-uri",
+            status = FeedHostStatus.Ready,
+            onSelectFeed = {},
+            onSelectList = {},
+            onRetry = {},
+            onManageFeedsClick = {},
+            onOpenListsSheet = {},
+            pagerPosition = { 0f },
+            highlightedIndex = 0,
+        )
+    }
+}

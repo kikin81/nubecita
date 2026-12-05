@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +84,23 @@ internal fun FeedChipRow(
     // a switch would jump to the new feed's saved offset before animating. Default
     // is a local state for previews/tests.
     chipListState: LazyListState = rememberLazyListState(),
+    // The feed pager's position (`currentPage + currentPageOffsetFraction`), read
+    // in the draw phase only. When set, a pill drawn behind the chips slides
+    // between them as the pager moves, so a swipe moves the selection with the
+    // finger; chip i is pager page i (see [chipIndicatorSpan]). [highlightedIndex]
+    // is the pager's current page and decides which chip's label and border read
+    // as selected, flipping at the swipe's midpoint. Null keeps the chips' own
+    // selected container, for hosts without a pager.
+    pagerPosition: (() -> Float)? = null,
+    highlightedIndex: Int = -1,
 ) {
+    val followsPager = pagerPosition != null
+    val chipColors =
+        if (followsPager) {
+            FilterChipDefaults.filterChipColors(selectedContainerColor = Color.Transparent)
+        } else {
+            FilterChipDefaults.filterChipColors()
+        }
     if (status == FeedHostStatus.Loading) {
         LazyRow(
             modifier = modifier.fillMaxWidth(),
@@ -136,15 +153,32 @@ internal fun FeedChipRow(
         val wheelPxPerTick = ViewConfiguration.get(LocalContext.current).scaledVerticalScrollFactor
         LazyRow(
             state = chipListState,
-            modifier = modifier.fillMaxWidth().verticalWheelScrollsSideways(chipListState, wheelPxPerTick),
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .verticalWheelScrollsSideways(chipListState, wheelPxPerTick)
+                    .then(
+                        if (pagerPosition != null) {
+                            Modifier.slidingChipIndicator(
+                                listState = chipListState,
+                                position = pagerPosition,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = FilterChipDefaults.shape,
+                                chipHeight = FilterChipDefaults.Height,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items(feedChips, key = { it.uri }) { feed ->
-                val isSelected = feed.uri == selectedFeedUri
+            itemsIndexed(feedChips, key = { _, feed -> feed.uri }) { index, feed ->
+                val isSelected = if (followsPager) index == highlightedIndex else feed.uri == selectedFeedUri
                 FilterChip(
                     selected = isSelected,
+                    colors = chipColors,
                     onClick = { onSelectFeed(feed.uri) },
                     label = { Text(feed.displayName) },
                     leadingIcon = {
@@ -188,7 +222,9 @@ internal fun FeedChipRow(
                             "Pinned lists. Tap to expand list picker."
                         }
                     FilterChip(
-                        selected = isListSelected,
+                        // The active list is the pager's last page, right after the feed chips.
+                        selected = if (followsPager) highlightedIndex == feedChips.size else isListSelected,
+                        colors = chipColors,
                         onClick = onOpenListsSheet,
                         label = { Text(listsLabel) },
                         trailingIcon = {
