@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.suggestions.InterestTags
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
 import net.kikin.nubecita.feature.onboarding.impl.R
@@ -51,18 +52,23 @@ internal fun NewAccountWelcomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val resources = LocalResources.current
+    val resources by rememberUpdatedState(LocalResources.current)
     val currentOnClose by rememberUpdatedState(onClose)
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 NewAccountWelcomeEffect.Close -> currentOnClose()
-                is NewAccountWelcomeEffect.ShowFollowPartialFailure ->
-                    snackbarHostState.showSnackbar(
-                        resources.getQuantityString(R.plurals.new_account_follow_partial_failure, effect.failed, effect.failed),
-                    )
-                NewAccountWelcomeEffect.ShowError ->
-                    snackbarHostState.showSnackbar(resources.getString(R.string.new_account_error))
+                // Shown in a child coroutine: showSnackbar suspends until dismissed,
+                // and a Close arriving meanwhile must not wait behind it.
+                is NewAccountWelcomeEffect.ShowFollowPartialFailure -> {
+                    val message =
+                        resources.getQuantityString(R.plurals.new_account_follow_partial_failure, effect.failed, effect.failed)
+                    launch { snackbarHostState.showSnackbar(message) }
+                }
+                NewAccountWelcomeEffect.ShowError -> {
+                    val message = resources.getString(R.string.new_account_error)
+                    launch { snackbarHostState.showSnackbar(message) }
+                }
             }
         }
     }
@@ -96,9 +102,10 @@ internal fun NewAccountWelcomeContent(
                     .consumeWindowInsets(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
+            val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
             AnimatedContent(
                 targetState = state.step,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
                 label = "welcomeStep",
                 modifier = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth(),
             ) { step ->
