@@ -4,15 +4,22 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.feeds.PinnedFeedsResult
 import net.kikin.nubecita.core.preferences.UserPreferencesRepository
+import net.kikin.nubecita.core.profile.ActorProfileRepository
+import net.kikin.nubecita.core.profile.CurrentAccountRepository
+import net.kikin.nubecita.core.profile.NubecitaAccount
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
 import timber.log.Timber
@@ -30,15 +37,34 @@ import javax.inject.Inject
  * active feed and persist the choice so it survives relaunch.
  * [FeedHostEvent.Retry] triggers a new refresh.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FeedHostViewModel
     @Inject
     constructor(
         private val pinnedFeedsRepository: PinnedFeedsRepository,
         private val userPreferencesRepository: UserPreferencesRepository,
+        private val currentAccountRepository: CurrentAccountRepository,
+        private val actorProfileRepository: ActorProfileRepository,
     ) : MviViewModel<FeedHostState, FeedHostEvent, FeedHostEffect>(FeedHostState()) {
+        /** The persisted selection, read once before the first pinned-feed emission. */
+        private var persistedUri: String? = null
+
+        /** The latest pinned feeds, so a fallback change can re-resolve the selection. */
+        private var latestFeeds: List<PinnedFeedUi>? = null
+
+        /** True once the user taps a feed this session; their choice then always wins. */
+        private var userSelected = false
+
+        /**
+         * True while the account follows nobody, or only @nubecita.app: its
+         * Following timeline is empty or nearly so, so the host opens Discover.
+         */
+        private var discoverFallback = false
+
         init {
             observeAndRefresh()
+            observeDiscoverFallback()
         }
 
         override fun handleEvent(event: FeedHostEvent) {
@@ -61,7 +87,7 @@ class FeedHostViewModel
                 // collector so the first emission can validate against it. A
                 // DataStore IOException here is non-fatal — we simply skip
                 // restoring the selection (Following is the implicit default).
-                val persisted =
+                persistedUri =
                     runCatching {
                         userPreferencesRepository.lastSelectedFeedUri.first()
                     }.getOrNull()
@@ -77,7 +103,7 @@ class FeedHostViewModel
 
                 pinnedFeedsRepository
                     .observePinnedFeeds()
-                    .onEach { result -> applyResult(result, persisted) }
+                    .onEach { result -> applyResult(result) }
                     .catch { throwable ->
                         // observePinnedFeeds() should never throw (Room errors
                         // surface as terminal DB errors — extremely rare). Guard
@@ -97,17 +123,9 @@ class FeedHostViewModel
             }
         }
 
-        private fun applyResult(
-            result: PinnedFeedsResult,
-            persistedUri: String?,
-        ) {
-            // For the first emission (selectedFeedUri is null), validate the
-            // persisted URI against the live pinned set. For subsequent emissions
-            // (user already made a selection), validate the current state so a
-            // refresh that removes a no-longer-pinned feed gracefully falls back.
-            val toValidate = uiState.value.selectedFeedUri ?: persistedUri
-            val validated =
-                pinnedFeedsRepository.validateSelectedFeedUri(toValidate, result.feeds)
+        private fun applyResult(result: PinnedFeedsResult) {
+            latestFeeds = result.feeds
+            val validated = resolveSelection(result.feeds)
             val lists = result.feeds.filter { it.kind == FeedKind.List }
             val chips = result.feeds.filter { it.kind != FeedKind.List }
             setState {
@@ -127,6 +145,52 @@ class FeedHostViewModel
             // state, not a failure. ShowError fires only when refresh() returns Result.failure.
         }
 
+        /**
+         * Watches the account's follow count. Exactly one follow costs one
+         * profile read of @nubecita.app to tell "follows only Nubecita" apart;
+         * a failed read counts as a real follow, so the fallback stays off.
+         */
+        private fun observeDiscoverFallback() {
+            viewModelScope.launch {
+                currentAccountRepository.account
+                    .map { it?.followsCount }
+                    .distinctUntilChanged()
+                    .mapLatest { count ->
+                        when (count) {
+                            0L -> true
+                            1L ->
+                                actorProfileRepository
+                                    .fetchProfile(NubecitaAccount.DID)
+                                    .getOrNull()
+                                    ?.viewerFollowingUri != null
+                            else -> false
+                        }
+                    }.distinctUntilChanged()
+                    .collect { active ->
+                        discoverFallback = active
+                        val feeds = latestFeeds ?: return@collect
+                        setState { copy(selectedFeedUri = resolveSelection(feeds)) }
+                    }
+            }
+        }
+
+        /**
+         * The feed to show: the user's tap this session, else Discover (or the
+         * first pinned feed) while the fallback is on, else the persisted
+         * choice. Validated so a feed that is no longer pinned falls back.
+         */
+        private fun resolveSelection(feeds: List<PinnedFeedUi>): String {
+            val candidate =
+                when {
+                    userSelected -> uiState.value.selectedFeedUri
+                    discoverFallback ->
+                        feeds.firstOrNull { it.uri == PinnedFeedsRepository.DISCOVER_FEED_URI }?.uri
+                            ?: feeds.firstOrNull { it.kind != FeedKind.List }?.uri
+                    else -> persistedUri
+                }
+            return pinnedFeedsRepository.validateSelectedFeedUri(candidate, feeds)
+        }
+
         private fun applyUnexpectedFailure() {
             setState {
                 copy(
@@ -143,6 +207,7 @@ class FeedHostViewModel
             if (uri == uiState.value.selectedFeedUri) return
             val isValid = (uiState.value.feedChips + uiState.value.pinnedLists).any { it.uri == uri }
             if (!isValid) return
+            userSelected = true
             setState { copy(selectedFeedUri = uri) }
             viewModelScope.launch {
                 userPreferencesRepository.setLastSelectedFeedUri(uri)
