@@ -16,6 +16,8 @@ internal class BenchCurrentAccountRepository
     constructor() : CurrentAccountRepository {
         override val account: StateFlow<CurrentAccount?> = MutableStateFlow(BENCH_ACCOUNT).asStateFlow()
 
+        override suspend fun refresh() = Unit
+
         companion object {
             val BENCH_ACCOUNT =
                 CurrentAccount(
@@ -23,6 +25,8 @@ internal class BenchCurrentAccountRepository
                     handle = "bench.nubecita.app",
                     displayName = "Nubecita Bench",
                     avatarUrl = null,
+                    // Follows people, so bench runs never get new-account onboarding.
+                    followsCount = 42,
                 )
         }
     }
