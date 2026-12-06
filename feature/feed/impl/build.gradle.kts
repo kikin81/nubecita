@@ -49,6 +49,7 @@ dependencies {
     implementation(project(":core:post-translation-ui"))
     implementation(project(":core:posting"))
     implementation(project(":core:preferences"))
+    implementation(project(":core:profile"))
     implementation(project(":core:video"))
     implementation(project(":core:video-feed"))
     implementation(project(":data:models"))
