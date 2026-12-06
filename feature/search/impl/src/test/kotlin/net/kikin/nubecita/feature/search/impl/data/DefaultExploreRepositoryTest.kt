@@ -23,6 +23,8 @@ import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.moderation.ModerationPrefs
+import net.kikin.nubecita.core.suggestions.DefaultSuggestionsRepository
 import net.kikin.nubecita.feature.search.impl.DiscoverSectionStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -710,6 +712,14 @@ class DefaultExploreRepositoryTest {
             DefaultExploreRepository(
                 xrpcClientProvider = provider,
                 sessionStateProvider = sessions,
+                suggestionsRepository =
+                    DefaultSuggestionsRepository(
+                        xrpcClientProvider = provider,
+                        sessionStateProvider = sessions,
+                        contentLanguages = { emptyList() },
+                        moderationPrefs = { ModerationPrefs.DEFAULT },
+                        dispatcher = Dispatchers.Unconfined,
+                    ),
                 dispatcher = Dispatchers.Unconfined,
                 scope = CoroutineScope(Dispatchers.Unconfined),
             )

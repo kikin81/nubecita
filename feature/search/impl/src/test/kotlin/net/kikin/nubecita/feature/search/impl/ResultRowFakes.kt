@@ -65,6 +65,8 @@ internal class FakePinnedFeedsRepository(
         pinned: List<PinnedFeedUi>,
     ): String = uri ?: PinnedFeedsRepository.FOLLOWING_FEED_URI
 
+    override suspend fun seedDefaultFeedsIfEmpty(): Result<Unit> = Result.success(Unit)
+
     override suspend fun pinFeed(uri: String): Result<Unit> {
         pinCallUris += uri
         return pinResult

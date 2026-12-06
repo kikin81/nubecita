@@ -7,14 +7,21 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
+import net.kikin.nubecita.core.feeds.PinnedFeedsRepository.Companion.DISCOVER_FEED_URI
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository.Companion.FOLLOWING_FEED_URI
 import net.kikin.nubecita.core.feeds.PinnedFeedsResult
 import net.kikin.nubecita.core.preferences.UserPreferencesRepository
+import net.kikin.nubecita.core.profile.ActorProfile
+import net.kikin.nubecita.core.profile.ActorProfileRepository
+import net.kikin.nubecita.core.profile.CurrentAccount
+import net.kikin.nubecita.core.profile.CurrentAccountRepository
+import net.kikin.nubecita.core.profile.NubecitaAccount
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
@@ -58,6 +65,14 @@ internal class FeedHostViewModelTest {
             displayName = "Discover",
             avatarUrl = null,
         )
+    private val bskyDiscover =
+        PinnedFeedUi(
+            id = "bsky-discover",
+            uri = DISCOVER_FEED_URI,
+            kind = FeedKind.Generator,
+            displayName = "Discover",
+            avatarUrl = null,
+        )
     private val friendsList =
         PinnedFeedUi(
             id = "friends",
@@ -79,6 +94,8 @@ internal class FeedHostViewModelTest {
         usedFallback: Boolean = false,
         persisted: String? = null,
         refreshResult: Result<Unit> = Result.success(Unit),
+        account: MutableStateFlow<CurrentAccount?> = MutableStateFlow(null),
+        nubecitaProfile: Result<ActorProfile> = Result.failure(IOException("not stubbed")),
     ): Triple<FeedHostViewModel, PinnedFeedsRepository, UserPreferencesRepository> {
         val pinnedRepo = mockk<PinnedFeedsRepository>()
         every { pinnedRepo.observePinnedFeeds() } returns
@@ -91,7 +108,11 @@ internal class FeedHostViewModelTest {
         }
         val prefs = mockk<UserPreferencesRepository>(relaxed = true)
         every { prefs.lastSelectedFeedUri } returns flowOf(persisted)
-        val vm = FeedHostViewModel(pinnedRepo, prefs)
+        val accounts = mockk<CurrentAccountRepository>()
+        every { accounts.account } returns account
+        val profiles = mockk<ActorProfileRepository>()
+        coEvery { profiles.fetchProfile(NubecitaAccount.DID) } returns nubecitaProfile
+        val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, profiles)
         return Triple(vm, pinnedRepo, prefs)
     }
 
@@ -176,7 +197,9 @@ internal class FeedHostViewModelTest {
             every { pinnedRepo.validateSelectedFeedUri(any(), any()) } returns FOLLOWING_FEED_URI
             val prefs = mockk<UserPreferencesRepository>(relaxed = true)
             every { prefs.lastSelectedFeedUri } returns flowOf(null)
-            val vm = FeedHostViewModel(pinnedRepo, prefs)
+            val accounts = mockk<CurrentAccountRepository>()
+            every { accounts.account } returns MutableStateFlow(null)
+            val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, mockk<ActorProfileRepository>())
             advanceUntilIdle()
             assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
 
@@ -298,5 +321,100 @@ internal class FeedHostViewModelTest {
             coVerify(atLeast = 2) { pinnedRepo.refresh() }
             // Selection is preserved.
             assertEquals(art.uri, vm.uiState.value.selectedFeedUri)
+        }
+
+    private fun accountFollowing(count: Long?) = MutableStateFlow<CurrentAccount?>(CurrentAccount("did:plc:me", "me.test", "Me", null, followsCount = count))
+
+    private fun nubecita(followUri: String?) = Result.success(ActorProfile(NubecitaAccount.DID, NubecitaAccount.HANDLE, null, null, viewerFollowingUri = followUri))
+
+    @Test
+    fun `zero follows opens Discover ignoring persisted selection`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) = buildVm(listOf(following, art, bskyDiscover), persisted = art.uri, account = accountFollowing(0))
+            advanceUntilIdle()
+
+            assertEquals(DISCOVER_FEED_URI, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `follows only nubecita opens Discover`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) =
+                buildVm(
+                    listOf(following, bskyDiscover),
+                    account = accountFollowing(1),
+                    nubecitaProfile = nubecita("at://did:plc:me/app.bsky.graph.follow/1"),
+                )
+            advanceUntilIdle()
+
+            assertEquals(DISCOVER_FEED_URI, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `one non-nubecita follow uses persisted selection`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) =
+                buildVm(listOf(following, art, bskyDiscover), persisted = art.uri, account = accountFollowing(1), nubecitaProfile = nubecita(null))
+            advanceUntilIdle()
+
+            assertEquals(art.uri, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `nubecita lookup failure with one follow uses persisted selection`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) = buildVm(listOf(following, art, bskyDiscover), persisted = art.uri, account = accountFollowing(1))
+            advanceUntilIdle()
+
+            assertEquals(art.uri, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `null followsCount uses persisted selection`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) = buildVm(listOf(following, art, bskyDiscover), persisted = art.uri, account = accountFollowing(null))
+            advanceUntilIdle()
+
+            assertEquals(art.uri, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `discover not pinned falls back to first pinned feed`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) = buildVm(listOf(following, art), persisted = art.uri, account = accountFollowing(0))
+            advanceUntilIdle()
+
+            assertEquals(FOLLOWING_FEED_URI, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `count rising restores persisted selection`() =
+        runTest(mainDispatcher.dispatcher) {
+            val account = accountFollowing(0)
+            val (vm, _, _) = buildVm(listOf(following, art, bskyDiscover), persisted = art.uri, account = account)
+            advanceUntilIdle()
+            assertEquals(DISCOVER_FEED_URI, vm.uiState.value.selectedFeedUri)
+
+            account.value = account.value?.copy(followsCount = 5)
+            advanceUntilIdle()
+
+            assertEquals(art.uri, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `user tap during fallback is kept and persisted`() =
+        runTest(mainDispatcher.dispatcher) {
+            val account = accountFollowing(0)
+            val (vm, _, prefs) = buildVm(listOf(following, art, bskyDiscover), account = account)
+            advanceUntilIdle()
+
+            vm.handleEvent(FeedHostEvent.SelectFeed(art.uri))
+            advanceUntilIdle()
+            account.value = account.value?.copy(followsCount = 5)
+            advanceUntilIdle()
+
+            assertEquals(art.uri, vm.uiState.value.selectedFeedUri)
+            coVerify { prefs.setLastSelectedFeedUri(art.uri) }
+            coVerify(exactly = 0) { prefs.setLastSelectedFeedUri(DISCOVER_FEED_URI) }
         }
 }

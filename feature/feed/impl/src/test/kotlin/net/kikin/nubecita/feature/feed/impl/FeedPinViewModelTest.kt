@@ -282,6 +282,8 @@ private class FakePinnedFeedsRepositoryForPin(
         pinned: List<PinnedFeedUi>,
     ): String = uri ?: PinnedFeedsRepository.FOLLOWING_FEED_URI
 
+    override suspend fun seedDefaultFeedsIfEmpty(): Result<Unit> = Result.success(Unit)
+
     override suspend fun pinFeed(uri: String): Result<Unit> {
         if (pinDelayMs > 0) delay(pinDelayMs)
         pinCalls++

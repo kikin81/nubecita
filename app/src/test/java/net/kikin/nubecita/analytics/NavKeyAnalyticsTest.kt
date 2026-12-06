@@ -27,6 +27,7 @@ import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.feature.moderation.api.ReportSubject
 import net.kikin.nubecita.feature.moderation.api.SafetyAndReporting
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
+import net.kikin.nubecita.feature.onboarding.api.NewAccountWelcome
 import net.kikin.nubecita.feature.onboarding.api.Onboarding
 import net.kikin.nubecita.feature.paywall.api.PaywallRoute
 import net.kikin.nubecita.feature.paywall.api.PaywallSuccessRoute
@@ -132,6 +133,7 @@ class NavKeyAnalyticsTest {
             PaywallSuccessRoute to null, // celebration (nubecita-ykpc)
             Report(subject = ReportSubject.Account(did = "did:plc:x")) to null, // dialog
             Block(did = "did:plc:x", handle = "alice.bsky.social") to null, // dialog
+            NewAccountWelcome to null, // own onboarding_welcome_* events
         )
 
     @Test

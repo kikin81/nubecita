@@ -15,6 +15,31 @@ import org.junit.jupiter.api.Test
  */
 class AnalyticsModelTest {
     @Test
+    fun `onboarding welcome events carry their counts and step`() {
+        val completed = OnboardingWelcomeCompleted(interestsCount = 3, followedCount = 5, pinnedCount = 1, followedNubecita = true)
+        assertEquals("onboarding_welcome_completed", completed.name)
+        assertEquals(
+            mapOf(
+                "interests_count" to LongVal(3),
+                "followed_count" to LongVal(5),
+                "pinned_count" to LongVal(1),
+                "followed_nubecita" to BoolVal(true),
+            ),
+            completed.params,
+        )
+        AnalyticsValidator.requireValid(completed)
+
+        val skipped = OnboardingWelcomeSkipped(OnboardingStep.Follow)
+        assertEquals("onboarding_welcome_skipped", skipped.name)
+        assertEquals(mapOf("step" to Str("follow")), skipped.params)
+        AnalyticsValidator.requireValid(skipped)
+        assertEquals(listOf("welcome", "interests", "follow", "feeds"), OnboardingStep.entries.map { it.wire })
+
+        AnalyticsValidator.requireValid(OnboardingWelcomeShown)
+        assertEquals("onboarding_welcome_shown", OnboardingWelcomeShown.name)
+    }
+
+    @Test
     fun `login maps to recommended event with oauth method`() {
         val event = Login()
         assertEquals("login", event.name)
