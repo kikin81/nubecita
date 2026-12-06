@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -128,21 +129,85 @@ internal class FeedHostViewModelTest {
         }
 
     @Test
-    fun `load fallback reaches ErrorFallback but does not emit ShowError`() =
+    fun `nothing pinned reaches Ready with the default chips and no ShowError`() =
         runTest(mainDispatcher.dispatcher) {
-            // usedFallback=true is the normal new-install / empty-cache state, not an error.
-            // ShowError must NOT fire; only a failed refresh() triggers that toast.
+            // usedFallback=true with a successful refresh is an account with nothing
+            // pinned (every new account), not an error: no Retry chip, no toast.
             val (vm, _, _) =
                 buildVm(feeds = listOf(following, discover), usedFallback = true)
             advanceUntilIdle()
 
-            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+            assertTrue(vm.uiState.value.status is FeedHostStatus.Ready)
             assertEquals(listOf(following, discover), vm.uiState.value.feedChips)
 
             vm.effects.test {
                 expectNoEvents()
                 cancelAndConsumeRemainingEvents()
             }
+        }
+
+    @Test
+    fun `fallback after a failed refresh reaches ErrorFallback and emits ShowError`() =
+        runTest(mainDispatcher.dispatcher) {
+            // The defaults are on screen because the pinned feeds couldn't be read.
+            val (vm, _, _) =
+                buildVm(
+                    feeds = listOf(following, discover),
+                    usedFallback = true,
+                    refreshResult = Result.failure(IOException("network error")),
+                )
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+            vm.effects.test {
+                assertTrue(awaitItem() is FeedHostEffect.ShowError)
+                cancelAndConsumeRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a Retry that succeeds clears ErrorFallback`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, pinnedRepo, _) =
+                buildVm(
+                    feeds = listOf(following, discover),
+                    usedFallback = true,
+                    refreshResult = Result.failure(IOException("network error")),
+                )
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+
+            coEvery { pinnedRepo.refresh() } returns Result.success(Unit)
+            vm.handleEvent(FeedHostEvent.Retry)
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.status is FeedHostStatus.Ready)
+        }
+
+    @Test
+    fun `a collector failure stays ErrorFallback after a successful Retry`() =
+        runTest(mainDispatcher.dispatcher) {
+            val pinnedRepo = mockk<PinnedFeedsRepository>()
+            every { pinnedRepo.observePinnedFeeds() } returns
+                flow {
+                    emit(PinnedFeedsResult(feeds = listOf(following, discover).toImmutableList(), usedFallback = true))
+                    throw IllegalStateException("room closed")
+                }
+            coEvery { pinnedRepo.refresh() } returns Result.success(Unit)
+            every { pinnedRepo.validateSelectedFeedUri(any(), any()) } returns FOLLOWING_FEED_URI
+            val prefs = mockk<UserPreferencesRepository>(relaxed = true)
+            every { prefs.lastSelectedFeedUri } returns flowOf(null)
+            val accounts = mockk<CurrentAccountRepository>()
+            every { accounts.account } returns MutableStateFlow(null)
+            val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, mockk<ActorProfileRepository>())
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
+
+            vm.handleEvent(FeedHostEvent.Retry)
+            advanceUntilIdle()
+
+            // The cache observer is dead; a good refresh can't show anything new.
+            assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
         }
 
     @Test
