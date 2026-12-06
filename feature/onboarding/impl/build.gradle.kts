@@ -32,6 +32,7 @@ dependencies {
     testImplementation(libs.turbine)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(project(":core:auth"))
     androidTestImplementation(project(":core:testing-android"))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.core)
