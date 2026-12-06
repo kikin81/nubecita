@@ -123,6 +123,7 @@ internal class InterestsRepositoryTest {
                 object : XrpcClientProvider {
                     override suspend fun authenticated(): XrpcClient = client
                 },
+                kotlinx.coroutines.Dispatchers.Unconfined,
             )
         return engine to repo
     }

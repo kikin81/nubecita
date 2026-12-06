@@ -9,9 +9,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerDidOrNull
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.feedmapping.toModerationLabels
 import net.kikin.nubecita.core.moderation.ContentModerator
@@ -55,7 +55,7 @@ class DefaultSuggestionsRepository
                         val languages = contentLanguages.current()
                         if (languages.isNotEmpty()) put("Accept-Language", languages.joinToString(","))
                     }
-                val viewerDid = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
+                val viewerDid = sessionStateProvider.viewerDidOrNull
                 val prefs = moderationPrefs.current()
                 client
                     .query(

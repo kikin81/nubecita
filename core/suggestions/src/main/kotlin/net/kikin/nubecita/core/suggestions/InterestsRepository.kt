@@ -7,7 +7,10 @@ import io.github.kikin81.atproto.app.bsky.actor.InterestsPref
 import io.github.kikin81.atproto.app.bsky.actor.PutPreferencesRequest
 import io.github.kikin81.atproto.app.bsky.actor.PutPreferencesRequestPreferencesUnion
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -25,10 +28,15 @@ internal class DefaultInterestsRepository
     @Inject
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
+        @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : InterestsRepository {
         override suspend fun saveInterests(tags: List<String>): Result<Unit> {
             if (tags.isEmpty()) return Result.success(Unit)
-            return try {
+            return withContext(dispatcher) { save(tags) }
+        }
+
+        private suspend fun save(tags: List<String>): Result<Unit> =
+            try {
                 val service = ActorService(xrpcClientProvider.authenticated())
                 val current = service.getPreferences(GetPreferencesRequest()).preferences
                 service.putPreferences(PutPreferencesRequest(mergeInterests(current, tags)))
@@ -39,7 +47,6 @@ internal class DefaultInterestsRepository
                 Timber.tag(TAG).w(t, "saveInterests failed: %s", t.javaClass.name)
                 Result.failure(t)
             }
-        }
 
         private companion object {
             const val TAG = "InterestsRepo"
