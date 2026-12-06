@@ -70,7 +70,16 @@ public class FakePinnedFeedsRepository
 
         override suspend fun seedDefaultFeedsIfEmpty(): Result<Unit> = Result.success(Unit)
 
-        override suspend fun pinFeed(uri: String): Result<Unit> = Result.success(Unit)
+        override suspend fun pinFeed(uri: String): Result<Unit> {
+            feeds.update { list ->
+                if (list.any { it.uri == uri }) {
+                    list
+                } else {
+                    (list + PinnedFeedUi(id = uri, uri = uri, kind = FeedKind.Generator, displayName = uri.benchFeedName(), avatarUrl = null)).toImmutableList()
+                }
+            }
+            return Result.success(Unit)
+        }
 
         override suspend fun unpinFeed(uri: String): Result<Unit> {
             feeds.update { list -> list.filterNot { it.uri == uri }.toImmutableList() }
@@ -87,3 +96,6 @@ public class FakePinnedFeedsRepository
             return Result.success(Unit)
         }
     }
+
+/** A readable chip label from a bench feed uri's record key: `cat-pics` → `Cat pics`. */
+private fun String.benchFeedName(): String = substringAfterLast('/').replace('-', ' ').replaceFirstChar { it.uppercase() }
