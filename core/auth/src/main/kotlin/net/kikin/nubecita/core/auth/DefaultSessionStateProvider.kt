@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
+import timber.log.Timber
 import java.io.IOException
 import java.net.URI
 import java.security.GeneralSecurityException
@@ -107,7 +108,7 @@ internal class DefaultSessionStateProvider
                                 // window where refresh() sees a stale generation
                                 // and clobbers a clear we already published.
                                 observerGeneration.incrementAndGet()
-                                _state.value = result.toSessionState()
+                                publish(result, source = "observer")
                             }
                     }
             }
@@ -138,7 +139,7 @@ internal class DefaultSessionStateProvider
             // the SignedIn we read just before it — reinstating exactly the zombie
             // session this class exists to prevent.
             if (observerGeneration.get() == generationAtReadStart) {
-                _state.value = result.toSessionState()
+                publish(result, source = "refresh")
             }
 
             if (result !is SessionLoadResult.ReadError) {
@@ -147,6 +148,43 @@ internal class DefaultSessionStateProvider
                 startObserving()
             }
         }
+
+        /**
+         * Publish [result] and log the transition. Debug builds only log (Timber
+         * has no release tree for this tag); the DID is redacted and the handle is
+         * never logged, only whether it is present.
+         */
+        private fun publish(
+            result: SessionLoadResult,
+            source: String,
+        ) {
+            val next = result.toSessionState()
+            val previous = _state.value
+            _state.value = next
+            if (result is SessionLoadResult.Loaded && next is SessionState.Loading) {
+                // A stored session without identity keeps the app on Loading (the
+                // splash, or wherever it already is) until a save adds it. Sign-up's
+                // hydration save is that save; when it doesn't land, this is the
+                // last line before the app sits here indefinitely.
+                Timber.tag(TAG).w(
+                    "%s: stored session has no identity yet (did=%s, handle present=%s, pds present=%s) -> Loading",
+                    source,
+                    result.session.did?.redactDid(),
+                    result.session.handle != null,
+                    result.session.pdsUrl != null,
+                )
+            }
+            if (previous != next) {
+                Timber.tag(TAG).d("%s: session state %s -> %s", source, previous.describe(), next.describe())
+            }
+        }
+
+        private fun SessionState.describe(): String =
+            when (this) {
+                SessionState.Loading -> "Loading"
+                SessionState.SignedOut -> "SignedOut"
+                is SessionState.SignedIn -> "SignedIn(did=${did.redactDid()})"
+            }
 
         private fun SessionLoadResult.toSessionState(): SessionState =
             when (this) {
@@ -190,6 +228,8 @@ internal class DefaultSessionStateProvider
         }
 
         private companion object {
+            const val TAG = "SessionState"
+
             /** ~5s total: covers post-boot Keystore latency without holding the splash hostage. */
             val RETRY_DELAYS_MILLIS = longArrayOf(500, 1_500, 3_000)
         }

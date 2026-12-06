@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import timber.log.Timber
 import java.io.IOException
 import java.security.GeneralSecurityException
 import javax.inject.Inject
@@ -84,7 +85,29 @@ internal class EncryptedOAuthSessionStore
             }
 
         override suspend fun save(session: OAuthSession) {
-            dataStore.updateData { session }
+            dataStore.updateData { current ->
+                // DataStore writes only when the new value != the stored one, so
+                // an OAuthSession equality that ignores a field silently drops a
+                // save changing only that field. That is how sign-up's hydrated
+                // identity was lost; log every save so it cannot recur unnoticed.
+                // Debug builds only; the DID is redacted and no token is logged.
+                if (current != null && current == session && current.differsBeyondEquality(session)) {
+                    Timber.tag(TAG).w(
+                        "save skipped: OAuthSession equality ignores changed fields (did=%s) — DataStore will not write it",
+                        session.did?.redactDid(),
+                    )
+                } else {
+                    Timber.tag(TAG).d(
+                        "save: %s did=%s handle present=%s pds present=%s refreshInDoubt=%s",
+                        if (current == session) "unchanged" else "write",
+                        session.did?.redactDid(),
+                        session.handle != null,
+                        session.pdsUrl != null,
+                        session.refreshInDoubt,
+                    )
+                }
+                session
+            }
         }
 
         override suspend fun clear() {
@@ -122,3 +145,20 @@ internal class EncryptedOAuthSessionStore
             }
         }
     }
+
+private const val TAG = "SessionStore"
+
+/**
+ * True when [other] differs from this session in a field that matters to
+ * persistence, even though `==` says they are equal. Compares the fields this
+ * library re-saves without new tokens: identity, refresh-in-doubt, the nonces
+ * and the clock offset.
+ */
+private fun OAuthSession.differsBeyondEquality(other: OAuthSession): Boolean =
+    did != other.did ||
+        handle != other.handle ||
+        pdsUrl != other.pdsUrl ||
+        refreshInDoubt != other.refreshInDoubt ||
+        authServerNonce != other.authServerNonce ||
+        pdsNonce != other.pdsNonce ||
+        clockOffsetSeconds != other.clockOffsetSeconds

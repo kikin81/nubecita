@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.login.impl
 
 import io.github.kikin81.atproto.oauth.OAuthDiscoveryException
+import io.github.kikin81.atproto.oauth.OAuthSignupNotSupportedException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -408,21 +409,97 @@ internal class LoginViewModelTest {
         }
 
     @Test
-    fun `OpenSignup emits LaunchCustomTab(bsky_app_signup) without mutating state`() =
+    fun `OpenSignup successful delegates to beginSignup and emits LaunchCustomTab with the returned URL`() =
         runTest(mainDispatcher.dispatcher) {
-            val vm = newViewModel()
+            val authorizeUrl = "https://bsky.social/oauth/authorize?client_id=test&request_uri=urn:test"
+            val vm =
+                newViewModel(
+                    authRepository = FakeAuthRepository(beginSignupResult = Result.success(authorizeUrl)),
+                )
             vm.handleEvent(LoginEvent.HandleChanged("alice.bsky.social"))
-            val before = vm.uiState.value
 
             vm.handleEvent(LoginEvent.OpenSignup)
             advanceUntilIdle()
 
             val effect = vm.effects.first()
             assertTrue(effect is LoginEffect.LaunchCustomTab)
-            assertEquals("https://bsky.app/", (effect as LoginEffect.LaunchCustomTab).url)
+            assertEquals(authorizeUrl, (effect as LoginEffect.LaunchCustomTab).url)
 
-            // state is untouched: same handle, not loading, no error.
-            assertEquals(before, vm.uiState.value)
+            val state = vm.uiState.value
+            assertEquals(false, state.isLoading)
+            assertNull(state.errorMessage)
+            // The typed handle is preserved across the signup flow — only isLoading / errorMessage move.
+            assertEquals("alice.bsky.social", state.handle)
+        }
+
+    @Test
+    fun `OpenSignup success logs login_redirect_launched like sign-in`() =
+        runTest(mainDispatcher.dispatcher) {
+            val analytics = RecordingAnalyticsClient()
+            val vm = newViewModel(authRepository = FakeAuthRepository(), analytics = analytics)
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+
+            assertEquals(listOf(LoginRedirectLaunched), analytics.events)
+        }
+
+    @Test
+    fun `OpenSignup ignores a second tap while the first is in flight`() =
+        runTest(mainDispatcher.dispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            val auth = FakeAuthRepository(beginSignupGate = gate)
+            val vm = newViewModel(authRepository = auth)
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isLoading)
+            vm.handleEvent(LoginEvent.OpenSignup)
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, auth.beginSignupInvocations)
+            assertFalse(vm.uiState.value.isLoading)
+        }
+
+    @Test
+    fun `OpenSignup IOException maps to LoginError_Network`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm =
+                newViewModel(
+                    authRepository = FakeAuthRepository(beginSignupResult = Result.failure(IOException("offline"))),
+                )
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+
+            assertEquals(LoginError.Network, vm.uiState.value.errorMessage)
+            assertEquals(false, vm.uiState.value.isLoading)
+
+            val effect = withTimeoutOrNull(timeMillis = 50) { vm.effects.first() }
+            assertNull(effect)
+        }
+
+    @Test
+    fun `OpenSignup OAuthSignupNotSupportedException maps to LoginError_Generic`() =
+        runTest(mainDispatcher.dispatcher) {
+            val notSupported =
+                OAuthSignupNotSupportedException(
+                    authServerUrl = "https://example.com",
+                    advertisedPromptValues = listOf("login"),
+                )
+            val vm =
+                newViewModel(
+                    authRepository = FakeAuthRepository(beginSignupResult = Result.failure(notSupported)),
+                )
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+
+            val errorMessage = vm.uiState.value.errorMessage
+            assertEquals(LoginError.Generic, errorMessage)
+            // No library text round-trips through the typed sum.
+            assertFalse(errorMessage.toString().contains("example.com"))
         }
 
     @Test
@@ -932,7 +1009,11 @@ internal class FakeAuthRepository(
     // observe in-flight state (loading, double-submit guard) deterministically.
     private val beginLoginGate: CompletableDeferred<Unit>? = null,
     private val completeLoginGate: CompletableDeferred<Unit>? = null,
+    private val beginSignupResult: Result<String> = Result.success("https://bsky.social/oauth/authorize?default"),
+    private val beginSignupGate: CompletableDeferred<Unit>? = null,
 ) : AuthRepository {
+    var beginSignupInvocations: Int = 0
+        private set
     var beginLoginInvocations: Int = 0
         private set
     var completeLoginInvocations: Int = 0
@@ -951,6 +1032,12 @@ internal class FakeAuthRepository(
         completeLoginInvocations++
         completeLoginGate?.await()
         return completeLoginResult
+    }
+
+    override suspend fun beginSignup(): Result<String> {
+        beginSignupInvocations++
+        beginSignupGate?.await()
+        return beginSignupResult
     }
 
     override suspend fun signOut(): Result<Unit> = Result.success(Unit)
