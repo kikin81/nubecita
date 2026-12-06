@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- New-account welcome (nubecita-5yt0). Interest names mirror Bluesky's app. -->
+    <string name="new_account_welcome_title">Welcome to Bluesky, %1$s</string>
+    <string name="new_account_welcome_body">Let’s set up your home feed. It takes about a minute.</string>
+    <string name="new_account_follow_nubecita">Follow @nubecita.app</string>
+    <string name="new_account_following_nubecita">Following @nubecita.app</string>
+    <string name="new_account_nubecita_supporting">News and tips about this app</string>
+    <string name="new_account_next">Next</string>
+    <string name="new_account_skip">Skip</string>
+    <string name="new_account_done">Done</string>
+    <string name="new_account_interests_title">What are you into?</string>
+    <string name="new_account_interests_body">Pick a few topics to find people and feeds you’ll like.</string>
+    <string name="new_account_follow_title">Follow some people</string>
+    <string name="new_account_follow_body">Suggested for you. Uncheck anyone you’d rather not follow.</string>
+    <string name="new_account_follow_continue">Continue</string>
+    <string name="new_account_follow_empty">No suggestions right now. You can find people in Search later.</string>
+    <string name="new_account_feeds_title">Pin some feeds</string>
+    <string name="new_account_feeds_body">Pinned feeds appear as tabs above your timeline.</string>
+    <string name="new_account_feeds_empty">No feed suggestions right now.</string>
+    <string name="new_account_feed_pin">Pin</string>
+    <string name="new_account_feed_pinned">Pinned</string>
+    <string name="new_account_error">Something went wrong. Try again.</string>
+    <plurals name="new_account_follow_selected">
+        <item quantity="one">Follow %1$d account</item>
+        <item quantity="other">Follow %1$d accounts</item>
+    </plurals>
+    <plurals name="new_account_follow_partial_failure">
+        <item quantity="one">Couldn’t follow %1$d account</item>
+        <item quantity="other">Couldn’t follow %1$d accounts</item>
+    </plurals>
+    <string name="new_account_interest_animals">Animals</string>
+    <string name="new_account_interest_art">Art</string>
+    <string name="new_account_interest_books">Books</string>
+    <string name="new_account_interest_comedy">Comedy</string>
+    <string name="new_account_interest_comics">Comics</string>
+    <string name="new_account_interest_culture">Culture</string>
+    <string name="new_account_interest_dev">Software Dev</string>
+    <string name="new_account_interest_education">Education</string>
+    <string name="new_account_interest_finance">Finance</string>
+    <string name="new_account_interest_food">Food</string>
+    <string name="new_account_interest_gaming">Video Games</string>
+    <string name="new_account_interest_journalism">Journalism</string>
+    <string name="new_account_interest_movies">Movies</string>
+    <string name="new_account_interest_music">Music</string>
+    <string name="new_account_interest_nature">Nature</string>
+    <string name="new_account_interest_news">News</string>
+    <string name="new_account_interest_pets">Pets</string>
+    <string name="new_account_interest_photography">Photography</string>
+    <string name="new_account_interest_politics">Politics</string>
+    <string name="new_account_interest_science">Science</string>
+    <string name="new_account_interest_sports">Sports</string>
+    <string name="new_account_interest_tech">Tech</string>
+    <string name="new_account_interest_tv">TV</string>
+    <string name="new_account_interest_writers">Writers</string>
+</resources>

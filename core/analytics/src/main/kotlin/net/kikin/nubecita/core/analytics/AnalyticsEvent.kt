@@ -1477,3 +1477,44 @@ data class FeedCatchUpExhausted(
             "posts_fetched" to Str(postsFetched.toString()),
         )
 }
+
+/** The new-account welcome was opened for an account that follows nobody. */
+data object OnboardingWelcomeShown : AnalyticsEvent {
+    override val name: String = "onboarding_welcome_shown"
+    override val params: Map<String, AnalyticsValue> = emptyMap()
+}
+
+/** A step of the new-account welcome. */
+enum class OnboardingStep(
+    val wire: String,
+) {
+    Welcome("welcome"),
+    Interests("interests"),
+    Follow("follow"),
+    Feeds("feeds"),
+}
+
+/** The new-account welcome was finished with Done. Counts are what actually landed. */
+data class OnboardingWelcomeCompleted(
+    val interestsCount: Int,
+    val followedCount: Int,
+    val pinnedCount: Int,
+    val followedNubecita: Boolean,
+) : AnalyticsEvent {
+    override val name: String = "onboarding_welcome_completed"
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "interests_count" to LongVal(interestsCount.toLong()),
+            "followed_count" to LongVal(followedCount.toLong()),
+            "pinned_count" to LongVal(pinnedCount.toLong()),
+            "followed_nubecita" to BoolVal(followedNubecita),
+        )
+}
+
+/** The new-account welcome was skipped from [step]. */
+data class OnboardingWelcomeSkipped(
+    val step: OnboardingStep,
+) : AnalyticsEvent {
+    override val name: String = "onboarding_welcome_skipped"
+    override val params: Map<String, AnalyticsValue> = mapOf("step" to Str(step.wire))
+}

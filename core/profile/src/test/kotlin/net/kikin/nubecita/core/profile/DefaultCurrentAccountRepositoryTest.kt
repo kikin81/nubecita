@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.auth.SessionState
@@ -130,6 +131,112 @@ internal class DefaultCurrentAccountRepositoryTest {
 
             assertNull(repo.account.value)
         }
+
+    @Test
+    fun `seed has null followsCount`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } coAnswers { CompletableDeferred<Result<ActorProfile>>().await() }
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+
+            val repo = repository()
+
+            assertNull(repo.account.value?.followsCount)
+        }
+
+    @Test
+    fun `retries until followsCount arrives`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returnsMany
+                listOf(
+                    Result.failure(IOException("not indexed")),
+                    Result.failure(IOException("not indexed")),
+                    Result.success(profile(followsCount = 0)),
+                )
+            val repo = repository()
+
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            advanceTimeBy(10_001)
+
+            assertEquals(0L, repo.account.value?.followsCount)
+            coVerify(exactly = 3) { actorProfileRepository.fetchProfile(did) }
+        }
+
+    @Test
+    fun `stops retrying once a refresh has loaded followsCount`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returnsMany
+                listOf(
+                    Result.failure(IOException("not indexed")),
+                    Result.success(profile(followsCount = 0)),
+                )
+            val repo = repository()
+
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            advanceTimeBy(1_000)
+            repo.refresh()
+            advanceTimeBy(60_000)
+
+            assertEquals(0L, repo.account.value?.followsCount)
+            coVerify(exactly = 2) { actorProfileRepository.fetchProfile(did) }
+        }
+
+    @Test
+    fun `success without followsCount is treated as not loaded and retried`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returns Result.success(profile(followsCount = null))
+            val repo = repository()
+
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            advanceTimeBy(60_000)
+
+            assertNull(repo.account.value?.followsCount)
+            assertEquals("Alice", repo.account.value?.displayName)
+            coVerify(exactly = 3) { actorProfileRepository.fetchProfile(did) }
+        }
+
+    @Test
+    fun `stops after three attempts`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returns Result.failure(IOException("offline"))
+            val repo = repository()
+
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            advanceTimeBy(60_000)
+
+            coVerify(exactly = 3) { actorProfileRepository.fetchProfile(did) }
+            assertNull(repo.account.value?.followsCount)
+        }
+
+    @Test
+    fun `refresh updates followsCount`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returnsMany
+                listOf(Result.success(profile(followsCount = 0)), Result.success(profile(followsCount = 5)))
+            val repo = repository()
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            runCurrent()
+
+            repo.refresh()
+
+            assertEquals(5L, repo.account.value?.followsCount)
+        }
+
+    @Test
+    fun `sign-out mid-retry cancels the retry`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returns Result.failure(IOException("offline"))
+            val repo = repository()
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            runCurrent()
+
+            session.value = SessionState.SignedOut
+            advanceTimeBy(60_000)
+
+            coVerify(exactly = 1) { actorProfileRepository.fetchProfile(did) }
+            assertNull(repo.account.value)
+        }
+
+    private fun profile(followsCount: Long?) = ActorProfile(did = did, handle = "alice.bsky.social", displayName = "Alice", avatarUrl = null, followsCount = followsCount)
 
     private fun TestScope.repository() =
         DefaultCurrentAccountRepository(

@@ -209,6 +209,16 @@ fun MainShell(modifier: Modifier = Modifier) {
         }
     }
 
+    // The one-time welcome for an account that follows nobody. The gate decides;
+    // the shell pushes, skipping when the route is already on the stack so a
+    // re-collected signal can never stack a second copy.
+    val newAccountOnboardingGate = remember(entryPoint) { entryPoint.newAccountOnboardingGate() }
+    LaunchedEffect(newAccountOnboardingGate, mainShellNavState) {
+        newAccountOnboardingGate.pushRequests.collect { route ->
+            if (route !in mainShellNavState.backStack) mainShellNavState.add(route)
+        }
+    }
+
     // Hot SharedFlow that fires `Unit` on bottom-nav tab RE-TAP. Each
     // active tab's screen interprets the re-tap differently (Feed →
     // scroll to top, Search → focus + IME, Profile → scroll to top —

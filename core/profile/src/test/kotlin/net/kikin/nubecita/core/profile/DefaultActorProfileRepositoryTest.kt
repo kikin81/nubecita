@@ -1,6 +1,8 @@
 package net.kikin.nubecita.core.profile
 
 import io.github.kikin81.atproto.app.bsky.actor.ProfileViewDetailed
+import io.github.kikin81.atproto.app.bsky.actor.ViewerState
+import io.github.kikin81.atproto.runtime.AtUri
 import io.github.kikin81.atproto.runtime.Did
 import io.github.kikin81.atproto.runtime.Handle
 import io.github.kikin81.atproto.runtime.Uri
@@ -42,6 +44,30 @@ internal class DefaultActorProfileRepositoryTest {
         assertEquals("alice.bsky.social", projected.handle)
         assertEquals("Alice Anderson", projected.displayName)
         assertEquals("https://cdn.example/alice.jpg", projected.avatarUrl)
+    }
+
+    @Test
+    fun `toActorProfile maps followsCount and the viewer's follow`() {
+        val response =
+            ProfileViewDetailed(
+                did = Did("did:plc:alice"),
+                handle = Handle("alice.bsky.social"),
+                followsCount = 3,
+                viewer = ViewerState(following = AtUri("at://did:plc:me/app.bsky.graph.follow/1")),
+            )
+
+        val projected = response.toActorProfile()
+
+        assertEquals(3L, projected.followsCount)
+        assertEquals("at://did:plc:me/app.bsky.graph.follow/1", projected.viewerFollowingUri)
+    }
+
+    @Test
+    fun `toActorProfile keeps an absent followsCount as null, never 0`() {
+        val projected = ProfileViewDetailed(did = Did("did:plc:alice"), handle = Handle("alice.bsky.social")).toActorProfile()
+
+        assertNull(projected.followsCount)
+        assertNull(projected.viewerFollowingUri)
     }
 
     @Test
