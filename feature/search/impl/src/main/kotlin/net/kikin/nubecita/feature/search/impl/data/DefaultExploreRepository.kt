@@ -2,7 +2,6 @@ package net.kikin.nubecita.feature.search.impl.data
 
 import io.github.kikin81.atproto.app.bsky.actor.ProfileView
 import io.github.kikin81.atproto.app.bsky.feed.FeedService
-import io.github.kikin81.atproto.app.bsky.feed.GeneratorView
 import io.github.kikin81.atproto.app.bsky.feed.GetFeedRequest
 import io.github.kikin81.atproto.app.bsky.graph.StarterPackView
 import io.github.kikin81.atproto.app.bsky.unspecced.TrendView
@@ -37,6 +36,8 @@ import net.kikin.nubecita.core.common.coroutines.ApplicationScope
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
 import net.kikin.nubecita.core.feedmapping.toStarterPackUi
+import net.kikin.nubecita.core.suggestions.SuggestedFeed
+import net.kikin.nubecita.core.suggestions.SuggestionsRepository
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.feature.search.impl.DiscoverFeedUi
 import net.kikin.nubecita.feature.search.impl.DiscoverSectionStatus
@@ -52,10 +53,10 @@ import javax.inject.Singleton
  * generated service in the SDK, so — like [DefaultSearchFeedsRepository] — they are
  * called through [XrpcClient.query] with the literal NSID and hand-written
  * `@Serializable` envelopes (private, below), reusing the generated [TrendView],
- * [GeneratorView], [ProfileView] and [StarterPackView] for the items:
+ * `GeneratorView`, [ProfileView] and [StarterPackView] for the items:
  *
  *  - `app.bsky.unspecced.getTrends` (limit [TRENDS_LIMIT])
- *  - `app.bsky.unspecced.getSuggestedFeeds` (limit [FEEDS_LIMIT])
+ *  - `app.bsky.unspecced.getSuggestedFeeds` (limit [FEEDS_LIMIT]), through `:core:suggestions`
  *  - `app.bsky.unspecced.getSuggestedUsersForExplore` (limit [ACCOUNTS_LIMIT])
  *  - `app.bsky.unspecced.getSuggestedStarterPacks` (limit [STARTER_PACKS_LIMIT])
  *
@@ -80,6 +81,7 @@ internal class DefaultExploreRepository
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
         private val sessionStateProvider: SessionStateProvider,
+        private val suggestionsRepository: SuggestionsRepository,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
         @param:ApplicationScope private val scope: CoroutineScope,
     ) : ExploreRepository {
@@ -237,17 +239,9 @@ internal class DefaultExploreRepository
 
         private suspend fun loadFeeds(token: Token) {
             val result =
-                request("getSuggestedFeeds") { client ->
-                    client
-                        .query(
-                            nsid = NSID_SUGGESTED_FEEDS,
-                            params = LimitRequest(limit = FEEDS_LIMIT),
-                            paramsSerializer = LimitRequest.serializer(),
-                            responseSerializer = GetSuggestedFeedsResponse.serializer(),
-                        ).feeds
-                        .map { it.toSuggestedFeedUi() }
-                        .distinctBy { it.uri }
-                }
+                suggestionsRepository
+                    .suggestedFeeds(limit = FEEDS_LIMIT)
+                    .map { feeds -> feeds.map { it.toSuggestedFeedUi() } }
             commit(token) { current ->
                 result.fold(
                     onSuccess = { list ->
@@ -405,11 +399,10 @@ internal class DefaultExploreRepository
         private companion object {
             const val TAG = "ExploreRepo"
             const val NSID_TRENDS = "app.bsky.unspecced.getTrends"
-            const val NSID_SUGGESTED_FEEDS = "app.bsky.unspecced.getSuggestedFeeds"
             const val NSID_SUGGESTED_USERS = "app.bsky.unspecced.getSuggestedUsersForExplore"
             const val NSID_SUGGESTED_STARTER_PACKS = "app.bsky.unspecced.getSuggestedStarterPacks"
             const val TRENDS_LIMIT = 10L
-            const val FEEDS_LIMIT = 8L
+            const val FEEDS_LIMIT = 8
             const val ACCOUNTS_LIMIT = 12L
             const val STARTER_PACKS_LIMIT = 6L
             const val PREVIEW_LIMIT = 3L
@@ -438,11 +431,6 @@ private data class GetTrendsResponse(
 )
 
 @Serializable
-private data class GetSuggestedFeedsResponse(
-    val feeds: List<GeneratorView>,
-)
-
-@Serializable
 private data class GetSuggestedUsersResponse(
     val actors: List<ProfileView>,
     val recIdStr: String? = null,
@@ -464,13 +452,13 @@ private fun TrendView.toTrendUi(): TrendUi =
         isHot = status == "hot",
     )
 
-private fun GeneratorView.toSuggestedFeedUi(): SuggestedFeedUi =
+private fun SuggestedFeed.toSuggestedFeedUi(): SuggestedFeedUi =
     SuggestedFeedUi(
-        uri = uri.raw,
+        uri = uri,
         displayName = displayName,
-        creatorHandle = creator.handle.raw,
-        avatarUrl = avatar?.raw,
-        description = description?.takeIf { it.isNotBlank() },
+        creatorHandle = creatorHandle,
+        avatarUrl = avatarUrl,
+        description = description,
     )
 
 private fun ProfileView.toSuggestedAccountUi(): SuggestedAccountUi =
