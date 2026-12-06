@@ -53,6 +53,7 @@ change):
 | login_error stage | `customEvent:stage` |
 | session_read_error cause | `customEvent:cause` |
 | login_redirect kind | `customEvent:redirect_kind` |
+| login / login_error / login_redirect_* flow (sign_in/sign_up/unknown) | `customEvent:auth_flow` — **not registered yet** (needs a manual GA4 custom dimension; until then it reads `(not set)`) |
 | view_feed feed_type | `customEvent:feed_type` |
 | **interact_post action** | `customEvent:action_type` (not `action`) |
 | **interact_post / video / paywall surface, paywall source** | `customEvent:source_surface` (not `surface`) |
@@ -102,10 +103,12 @@ shouldn't?
 **Events** (`eventName`):
 | event | params | meaning |
 |---|---|---|
-| `login` | `method` (oauth) | successful sign-in |
-| `login_error` | `reason`, `stage` | failed attempt |
-| `login_redirect_launched` | — | OAuth redirect opened |
-| `login_redirect_returned` | `redirect_kind` (applink/custom_scheme) | came back from redirect |
+| `login` | `method` (oauth), `auth_flow` | successful sign-in, or a completed sign-up |
+| `sign_up` | `method` (oauth) | a new account finished sign-up (fires right after its `login`) |
+| `login_error` | `reason`, `stage`, `auth_flow` | failed attempt |
+| `login_redirect_launched` | `auth_flow` | OAuth redirect opened (sign-in or sign-up) |
+| `login_redirect_returned` | `redirect_kind` (applink/custom_scheme), `auth_flow` | came back from redirect |
+| `session_identity_missing` | `did_present`, `handle_present`, `pds_present` | a stored session stayed without DID/handle for 30 s — app stuck on Loading (also a Crashlytics non-fatal) |
 | `session_cleared` | `reason` (invalid_grant/user_sign_out/unknown), `days_since_login` | logout (spurious if invalid_grant) |
 | `session_read_error` | `cause` (io/security/serialization) | encrypted session couldn't be read |
 | `session_read_error_terminal` | `cause` | read failed after retries → sign-out |
@@ -136,7 +139,11 @@ shouldn't?
 - **Auth redirect funnel** (per-step `activeUsers`, ordered — see the funnel note above):
   `login_redirect_launched` → `login_redirect_returned` → `login`. Big drop
   `launched→returned` = users not completing the browser redirect (e.g. the
-  debug-build App Link break, or a broker misconfig).
+  debug-build App Link break, or a broker misconfig). Split by `auth_flow` once
+  the dimension is registered: a sign-up spends minutes on Bluesky's page, so
+  its return rate is lower by nature and should not be blended with sign-in's.
+  Sign-up completions = `sign_up` count. Events from builds before this change carry no
+  `auth_flow`.
 - **Spurious logouts** — the headline auth-health metric (epic nubecita-09xt):
   `session_cleared` where `reason=invalid_grant`, per active user, WoW. Any
   sustained rise is 🔴 — it means real users are being kicked out. Pair with
@@ -231,8 +238,8 @@ reports it as a logout. GA4's automatic lifecycle events are the control:
 
 ```
 dimensions: dateHour, eventName, appVersion      <-- dateHour, for ordering
-events: first_open, app_remove, login, login_error, login_redirect_launched,
-        session_cleared, session_read_error, session_read_error_terminal,
+events: first_open, app_remove, login, sign_up, login_error, login_redirect_launched,
+        session_identity_missing, session_cleared, session_read_error, session_read_error_terminal,
         auth_keyset_regenerated
 filter: deviceModel = <their device>
 range:  a month, not a week

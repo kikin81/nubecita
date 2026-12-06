@@ -41,33 +41,69 @@ class AnalyticsModelTest {
 
     @Test
     fun `login maps to recommended event with oauth method`() {
-        val event = Login()
+        val event = Login(flow = AuthFlow.SignIn)
         assertEquals("login", event.name)
-        assertEquals(mapOf("method" to Str("oauth"), "client_auth" to Str("unknown")), event.params)
+        assertEquals(mapOf("method" to Str("oauth"), "client_auth" to Str("unknown"), "auth_flow" to Str("sign_in")), event.params)
         AnalyticsValidator.requireValid(event)
     }
 
     @Test
     fun `login records how the client was registered for the new session`() {
-        assertEquals(Str("public"), Login(clientAuth = ClientAuthRegime.Public).params["client_auth"])
-        assertEquals(Str("confidential"), Login(clientAuth = ClientAuthRegime.Confidential).params["client_auth"])
+        assertEquals(Str("public"), Login(clientAuth = ClientAuthRegime.Public, flow = AuthFlow.SignIn).params["client_auth"])
+        assertEquals(Str("confidential"), Login(clientAuth = ClientAuthRegime.Confidential, flow = AuthFlow.SignIn).params["client_auth"])
+    }
+
+    @Test
+    fun `every login funnel event says whether it is a sign-in or a sign-up`() {
+        val events =
+            listOf(
+                LoginRedirectLaunched(AuthFlow.SignUp),
+                LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.SignUp),
+                Login(flow = AuthFlow.SignUp),
+                LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Begin, flow = AuthFlow.SignUp),
+            )
+        events.forEach { event ->
+            assertEquals(Str("sign_up"), event.params["auth_flow"], event.name)
+            AnalyticsValidator.requireValid(event)
+        }
+        assertEquals(listOf("sign_in", "sign_up", "unknown"), AuthFlow.entries.map { it.wire })
+    }
+
+    @Test
+    fun `sign_up maps to the recommended event with the oauth method`() {
+        val event = SignUp()
+        assertEquals("sign_up", event.name)
+        assertEquals(mapOf("method" to Str("oauth")), event.params)
+        AnalyticsValidator.requireValid(event)
+    }
+
+    @Test
+    fun `a session stuck without identity reports which parts are present, never the values`() {
+        val event = SessionIdentityMissing(didPresent = true, handlePresent = false, pdsPresent = false)
+        assertEquals("session_identity_missing", event.name)
+        assertEquals(
+            mapOf("did_present" to BoolVal(true), "handle_present" to BoolVal(false), "pds_present" to BoolVal(false)),
+            event.params,
+        )
+        AnalyticsValidator.requireValid(event)
     }
 
     @Test
     fun `a sign-in refused for device verification has its own login_error reason`() {
-        val event = LoginFailed(reason = LoginErrorReason.DeviceVerification, stage = LoginStage.Begin)
+        val event = LoginFailed(reason = LoginErrorReason.DeviceVerification, stage = LoginStage.Begin, flow = AuthFlow.SignIn)
         assertEquals(Str("device_verification"), event.params["reason"])
         AnalyticsValidator.requireValid(event)
     }
 
     @Test
     fun `login_error carries reason and stage but never the handle`() {
-        val event = LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Complete)
+        val event = LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Complete, flow = AuthFlow.SignIn)
         assertEquals("login_error", event.name)
         assertEquals(
             mapOf(
                 "reason" to Str("network"),
                 "stage" to Str("complete"),
+                "auth_flow" to Str("sign_in"),
             ),
             event.params,
         )

@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.auth
 
+import io.github.kikin81.atproto.oauth.OAuthSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,6 +47,17 @@ internal class DefaultSessionStateProvider
          * single-writer invariant to be re-derived by every future reader.
          */
         private val observerGeneration = AtomicLong(0)
+
+        /**
+         * Reports a stored session that stays without identity past
+         * [IDENTITY_MISSING_TIMEOUT_MILLIS]. Started by the first incomplete
+         * publish and cancelled by any complete one (signed in or out), so one
+         * stuck stretch reports once however many incomplete writes it sees.
+         */
+        private var identityWatchdog: Job? = null
+
+        /** The newest incomplete session, read when the watchdog fires. */
+        @Volatile private var latestIncomplete: OAuthSession? = null
 
         init {
             scope.launch { startObserving() }
@@ -173,10 +185,30 @@ internal class DefaultSessionStateProvider
                     result.session.handle != null,
                     result.session.pdsUrl != null,
                 )
+                watchForStuckIdentity(result.session)
+            } else {
+                latestIncomplete = null
+                identityWatchdog?.cancel()
+                identityWatchdog = null
             }
             if (previous != next) {
                 Timber.tag(TAG).d("%s: session state %s -> %s", source, previous.describe(), next.describe())
             }
+        }
+
+        private fun watchForStuckIdentity(session: OAuthSession) {
+            latestIncomplete = session
+            if (identityWatchdog?.isActive == true) return
+            identityWatchdog =
+                scope.launch {
+                    delay(IDENTITY_MISSING_TIMEOUT_MILLIS)
+                    val stuck = latestIncomplete ?: return@launch
+                    telemetry.onSessionIdentityMissing(
+                        didPresent = stuck.did != null,
+                        handlePresent = stuck.handle != null,
+                        pdsPresent = stuck.pdsUrl != null,
+                    )
+                }
         }
 
         private fun SessionState.describe(): String =
@@ -232,6 +264,12 @@ internal class DefaultSessionStateProvider
 
             /** ~5s total: covers post-boot Keystore latency without holding the splash hostage. */
             val RETRY_DELAYS_MILLIS = longArrayOf(500, 1_500, 3_000)
+
+            /**
+             * Sign-up's identity lookup waits under 2 s between its four attempts,
+             * so a session still without identity after this is stuck, not slow.
+             */
+            const val IDENTITY_MISSING_TIMEOUT_MILLIS = 30_000L
         }
     }
 

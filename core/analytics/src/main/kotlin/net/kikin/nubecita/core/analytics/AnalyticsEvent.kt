@@ -31,7 +31,22 @@ enum class LoginMethod(
 }
 
 /**
- * GA4-recommended `login` event. Fired on OAuth completion (`LoginViewModel`).
+ * Which flow a login event belongs to: the "Sign in" path or the "Create
+ * account" path (OAuth `prompt=create`). `unknown` means the app could not
+ * tell — a redirect that arrived with no flow on record, such as one opened
+ * after the sign-in screen was gone.
+ */
+enum class AuthFlow(
+    val wire: String,
+) {
+    SignIn("sign_in"),
+    SignUp("sign_up"),
+    Unknown("unknown"),
+}
+
+/**
+ * GA4-recommended `login` event. Fired on OAuth completion (`LoginViewModel`),
+ * for a new account as well as an existing one; [flow] tells them apart.
  */
 data class Login(
     val method: LoginMethod = LoginMethod.OAuth,
@@ -41,13 +56,26 @@ data class Login(
      * `confidential` mean it went through the token-mediating backend.
      */
     val clientAuth: ClientAuthRegime = ClientAuthRegime.Unknown,
+    val flow: AuthFlow,
 ) : AnalyticsEvent {
     override val name: String = "login"
     override val params: Map<String, AnalyticsValue> =
         mapOf(
             "method" to Str(method.wire),
             "client_auth" to Str(clientAuth.wire),
+            "auth_flow" to Str(flow.wire),
         )
+}
+
+/**
+ * GA4-recommended `sign_up` event. Fired once, right after [Login], when the
+ * session that just completed came from the "Create account" path.
+ */
+data class SignUp(
+    val method: LoginMethod = LoginMethod.OAuth,
+) : AnalyticsEvent {
+    override val name: String = "sign_up"
+    override val params: Map<String, AnalyticsValue> = mapOf("method" to Str(method.wire))
 }
 
 /** Why a login attempt failed. Bucketed — never carries the handle. */
@@ -99,12 +127,14 @@ enum class LoginStage(
 data class LoginFailed(
     val reason: LoginErrorReason,
     val stage: LoginStage,
+    val flow: AuthFlow,
 ) : AnalyticsEvent {
     override val name: String = "login_error"
     override val params: Map<String, AnalyticsValue> =
         mapOf(
             "reason" to Str(reason.wire),
             "stage" to Str(stage.wire),
+            "auth_flow" to Str(flow.wire),
         )
 }
 
@@ -120,16 +150,17 @@ enum class OAuthRedirectKind(
 }
 
 /**
- * Fired when the OAuth authorization URL is handed to the Custom Tab from the
- * sign-in path (`LoginViewModel.submitLogin`) — NOT the "create account" link,
- * which opens a generic page. Together with [LoginRedirectReturned] this makes
+ * Fired when the OAuth authorization URL is handed to the Custom Tab, from the
+ * sign-in path or the "Create account" path ([flow]). Together with [LoginRedirectReturned] this makes
  * the begin → launched → returned → success/error funnel measurable, so the
  * silent drop between launching the browser and a redirect coming back (the
  * App Link / custom-scheme return failing) is finally visible.
  */
-data object LoginRedirectLaunched : AnalyticsEvent {
+data class LoginRedirectLaunched(
+    val flow: AuthFlow,
+) : AnalyticsEvent {
     override val name: String = "login_redirect_launched"
-    override val params: Map<String, AnalyticsValue> = emptyMap()
+    override val params: Map<String, AnalyticsValue> = mapOf("auth_flow" to Str(flow.wire))
 }
 
 /**
@@ -140,9 +171,34 @@ data object LoginRedirectLaunched : AnalyticsEvent {
  */
 data class LoginRedirectReturned(
     val redirect: OAuthRedirectKind,
+    val flow: AuthFlow,
 ) : AnalyticsEvent {
     override val name: String = "login_redirect_returned"
-    override val params: Map<String, AnalyticsValue> = mapOf("redirect_kind" to Str(redirect.wire))
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "redirect_kind" to Str(redirect.wire),
+            "auth_flow" to Str(flow.wire),
+        )
+}
+
+/**
+ * Fired when a stored session has stayed without its account identity (DID or
+ * handle) for long enough that it is stuck rather than still loading — the
+ * signed-in-but-unusable state a half-saved sign-up can leave. Carries only
+ * which parts are present, never the values.
+ */
+data class SessionIdentityMissing(
+    val didPresent: Boolean,
+    val handlePresent: Boolean,
+    val pdsPresent: Boolean,
+) : AnalyticsEvent {
+    override val name: String = "session_identity_missing"
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "did_present" to BoolVal(didPresent),
+            "handle_present" to BoolVal(handlePresent),
+            "pds_present" to BoolVal(pdsPresent),
+        )
 }
 
 /**

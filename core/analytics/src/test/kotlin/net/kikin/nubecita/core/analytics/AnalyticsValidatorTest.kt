@@ -9,7 +9,7 @@ class AnalyticsValidatorTest {
     fun `all v1 events pass validation`() {
         val events =
             listOf(
-                Login(),
+                Login(flow = AuthFlow.SignIn),
                 ViewFeed(FeedType.Following),
                 ViewFeed(FeedType.Video),
                 InteractPost(PostAction.Like, PostSurface.Feed),
