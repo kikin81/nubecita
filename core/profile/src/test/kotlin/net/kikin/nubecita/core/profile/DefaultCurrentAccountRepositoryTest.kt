@@ -162,6 +162,25 @@ internal class DefaultCurrentAccountRepositoryTest {
         }
 
     @Test
+    fun `stops retrying once a refresh has loaded followsCount`() =
+        runTest {
+            coEvery { actorProfileRepository.fetchProfile(did) } returnsMany
+                listOf(
+                    Result.failure(IOException("not indexed")),
+                    Result.success(profile(followsCount = 0)),
+                )
+            val repo = repository()
+
+            session.value = SessionState.SignedIn(handle = "alice.bsky.social", did = did)
+            advanceTimeBy(1_000)
+            repo.refresh()
+            advanceTimeBy(60_000)
+
+            assertEquals(0L, repo.account.value?.followsCount)
+            coVerify(exactly = 2) { actorProfileRepository.fetchProfile(did) }
+        }
+
+    @Test
     fun `success without followsCount is treated as not loaded and retried`() =
         runTest {
             coEvery { actorProfileRepository.fetchProfile(did) } returns Result.success(profile(followsCount = null))

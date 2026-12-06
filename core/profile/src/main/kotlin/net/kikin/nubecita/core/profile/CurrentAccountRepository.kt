@@ -79,9 +79,11 @@ internal class DefaultCurrentAccountRepository
                             return@collectLatest
                         }
                         _account.value = seed(signedIn.did, signedIn.handle)
-                        for (attempt in 0..RETRY_DELAYS_MS.size) {
-                            if (attempt > 0) delay(RETRY_DELAYS_MS[attempt - 1])
-                            if (fetchInto(signedIn.did)) break
+                        if (fetchInto(signedIn.did)) return@collectLatest
+                        for (wait in RETRY_DELAYS_MS) {
+                            delay(wait)
+                            // A refresh() during the wait may already have loaded the count.
+                            if (_account.value?.followsCount != null || fetchInto(signedIn.did)) break
                         }
                     }
             }
