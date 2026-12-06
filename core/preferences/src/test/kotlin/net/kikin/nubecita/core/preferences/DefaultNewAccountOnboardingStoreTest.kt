@@ -17,7 +17,7 @@ import java.io.IOException
 
 internal class DefaultNewAccountOnboardingStoreTest {
     @TempDir
-    var tempDir: File = File("")
+    lateinit var tempDir: File
 
     @Test
     fun `unknown DID is not done`() =
