@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.login.impl
 
 import android.os.Build
+import androidx.lifecycle.SavedStateHandle
 import io.github.kikin81.atproto.oauth.OAuthDiscoveryException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -187,6 +188,7 @@ private fun newViewModel(
     decider: NotificationsPromptDecider,
 ): LoginViewModel =
     LoginViewModel(
+        savedStateHandle = SavedStateHandle(),
         authRepository = authRepository,
         sessionLifetime = FakeSessionLifetimeProvider(),
         notificationsPromptDecider = decider,

@@ -9,6 +9,7 @@ import net.kikin.nubecita.core.analytics.RefreshErrorDetail
 import net.kikin.nubecita.core.analytics.SessionClearReason
 import net.kikin.nubecita.core.analytics.SessionClearTelemetryLost
 import net.kikin.nubecita.core.analytics.SessionCleared
+import net.kikin.nubecita.core.analytics.SessionIdentityMissing
 import net.kikin.nubecita.core.analytics.SessionReadError
 import net.kikin.nubecita.core.analytics.SessionReadErrorCause
 import net.kikin.nubecita.core.analytics.SessionReadErrorTerminal
@@ -63,6 +64,14 @@ internal class AuthKeysetRegeneratedException(
 internal class SessionClearTelemetryLostException(
     reason: SessionClearReason,
 ) : RuntimeException("OAuth session cleared — telemetry lost before it was recorded (reason: ${reason.wire})")
+
+/**
+ * Non-fatal for a stored session that stayed without its DID or handle long
+ * enough to be stuck rather than loading: the app sits on its splash (or
+ * wherever it was) with no way forward. The message is static; which parts
+ * are present rides on custom keys, never their values.
+ */
+internal class SessionIdentityMissingException : RuntimeException("Stored OAuth session has no identity — app stuck on Loading")
 
 /**
  * Session-loss telemetry (epic nubecita-09xt): every persisted-session wipe and
@@ -200,6 +209,22 @@ internal class SessionTelemetry
                 analytics.log(SessionReadErrorTerminal(cause = bucketReadErrorCause(cause)))
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "terminal session-read-error telemetry failed")
+            }
+        }
+
+        fun onSessionIdentityMissing(
+            didPresent: Boolean,
+            handlePresent: Boolean,
+            pdsPresent: Boolean,
+        ) {
+            try {
+                crashReporter.setCustomKey("session_identity_did_present", didPresent.toString())
+                crashReporter.setCustomKey("session_identity_handle_present", handlePresent.toString())
+                crashReporter.setCustomKey("session_identity_pds_present", pdsPresent.toString())
+                crashReporter.recordException(SessionIdentityMissingException())
+                analytics.log(SessionIdentityMissing(didPresent = didPresent, handlePresent = handlePresent, pdsPresent = pdsPresent))
+            } catch (e: Exception) {
+                Timber.tag(TAG).w(e, "session-identity-missing telemetry failed")
             }
         }
 

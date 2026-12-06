@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.login.impl
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.kikin81.atproto.oauth.OAuthDiscoveryException
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.actors.PublicActorSearch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
+import net.kikin.nubecita.core.analytics.AuthFlow
 import net.kikin.nubecita.core.analytics.ClientAuthRegime
 import net.kikin.nubecita.core.analytics.Login
 import net.kikin.nubecita.core.analytics.LoginErrorReason
@@ -28,6 +30,7 @@ import net.kikin.nubecita.core.analytics.LoginRedirectLaunched
 import net.kikin.nubecita.core.analytics.LoginRedirectReturned
 import net.kikin.nubecita.core.analytics.LoginStage
 import net.kikin.nubecita.core.analytics.OAuthRedirectKind
+import net.kikin.nubecita.core.analytics.SignUp
 import net.kikin.nubecita.core.auth.AuthRepository
 import net.kikin.nubecita.core.auth.DeviceVerificationRequiredException
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
@@ -47,6 +50,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class LoginViewModel
     @Inject
     constructor(
+        private val savedStateHandle: SavedStateHandle,
         private val authRepository: AuthRepository,
         private val sessionLifetime: SessionLifetimeProvider,
         private val publicActorSearch: PublicActorSearch,
@@ -93,10 +97,14 @@ class LoginViewModel
             viewModelScope.launch {
                 broker.redirects.collect { redirectUri ->
                     val redirectKind = redirectKindOf(redirectUri)
+                    // Which path launched the browser. Read once and forgotten here,
+                    // so a later redirect with no launch behind it reads as unknown.
+                    val flow = pendingFlow()
+                    savedStateHandle.remove<String>(KEY_PENDING_FLOW)
                     // Funnel: the browser handed a redirect back to the app. Pairs
                     // with LoginRedirectLaunched to expose the silent drop between
                     // launching the auth page and a callback actually returning.
-                    analytics.log(LoginRedirectReturned(redirectKind))
+                    analytics.log(LoginRedirectReturned(redirectKind, flow))
                     // Show progress during the token exchange: once the Custom Tab
                     // closes the login form is interactive again, so a spinner here
                     // both signals work-in-flight and (with the submitLogin guard)
@@ -112,7 +120,8 @@ class LoginViewModel
                             setState { copy(isLoading = false, errorMessage = null) }
                             // GA4 login event — fires once per successful OAuth
                             // completion (default method = OAuth).
-                            analytics.log(Login(clientAuth = clientRegistration()))
+                            analytics.log(Login(clientAuth = clientRegistration(), flow = flow))
+                            if (flow == AuthFlow.SignUp) analytics.log(SignUp())
                             sendEffect(
                                 LoginEffect.LoginSucceeded(
                                     requestPostNotificationsPermission = resolvePostNotificationsPrompt(),
@@ -124,6 +133,7 @@ class LoginViewModel
                             val error = kind.toLoginError(handle)
                             logLoginFailure(
                                 stage = LoginStage.Complete,
+                                flow = flow,
                                 kind = kind,
                                 error = error,
                                 cause = failure,
@@ -231,6 +241,7 @@ class LoginViewModel
             // Same re-tap guard as submitLogin: one PAR at a time.
             if (uiState.value.isLoading) return
             setState { copy(isLoading = true, errorMessage = null) }
+            rememberPendingFlow(AuthFlow.SignUp)
             viewModelScope.launch {
                 authRepository
                     .beginSignup()
@@ -239,7 +250,7 @@ class LoginViewModel
                         // Logged for sign-up too: its redirect returns through the same
                         // path, which logs LoginRedirectReturned, so counting only
                         // sign-in launches would skew the funnel's return rate.
-                        analytics.log(LoginRedirectLaunched)
+                        analytics.log(LoginRedirectLaunched(AuthFlow.SignUp))
                         sendEffect(LoginEffect.LaunchCustomTab(url))
                     }.onFailure { failure ->
                         // No handle exists yet for sign-up. HandleNotFound can't come
@@ -247,11 +258,24 @@ class LoginViewModel
                         // handle never reaches the UI.
                         val kind = failure.classifyLoginFailure()
                         val error = kind.toLoginError(handle = "")
-                        logLoginFailure(stage = LoginStage.Begin, kind = kind, error = error, cause = failure)
+                        logLoginFailure(stage = LoginStage.Begin, flow = AuthFlow.SignUp, kind = kind, error = error, cause = failure)
                         setState { copy(isLoading = false, errorMessage = error) }
                     }
             }
         }
+
+        /**
+         * Remembers which path is about to open the browser, in saved state: the
+         * process can die while the user is on Bluesky's page (creating an account
+         * takes a while), and the redirect then reaches a new ViewModel.
+         */
+        private fun rememberPendingFlow(flow: AuthFlow) {
+            savedStateHandle[KEY_PENDING_FLOW] = flow.wire
+        }
+
+        private fun pendingFlow(): AuthFlow =
+            savedStateHandle.get<String>(KEY_PENDING_FLOW)?.let { wire -> AuthFlow.entries.firstOrNull { it.wire == wire } }
+                ?: AuthFlow.Unknown
 
         /**
          * Best-effort decision on whether the screen should launch the
@@ -322,6 +346,7 @@ class LoginViewModel
             // Reflect the normalized identifier back into the field so the user sees what
             // we resolve against, and any HandleNotFound message names the same value.
             setState { copy(handle = handle, isLoading = true, errorMessage = null) }
+            rememberPendingFlow(AuthFlow.SignIn)
             viewModelScope.launch {
                 authRepository
                     .beginLogin(handle)
@@ -329,12 +354,12 @@ class LoginViewModel
                         setState { copy(isLoading = false) }
                         // Funnel: the OAuth authorization URL is going to the Custom
                         // Tab. Sign-up (openSignup) logs it too.
-                        analytics.log(LoginRedirectLaunched)
+                        analytics.log(LoginRedirectLaunched(AuthFlow.SignIn))
                         sendEffect(LoginEffect.LaunchCustomTab(url))
                     }.onFailure { failure ->
                         val kind = failure.classifyLoginFailure()
                         val error = kind.toLoginError(handle)
-                        logLoginFailure(stage = LoginStage.Begin, kind = kind, error = error, cause = failure)
+                        logLoginFailure(stage = LoginStage.Begin, flow = AuthFlow.SignIn, kind = kind, error = error, cause = failure)
                         setState { copy(isLoading = false, errorMessage = error) }
                     }
             }
@@ -362,18 +387,20 @@ class LoginViewModel
          */
         private fun logLoginFailure(
             stage: LoginStage,
+            flow: AuthFlow,
             kind: LoginFailureKind,
             error: LoginError,
             cause: Throwable,
             redirectKind: OAuthRedirectKind? = null,
         ) {
             val reason = kind.toAnalyticsReason()
-            analytics.log(LoginFailed(reason = reason, stage = stage))
+            analytics.log(LoginFailed(reason = reason, stage = stage, flow = flow))
             if (error is LoginError.Generic) {
                 // Keys are set immediately before the recordException they annotate
                 // (Crashlytics keys are sticky) so they can't bleed onto an unrelated
                 // later crash from the breadcrumb-only path.
                 crashReporter.setCustomKey(KEY_STAGE, stage.wire)
+                crashReporter.setCustomKey(KEY_AUTH_FLOW, flow.wire)
                 crashReporter.setCustomKey(KEY_REASON, reason.wire)
                 crashReporter.setCustomKey(KEY_EXCEPTION, cause::class.simpleName ?: "Unknown")
                 // Always overwrite — Crashlytics keys are sticky, so a stale
@@ -381,9 +408,9 @@ class LoginViewModel
                 // report (where redirectKind is null).
                 crashReporter.setCustomKey(KEY_REDIRECT_KIND, redirectKind?.wire ?: "none")
                 crashReporter.recordException(LoginFailureException(reason, cause))
-                Timber.tag(TAG).w(cause, "login failed (stage=%s, reason=%s)", stage.wire, reason.wire)
+                Timber.tag(TAG).w(cause, "login failed (stage=%s, flow=%s, reason=%s)", stage.wire, flow.wire, reason.wire)
             } else {
-                Timber.tag(TAG).w(cause, "login failed (stage=%s, error=%s)", stage.wire, error::class.simpleName)
+                Timber.tag(TAG).w(cause, "login failed (stage=%s, flow=%s, error=%s)", stage.wire, flow.wire, error::class.simpleName)
             }
         }
 
@@ -407,6 +434,10 @@ class LoginViewModel
             const val KEY_REASON = "login_reason"
             const val KEY_EXCEPTION = "login_exception"
             const val KEY_REDIRECT_KIND = "oauth_redirect_kind"
+            const val KEY_AUTH_FLOW = "auth_flow"
+
+            /** Saved-state key for the flow whose browser page is open. */
+            const val KEY_PENDING_FLOW = "pending_auth_flow"
         }
     }
 

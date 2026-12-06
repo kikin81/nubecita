@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.login.impl
 
+import androidx.lifecycle.SavedStateHandle
 import io.github.kikin81.atproto.oauth.OAuthDiscoveryException
 import io.github.kikin81.atproto.oauth.OAuthSignupNotSupportedException
 import kotlinx.coroutines.CompletableDeferred
@@ -14,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.kikin.nubecita.core.actors.PublicActorSearch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.AnalyticsEvent
+import net.kikin.nubecita.core.analytics.AuthFlow
 import net.kikin.nubecita.core.analytics.ClientAuthRegime
 import net.kikin.nubecita.core.analytics.Login
 import net.kikin.nubecita.core.analytics.LoginErrorReason
@@ -23,6 +25,7 @@ import net.kikin.nubecita.core.analytics.LoginRedirectReturned
 import net.kikin.nubecita.core.analytics.LoginStage
 import net.kikin.nubecita.core.analytics.NoOpAnalyticsClient
 import net.kikin.nubecita.core.analytics.OAuthRedirectKind
+import net.kikin.nubecita.core.analytics.SignUp
 import net.kikin.nubecita.core.auth.AuthRepository
 import net.kikin.nubecita.core.auth.DeviceVerificationRequiredException
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
@@ -433,7 +436,7 @@ internal class LoginViewModelTest {
         }
 
     @Test
-    fun `OpenSignup success logs login_redirect_launched like sign-in`() =
+    fun `OpenSignup success logs login_redirect_launched as a sign-up`() =
         runTest(mainDispatcher.dispatcher) {
             val analytics = RecordingAnalyticsClient()
             val vm = newViewModel(authRepository = FakeAuthRepository(), analytics = analytics)
@@ -441,7 +444,7 @@ internal class LoginViewModelTest {
             vm.handleEvent(LoginEvent.OpenSignup)
             advanceUntilIdle()
 
-            assertEquals(listOf(LoginRedirectLaunched), analytics.events)
+            assertEquals(listOf(LoginRedirectLaunched(AuthFlow.SignUp)), analytics.events)
         }
 
     @Test
@@ -561,7 +564,7 @@ internal class LoginViewModelTest {
             assertEquals(LoginError.DeviceNotVerified, begin.uiState.value.errorMessage)
             assertFalse(begin.uiState.value.isLoading)
             assertEquals(
-                listOf<AnalyticsEvent>(LoginFailed(LoginErrorReason.DeviceVerification, LoginStage.Begin)),
+                listOf<AnalyticsEvent>(LoginFailed(LoginErrorReason.DeviceVerification, LoginStage.Begin, AuthFlow.SignIn)),
                 analytics.events,
             )
             assertTrue(crash.recorded.isEmpty(), "An expected refusal is not a crash report")
@@ -606,15 +609,15 @@ internal class LoginViewModelTest {
             }
 
             // Never reported on: the sign-in went straight to the authorization server.
-            assertEquals(Login(clientAuth = ClientAuthRegime.Unknown), loggedFor(FakeSessionLifetimeProvider(mediated = false)))
+            assertEquals(Login(clientAuth = ClientAuthRegime.Unknown, flow = AuthFlow.Unknown), loggedFor(FakeSessionLifetimeProvider(mediated = false)))
             // Through the backend, while the client is still public.
             assertEquals(
-                Login(clientAuth = ClientAuthRegime.Public),
+                Login(clientAuth = ClientAuthRegime.Public, flow = AuthFlow.Unknown),
                 loggedFor(FakeSessionLifetimeProvider(SessionLifetime.Public, mediated = true)),
             )
             // Through the backend, as a confidential client.
             assertEquals(
-                Login(clientAuth = ClientAuthRegime.Confidential),
+                Login(clientAuth = ClientAuthRegime.Confidential, flow = AuthFlow.Unknown),
                 loggedFor(FakeSessionLifetimeProvider(SessionLifetime.Confidential, mediated = true)),
             )
         }
@@ -635,7 +638,7 @@ internal class LoginViewModelTest {
             broker.emit("https://nubecita.app/oauth-redirect/?code=abc")
             advanceUntilIdle()
 
-            assertEquals(Login(), analytics.events.last())
+            assertEquals(Login(flow = AuthFlow.Unknown), analytics.events.last())
             assertNull(vm.uiState.value.errorMessage)
         }
 
@@ -654,7 +657,7 @@ internal class LoginViewModelTest {
             // The redirect-returned funnel event precedes the success event; the
             // custom scheme (not https) tags it CustomScheme.
             assertEquals(
-                listOf(LoginRedirectReturned(OAuthRedirectKind.CustomScheme), Login()),
+                listOf(LoginRedirectReturned(OAuthRedirectKind.CustomScheme, AuthFlow.Unknown), Login(flow = AuthFlow.Unknown)),
                 analytics.events,
             )
         }
@@ -673,8 +676,8 @@ internal class LoginViewModelTest {
 
             assertEquals(
                 listOf(
-                    LoginRedirectReturned(OAuthRedirectKind.CustomScheme),
-                    LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Complete),
+                    LoginRedirectReturned(OAuthRedirectKind.CustomScheme, AuthFlow.Unknown),
+                    LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Complete, flow = AuthFlow.Unknown),
                 ),
                 analytics.events,
             )
@@ -692,7 +695,7 @@ internal class LoginViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                listOf(LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Begin)),
+                listOf(LoginFailed(reason = LoginErrorReason.Network, stage = LoginStage.Begin, flow = AuthFlow.SignIn)),
                 analytics.events,
             )
         }
@@ -719,7 +722,7 @@ internal class LoginViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                listOf(LoginFailed(reason = LoginErrorReason.OauthConfig, stage = LoginStage.Begin)),
+                listOf(LoginFailed(reason = LoginErrorReason.OauthConfig, stage = LoginStage.Begin, flow = AuthFlow.SignIn)),
                 analytics.events,
             )
             // UI stays coarse: oauth_config and unexpected both show Generic.
@@ -741,7 +744,7 @@ internal class LoginViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                listOf(LoginFailed(reason = LoginErrorReason.Unexpected, stage = LoginStage.Begin)),
+                listOf(LoginFailed(reason = LoginErrorReason.Unexpected, stage = LoginStage.Begin, flow = AuthFlow.SignIn)),
                 analytics.events,
             )
         }
@@ -857,7 +860,7 @@ internal class LoginViewModelTest {
             vm.handleEvent(LoginEvent.SubmitLogin)
             advanceUntilIdle()
 
-            assertEquals(listOf(LoginRedirectLaunched), analytics.events)
+            assertEquals(listOf(LoginRedirectLaunched(AuthFlow.SignIn)), analytics.events)
         }
 
     @Test
@@ -873,7 +876,7 @@ internal class LoginViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                listOf(LoginRedirectReturned(OAuthRedirectKind.AppLink), Login()),
+                listOf(LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.Unknown), Login(flow = AuthFlow.Unknown)),
                 analytics.events,
             )
         }
@@ -935,7 +938,114 @@ internal class LoginViewModelTest {
             gate.complete(Unit)
             advanceUntilIdle()
             // Exactly one launch event despite the double tap.
-            assertEquals(listOf(LoginRedirectLaunched), analytics.events)
+            assertEquals(listOf(LoginRedirectLaunched(AuthFlow.SignIn)), analytics.events)
+        }
+
+    @Test
+    fun `a completed sign-up logs the sign-up flow and the sign_up event`() =
+        runTest(mainDispatcher.dispatcher) {
+            val broker = FakeOAuthRedirectBroker()
+            val analytics = RecordingAnalyticsClient()
+            val vm = newViewModel(broker = broker, analytics = analytics)
+            advanceUntilIdle()
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+            broker.emit("https://nubecita.app/oauth-redirect?code=new")
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(
+                    LoginRedirectLaunched(AuthFlow.SignUp),
+                    LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.SignUp),
+                    Login(flow = AuthFlow.SignUp),
+                    SignUp(),
+                ),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `a completed sign-in logs the sign-in flow and no sign_up event`() =
+        runTest(mainDispatcher.dispatcher) {
+            val broker = FakeOAuthRedirectBroker()
+            val analytics = RecordingAnalyticsClient()
+            val vm = newViewModel(broker = broker, analytics = analytics)
+            advanceUntilIdle()
+
+            vm.handleEvent(LoginEvent.HandleChanged("alice.bsky.social"))
+            vm.handleEvent(LoginEvent.SubmitLogin)
+            advanceUntilIdle()
+            broker.emit("https://nubecita.app/oauth-redirect?code=ok")
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(
+                    LoginRedirectLaunched(AuthFlow.SignIn),
+                    LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.SignIn),
+                    Login(flow = AuthFlow.SignIn),
+                ),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `the sign-up flow survives the process dying while the browser is open`() =
+        runTest(mainDispatcher.dispatcher) {
+            val saved = SavedStateHandle()
+            newViewModel(savedStateHandle = saved).handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+
+            // A new ViewModel restored from the same saved state, as after process death.
+            val broker = FakeOAuthRedirectBroker()
+            val analytics = RecordingAnalyticsClient()
+            newViewModel(broker = broker, analytics = analytics, savedStateHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
+            advanceUntilIdle()
+            broker.emit("https://nubecita.app/oauth-redirect?code=new")
+            advanceUntilIdle()
+
+            assertEquals(LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.SignUp), analytics.events.first())
+            assertTrue(SignUp() in analytics.events)
+        }
+
+    @Test
+    fun `a failed sign-up is tagged as a sign-up in analytics and Crashlytics`() =
+        runTest(mainDispatcher.dispatcher) {
+            val analytics = RecordingAnalyticsClient()
+            val crash = RecordingCrashReporter()
+            val vm =
+                newViewModel(
+                    authRepository = FakeAuthRepository(beginSignupResult = Result.failure(IllegalStateException("boom"))),
+                    analytics = analytics,
+                    crashReporter = crash,
+                )
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(LoginFailed(reason = LoginErrorReason.Unexpected, stage = LoginStage.Begin, flow = AuthFlow.SignUp)),
+                analytics.events,
+            )
+            assertEquals("sign_up", crash.keys["auth_flow"])
+        }
+
+    @Test
+    fun `a finished flow is forgotten, so a later stray redirect is unknown`() =
+        runTest(mainDispatcher.dispatcher) {
+            val broker = FakeOAuthRedirectBroker()
+            val analytics = RecordingAnalyticsClient()
+            val vm = newViewModel(broker = broker, analytics = analytics)
+            advanceUntilIdle()
+
+            vm.handleEvent(LoginEvent.OpenSignup)
+            advanceUntilIdle()
+            broker.emit("https://nubecita.app/oauth-redirect?code=new")
+            advanceUntilIdle()
+            broker.emit("https://nubecita.app/oauth-redirect?code=again")
+            advanceUntilIdle()
+
+            assertEquals(LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.Unknown), analytics.events[analytics.events.size - 2])
         }
 }
 
@@ -948,8 +1058,10 @@ internal fun newViewModel(
     crashReporter: CrashReporter = RecordingCrashReporter(),
     publicActorSearch: PublicActorSearch = FakePublicActorSearch(),
     sessionLifetime: SessionLifetimeProvider = FakeSessionLifetimeProvider(),
+    savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ): LoginViewModel =
     LoginViewModel(
+        savedStateHandle = savedStateHandle,
         authRepository = authRepository,
         sessionLifetime = sessionLifetime,
         notificationsPromptDecider = notificationsPromptDecider,
