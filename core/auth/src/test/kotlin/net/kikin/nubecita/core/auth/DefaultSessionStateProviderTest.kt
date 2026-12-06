@@ -12,7 +12,9 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -66,6 +68,42 @@ class DefaultSessionStateProviderTest {
 
                 assertEquals(SessionState.SignedOut, awaitItem(), "a clear must route to Login immediately")
             }
+        }
+
+    @Test
+    fun `a session that stays without identity for 30 seconds is reported once`() =
+        runTest {
+            val incomplete = SessionLoadResult.Loaded(sampleSession(did = "did:plc:new", handle = null, pdsUrl = null))
+            val store = MutableStateFlow<SessionLoadResult>(incomplete)
+            provider(stream = store) { incomplete }
+            runCurrent()
+
+            advanceTimeBy(29_000)
+            verify(exactly = 0) { telemetry.onSessionIdentityMissing(any(), any(), any()) }
+
+            // A repeat emission while still stuck must not restart or double the report.
+            store.value = SessionLoadResult.Loaded(sampleSession(did = "did:plc:new", handle = null, pdsUrl = "https://pds.example"))
+            advanceTimeBy(2_000)
+            verify(exactly = 1) { telemetry.onSessionIdentityMissing(didPresent = true, handlePresent = false, pdsPresent = true) }
+
+            advanceTimeBy(60_000)
+            verify(exactly = 1) { telemetry.onSessionIdentityMissing(any(), any(), any()) }
+        }
+
+    @Test
+    fun `a session that gains its identity in time is never reported`() =
+        runTest {
+            val store = MutableStateFlow<SessionLoadResult>(SessionLoadResult.Loaded(sampleSession(handle = null)))
+            val provider = provider(stream = store) { error("unused") }
+            runCurrent()
+
+            advanceTimeBy(10_000)
+            store.value = SessionLoadResult.Loaded(sampleSession())
+            runCurrent()
+            assertTrue(provider.state.value is SessionState.SignedIn)
+
+            advanceTimeBy(60_000)
+            verify(exactly = 0) { telemetry.onSessionIdentityMissing(any(), any(), any()) }
         }
 
     @Test

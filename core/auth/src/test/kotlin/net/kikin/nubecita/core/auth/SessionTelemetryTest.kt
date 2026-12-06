@@ -14,6 +14,7 @@ import net.kikin.nubecita.core.analytics.RefreshErrorDetail
 import net.kikin.nubecita.core.analytics.SessionClearReason
 import net.kikin.nubecita.core.analytics.SessionClearTelemetryLost
 import net.kikin.nubecita.core.analytics.SessionCleared
+import net.kikin.nubecita.core.analytics.SessionIdentityMissing
 import net.kikin.nubecita.core.analytics.SessionReadError
 import net.kikin.nubecita.core.analytics.SessionReadErrorCause
 import net.kikin.nubecita.core.analytics.SessionReadErrorTerminal
@@ -372,6 +373,16 @@ class SessionTelemetryTest {
 
         verify { crashReporter.recordException(match { it is AuthKeysetRegeneratedException && it.cause === cause }) }
         verify { analytics.log(AuthKeysetRegenerated) }
+    }
+
+    @Test
+    fun `a session stuck without identity records a grouped non-fatal and the event`() {
+        telemetry().onSessionIdentityMissing(didPresent = true, handlePresent = false, pdsPresent = false)
+
+        verify { crashReporter.setCustomKey("session_identity_did_present", "true") }
+        verify { crashReporter.setCustomKey("session_identity_handle_present", "false") }
+        verify { crashReporter.recordException(match { it is SessionIdentityMissingException }) }
+        verify { analytics.log(SessionIdentityMissing(didPresent = true, handlePresent = false, pdsPresent = false)) }
     }
 
     private fun markerWithStack(

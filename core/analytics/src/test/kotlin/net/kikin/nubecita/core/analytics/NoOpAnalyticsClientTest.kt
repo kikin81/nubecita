@@ -9,7 +9,7 @@ class NoOpAnalyticsClientTest {
     @Test
     fun `log swallows every event without throwing`() {
         assertDoesNotThrow {
-            client.log(Login())
+            client.log(Login(flow = AuthFlow.SignIn))
             client.log(InteractPost(PostAction.Like, PostSurface.Feed))
         }
     }
