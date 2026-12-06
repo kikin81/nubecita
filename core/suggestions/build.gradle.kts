@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.nubecita.android.library)
     alias(libs.plugins.nubecita.android.hilt)
+    // Bench ships offline fixture suggestions (src/bench) for the new-account scenario.
+    alias(libs.plugins.nubecita.android.flavors)
     // The unspecced suggestion endpoints have no generated service: hand-written
     // @Serializable envelopes go through XrpcClient.query.
     alias(libs.plugins.kotlin.serialization)

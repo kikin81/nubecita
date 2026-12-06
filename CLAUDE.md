@@ -80,7 +80,7 @@ CI still runs on every PR in the stack, unchanged.
 
 **Which modules are flavored is NOT predictable from the module path** — it does not follow the `:core:*` / `:feature:*` split in either direction. A module is flavored **iff its `build.gradle.kts` applies `nubecita.android.flavors`**, which per that plugin's contract is exactly the modules shipping a `src/bench/` source set (a network-free parallel implementation for the offline `:app:benchBenchmarkRelease` build). Everything else stays single-variant and picks up `production` transitively via `missingDimensionStrategy`. `nubecita.android.feature` does **not** imply flavors — all 19 `:feature:*:impl` modules apply it, but only 7 are flavored.
 
-As of 2026-11-29 that is 7 of 19 `:feature:*:impl` modules (`chats`, `composer`, `feed`, `notifications`, `profile`, `search`, `starterpack`) and 18 of 35 `:core:*` modules — so most feature modules take the *plain* names while about half of `:core:*` takes the *flavored* ones, and neither split is a rule you can apply by path. `:designsystem` and `:data:models` are unflavored; `:app` and `:benchmark` declare the dimension through their own convention plugins.
+As of 2026-12-05 that is 7 of 19 `:feature:*:impl` modules (`chats`, `composer`, `feed`, `notifications`, `profile`, `search`, `starterpack`) and 19 of 36 `:core:*` modules — so most feature modules take the *plain* names while about half of `:core:*` takes the *flavored* ones, and neither split is a rule you can apply by path. `:designsystem` and `:data:models` are unflavored; `:app` and `:benchmark` declare the dimension through their own convention plugins.
 
 Don't infer it — check:
 
@@ -89,7 +89,7 @@ git grep -l nubecita.android.flavors -- '*/build.gradle.kts'   # every flavored 
 git grep -l nubecita.android.flavors -- <module-directory>     # just this one (no output = unflavored)
 ```
 
-`<module-directory>` is a slash path (`feature/chats/impl`), not a Gradle path (`:feature:chats:impl`). Use `git grep`, not `grep -r`: it skips `build/` output, which otherwise floods the result with generated copies. Ignore `build-logic/convention` in the repo-wide list — it *registers* the plugin rather than applying it, so it is not itself a flavored module (26 hits, 25 flavored modules). `./gradlew :<module>:tasks --all | grep -i unittest` is the slower confirmation.
+`<module-directory>` is a slash path (`feature/chats/impl`), not a Gradle path (`:feature:chats:impl`). Use `git grep`, not `grep -r`: it skips `build/` output, which otherwise floods the result with generated copies. Ignore `build-logic/convention` in the repo-wide list — it *registers* the plugin rather than applying it, so it is not itself a flavored module (27 hits, 26 flavored modules). `./gradlew :<module>:tasks --all | grep -i unittest` is the slower confirmation.
 
 The two failure modes read differently: an unflavored module rejects a flavored name with `task 'testProductionDebugUnitTest' not found in project`, while a flavored module rejects the plain name with `is ambiguous`.
 
@@ -218,6 +218,7 @@ core/
   profile/               profile fetching (getProfile XRPC)
   push/                  FCM token registration + notification handling
   review/                Play In-App Review
+  suggestions/           Bluesky suggestion endpoints (onboarding accounts, suggested feeds) + interests save
   testing/               JVM test helpers (MainDispatcherExtension)
   testing-android/       androidTest helpers (HiltTestRunner, HiltTestActivity, MockEngineModule)
   translation/           on-device ML Kit translation engine + language identification
@@ -428,7 +429,7 @@ Nubecita Pro is an auto-renewing Google Play subscription mediated by RevenueCat
 
 ### Testing conventions
 
-Journeys in `app/src/journeysTest/` are plain-language steps run on a device: `desktop_keyboard_mouse` (`Nubecita_Bench_Desktop`: hardware keyboard, mouse, window resizes) and `config_combinations` (the `Nubecita_Bench_Fold_1x1` / `_4x3` foldables: fold, unfold, rotation, split screen) cover the adaptive work; `docs/adaptive-testing.md` has the bench AVDs, the keyboard / mouse / window tooling, the Play audit and the journey results. `search` (leak check, any width), `search_filters` (any width) and `search_second_pane` (wide window only) cover Search; run them after touching `:feature:search:impl`. `SearchScrollBenchmark` in `:benchmark` measures scrolling of the results list and the Explore and Summary panes; it needs a real device (`./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest`, bench flavor) and its two pane tests skip on a phone. Its numbers are not like-for-like with `FeedScrollBenchmark`'s: the bench search fixture is one page of 10 posts, so the test flings both directions and reverses at the list ends, while the feed test flings one way through a long paged list, so the tails differ.
+Journeys in `app/src/journeysTest/` are plain-language steps run on a device: `desktop_keyboard_mouse` (`Nubecita_Bench_Desktop`: hardware keyboard, mouse, window resizes) and `config_combinations` (the `Nubecita_Bench_Fold_1x1` / `_4x3` foldables: fold, unfold, rotation, split screen) cover the adaptive work; `docs/adaptive-testing.md` has the bench AVDs, the keyboard / mouse / window tooling, the Play audit and the journey results. `search` (leak check, any width), `search_filters` (any width) and `search_second_pane` (wide window only) cover Search; run them after touching `:feature:search:impl`. New-account onboarding runs offline on the bench build: launch with `adb shell am start -n net.kikin.nubecita/.MainActivity --es scenario new_account` after `pm clear` (the done-set is per install) to sign in as an account that follows nobody; follows made in the welcome feed the account's `followsCount` and the Discover fallback (`BenchAccountGraph` in `:core:profile`'s bench source set). `SearchScrollBenchmark` in `:benchmark` measures scrolling of the results list and the Explore and Summary panes; it needs a real device (`./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest`, bench flavor) and its two pane tests skip on a phone. Its numbers are not like-for-like with `FeedScrollBenchmark`'s: the bench search fixture is one page of 10 posts, so the test flings both directions and reverses at the list ends, while the feed test flings one way through a long paged list, so the tails differ.
 
 #### Unit tests (`:core:testing`)
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Bench only: reads the account scenario from a launch intent (BenchAccountScenario). -->
+        <provider
+            android:name="net.kikin.nubecita.core.profile.BenchScenarioProvider"
+            android:authorities="${applicationId}.benchaccountscenario"
+            android:exported="false" />
+    </application>
+</manifest>
