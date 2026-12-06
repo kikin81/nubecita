@@ -53,7 +53,7 @@ change):
 | login_error stage | `customEvent:stage` |
 | session_read_error cause | `customEvent:cause` |
 | login_redirect kind | `customEvent:redirect_kind` |
-| login / login_error / login_redirect_* flow (sign_in/sign_up/unknown) | `customEvent:auth_flow` — **not registered yet** (needs a manual GA4 custom dimension; until then it reads `(not set)`) |
+| login / login_error / login_redirect_* flow (sign_in/sign_up/unknown) | `customEvent:auth_flow` (registered 2026-12-06; forward-only, so earlier events read `(not set)`) |
 | view_feed feed_type | `customEvent:feed_type` |
 | **interact_post action** | `customEvent:action_type` (not `action`) |
 | **interact_post / video / paywall surface, paywall source** | `customEvent:source_surface` (not `surface`) |
@@ -139,8 +139,8 @@ shouldn't?
 - **Auth redirect funnel** (per-step `activeUsers`, ordered — see the funnel note above):
   `login_redirect_launched` → `login_redirect_returned` → `login`. Big drop
   `launched→returned` = users not completing the browser redirect (e.g. the
-  debug-build App Link break, or a broker misconfig). Split by `auth_flow` once
-  the dimension is registered: a sign-up spends minutes on Bluesky's page, so
+  debug-build App Link break, or a broker misconfig). Split by `auth_flow`:
+  a sign-up spends minutes on Bluesky's page, so
   its return rate is lower by nature and should not be blended with sign-in's.
   Sign-up completions = `sign_up` count. Events from builds before this change carry no
   `auth_flow`.
