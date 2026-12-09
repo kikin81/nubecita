@@ -103,7 +103,7 @@ internal class DefaultReviewManagerTest {
             assertEquals(
                 listOf<AnalyticsEvent>(
                     ReviewRequested(ReviewTrigger.Share),
-                    ReviewFlowError(ReviewFlowStage.Launch, ReviewTrigger.Share, "IllegalStateException"),
+                    ReviewFlowError(ReviewFlowStage.Launch, ReviewTrigger.Share, "java.lang.IllegalStateException"),
                 ),
                 analytics.events,
             )

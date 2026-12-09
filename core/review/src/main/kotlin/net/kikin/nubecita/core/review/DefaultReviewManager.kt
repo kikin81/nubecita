@@ -109,7 +109,11 @@ internal class DefaultReviewManager
             reason: ReviewBlockReason,
             state: ReviewState,
         ): Boolean {
-            if (!loggedBlocks.add("${reason.wire}@${today()}")) return false
+            val today = today()
+            // Only today's keys matter; dropping earlier days keeps the set at
+            // most one entry per reason however long the process lives.
+            loggedBlocks.removeIf { !it.endsWith("@$today") }
+            if (!loggedBlocks.add("${reason.wire}@$today")) return false
             analytics.log(
                 ReviewPromptBlocked(
                     trigger = trigger,
@@ -122,7 +126,9 @@ internal class DefaultReviewManager
             return true
         }
 
-        private fun errorLabel(error: Throwable): String = (error as? ReviewFlowException)?.code ?: error::class.simpleName ?: "unknown"
+        // The full class name: never empty (an anonymous class has no simple
+        // name) and needs no Kotlin reflection. GA4 truncates values at 100.
+        private fun errorLabel(error: Throwable): String = (error as? ReviewFlowException)?.code ?: error.javaClass.name.take(GA4_VALUE_MAX)
 
         /** The reader's local day, so a late-night session and the next morning are two days. */
         private fun today(): Long =
@@ -152,5 +158,6 @@ internal class DefaultReviewManager
         // Crashlytics — matches `DefaultModerationRepository`.
         private companion object {
             const val TAG = "ReviewManager"
+            const val GA4_VALUE_MAX = 100
         }
     }
