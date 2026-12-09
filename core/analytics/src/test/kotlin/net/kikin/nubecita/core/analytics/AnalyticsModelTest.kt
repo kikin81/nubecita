@@ -728,6 +728,55 @@ class AnalyticsModelTest {
     }
 
     @Test
+    fun `review_prompt_blocked carries the rule and capped string counts`() {
+        val event =
+            ReviewPromptBlocked(
+                trigger = ReviewTrigger.MediaExit,
+                reason = ReviewBlockReason.InsufficientEngagement,
+                activeDays = 9,
+                likes = 2,
+                posts = 3,
+            )
+        assertEquals("review_prompt_blocked", event.name)
+        assertEquals(
+            mapOf(
+                "trigger" to Str("media_exit"),
+                "blocking_reason" to Str("insufficient_engagement"),
+                "active_days" to Str("7+"),
+                "likes" to Str("2"),
+                "posts" to Str("3+"),
+            ),
+            event.params,
+        )
+        AnalyticsValidator.requireValid(event)
+    }
+
+    @Test
+    fun `review block reasons use the agreed wire names`() {
+        assertEquals(
+            listOf(
+                "min_days_since_install",
+                "insufficient_engagement",
+                "cooldown_90d",
+                "max_requests_reached",
+                "request_flow_failed",
+            ),
+            ReviewBlockReason.entries.map { it.wire },
+        )
+    }
+
+    @Test
+    fun `review_flow_error carries the stage, trigger and error label`() {
+        val event = ReviewFlowError(ReviewFlowStage.Launch, ReviewTrigger.Post, "internal_error")
+        assertEquals("review_flow_error", event.name)
+        assertEquals(
+            mapOf("stage" to Str("launch"), "trigger" to Str("post"), "error" to Str("internal_error")),
+            event.params,
+        )
+        AnalyticsValidator.requireValid(event)
+    }
+
+    @Test
     fun `translate_batch sends its count as a STRING bucket`() {
         // Not a LongVal. GA4 custom dimensions are text-only, so a numeric
         // param reports `(not set)` on every event — which is exactly how

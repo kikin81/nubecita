@@ -1510,6 +1510,104 @@ data class ReviewRequested(
     override val params: Map<String, AnalyticsValue> = mapOf("trigger" to Str(trigger.wire))
 }
 
+/** Why a positive moment did not turn into an in-app review request. */
+enum class ReviewBlockReason(
+    val wire: String,
+) {
+    /** The app was installed too recently. */
+    MinDaysSinceInstall("min_days_since_install"),
+
+    /** Neither enough posts nor enough active days and likes. */
+    InsufficientEngagement("insufficient_engagement"),
+
+    /** The previous request was too recent. */
+    Cooldown("cooldown_90d"),
+
+    /** Every lifetime request has been spent. */
+    MaxRequestsReached("max_requests_reached"),
+
+    /** The reader was eligible, but Play's request for a review flow failed. */
+    RequestFlowFailed("request_flow_failed"),
+}
+
+/**
+ * Fired when a positive moment does not lead to a review request, with the
+ * rule that stopped it.
+ *
+ * Ratings stayed flat after the prompt gained its reader path, and the request
+ * count alone could not say which rule holds people back. The engagement
+ * counts say how far an [ReviewBlockReason.InsufficientEngagement] reader is
+ * from each threshold, which is what a threshold change has to be judged on.
+ *
+ * Positive moments are frequent (every gallery close), so the caller sends
+ * each reason at most once a day; this is a census of blocked readers, not of
+ * blocked moments.
+ *
+ * The counts go out as strings, capped: GA4 custom dimensions are text-only,
+ * and the cap keeps the dimension small.
+ */
+data class ReviewPromptBlocked(
+    val trigger: ReviewTrigger,
+    val reason: ReviewBlockReason,
+    val activeDays: Int,
+    val likes: Int,
+    val posts: Int,
+) : AnalyticsEvent {
+    override val name: String = "review_prompt_blocked"
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "trigger" to Str(trigger.wire),
+            "blocking_reason" to Str(reason.wire),
+            "active_days" to Str(capped(activeDays, ACTIVE_DAYS_CAP)),
+            "likes" to Str(capped(likes, LIKES_CAP)),
+            "posts" to Str(capped(posts, POSTS_CAP)),
+        )
+
+    private companion object {
+        const val ACTIVE_DAYS_CAP = 7
+        const val LIKES_CAP = 5
+        const val POSTS_CAP = 3
+
+        fun capped(
+            value: Int,
+            cap: Int,
+        ): String = if (value >= cap) "$cap+" else value.coerceAtLeast(0).toString()
+    }
+}
+
+/** Which of Play's two review calls failed. */
+enum class ReviewFlowStage(
+    val wire: String,
+) {
+    /** `requestReviewFlow`: nothing was shown and no attempt was spent. */
+    Request("request"),
+
+    /** `launchReviewFlow`: the attempt was already spent. */
+    Launch("launch"),
+}
+
+/**
+ * Fired when one of Play's review tasks fails before completing.
+ *
+ * A launch that completes says nothing (Play hides whether the card appeared),
+ * but a failed one is ours to know about; before this event both failures
+ * went only to logcat. [error] is Play's error code name when Play gave one,
+ * else the exception's class name: never a message, which can carry anything.
+ */
+data class ReviewFlowError(
+    val stage: ReviewFlowStage,
+    val trigger: ReviewTrigger,
+    val error: String,
+) : AnalyticsEvent {
+    override val name: String = "review_flow_error"
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "stage" to Str(stage.wire),
+            "trigger" to Str(trigger.wire),
+            "error" to Str(error),
+        )
+}
+
 /**
  * Fired when a feed catch-up reaches its entry budget before catching up to
  * the reader's cached posts, and completes leaving a gap in the timeline.

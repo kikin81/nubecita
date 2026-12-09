@@ -1,6 +1,9 @@
 package net.kikin.nubecita.core.review
 
+import net.kikin.nubecita.core.analytics.ReviewBlockReason
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.days
@@ -88,5 +91,38 @@ class ReviewPolicyTest {
     @Test
     fun `a reader is still not asked in the new-user window`() {
         assertFalse(isEligible(state = readerState(), firstInstallTime = now - 3.days + 1.seconds))
+    }
+
+    private fun blockingReason(
+        state: ReviewState = eligibleState(),
+        firstInstallTime: Instant = installedThreeDaysAgo,
+    ) = ReviewPolicy.blockingReason(state, firstInstallTime, now)
+
+    @Test
+    fun `an eligible state has no blocking reason`() {
+        assertNull(blockingReason())
+    }
+
+    @Test
+    fun `each rule names itself`() {
+        assertEquals(ReviewBlockReason.InsufficientEngagement, blockingReason(eligibleState().copy(successfulPostCount = 0)))
+        assertEquals(ReviewBlockReason.MinDaysSinceInstall, blockingReason(firstInstallTime = now - 1.days))
+        assertEquals(
+            ReviewBlockReason.Cooldown,
+            blockingReason(eligibleState().copy(requestCount = 1, lastRequestedAt = now - 89.days)),
+        )
+        assertEquals(ReviewBlockReason.MaxRequestsReached, blockingReason(eligibleState().copy(requestCount = 3)))
+    }
+
+    /** A reader who fails engagement is counted against it only once every other rule passes. */
+    @Test
+    fun `install age outranks engagement, and spent requests outrank both`() {
+        val newAndIdle = eligibleState().copy(successfulPostCount = 0)
+        assertEquals(ReviewBlockReason.MinDaysSinceInstall, blockingReason(newAndIdle, now - 1.days))
+        assertEquals(
+            ReviewBlockReason.Cooldown,
+            blockingReason(newAndIdle.copy(requestCount = 1, lastRequestedAt = now - 1.days), now - 1.days),
+        )
+        assertEquals(ReviewBlockReason.MaxRequestsReached, blockingReason(newAndIdle.copy(requestCount = 3), now - 1.days))
     }
 }

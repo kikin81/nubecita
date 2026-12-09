@@ -72,6 +72,9 @@ change):
 | translation_model_download result | `customEvent:outcome` |
 | translate_error reason | `customEvent:reason` (shared with login_error / session_cleared — always filter by `eventName`) |
 | notification_tap type · source | `customEvent:notification_type` · `customEvent:notification_source` |
+| review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (to register; nubecita-jnyp) |
+| review_prompt_blocked rule · reader counts | `customEvent:blocking_reason` · `customEvent:active_days` · `customEvent:likes` · `customEvent:posts` (to register; nubecita-jnyp) |
+| review_flow_error stage · error | `customEvent:stage` (shared with login_error — filter by `eventName`) · `customEvent:error` (to register; nubecita-jnyp) |
 
 There's also a **`customUser:is_pro`** user-scoped dim — useful to segment any
 metric by Pro vs free. If a param isn't registered, report the event total and
@@ -648,6 +651,7 @@ note ("no translations this week"), and keep the counts that do exist.
 | `translation` | Is translation working, for which languages, and where does it fail? | Which language pairs to prioritise; whether the on-device model is the bottleneck |
 | `notifications` | Which notifications bring people back into the app? | Which notification types earn their interruption |
 | `paywall_plan` | Which plan do people pick, and do they carry it to checkout? | Plan pricing and ordering on the paywall |
+| `review_prompt` | Which rule keeps readers from the review prompt, and does Play's flow fail? | Which `ReviewPolicy` threshold to loosen (nubecita-jnyp) |
 | `api_errors` | Which endpoints fail, and with what? | Reuses §5 — no new queries |
 
 ### `catch_up_cap` — `feed_catch_up_exhausted`
@@ -733,6 +737,41 @@ Crashlytics `PushRegistration` non-fatals).
 Reading it: volumes are tiny (§3's exposure note), so report counts and the
 pairing, never a percentage on single digits. A plan that is picked but rarely
 checked out points at its price or its checkout path.
+
+### `review_prompt` — `review_requested`, `review_prompt_blocked`, `review_flow_error`
+
+`review_prompt_blocked` and `review_flow_error` ship in the build after
+1.396.0 (nubecita-jnyp); before it there is no data — "not shipped yet", not 0.
+`review_prompt_blocked` is sent at most **once per `blocking_reason` per local
+day per process**, so its `activeUsers` counts blocked readers; its
+`eventCount` is not a count of blocked moments.
+
+1. `review_requested` `eventCount` and `activeUsers` by `customEvent:trigger`
+   — the requests Play counted. Pair with the Play Console ratings count for
+   the same window; nothing in GA says whether a card appeared.
+2. `review_prompt_blocked` by `customEvent:blocking_reason`, `activeUsers`.
+   One reason per check, first match in this order: `max_requests_reached`,
+   `cooldown_90d`, `min_days_since_install`, `insufficient_engagement`. So
+   `insufficient_engagement` counts only readers who pass every other rule —
+   exactly the readers a threshold change would reach. **This is the
+   headline:** the reason with the most users is the rule to look at.
+   `request_flow_failed` means the reader was eligible but Play's request
+   failed.
+3. For `blocking_reason = insufficient_engagement`, split by
+   `customEvent:active_days` × `customEvent:likes` (strings, capped at `7+` /
+   `5+`; `posts` capped at `3+`). Readers at 3–4 active days are the ones
+   lowering `MIN_ACTIVE_DAYS` to 3 would admit; readers with 5+ days and under
+   3 likes are the ones decoupling the likes gate would admit. Report both
+   counts — that is the decision.
+4. `review_flow_error` by `customEvent:stage` × `customEvent:error`. `request`
+   errors spend nothing and retry; `launch` errors come after Play counted the
+   attempt. `error` is Play's code name (`play_store_not_found`,
+   `invalid_request`, `internal_error`) or the exception class.
+
+Reading it: verdict 🟢/🟡 only. Requests near zero while
+`insufficient_engagement` users are many means the gate is too strict for the
+audience. Any `launch` errors are 🟡 and a bug to reproduce; `request` errors
+concentrated on `play_store_not_found` are devices without Play (expected).
 
 ### `api_errors` — reuse §5
 
