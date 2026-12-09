@@ -10,6 +10,7 @@ them here.
 - [1. Auth & login](#1-auth--login)
 - [1a. Spurious logouts](#1a-spurious-logouts--read-this-before-judging-the-number)
 - [1b. Refresh-POST rate](#1b-refresh-post-rate--the-exposure-metric)
+- [1c. Token path and refusal reasons](#1c-token-path-and-refusal-reasons)
 - [2. Engagement](#2-engagement)
 - [3. Paywall & Pro](#3-paywall--pro)
 - [4. Stability](#4-stability)
@@ -39,6 +40,12 @@ names below). Query with `mcp__analytics-mcp__run_report`:
   filter over the step events, then read the user counts in order. That gives the same
   user-level drop-off, just without GA's own funnel attribution. Note it under Data gaps.
 
+**Every registered dimension, the question it answers and who reads it is in
+`docs/analytics.md`** — the registry. Use it to find the right dimension, and
+when a run finds a registered dimension that nothing reads, list it under Data
+gaps as a candidate to archive (47 of 50 slots were in use before the
+2026-12-09 cleanup).
+
 **Param-level breakdowns need registered custom dimensions, and the dimension
 name is NOT always the param name.** GA4 only splits by an event param if it's
 registered as a custom dimension. **Always run
@@ -50,7 +57,7 @@ change):
 | use it for | dimension `api_name` |
 |---|---|
 | login_error reason · session_cleared reason | `customEvent:reason` |
-| login_error stage | `customEvent:stage` |
+| login_error stage | `customEvent:stage` (shown as "Stage"; shared with review_flow_error) |
 | session_read_error cause | `customEvent:cause` |
 | login_redirect kind | `customEvent:redirect_kind` |
 | login / login_error / login_redirect_* flow (sign_in/sign_up/unknown) | `customEvent:auth_flow` (registered 2026-12-06; forward-only, so earlier events read `(not set)`) |
@@ -72,6 +79,8 @@ change):
 | translation_model_download result | `customEvent:outcome` |
 | translate_error reason | `customEvent:reason` (shared with login_error / session_cleared — always filter by `eventName`) |
 | notification_tap type · source | `customEvent:notification_type` · `customEvent:notification_source` |
+| token_refresh / session_cleared route · client · refusal | `customEvent:token_path` · `customEvent:client_auth` · `customEvent:error_detail` (§1c) |
+| token_refresh replay · issuer | `customEvent:replayed` (0/1) · `customEvent:issuer_kind` (§1c) |
 | review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (registered 2026-11-07, shown as "Review Trigger") |
 | review_prompt_blocked rule · reader counts | `customEvent:blocking_reason` · `customEvent:active_days` · `customEvent:likes` · `customEvent:posts` (registered 2026-12-09; nubecita-jnyp) |
 | review_flow_error stage · error | `customEvent:stage` · `customEvent:error_code` (both shared — login_error, api_error, video_playback_error; always filter by `eventName`) |
@@ -228,6 +237,28 @@ Two conclusions worth not re-deriving:
 `lost_response` was 0 again that week (`not_sent` 1), so the mechanism itself
 is still not directly observed — the denominator is only 10 instrumented
 users.
+
+### 1c. Token path and refusal reasons
+
+Registered 2026-11-26 (epic nubecita-dcvt, nubecita-75wm); earlier events read
+`(not set)`. `docs/oauth-confidential-client.md` explains the backend and has
+the investigation checklist; this is the weekly read.
+
+1. `token_refresh` by `customEvent:token_path`. `direct_fallback` in volume
+   means the token-mediating backend was unreachable or bypassed: 🟡 above a
+   few percent of refreshes, 🔴 if most refreshes fall back.
+2. `token_refresh` by `customEvent:replayed`. Each `1` is a lost refresh
+   response the backend's replay store saved: a logout that did not happen.
+   Report the count; it should be small and nonzero.
+3. `session_cleared` by `customEvent:error_detail` × `customEvent:client_auth`,
+   paired with `days_since_login` (§1a). `session_expired` is the lifetime cap
+   (expected); `refresh_token_replayed` is a session lost to a spent token. A
+   `confidential` clear with a low `days_since_login` is a loss that should not
+   happen: investigate each one.
+4. `token_refresh` by `customEvent:error_detail`. `dpop_proof_replayed` means
+   one request reached the server twice (nubecita-75wm).
+5. `token_refresh` by `customEvent:issuer_kind`. The `other` share is the
+   population on non-bsky.social servers; report it, no verdict.
 
 ### 1a. Spurious logouts — read this before judging the number
 
@@ -697,8 +728,8 @@ only, never 🔴.
 5. `translation_model_download` by `customEvent:outcome` — download success
    versus failure.
 6. `translate_batch` — `eventCount` and `activeUsers` only (automatic
-   translation on scroll). `translated_count` is registered but adds little
-   week to week; skip it unless the batch count moves.
+   translation on scroll). Its `translated_count` dimension was archived on
+   2026-12-09, so only the totals are available.
 
 Reading it: a user-level error rate above ~10%, or a model-download failure
 share above ~20%, is 🟡; a single `reason` dominating errors names the fix, and

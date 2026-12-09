@@ -154,6 +154,7 @@ Use `Refs:` on work-in-progress commits. `Closes: <bd-id>` goes in the **PR body
 - Conventional Commits enforced by commitlint.
 - `main` is protected; feature branches + PRs only.
 - Add `run-instrumented` label to a PR to trigger the CI instrumented-test job (off by default).
+- Analytics events live in `:core:analytics` (`AnalyticsEvent.kt`). Before adding an event or param, or registering a GA4 custom dimension, read `docs/analytics.md`: the registry of every dimension and the question it answers, and the rules (string buckets, reuse param names, the 50-dimension cap, register before release).
 
 ### Module conventions
 
