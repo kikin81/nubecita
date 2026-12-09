@@ -770,7 +770,7 @@ class AnalyticsModelTest {
         val event = ReviewFlowError(ReviewFlowStage.Launch, ReviewTrigger.Post, "internal_error")
         assertEquals("review_flow_error", event.name)
         assertEquals(
-            mapOf("stage" to Str("launch"), "trigger" to Str("post"), "error" to Str("internal_error")),
+            mapOf("stage" to Str("launch"), "trigger" to Str("post"), "error_code" to Str("internal_error")),
             event.params,
         )
         AnalyticsValidator.requireValid(event)

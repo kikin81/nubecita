@@ -72,9 +72,9 @@ change):
 | translation_model_download result | `customEvent:outcome` |
 | translate_error reason | `customEvent:reason` (shared with login_error / session_cleared — always filter by `eventName`) |
 | notification_tap type · source | `customEvent:notification_type` · `customEvent:notification_source` |
-| review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (to register; nubecita-jnyp) |
-| review_prompt_blocked rule · reader counts | `customEvent:blocking_reason` · `customEvent:active_days` · `customEvent:likes` · `customEvent:posts` (to register; nubecita-jnyp) |
-| review_flow_error stage · error | `customEvent:stage` (shared with login_error — filter by `eventName`) · `customEvent:error` (to register; nubecita-jnyp) |
+| review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (registered 2026-11-07, shown as "Review Trigger") |
+| review_prompt_blocked rule · reader counts | `customEvent:blocking_reason` · `customEvent:active_days` · `customEvent:likes` · `customEvent:posts` (registered 2026-12-09; nubecita-jnyp) |
+| review_flow_error stage · error | `customEvent:stage` · `customEvent:error_code` (both shared — login_error, api_error, video_playback_error; always filter by `eventName`) |
 
 There's also a **`customUser:is_pro`** user-scoped dim — useful to segment any
 metric by Pro vs free. If a param isn't registered, report the event total and
@@ -763,9 +763,9 @@ day per process**, so its `activeUsers` counts blocked readers; its
    lowering `MIN_ACTIVE_DAYS` to 3 would admit; readers with 5+ days and under
    3 likes are the ones decoupling the likes gate would admit. Report both
    counts — that is the decision.
-4. `review_flow_error` by `customEvent:stage` × `customEvent:error`. `request`
+4. `review_flow_error` by `customEvent:stage` × `customEvent:error_code`. `request`
    errors spend nothing and retry; `launch` errors come after Play counted the
-   attempt. `error` is Play's code name (`play_store_not_found`,
+   attempt. `error_code` is Play's code name (`play_store_not_found`,
    `invalid_request`, `internal_error`) or the exception class.
 
 Reading it: verdict 🟢/🟡 only. Requests near zero while

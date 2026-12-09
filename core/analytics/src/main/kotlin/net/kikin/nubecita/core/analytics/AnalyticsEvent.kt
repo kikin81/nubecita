@@ -1604,7 +1604,7 @@ data class ReviewFlowError(
         mapOf(
             "stage" to Str(stage.wire),
             "trigger" to Str(trigger.wire),
-            "error" to Str(error),
+            "error_code" to Str(error),
         )
 }
 
