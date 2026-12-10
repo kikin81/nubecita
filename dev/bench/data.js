@@ -1,0 +1,78 @@
+window.BENCHMARK_DATA = {
+  "lastUpdate": 1796922381390,
+  "repoUrl": "https://github.com/kikin81/nubecita",
+  "entries": {
+    "Benchmark": [
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "2c69ca16ce1793967d162c7088688619a5a3c1bd",
+          "message": "ci(release): 1.396.1\n\n## [1.396.1](https://github.com/kikin81/nubecita/compare/v1.396.0...v1.396.1) (2026-12-10)\n\n### Miscellaneous\n\n* **bench:** run the production feed, thread and profile stack on a fixture-backed MockEngine ([#1349](https://github.com/kikin81/nubecita/issues/1349)) ([3c6462b](https://github.com/kikin81/nubecita/commit/3c6462b22d380e44bcd972f3dd9dc338124fdfb5))\n\n### Documentation\n\n* **app-health:** mark the auth_flow dimension as registered ([#1346](https://github.com/kikin81/nubecita/issues/1346)) ([325720d](https://github.com/kikin81/nubecita/commit/325720da6674dc6deeb7b984daf1d474aaab4b30))\n\n### Bug Fixes\n\n* **input:** keep Back working on the video feed with a hardware keyboard on Android 15 and older ([#1350](https://github.com/kikin81/nubecita/issues/1350)) ([6123466](https://github.com/kikin81/nubecita/commit/612346658b78eda2ed3c48f094d15c7a790aa2c7)), closes [#1316](https://github.com/kikin81/nubecita/issues/1316)",
+          "timestamp": "2026-12-10T16:14:01Z",
+          "url": "https://github.com/kikin81/nubecita/commit/2c69ca16ce1793967d162c7088688619a5a3c1bd"
+        },
+        "date": 1796922379014,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 50,
+            "range": "+/- 4.2%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 346,
+            "range": "+/- 44%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 104,
+            "range": "+/- 49.4%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1640.112,
+            "range": "+/- 3.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1356.271,
+            "range": "+/- 3.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1272.542,
+            "range": "+/- 12.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1225.039,
+            "range": "+/- 23.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 564,
+            "range": "+/- 1%",
+            "unit": "frames"
+          }
+        ]
+      }
+    ]
+  }
+}
