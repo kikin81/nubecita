@@ -191,10 +191,23 @@ jobs:
         run: |
           MOD="${{ matrix.module }}"
           PROD="${MOD}:connectedProductionDebugAndroidTest"
-          if ./gradlew "${PROD}" --dry-run -q >/dev/null 2>&1; then
+          PLAIN="${MOD}:connectedDebugAndroidTest"
+          # Both names are tried and the step fails if neither resolves. A
+          # failed dry run of the flavored name used to mean "unflavored",
+          # whatever the reason: on 2026-12-10 it failed once for
+          # :feature:feed:impl, the leg then ran the plain name and died on
+          # "task is ambiguous", and the dry run's own output was discarded.
+          if ./gradlew "${PROD}" --dry-run -q >"${RUNNER_TEMP}/dry-run-flavored.log" 2>&1; then
             echo "task=${PROD}" >> "$GITHUB_OUTPUT"
+          elif ./gradlew "${PLAIN}" --dry-run -q >"${RUNNER_TEMP}/dry-run-plain.log" 2>&1; then
+            echo "task=${PLAIN}" >> "$GITHUB_OUTPUT"
           else
-            echo "task=${MOD}:connectedDebugAndroidTest" >> "$GITHUB_OUTPUT"
+            echo "::error::Neither ${PROD} nor ${PLAIN} resolves for ${MOD}"
+            echo "--- ${PROD} --dry-run"
+            tail -n 60 "${RUNNER_TEMP}/dry-run-flavored.log"
+            echo "--- ${PLAIN} --dry-run"
+            tail -n 60 "${RUNNER_TEMP}/dry-run-plain.log"
+            exit 1
           fi
           # Artifact names can't contain ':' or '/', so emit a filesystem-safe
           # module slug (e.g. ':feature:feed:impl' -> 'feature-feed-impl') for
