@@ -10,8 +10,10 @@
 # -----------------------
 # - It GENERATES the bench-flavor baseline profile on the emulator before
 #   measuring (see the "Generate bench baseline profile" step), then measures
-#   against it. Nothing is committed: app/src/benchRelease/generated/ is
-#   gitignored and this runner is a fresh checkout every night.
+#   against it, so each night measures that night's code with that night's
+#   profile. The result overwrites the committed bench profile in the runner's
+#   checkout and is discarded with it; baseline-profile.yaml is the workflow
+#   that commits a regenerated one.
 # - It does NOT generate the *production* profile. That needs the signed-in
 #   OAuth cold-start path, which cannot be automated — production regen stays a
 #   manual on-device task (see benchmark/README.md).
@@ -157,8 +159,8 @@ jobs:
       # takes benchBenchmarkRelease from 13,645 rules / 0 app rules to
       # 61,501 / 5,941.
       #
-      # Nothing is committed: app/src/benchRelease/generated/ is gitignored and
-      # this runner is a fresh checkout every night.
+      # Nothing is committed here: the run overwrites the checkout's copy of
+      # the bench profile, and baseline-profile.yaml is what commits one.
       #
       # No retry and no fallback. If generation fails, the workflow fails —
       # proceeding to measure without a profile would silently recreate the

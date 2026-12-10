@@ -13,6 +13,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,10 +74,14 @@ import org.junit.runner.RunWith
  * pointer back to this requirement. Sign in on the device before running
  * `./gradlew :app:generateProductionReleaseBaselineProfile` (with the
  * `class=` filter for this class — see `benchmark/README.md`). The OAuth
- * session lives in the app's `EncryptedSharedPreferences`, so it survives
- * the task's own `nonMinifiedRelease` reinstall (same signing certificate),
- * but not the uninstall at the end of the run: sign in again before every
- * regen.
+ * session lives in the app's encrypted DataStore, so it survives the task's
+ * own `nonMinifiedRelease` reinstall (same signing certificate), but not the
+ * uninstall at the end of the run: sign in again before every regen.
+ *
+ * The `bench` flavor needs no sign-in: it stores a bench session in that same
+ * encrypted store on its first launch, and each test launches the app once
+ * before collecting ([primeSession]) so the profiled cold starts decrypt a
+ * stored session, as a signed-in user's do, rather than create one.
  *
  * ## Regeneration cadence
  *
@@ -88,6 +93,13 @@ import org.junit.runner.RunWith
 class BaselineProfileGenerator {
     @get:Rule
     val baselineProfileRule = BaselineProfileRule()
+
+    /**
+     * Runs before the rule resets the app's compiled state on its first
+     * iteration, so this launch leaves no rules behind. See [primeSession].
+     */
+    @Before
+    fun storeTheSessionFirst() = primeSession()
 
     /** Cold-start critical path only — lands in both profile files. */
     @Test

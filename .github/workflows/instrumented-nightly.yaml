@@ -29,9 +29,9 @@
 # and it gates nothing (nightly + manual only).
 #
 # AVD REUSE: emulator config (api35 / google_apis / pixel_6 / x86_64) and the AVD
-# cache key (`avd-cache-v1-api35-pixel6`) match ci.yaml + macrobench.yaml so the
-# cached snapshot is shared across all three workflows. Bump the key in all three
-# (and here) together when the API level / profile changes.
+# cache key (`avd-cache-v1-api35-pixel6`) match ci.yaml, macrobench.yaml and
+# baseline-profile.yaml so the cached snapshot is shared across all four workflows.
+# Bump the key in all four together when the API level / profile changes.
 
 name: Nightly instrumented tests
 

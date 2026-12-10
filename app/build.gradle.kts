@@ -482,12 +482,13 @@ dependencies {
     // default `saveInSrc = true`), and the androidx.baselineprofile plugin
     // picks them up at release assembly.
     //
-    // productionRelease/ IS committed; benchRelease/ is gitignored and
-    // regenerated (nightly in CI, on demand locally). Production regen is
-    // manual and on-device — see benchmark/README.md for cadence.
+    // Both are committed. benchRelease/ is refreshed by a weekly pull request
+    // (.github/workflows/baseline-profile.yaml) and regenerated in place by
+    // the nightly bench; productionRelease/ is the one that ships, and its
+    // regen is manual and on-device — see benchmark/README.md for cadence.
     "baselineProfile"(project(":benchmark"))
 
-    // Bench also ships the widget, rendered offline against fakes — see the note
+    // Bench also ships the widget, rendered offline against fixtures — see the note
     // on the productionImplementation line below (nubecita-epe3).
     "benchImplementation"(project(":feature:widgets:impl"))
 
@@ -496,12 +497,12 @@ dependencies {
     kspAndroidTest(libs.hilt.android.compiler)
 
     // Glance widgets ship in production; the bench flavor also includes them but
-    // renders offline against in-process fakes (nubecita-epe3) — the bench
-    // `FakeFeedRepository` + `FakeSessionStateProvider` mean the widget shows
-    // sample posts with zero network, so it can be smoke/screenshot-tested and
-    // used to reproduce the Android-11 list-adapter trampoline crash
-    // (nubecita-ew77) without OAuth. Network-silence is preserved: the fakes
-    // issue no XRPC.
+    // renders offline (nubecita-epe3) — the bench `FakeSessionStateProvider` and
+    // the fixture-backed HTTP engine under the production feed repository mean
+    // the widget shows sample posts with zero network, so it can be
+    // smoke/screenshot-tested and used to reproduce the Android-11 list-adapter
+    // trampoline crash (nubecita-ew77) without OAuth. Network-silence is
+    // preserved: the engine answers every XRPC request in-process.
     "productionImplementation"(project(":feature:widgets:impl"))
 }
 
@@ -545,11 +546,10 @@ abstract class VerifyBaselineProfileRulesTask : DefaultTask() {
                 lines.count { it.contains("net/kikin/nubecita") }
             }
         if (appRules < MIN_APP_PROFILE_RULES) {
-            // The fix differs by flavor: bench profiles are gitignored and
-            // regenerated on demand, production profiles are committed and
-            // regenerated manually on a device. Pointing a production failure at
-            // the bench generator would send the developer to a command that
-            // cannot help (nubecita-6row).
+            // The fix differs by flavor: a bench profile is regenerated on any
+            // emulator, a production profile only on a signed-in device.
+            // Pointing a production failure at the bench generator would send
+            // the developer to a command that cannot help (nubecita-6row).
             val fixCommand =
                 if (variantName.get().startsWith("production")) {
                     "./gradlew :app:generateProductionReleaseBaselineProfile " +
@@ -623,14 +623,6 @@ afterEvaluate {
 tasks.register("publish") {
     description = "No-op publish task to satisfy semantic-release verification in CI"
     group = "publishing"
-}
-
-// The bench-flavor baseline profile is gitignored and regenerated on demand,
-// so it survives branch switches. A stale profile from another branch can mask
-// newly-broken generation on this one — `clean` must reset it. See
-// nubecita-6row.1.
-tasks.named<Delete>("clean") {
-    delete(layout.projectDirectory.dir("src/benchRelease/generated"))
 }
 
 // Jetpack XR pulls in the *phone* ARCore provider (arcore-play-services ->

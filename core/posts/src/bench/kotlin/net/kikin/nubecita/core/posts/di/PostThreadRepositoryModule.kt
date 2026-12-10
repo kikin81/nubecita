@@ -5,7 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import net.kikin.nubecita.core.posts.PostThreadRepository
-import net.kikin.nubecita.core.posts.internal.BenchFakePostThreadRepository
+import net.kikin.nubecita.core.posts.internal.DefaultPostThreadRepository
 
 /**
  * Bench-flavor counterpart to the production [PostThreadRepositoryModule]
@@ -13,13 +13,17 @@ import net.kikin.nubecita.core.posts.internal.BenchFakePostThreadRepository
  * source-set selection picks exactly one of the two per variant — see the
  * sibling [PostRepositoryModule] split for the full rationale.
  *
- * Binds the offline [BenchFakePostThreadRepository] so the post-detail screen
- * (and the tablet list-detail pane) render under the `bench` flavor without an
- * authenticated XRPC client.
+ * Bench binds the same [DefaultPostThreadRepository] production does. Its thread
+ * reads go out through the production XRPC client and are answered by the bench
+ * `MockEngine` from `assets/xrpc/app.bsky.unspecced.getPostThreadV2/<rkey>.json`
+ * (see `BenchXrpcMockHandler` in `:core:auth`), so opening a post runs the
+ * production decoding and thread mapping. The module still exists per flavor
+ * because Hilt modules here are declared per flavor, not because the bindings
+ * differ.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 internal interface PostThreadRepositoryModule {
     @Binds
-    fun bindPostThreadRepository(impl: BenchFakePostThreadRepository): PostThreadRepository
+    fun bindPostThreadRepository(impl: DefaultPostThreadRepository): PostThreadRepository
 }

@@ -163,6 +163,13 @@ it buys nothing that justifies a second multi-megabyte artifact:
 locally generates once per checkout; the files persist on disk and subsequent
 runs pass the guard.
 
+> **Superseded 2026-12-09 (`nubecita-2eei`).** The bench profile is now
+> committed and refreshed by a weekly pull request
+> (`.github/workflows/baseline-profile.yaml`), so a change in what the bench
+> journeys cover is reviewed instead of passing unseen. The gitignore entry
+> and the `clean` hook below were removed with it; the nightly still
+> regenerates before measuring. Current behaviour: `benchmark/README.md`.
+
 **Staleness caveat, and why it does not undermine the guard.** Because the
 directory is gitignored it survives branch switches, so a developer could
 measure branch B against a profile generated on branch A — and `.2` would pass

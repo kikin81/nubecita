@@ -1,0 +1,868 @@
+#!/usr/bin/env python3
+"""Generates the bench flavor's wire-format XRPC fixtures.
+
+The bench build runs the production repositories for the feed, post threads and
+profiles against a Ktor `MockEngine` (`BenchXrpcMockHandler` in `:core:auth`),
+which answers each request with a file from
+`core/auth/src/bench/assets/xrpc/`. This script writes those files.
+
+Sources:
+
+- `core/feed-cache/src/bench/assets/{timeline,discover}.json` and
+  `feature/profile/impl/src/bench/assets/profile.json`. They mirror the
+  `:data:models` property names, which the production repositories cannot read
+  (they decode atproto lexicon types), so each post is converted to a
+  `postView` / `feedViewPost`.
+- The threads, profiles and records defined in this file: the gallery thread,
+  the numbered author thread, the foreign-language thread, and the
+  conversation generated under every other post.
+
+Rich text is derived from the post text: `#tags`, `@handles` of fixture authors
+and `https://` links become facets with UTF-8 byte offsets.
+
+Usage, from anywhere in the repository:
+
+    python3 scripts/benchmark/bench_fixtures_to_wire.py           # regenerate
+    python3 scripts/benchmark/bench_fixtures_to_wire.py --check   # fail on drift
+
+Regenerate after editing a source fixture or this script, and commit the
+output. `--check` is what the `bench-wire-fixtures` pre-commit hook runs.
+"""
+
+import argparse
+import filecmp
+import fractions
+import json
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+TIMELINE = ROOT / "core/feed-cache/src/bench/assets/timeline.json"
+DISCOVER = ROOT / "core/feed-cache/src/bench/assets/discover.json"
+PROFILE = ROOT / "feature/profile/impl/src/bench/assets/profile.json"
+OUT = ROOT / "core/auth/src/bench/assets/xrpc"
+
+VIEWER_DID = "did:plc:benchnubecita0000000000000"
+DISCOVER_RKEY = "whats-hot"
+START_CURSOR = "bench-start-cursor-0001"
+ASSET = "file:///android_asset/img"
+
+CONTENT_WARNING_LABELS = {
+    "ADULT_CONTENT": "porn",
+    "SEXUALLY_SUGGESTIVE": "sexual",
+    "GRAPHIC_MEDIA": "graphic-media",
+    "NON_SEXUAL_NUDITY": "nudity",
+}
+
+# ---------------------------------------------------------------------------
+# Rich text
+# ---------------------------------------------------------------------------
+
+# Same pattern as the bench `BenchTimelineMapper`, so both readers of a fixture
+# post agree on its hashtags.
+TAG_RE = re.compile(r"(?:^|\s)#(\w+)")
+MENTION_RE = re.compile(r"(?:^|\s)@([A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,})")
+LINK_RE = re.compile(r"https?://[^\s]+")
+
+HANDLE_TO_DID = {}
+
+
+def byte_len(text):
+    return len(text.encode("utf-8"))
+
+
+def facets_for(text):
+    """Facets for the tags, known mentions and links in `text`, in text order."""
+    found = []
+    for match in TAG_RE.finditer(text):
+        start, end = match.start(1) - 1, match.end(1)
+        found.append((start, end, {"$type": "app.bsky.richtext.facet#tag", "tag": match.group(1)}))
+    for match in MENTION_RE.finditer(text):
+        did = HANDLE_TO_DID.get(match.group(1).lower())
+        if did:
+            found.append((match.start(1) - 1, match.end(1), {"$type": "app.bsky.richtext.facet#mention", "did": did}))
+    for match in LINK_RE.finditer(text):
+        uri = match.group(0).rstrip(".,;:!?)")
+        found.append((match.start(), match.start() + len(uri), {"$type": "app.bsky.richtext.facet#link", "uri": uri}))
+    return [
+        {"index": {"byteStart": byte_len(text[:start]), "byteEnd": byte_len(text[:end])}, "features": [feature]}
+        for start, end, feature in sorted(found, key=lambda f: f[0])
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Views
+# ---------------------------------------------------------------------------
+
+
+def aspect(ratio, required=False):
+    """A float aspect ratio as the smallest width/height pair that reproduces it."""
+    if not ratio or ratio <= 0:
+        return {"width": 1, "height": 1} if required else None
+    exact = fractions.Fraction(ratio).limit_denominator(100)
+    return {"width": exact.numerator, "height": exact.denominator}
+
+
+def drop_none(obj):
+    return {k: v for k, v in obj.items() if v is not None}
+
+
+def rkey_of(uri):
+    return uri.rsplit("/", 1)[1]
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def author_view(author, viewer=None):
+    viewer = viewer or {}
+    return drop_none(
+        {
+            "did": author["did"],
+            "handle": author["handle"],
+            "displayName": author.get("displayName"),
+            "avatar": author.get("avatarUrl"),
+            "viewer": drop_none(
+                {
+                    "muted": viewer.get("isAuthorMutedByViewer", False),
+                    "blockedBy": viewer.get("isAuthorBlockingViewer", False),
+                    "blocking": f"at://{VIEWER_DID}/app.bsky.graph.block/benchblock" if viewer.get("isAuthorBlockedByViewer") else None,
+                    "following": f"at://{VIEWER_DID}/app.bsky.graph.follow/benchfollow" if viewer.get("isFollowingAuthor") else None,
+                }
+            ),
+            "labels": [],
+            "createdAt": "2024-01-01T00:00:00.000Z",
+        }
+    )
+
+
+def images_view(items):
+    return {
+        "$type": "app.bsky.embed.images#view",
+        "images": [
+            drop_none(
+                {
+                    "thumb": item.get("thumbUrl") or item["fullsizeUrl"],
+                    "fullsize": item["fullsizeUrl"],
+                    "alt": item.get("altText") or "",
+                    "aspectRatio": aspect(item.get("aspectRatio")),
+                }
+            )
+            for item in items
+        ],
+    }
+
+
+def record_view(quoted):
+    """`app.bsky.embed.record#view` for a quoted post (a full fixture post)."""
+    media = embed_view(quoted.get("embed"))
+    stats = quoted.get("stats") or {}
+    return {
+        "$type": "app.bsky.embed.record#view",
+        "record": drop_none(
+            {
+                "$type": "app.bsky.embed.record#viewRecord",
+                "uri": quoted["id"],
+                "cid": quoted["cid"],
+                "author": author_view(quoted["author"]),
+                "value": post_record(quoted),
+                "labels": [],
+                "replyCount": stats.get("replyCount", 0),
+                "repostCount": stats.get("repostCount", 0),
+                "likeCount": stats.get("likeCount", 0),
+                "quoteCount": stats.get("quoteCount", 0),
+                "embeds": [media] if media else None,
+                "indexedAt": quoted["createdAt"],
+            }
+        ),
+    }
+
+
+def embed_view(embed):
+    kind = (embed or {}).get("type", "Empty")
+    if kind == "Images":
+        return images_view(embed.get("items") or [])
+    if kind == "Gallery":
+        return {
+            "$type": "app.bsky.embed.gallery#view",
+            "items": [
+                {
+                    "$type": "app.bsky.embed.gallery#viewImage",
+                    "thumbnail": item.get("thumbUrl") or item["fullsizeUrl"],
+                    "fullsize": item["fullsizeUrl"],
+                    "alt": item.get("altText") or "",
+                    "aspectRatio": aspect(item.get("aspectRatio"), required=True),
+                }
+                for item in embed.get("items") or []
+            ],
+        }
+    if kind == "Video":
+        return drop_none(
+            {
+                "$type": "app.bsky.embed.video#view",
+                "cid": "bafkreibenchvideo" + slug(embed["playlistUrl"])[-24:],
+                "playlist": embed["playlistUrl"],
+                "thumbnail": embed.get("posterUrl"),
+                "alt": embed.get("altText"),
+                "aspectRatio": aspect(embed.get("aspectRatio")),
+            }
+        )
+    if kind == "External":
+        return {
+            "$type": "app.bsky.embed.external#view",
+            "external": drop_none(
+                {
+                    "uri": embed["uri"],
+                    "title": embed.get("title") or "",
+                    "description": embed.get("description") or "",
+                    "thumb": embed.get("thumbUrl"),
+                }
+            ),
+        }
+    if kind == "Gif":
+        # Production recognises a GIF by its external URI (a `.gif` suffix
+        # qualifies), so this still maps to a GIF embed. The fixture's explicit
+        # aspect ratio has no wire field.
+        return {
+            "$type": "app.bsky.embed.external#view",
+            "external": drop_none(
+                {
+                    "uri": embed["gifUrl"],
+                    "title": embed.get("altText") or embed.get("title") or "",
+                    "description": embed.get("description") or "",
+                    "thumb": embed.get("thumbUrl"),
+                }
+            ),
+        }
+    if kind == "Record":
+        return record_view(embed["quoted"])
+    if kind == "RecordWithMedia":
+        return {
+            "$type": "app.bsky.embed.recordWithMedia#view",
+            "record": {k: v for k, v in record_view(embed["quoted"]).items() if k != "$type"},
+            "media": images_view(embed.get("items") or []),
+        }
+    return None
+
+
+def strong_ref(post):
+    return {"uri": post["id"], "cid": post["cid"]}
+
+
+def post_record(post, reply=None):
+    text = post["text"]
+    return drop_none(
+        {
+            "$type": "app.bsky.feed.post",
+            "text": text,
+            "createdAt": post["createdAt"],
+            "langs": post.get("langs") or None,
+            "facets": facets_for(text) or None,
+            "reply": reply,
+        }
+    )
+
+
+def post_view(post, reply=None):
+    """reply: {"root": strongRef, "parent": strongRef} for the record, or None."""
+    viewer = post.get("viewer") or {}
+    stats = post.get("stats") or {}
+    embed = post.get("embed") or {}
+    labels = []
+    label = CONTENT_WARNING_LABELS.get(embed.get("contentWarning"))
+    if label:
+        labels.append({"src": post["author"]["did"], "uri": post["id"], "cid": post["cid"], "val": label, "cts": post["createdAt"]})
+    return drop_none(
+        {
+            "uri": post["id"],
+            "cid": post["cid"],
+            "author": author_view(post["author"], viewer),
+            "record": post_record(post, reply),
+            "embed": embed_view(embed),
+            "replyCount": stats.get("replyCount", 0),
+            "repostCount": stats.get("repostCount", 0),
+            "likeCount": stats.get("likeCount", 0),
+            "quoteCount": stats.get("quoteCount", 0),
+            "indexedAt": post["createdAt"],
+            "viewer": drop_none(
+                {
+                    "like": viewer.get("likeUri") or (f"at://{VIEWER_DID}/app.bsky.feed.like/benchlike" if viewer.get("isLikedByViewer") else None),
+                    "repost": viewer.get("repostUri") or (f"at://{VIEWER_DID}/app.bsky.feed.repost/benchrepost" if viewer.get("isRepostedByViewer") else None),
+                    "bookmarked": True if viewer.get("isBookmarkedByViewer") else None,
+                    "threadMuted": viewer.get("isThreadMuted", False),
+                    "pinned": True if viewer.get("isPinned") else None,
+                }
+            ),
+            "labels": labels,
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
+# Feeds
+# ---------------------------------------------------------------------------
+
+POSTS_BY_URI = {}
+
+
+def reply_refs(post, root=None, parent=None):
+    """The record's reply refs: from the cluster the post sits in, else from its thread root."""
+    if root and parent:
+        return {"root": strong_ref(root), "parent": strong_ref(parent)}
+    root_uri = post.get("threadRootUri")
+    if not root_uri:
+        return None
+    known_root = POSTS_BY_URI.get(root_uri)
+    root_ref = strong_ref(known_root) if known_root else {"uri": root_uri, "cid": "bafyreibenchthreadroot"}
+    # In an author thread, post n replies to post n - 1.
+    index = post.get("threadIndex")
+    previous = POSTS_BY_URI.get(re.sub(r"\d+$", str(index - 1), post["id"])) if index and index > 2 else None
+    return {"root": root_ref, "parent": strong_ref(previous) if previous else root_ref}
+
+
+def feed_view_post(item):
+    post = item["post"]
+    root, parent = item.get("root"), item.get("parent")
+    is_cluster = item.get("type") == "ReplyCluster" and root and parent
+    out = {"post": post_view(post, reply_refs(post, root, parent) if is_cluster else reply_refs(post))}
+    if is_cluster:
+        typed = {"$type": "app.bsky.feed.defs#postView"}
+        parent_refs = reply_refs(parent, root, root) if parent["id"] != root["id"] else reply_refs(parent)
+        reply = {"root": {**typed, **post_view(root, reply_refs(root))}, "parent": {**typed, **post_view(parent, parent_refs)}}
+        if item.get("hasEllipsis"):
+            # hasEllipsis = the parent is itself a reply to someone further up.
+            reply["grandparentAuthor"] = author_view(root["author"])
+        out["reply"] = reply
+    if post.get("repostedBy"):
+        name = post["repostedBy"]
+        out["reason"] = {
+            "$type": "app.bsky.feed.defs#reasonRepost",
+            "by": {"did": f"did:plc:benchreposter{slug(name)}"[:32], "handle": f"{slug(name)}.bsky.social", "displayName": name, "labels": []},
+            "indexedAt": post["createdAt"],
+        }
+    # "Post n of m" in an author thread is the server's count, never derived.
+    if post.get("threadIndex") and post.get("threadCount"):
+        out["opThreadPostIndex"] = post["threadIndex"]
+        out["opThreadPostCount"] = post["threadCount"]
+    return out
+
+
+def all_posts(items):
+    for item in items:
+        for key in ("post", "root", "parent"):
+            if item.get(key):
+                yield item[key]
+
+
+# ---------------------------------------------------------------------------
+# Fixture posts that only exist here (they used to be Kotlin fakes)
+# ---------------------------------------------------------------------------
+
+
+def person(did_suffix, handle, display_name, avatar):
+    return {"did": f"did:plc:{did_suffix}", "handle": handle, "displayName": display_name, "avatarUrl": f"{ASSET}/avatars/{avatar}"}
+
+
+JESS = person("benchjess", "jess.trails", "Jessica Elena", "elena.jpg")
+GABE = person("benchgabe", "gabe.climbs", "Gabe", "gabe.jpg")
+CARMEN = person("benchcarmen", "carmen.alpine", "Carmen", "carmen.jpg")
+DANA = person("benchdana", "dana.peaks", "Dana", "carmen.jpg")
+THREAD_AUTHOR = person("carmen0000000000000000000", "carmen.codes", "Carmen Ortiz", "carmen.jpg")
+DIEGO = person("benchdiego", "diego.outdoors", "Diego Ramos", "diego.jpg")
+BOB = person("bob0000000000000000000000", "bob.dev", "Bob Iglesias", "bob.jpg")
+ALICE = person("alice000000000000000000", "alice.bsky.social", "Alice Chen", "alice.jpg")
+
+
+def image(name, alt, ratio):
+    return {"fullsizeUrl": f"{ASSET}/posts/{name}", "thumbUrl": f"{ASSET}/posts/{name}", "altText": alt, "aspectRatio": ratio}
+
+
+def text_post(author, rkey, cid, created_at, text, stats=(0, 0, 0), embed=None, langs=None, viewer=None):
+    return drop_none(
+        {
+            "id": f"at://{author['did']}/app.bsky.feed.post/{rkey}",
+            "cid": cid,
+            "author": author,
+            "createdAt": created_at,
+            "text": text,
+            "embed": embed or {"type": "Empty"},
+            "stats": {"replyCount": stats[0], "repostCount": stats[1], "likeCount": stats[2]},
+            "viewer": viewer or {},
+            "langs": langs,
+        }
+    )
+
+
+def bench_cid(author):
+    return "bafyreibench" + author["did"].removeprefix("did:plc:") + "0" * 38
+
+
+# The post-detail thread most surfaces open: the marketing capture deep-links
+# to it, and its replies carry their own media and a quoted post with media.
+GALLERY_POST = text_post(
+    JESS,
+    "ridgewalk2357",
+    "bafyreijess00000000000000000000000000000000000000000001",
+    "2026-06-02T09:30:00Z",
+    "three days on the ridge — first light on the crux pitch, the long walk in, and the topo that got us there.",
+    stats=(2, 12, 88),
+    embed={
+        "type": "Images",
+        "items": [
+            image("ridge-overlook.jpg", "Sunrise over the ridge crest.", 1.5),
+            image("ridge-trail.jpg", "The trail switchbacking up to the crux.", 0.75),
+            image("ridge-flower.jpg", "Alpine flowers at the saddle.", 1.0),
+            image("topo-map.jpg", "Topographic map with the route traced in red.", 4 / 3),
+        ],
+    },
+)
+QUOTED_IMAGE_POST = text_post(
+    DANA,
+    "quotedshot",
+    "bafyreidana00000000000000000000000000000000000000000001",
+    "2026-06-02T08:00:00Z",
+    "reposting last spring's traverse — same saddle, different light.",
+    stats=(0, 3, 20),
+    embed={"type": "Images", "items": [image("ridge-flower.jpg", "Alpine flowers at the saddle.", 1.0)]},
+)
+GALLERY_REPLIES = [
+    text_post(
+        GABE,
+        "reply1",
+        bench_cid(GABE),
+        "2026-06-02T10:05:00Z",
+        "that second frame is unreal. what time did you start the approach? here's mine:",
+        stats=(0, 0, 6),
+        embed={"type": "Images", "items": [image("ridge-trail.jpg", "My approach shot at first light.", 0.75)]},
+    ),
+    text_post(
+        CARMEN,
+        "reply2",
+        bench_cid(CARMEN),
+        "2026-06-02T10:40:00Z",
+        "saving the topo. been eyeing this line all season — reminds me of this:",
+        stats=(0, 1, 14),
+        embed={"type": "Record", "quoted": QUOTED_IMAGE_POST},
+    ),
+]
+# Below the fold at scroll 0, so the thread is tall enough to scroll the focus
+# card under the app bar. The mentions, link and tags are in these rather than
+# in the replies above so the top of the thread reads as it always has.
+GALLERY_FILLERS = [
+    text_post(author, f"filler{index + 1}", bench_cid(author), f"2026-06-02T11:{(index + 1) * 5:02d}:00Z", body, stats=(0, 0, index + 1))
+    for index, (body, author) in enumerate(
+        [
+            ("the topo is the real gift here, thank you", DANA),
+            ("how long was the approach in total? @jess.trails", GABE),
+            ("adding this to the list for september #alpine #ridgewalk", CARMEN),
+            ("that alpine flower shot though", DANA),
+            ("did you bivvy at the saddle or push through? route notes: https://nubecita.app/routes/ridge", GABE),
+            ("saving all four of these", CARMEN),
+        ]
+    )
+]
+
+AUTHOR_THREAD_LENGTH = 5
+AUTHOR_THREAD_BELOW_FOCUS = 2
+_THREAD_BODIES = [
+    "a thread on what a week of profiling on a five-year-old phone taught me. short version: the slow parts were never where I guessed.",
+    "first surprise: startup. I was sure it was the database. it was a font being read from disk on the main thread, every single launch.",
+    "second: scrolling. the list itself was fine. one card measured its text twice per frame, and that alone cost us the frame budget.",
+    "third: images. decoding at full size and letting the view scale them down is free on a new phone and ruinous on an old one.",
+    "so the habit I'm keeping: one slow device on the desk, used every day. it finds in ten seconds what a trace takes an hour to show.",
+]
+_THREAD_STATS = list(zip([4, 1, 3, 1, 2], [9, 2, 3, 1, 4], [88, 31, 40, 27, 52]))
+AUTHOR_THREAD = [
+    {
+        **text_post(THREAD_AUTHOR, f"benchthread{i + 1}", f"bafyreibenchthread{i + 1}", f"2026-05-26T08:0{i + 1}:00Z", body, stats=_THREAD_STATS[i], viewer={"isFollowingAuthor": True}),
+        "threadIndex": i + 1,
+        "threadCount": AUTHOR_THREAD_LENGTH,
+    }
+    for i, body in enumerate(_THREAD_BODIES)
+]
+
+
+def _thread_reply(author, rkey, body):
+    return text_post(author, rkey, f"bafyreibench{rkey}", "2026-05-26T08:30:00Z", body, stats=(0, 0, 3))
+
+
+AUTHOR_THREAD_REPLIES = [
+    _thread_reply(DIEGO, "benchthreadreply1", "the font one gets everyone. we shipped that exact bug twice."),
+    _thread_reply(person("benchgabe", "gabe.climbs", "Gabe Moreno", "gabe.jpg"), "benchthreadreply2", "which phone? asking for a drawer full of old ones."),
+]
+AUTHOR_THREAD_OTHER_REPLIES = [
+    _thread_reply(BOB, "benchthreadother1", "counterpoint: a trace never lies about where the time went."),
+    _thread_reply(ALICE, "benchthreadother2", "bookmarking this for the next perf week."),
+]
+
+TOKYO_RKEY = "3klang0002"
+
+
+def _foreign_reply(did_suffix, handle, display_name, avatar, rkey, text, lang):
+    author = person(did_suffix, handle, display_name, avatar)
+    return text_post(author, rkey, "bafyrei" + did_suffix[-8:] + "0" * 41, "2026-05-26T13:00:00Z", text, stats=(0, 1, 4), langs=[lang])
+
+
+# Replies in a language the reader can put on the auto-translate list
+# (Japanese), one they have not (German) and their own (English).
+TOKYO_REPLIES = [
+    _foreign_reply("lang00000000000000000010", "kaito.bsky.social", "カイト", "diego.jpg", "3ktokyo0001", "大阪も同じです。今日は一日中エアコンの前から動けませんでした。", "ja"),
+    _foreign_reply("lang00000000000000000011", "lena.bsky.social", "Lena", "bob.jpg", "3ktokyo0002", "In Berlin regnet es seit drei Tagen. Ich würde gerne tauschen!", "de"),
+    _foreign_reply("lang00000000000000000012", "sam.bsky.social", "Sam", "alice.jpg", "3ktokyo0003", "Stay cool out there! It's been a mild week here.", "en"),
+    _foreign_reply("lang00000000000000000013", "yui.bsky.social", "ユイ", "carmen.jpg", "3ktokyo0004", "麦茶を冷やしておくのがおすすめです。\n塩分も少し取ってくださいね。", "ja"),
+]
+
+# ---------------------------------------------------------------------------
+# Threads
+# ---------------------------------------------------------------------------
+
+
+def thread_item(post, depth, reply=None, more_replies=0, op_thread=False):
+    value = {
+        "$type": "app.bsky.unspecced.defs#threadItemPost",
+        "post": post_view(post, reply),
+        "moreParents": False,
+        "moreReplies": more_replies,
+        "opThread": op_thread,
+        "hiddenByThreadgate": False,
+        "mutedByViewer": False,
+    }
+    if post.get("threadIndex") and post.get("threadCount"):
+        value["opThreadPostIndex"] = post["threadIndex"]
+        value["opThreadPostCount"] = post["threadCount"]
+    return {"uri": post["id"], "depth": depth, "value": value}
+
+
+def flat_thread(focus, replies, focus_reply=None, has_other_replies=False):
+    """The focus and `replies` directly under it."""
+    refs = {"root": focus_reply["root"] if focus_reply else strong_ref(focus), "parent": strong_ref(focus)}
+    items = [thread_item(focus, 0, focus_reply)] + [thread_item(reply, 1, refs) for reply in replies]
+    return {"thread": items, "hasOtherReplies": has_other_replies}
+
+
+def author_thread(focus_index):
+    """The numbered author thread opened at one of its posts, as the server orders it.
+
+    The earlier thread posts sit above the opened one and the later ones
+    directly below. At most AUTHOR_THREAD_BELOW_FOCUS of those are returned, the
+    cut the server makes on a long thread, so the "more replies" row is
+    reachable with five posts; other people's replies follow.
+    """
+    root = strong_ref(AUTHOR_THREAD[0])
+
+    def refs(index):
+        return {"root": root, "parent": strong_ref(AUTHOR_THREAD[index - 1])} if index > 0 else None
+
+    items = [thread_item(AUTHOR_THREAD[i], i - focus_index, refs(i), op_thread=True) for i in range(focus_index + 1)]
+    below = list(range(focus_index + 1, min(focus_index + 1 + AUTHOR_THREAD_BELOW_FOCUS, AUTHOR_THREAD_LENGTH)))
+    unshown = AUTHOR_THREAD_LENGTH - (focus_index + 1) - len(below)
+    for depth, index in enumerate(below, start=1):
+        items.append(thread_item(AUTHOR_THREAD[index], depth, refs(index), more_replies=unshown if index == below[-1] else 0, op_thread=True))
+    focus_refs = {"root": root, "parent": strong_ref(AUTHOR_THREAD[focus_index])}
+    items += [thread_item(reply, 1, focus_refs) for reply in AUTHOR_THREAD_REPLIES]
+    return {"thread": items, "hasOtherReplies": True}
+
+
+def author_thread_other_replies(focus_index):
+    refs = {"root": strong_ref(AUTHOR_THREAD[0]), "parent": strong_ref(AUTHOR_THREAD[focus_index])}
+    return {"thread": [thread_item(reply, 1, refs) for reply in AUTHOR_THREAD_OTHER_REPLIES]}
+
+
+def conversation_thread(anchor, ancestors, pool):
+    """A generated conversation under `anchor`.
+
+    Replies reuse other fixture posts' authors and text, re-addressed to this
+    thread, and between them cover what a real thread does: a mention of the
+    anchor's author, the author answering back two levels down, tags, a link, a
+    quoted post and a quoted post with media.
+    """
+    rkey = rkey_of(anchor["id"])
+    root_ref = strong_ref(ancestors[0]) if ancestors else strong_ref(anchor)
+    items = []
+    for index, ancestor in enumerate(ancestors):
+        refs = {"root": root_ref, "parent": strong_ref(ancestors[index - 1])} if index > 0 else None
+        items.append(thread_item(ancestor, index - len(ancestors), refs))
+    items.append(thread_item(anchor, 0, {"root": root_ref, "parent": strong_ref(ancestors[-1])} if ancestors else reply_refs(anchor)))
+
+    sources = [p for p in pool if p["id"] != anchor["id"]]
+
+    def reply(index, parent, text=None, author=None, embed=None):
+        source = sources[index % len(sources)]
+        author = author or source["author"]
+        return {
+            "id": f"at://{author['did']}/app.bsky.feed.post/{rkey}-reply{index}",
+            "cid": f"bafyreibenchreply{index:02d}{slug(rkey)}",
+            "author": author,
+            "createdAt": source["createdAt"],
+            "text": text if text is not None else source["text"],
+            "embed": embed or {"type": "Empty"},
+            "stats": source.get("stats") or {},
+            "viewer": {},
+            "_refs": {"root": root_ref, "parent": strong_ref(parent)},
+        }
+
+    def add(post, depth):
+        items.append(thread_item(post, depth, post["_refs"]))
+        return post
+
+    first = add(reply(0, anchor, text=f"@{anchor['author']['handle']} {sources[0]['text']}"), 1)
+    answer = add(reply(1, first, author=anchor["author"]), 2)
+    add(reply(2, answer, text=f"{sources[2 % len(sources)]['text']} #nubecita #bench"), 3)
+    add(reply(3, anchor, text=f"{sources[3 % len(sources)]['text']} https://nubecita.app/changelog"), 1)
+    add(reply(4, anchor, embed={"type": "Record", "quoted": GALLERY_POST}), 1)
+    add(reply(5, anchor, embed={"type": "RecordWithMedia", "quoted": QUOTED_IMAGE_POST, "items": [image("ridge-trail.jpg", "The trail up to the crux.", 0.75)]}), 1)
+    for index in (6, 7, 8):
+        add(reply(index, anchor), 1)
+    return {"thread": items, "hasOtherReplies": False}
+
+
+def thread_view_v1(v2):
+    """The older `getPostThread` shape for a flat v2 thread: the focus and its direct replies."""
+    typed = {"$type": "app.bsky.feed.defs#threadViewPost"}
+    focus = next(item for item in v2["thread"] if item["depth"] == 0)
+    replies = [item for item in v2["thread"] if item["depth"] == 1]
+    return {"thread": {**typed, "post": focus["value"]["post"], "replies": [{**typed, "post": item["value"]["post"], "replies": []} for item in replies]}}
+
+
+# ---------------------------------------------------------------------------
+# Profiles and records
+# ---------------------------------------------------------------------------
+
+PINNED_POST = {"uri": f"at://{VIEWER_DID}/app.bsky.feed.post/pinned0000001", "cid": "bafyreibenchpinned00000000000000000000000000000000000001"}
+VERIFIER = {"did": "did:plc:benchverifier00000000000000", "handle": "verifier.bsky.social", "displayName": "Bluesky"}
+PROFILE_RECORD_CID = "bafyreibenchprofilerecord00000000000000000000000000000001"
+LINK_CID = "bafyreibenchlink0000000000000000000000000000000000000000"
+
+
+def own_profile(header):
+    return drop_none(
+        {
+            "did": header["did"],
+            "handle": header["handle"],
+            "displayName": header.get("displayName"),
+            "description": header.get("bio"),
+            "avatar": header.get("avatarUrl"),
+            "banner": header.get("bannerUrl"),
+            "website": header.get("website"),
+            "followersCount": header.get("followersCount", 0),
+            "followsCount": header.get("followsCount", 0),
+            "postsCount": header.get("postsCount", 0),
+            "indexedAt": "2026-06-01T00:00:00.000Z",
+            "createdAt": "2026-06-01T00:00:00.000Z",
+            "viewer": {"muted": False, "blockedBy": False},
+            "labels": [],
+            "pinnedPost": PINNED_POST,
+            "links": [
+                drop_none({"uri": link["uri"], "cid": LINK_CID, "url": link["url"], "title": link.get("title"), "icon": link.get("iconUrl"), "labels": []})
+                for link in header.get("links") or []
+            ],
+            "verification": {
+                "verifications": (
+                    [{"issuer": VERIFIER["did"], "uri": f"at://{VERIFIER['did']}/app.bsky.graph.verification/benchverify1", "isValid": True, "createdAt": "2026-06-02T00:00:00.000Z"}]
+                    if header.get("verifiedBadge") == "verified"
+                    else []
+                ),
+                "verifiedStatus": "valid" if header.get("verifiedBadge") == "verified" else "none",
+                "trustedVerifierStatus": "none",
+            },
+        }
+    )
+
+
+def other_profile(author, following):
+    """A profile for a fixture author: enough for the header, and a relationship Follow can act on."""
+    seed = sum(author["did"].encode("utf-8"))
+    name = author.get("displayName") or author["handle"]
+    return drop_none(
+        {
+            "did": author["did"],
+            "handle": author["handle"],
+            "displayName": author.get("displayName"),
+            "description": f"{name} on the Nubecita bench timeline. #bench https://nubecita.app",
+            "avatar": author.get("avatarUrl"),
+            "followersCount": 120 + seed % 900,
+            "followsCount": 40 + seed % 300,
+            "postsCount": 12 + seed % 500,
+            "indexedAt": "2026-06-01T00:00:00.000Z",
+            "createdAt": "2025-03-01T00:00:00.000Z",
+            "viewer": drop_none(
+                {"muted": False, "blockedBy": False, "following": f"at://{VIEWER_DID}/app.bsky.graph.follow/benchfollow" if following else None}
+            ),
+            "labels": [],
+        }
+    )
+
+
+def actor_key(actor):
+    """Mirrors BenchXrpcMockHandler's variant key: anything outside [A-Za-z0-9._-] becomes '_'."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", actor)
+
+
+# ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
+
+
+def generate(out):
+    timeline = json.loads(TIMELINE.read_text(encoding="utf-8"))["items"]
+    discover = json.loads(DISCOVER.read_text(encoding="utf-8"))["items"]
+    profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+
+    def write(relative, payload):
+        path = out / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+    feed_posts = list(all_posts(timeline)) + list(all_posts(discover))
+    profile_posts = profile["posts"] + profile["replies"] + profile["media"]
+    local_posts = [GALLERY_POST, QUOTED_IMAGE_POST, *GALLERY_REPLIES, *GALLERY_FILLERS, *AUTHOR_THREAD, *AUTHOR_THREAD_REPLIES, *AUTHOR_THREAD_OTHER_REPLIES, *TOKYO_REPLIES]
+    every_post = feed_posts + profile_posts + local_posts
+    for post in every_post:
+        POSTS_BY_URI.setdefault(post["id"], post)
+        HANDLE_TO_DID.setdefault(post["author"]["handle"].lower(), post["author"]["did"])
+    HANDLE_TO_DID.setdefault(profile["header"]["handle"].lower(), profile["header"]["did"])
+
+    # -- feeds ---------------------------------------------------------------
+    # startCursor is what production records as the partition's catch-up
+    # boundary. Without it a warm-cache cold start has no bounded range to ask
+    # for and makes no request at all, which is not what a real launch does.
+    timeline_body = {"feed": [feed_view_post(i) for i in timeline], "startCursor": START_CURSOR}
+    write("app.bsky.feed.getTimeline.json", timeline_body)
+    # The catch-up itself (`getTimeline?since=<startCursor>`): nothing newer.
+    write("app.bsky.feed.getTimeline/since.json", {"feed": []})
+    write(f"app.bsky.feed.getFeed/{DISCOVER_RKEY}.json", {"feed": [feed_view_post(i) for i in discover]})
+    # Any other generator or list shows the timeline rather than an empty feed.
+    write("app.bsky.feed.getFeed.json", {"feed": timeline_body["feed"]})
+    write("app.bsky.feed.getListFeed.json", {"feed": timeline_body["feed"]})
+
+    # -- threads -------------------------------------------------------------
+    gallery = flat_thread(GALLERY_POST, GALLERY_REPLIES + GALLERY_FILLERS)
+    threads = {rkey_of(GALLERY_POST["id"]): gallery}
+    for index, post in enumerate(AUTHOR_THREAD):
+        threads[rkey_of(post["id"])] = author_thread(index)
+        write(f"app.bsky.unspecced.getPostThreadOtherV2/{rkey_of(post['id'])}.json", author_thread_other_replies(index))
+    tokyo = next(p for p in feed_posts if rkey_of(p["id"]) == TOKYO_RKEY)
+    threads[TOKYO_RKEY] = flat_thread(tokyo, TOKYO_REPLIES)
+
+    ancestors_of = {}
+    for item in timeline + discover:
+        if item.get("type") == "ReplyCluster" and item.get("root") and item.get("parent"):
+            root, parent = item["root"], item["parent"]
+            ancestors_of.setdefault(item["post"]["id"], [root] if parent["id"] == root["id"] else [root, parent])
+            if parent["id"] != root["id"]:
+                ancestors_of.setdefault(parent["id"], [root])
+    # A lone reply in the feed still opens under the post it answers.
+    for post in feed_posts:
+        root = POSTS_BY_URI.get(post.get("threadRootUri") or "")
+        if root and root["id"] != post["id"]:
+            ancestors_of.setdefault(post["id"], [root])
+    pool = [p for p in feed_posts if (p.get("embed") or {}).get("type", "Empty") == "Empty" and not p.get("langs")]
+    for post in feed_posts + profile_posts:
+        threads.setdefault(rkey_of(post["id"]), conversation_thread(post, ancestors_of.get(post["id"], []), pool))
+    for rkey, body in threads.items():
+        write(f"app.bsky.unspecced.getPostThreadV2/{rkey}.json", body)
+    # A post with no thread of its own (search results, the trending video
+    # feed) opens the gallery thread.
+    write("app.bsky.unspecced.getPostThreadV2.json", gallery)
+    write("app.bsky.unspecced.getPostThreadOtherV2.json", {"thread": []})
+    # The older thread read: the video comments sheet, and the fallback when
+    # the ordered read cannot be used.
+    write("app.bsky.feed.getPostThread.json", thread_view_v1(gallery))
+    write(f"app.bsky.feed.getPostThread/{TOKYO_RKEY}.json", thread_view_v1(threads[TOKYO_RKEY]))
+
+    # -- profiles ------------------------------------------------------------
+    header = profile["header"]
+    own = own_profile(header)
+    for key in (header["did"], header["handle"]):
+        write(f"app.bsky.actor.getProfile/{actor_key(key)}.json", own)
+    authors, following = {}, set()
+    for post in every_post:
+        author = post["author"]
+        if author["did"] == header["did"]:
+            continue
+        authors.setdefault(author["did"], author)
+        if (post.get("viewer") or {}).get("isFollowingAuthor"):
+            following.add(author["did"])
+    for did, author in authors.items():
+        body = other_profile(author, did in following)
+        for key in (did, author["handle"]):
+            write(f"app.bsky.actor.getProfile/{actor_key(key)}.json", body)
+    # An actor with no fixture (a search result, a chat member) is someone the
+    # viewer does not follow yet.
+    write("app.bsky.actor.getProfile.json", other_profile(person("benchfriend00000000000000", "friend.nubecita.app", "Bench Friend", "alice.jpg"), False))
+    write("app.bsky.actor.getProfiles.json", {"profiles": [other_profile(VERIFIER, False)]})
+
+    for bench_key, wire_filter in (("posts", "posts_no_replies"), ("replies", "posts_with_replies"), ("media", "posts_with_media")):
+        write(f"app.bsky.feed.getAuthorFeed/{wire_filter}.json", {"feed": [{"post": post_view(p)} for p in profile[bench_key]]})
+    write("app.bsky.feed.getAuthorFeed.json", {"feed": [{"post": post_view(p)} for p in profile["posts"]]})
+    liked = [i for i in timeline if i.get("type") != "ReplyCluster" and not i["post"].get("repostedBy")][6:14]
+    write("app.bsky.feed.getActorLikes.json", {"feed": [{"post": post_view(i["post"])} for i in liked]})
+
+    # -- records (the profile editor) ----------------------------------------
+    links = header.get("links") or []
+    write(
+        "com.atproto.repo.getRecord/self.json",
+        {
+            "uri": f"at://{header['did']}/app.bsky.actor.profile/self",
+            "cid": PROFILE_RECORD_CID,
+            "value": drop_none(
+                {
+                    "$type": "app.bsky.actor.profile",
+                    "displayName": header.get("displayName"),
+                    "description": header.get("bio"),
+                    "pinnedPost": PINNED_POST,
+                    "links": [{"uri": link["uri"], "cid": LINK_CID} for link in links],
+                    "createdAt": "2026-06-01T00:00:00.000Z",
+                }
+            ),
+        },
+    )
+    for link in links:
+        value = drop_none({"$type": "app.bsky.actor.link", "url": link["url"], "title": link.get("title"), "createdAt": "2026-06-01T00:00:00.000Z"})
+        write(f"com.atproto.repo.getRecord/{rkey_of(link['uri'])}.json", {"uri": link["uri"], "cid": LINK_CID, "value": value})
+    written = {"uri": f"at://{header['did']}/app.bsky.actor.link/benchwrite0001", "cid": LINK_CID, "validationStatus": "valid"}
+    write("com.atproto.repo.createRecord.json", written)
+    write("com.atproto.repo.putRecord.json", written)
+    write("com.atproto.repo.deleteRecord.json", {})
+    write(
+        "com.atproto.repo.uploadBlob.json",
+        {"blob": {"$type": "blob", "ref": {"$link": "bafkreibenchblob000000000000000000000000000000000000000001"}, "mimeType": "image/png", "size": 1024}},
+    )
+    return {"timeline": len(timeline), "discover": len(discover), "threads": len(threads), "profiles": len(authors) + 1}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--check", action="store_true", help="fail if the committed fixtures differ from what would be generated")
+    args = parser.parse_args()
+
+    if args.check:
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = pathlib.Path(tmp) / "xrpc"
+            generate(fresh)
+            want = {p.relative_to(fresh) for p in fresh.rglob("*.json")}
+            have = {p.relative_to(OUT) for p in OUT.rglob("*.json")} if OUT.exists() else set()
+            changed = sorted(p for p in want & have if not filecmp.cmp(fresh / p, OUT / p, shallow=False))
+            drift = [f"missing: {p}" for p in sorted(want - have)] + [f"stale: {p}" for p in sorted(have - want)] + [f"differs: {p}" for p in changed]
+        if drift:
+            print(f"{OUT.relative_to(ROOT)} is out of date ({len(drift)} files):", file=sys.stderr)
+            print("\n".join("  " + line for line in drift[:20]), file=sys.stderr)
+            print("Run: python3 scripts/benchmark/bench_fixtures_to_wire.py", file=sys.stderr)
+            return 1
+        return 0
+
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    counts = generate(OUT)
+    files = sorted(OUT.rglob("*.json"))
+    print(f"wrote {len(files)} files, {sum(f.stat().st_size for f in files)} bytes, under {OUT.relative_to(ROOT)}")
+    print(", ".join(f"{name}={count}" for name, count in counts.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

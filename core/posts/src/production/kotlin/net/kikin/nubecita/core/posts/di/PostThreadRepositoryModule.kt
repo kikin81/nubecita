@@ -14,8 +14,8 @@ import net.kikin.nubecita.core.posts.internal.DefaultPostThreadRepository
  * Flavor-split (production / bench) mirrors [PostRepositoryModule]: AGP
  * source-set merging picks exactly one module of this FQN per variant. The
  * bench counterpart at `core/posts/src/bench/.../di/PostThreadRepositoryModule.kt`
- * binds the offline [net.kikin.nubecita.core.posts.internal.BenchFakePostThreadRepository]
- * so post-detail renders without an authenticated client.
+ * binds the same implementation; there the requests are answered from bundled
+ * fixtures by the bench HTTP engine.
  */
 @Module
 @InstallIn(SingletonComponent::class)

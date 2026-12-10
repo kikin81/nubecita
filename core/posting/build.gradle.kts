@@ -16,7 +16,7 @@ android {
     // `AndroidLibraryConventionPlugin`; everything that imports `:core:posting`
     // resolves the production variant by default. Mirrors `:core:posts` /
     // `:core:auth`. Lets the offline bench build exercise post/quote submission,
-    // which otherwise hits the throwing FakeXrpcClientProvider. Refs: nubecita-8g28.8.
+    // which the bench HTTP engine has no fixtures for. Refs: nubecita-8g28.8.
     // The `environment` dimension + `production`/`bench` flavors are declared
     // by the `nubecita.android.flavors` convention plugin (applied above).
 }

@@ -1,0 +1,250 @@
+# Bench baseline profile — weekly regeneration, delivered as a pull request.
+#
+# Generates the bench-flavor baseline profile on a hosted emulator
+# (:app:generateBenchReleaseBaselineProfile), checks it against the app-rule
+# floor, and opens or updates one pull request when the committed profile at
+# app/src/benchRelease/generated/baselineProfiles/ no longer matches.
+#
+# WHAT THIS DOES NOT DO
+# ---------------------
+# It never touches the profile that ships (app/src/productionRelease/…). That
+# one comes from the production flavor on a signed-in device: OAuth cannot run
+# unattended, and the bench launch path has no OkHttp/TLS, token refresh,
+# billing or Play services, so a bench profile is missing a large part of the
+# shipped one's startup rules. See benchmark/README.md.
+#
+# WHY A PULL REQUEST EVERY TIME
+# -----------------------------
+# Two runs over the same commit differ (JIT sampling): on 2026-12-09, by 7 of
+# 42,000 startup rules and 138 of 63,000 baseline rules. So almost every run
+# changes the files. The pull request body carries the rule
+# counts and the packages that moved, so a refresh that is only noise can be
+# told from one where a screen fell out of the profile. The branch is reused:
+# an unmerged pull request is updated in place, never stacked.
+#
+# AVD REUSE
+# ---------
+# The emulator config (api35 / google_apis / pixel_6 / x86_64) and the AVD
+# cache key (`avd-cache-v1-api35-pixel6`) match ci.yaml's `instrumented` job,
+# macrobench.yaml and instrumented-nightly.yaml, so all four share one cached
+# snapshot. Bump the key in all of them together.
+
+name: Bench baseline profile
+
+on:
+  # Mondays at 09:17 UTC — after the nightly emulator workflows (06:00 and
+  # 07:00 UTC) have finished, and off the top of the hour.
+  schedule:
+    - cron: "17 9 * * 1"
+  # Manual trigger — after a merge that changes the bench journeys, the wire
+  # fixtures or the launch path, without waiting for Monday.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+# The job's own token only reads. The branch push and the pull request use the
+# bot App token minted below.
+permissions:
+  contents: read
+
+env:
+  PROFILE_DIR: app/src/benchRelease/generated/baselineProfiles
+
+jobs:
+  regenerate:
+    name: Regenerate bench baseline profile
+    # `ubuntu-latest` to match the other emulator workflows — the AVD snapshot
+    # cache is shared, so the runner image must track in lockstep.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      # Read-only, as in macrobench.yaml (nubecita-rjni): a scheduled emulator
+      # run must not push its own entries into the repository's cache quota.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      # A `0` here means no KVM — fail loud instead of booting an emulator on
+      # software virtualization.
+      - name: Verify KVM is available
+        run: |
+          COUNT=$(grep -Ec '(vmx|svm)' /proc/cpuinfo)
+          echo "vmx/svm flags: $COUNT"
+          test "$COUNT" -gt 0 || { echo "::error::No KVM acceleration on this runner"; exit 1; }
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: AVD cache
+        uses: actions/cache@v6
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-cache-v1-api35-pixel6
+
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: echo "AVD created and cached"
+
+      # The committed profile, set aside for the summary. Then remove it from
+      # the tree, so a generation that writes nothing cannot pass the floor
+      # check on last week's files.
+      - name: Set the committed profile aside
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile-before"
+          if [ -d "$PROFILE_DIR" ]; then
+            cp "$PROFILE_DIR"/*.txt "$RUNNER_TEMP/profile-before/" 2>/dev/null || true
+            rm -f "${PROFILE_DIR:?}"/*.txt
+          fi
+
+      # The `class` filter runs only the generator; without it the task also
+      # runs every benchmark in :benchmark. No retry: the generator itself
+      # fails when a journey step was skipped, and a profile without that
+      # screen must not reach a pull request.
+      - name: Generate bench baseline profile
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: >-
+            ./gradlew :app:generateBenchReleaseBaselineProfile
+            -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator
+
+      # The generator writes no final newline and the repository's
+      # end-of-file hook requires one; add it here, as a local commit would,
+      # so the pull request passes `lint` and a profile that did not change
+      # compares equal.
+      - name: End each profile file with a newline
+        run: |
+          for f in "$PROFILE_DIR"/*.txt; do
+            if [ -n "$(tail -c1 "$f")" ]; then echo >> "$f"; fi
+          done
+
+      # The same guard the bench build runs: at least 500 app rules in the
+      # profile that benchBenchmarkRelease would package.
+      - name: Verify the app-rule floor
+        run: ./gradlew :app:verifyBenchBenchmarkReleaseBaselineProfileRules
+
+      # A request with no fixture got a MethodNotImplemented error, so that
+      # screen's decoding is not in the profile. Reported, not fatal: the
+      # journeys passed, and the pull request body says what to add.
+      - name: Count requests that had no fixture
+        id: fixtures
+        run: |
+          MISSING=$(grep -rh 'BenchXrpcMock.*no fixture' \
+            benchmark/build/outputs/androidTest-results/connected/nonMinifiedRelease 2>/dev/null \
+            | sed -E 's/.*no fixture: *//' | sort -u || true)
+          if [ -n "$MISSING" ]; then
+            echo "::warning::Bench requests without a wire fixture: $(echo "$MISSING" | tr '\n' ' ')"
+          fi
+          {
+            echo 'missing<<MISSING_EOF'
+            echo "$MISSING"
+            echo 'MISSING_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write the pull request body
+        env:
+          MISSING: ${{ steps.fixtures.outputs.missing }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          BODY="$RUNNER_TEMP/pr-body.md"
+          {
+            echo "Regenerated by the [Bench baseline profile]($RUN_URL) workflow on the CI emulator (API 35, x86_64) at \`${GITHUB_SHA::9}\`."
+            echo
+            python3 scripts/benchmark/profile_summary.py "$RUNNER_TEMP/profile-before" "$PROFILE_DIR"
+            echo
+            echo "Two runs over the same commit differ by around a hundred baseline rules and a handful of startup rules, so small counts on both sides are noise. A package that only loses rules is worth a look: a journey may have stopped reaching that screen."
+            echo
+            if [ -n "$MISSING" ]; then
+              echo "**Requests that had no wire fixture** (their decoding is not in this profile; add them to \`scripts/benchmark/bench_fixtures_to_wire.py\`):"
+              echo
+              while IFS= read -r line; do echo "- \`$line\`"; done <<< "$MISSING"
+              echo
+            fi
+            echo "This is the bench profile. It is not shipped: the production profile in \`app/src/productionRelease/\` is regenerated by hand on a signed-in device (\`benchmark/README.md\`)."
+          } > "$BODY"
+          cat "$BODY" >> "$GITHUB_STEP_SUMMARY"
+
+      # Minted here, not at the top: an installation token lasts an hour and
+      # the steps above can use most of it. The bot App rather than
+      # GITHUB_TOKEN, because a pull request opened with GITHUB_TOKEN does not
+      # start CI (same reason as update-screenshot-baselines.yaml).
+      - name: Generate bot App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+
+      # Opens the pull request, updates it when the branch already exists, and
+      # does nothing when the two files match the base branch.
+      - name: Open or update the pull request
+        id: pr
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore/bench-baseline-profile
+          delete-branch: true
+          add-paths: |
+            app/src/benchRelease/generated/baselineProfiles/baseline-prof.txt
+            app/src/benchRelease/generated/baselineProfiles/startup-prof.txt
+          commit-message: "chore(bench): regenerate the bench baseline profile"
+          title: "chore(bench): regenerate the bench baseline profile"
+          body-path: ${{ runner.temp }}/pr-body.md
+
+      - name: Report the outcome
+        env:
+          OPERATION: ${{ steps.pr.outputs.pull-request-operation }}
+          PR_URL: ${{ steps.pr.outputs.pull-request-url }}
+        run: |
+          if [ -n "$PR_URL" ]; then
+            echo "Pull request $OPERATION: $PR_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The regenerated profile matches the committed one; no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload generator output on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile-output
+          path: |
+            benchmark/build/outputs/androidTest-results/
+            benchmark/build/reports/androidTests/
+          if-no-files-found: ignore
+          retention-days: 7
