@@ -51,10 +51,10 @@ public class FakeVideoFeedSource
              */
             val MARKETING_ITEMS: List<PostUi> =
                 listOf(
-                    videoPost(4, "Tears of Steel, shot for shot. Still my favourite open movie. 🎬 CC BY Blender Foundation · mango.blender.org", "diego.jpg", "Daniel Costa", handle = "daniel.costa"),
-                    videoPost(3, "The bridge scene from Tears of Steel. CC BY Blender Foundation · mango.blender.org", "hugo.jpg", "Amara Okafor", handle = "amara.okafor"),
-                    videoPost(1, "Big Buck Bunny never gets old. CC BY Blender Foundation · peach.blender.org", "bob.jpg", "Marcus Lee", handle = "marcus.lee"),
-                    videoPost(2, "Sintel's opening, one more time. CC BY Blender Foundation · durian.blender.org", "elena.jpg", "Jess Moreno", handle = "jess.trails"),
+                    videoPost(4, "Tears of Steel, shot for shot. Still my favourite open movie. 🎬 CC BY Blender Foundation · mango.blender.org", "diego.jpg", "Daniel Costa", handle = "daniel.costa", stats = PostStatsUi(replyCount = 18, repostCount = 57, likeCount = 412)),
+                    videoPost(3, "The bridge scene from Tears of Steel. CC BY Blender Foundation · mango.blender.org", "hugo.jpg", "Amara Okafor", handle = "amara.okafor", stats = PostStatsUi(replyCount = 9, repostCount = 31, likeCount = 238)),
+                    videoPost(1, "Big Buck Bunny never gets old. CC BY Blender Foundation · peach.blender.org", "bob.jpg", "Marcus Lee", handle = "marcus.lee", stats = PostStatsUi(replyCount = 44, repostCount = 96, likeCount = 1204)),
+                    videoPost(2, "Sintel's opening, one more time. CC BY Blender Foundation · durian.blender.org", "elena.jpg", "Jess Moreno", handle = "jess.trails", stats = PostStatsUi(replyCount = 21, repostCount = 48, likeCount = 655)),
                 )
 
             /**
@@ -88,6 +88,7 @@ public class FakeVideoFeedSource
                 name: String,
                 declaredAspectRatio: Float = aspectFor(clip),
                 handle: String = "${name.lowercase()}.bsky.social",
+                stats: PostStatsUi = PostStatsUi(),
             ): PostUi =
                 PostUi(
                     id = "at://did:plc:benchvideo/app.bsky.feed.post/vid-$clip-${name.lowercase().replace(' ', '-')}",
@@ -110,7 +111,7 @@ public class FakeVideoFeedSource
                             durationSeconds = durationFor(clip),
                             altText = null,
                         ),
-                    stats = PostStatsUi(),
+                    stats = stats,
                     viewer = ViewerStateUi(),
                     repostedBy = null,
                 )
