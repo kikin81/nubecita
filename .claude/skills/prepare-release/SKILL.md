@@ -129,7 +129,7 @@ Use the `run-startup-bench` skill for the mechanics; it already carries the devi
   -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator
 ```
 
-- `-PbaselineProfileEnvironment=production` is what makes it shippable. The default targets the `bench` flavor with fake repositories and produces a profile missing the real network, crypto and serialization rules.
+- `-PbaselineProfileEnvironment=production` is what makes it shippable. The default targets the `bench` flavor, which answers requests from fixtures and fakes most features, and produces a profile missing the real network (OkHttp/TLS), token-refresh and billing rules.
 - The `class=` filter is load-bearing. Without it the task runs every test in `:benchmark`, and those reinstall the app and wipe its data — destroying the sign-in the generator depends on, mid-run.
 - It needs a signed-in `productionNonMinifiedRelease` on the device, and the run uninstalls the app at the end, so every regen needs a fresh sign-in.
 

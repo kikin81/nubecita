@@ -67,4 +67,8 @@ dependencies {
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)
+
+    // The bench flavor's HTTP engine: a MockEngine that answers XRPC requests
+    // from bundled fixtures (see src/bench/.../di/EnvironmentEngines.kt).
+    "benchImplementation"(libs.ktor.client.mock)
 }

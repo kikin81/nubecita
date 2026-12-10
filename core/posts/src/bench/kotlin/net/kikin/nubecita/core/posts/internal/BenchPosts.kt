@@ -12,10 +12,14 @@ import net.kikin.nubecita.data.models.ViewerStateUi
 import kotlin.time.Instant
 
 /*
- * Deterministic, network-free post fixtures shared by the bench-flavor fakes
- * (BenchFakePostRepository single-post read, BenchFakePostThreadRepository
- * thread read). Asset-backed (file:///android_asset/..., asset:///...) so they
- * render fully offline under the `bench` flavor.
+ * Deterministic, network-free post fixtures for the bench-flavor single-post
+ * read (BenchFakePostRepository). Asset-backed (file:///android_asset/...,
+ * asset:///...) so they render fully offline under the `bench` flavor.
+ *
+ * The thread read is not served from here: it runs the production repository
+ * against wire fixtures. The gallery post, its replies and the quoted post are
+ * defined a second time in scripts/benchmark/bench_fixtures_to_wire.py, with the
+ * same uris, so a post opened from that thread is found here. Change both.
  *
  * The fixtures' AT-URIs are DID-based on purpose: the appview's
  * app.bsky.feed.getPosts only resolves DID-based at-uris, and the bench

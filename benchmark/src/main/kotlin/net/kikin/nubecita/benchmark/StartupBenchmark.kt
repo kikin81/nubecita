@@ -15,8 +15,10 @@ import org.junit.runners.Parameterized
  *
  * - **Cold** — process killed between iterations. Measures the
  *   end-to-end path: Application onCreate → Hilt singleton graph
- *   bootstrap (notably the Tink keyset on first-ever launch) →
- *   MainActivity onCreate → splash hand-off → first frame.
+ *   bootstrap → MainActivity onCreate → splash hand-off → first frame,
+ *   with the stored session read and decrypted on the way. The first
+ *   launch after an install, which creates the Tink keyset and the bench
+ *   session, is made before the first iteration and not measured.
  * - **Warm** — activity destroyed but process alive. Measures
  *   re-creating MainActivity with the singleton graph still warm.
  * - **Hot** — activity in back stack, brought forward. Cheapest
@@ -62,6 +64,18 @@ class StartupBenchmark(
             compilationMode = compilationMode,
             iterations = DEFAULT_ITERATIONS,
             startupMode = startupMode,
+            setupBlock = {
+                // A cold start is only comparable to the next one if both read
+                // a stored session. The first launch after an install writes it
+                // (keyset and Keystore key generation included), so that launch
+                // happens here, unmeasured. Warm and hot runs already launch
+                // once before their first iteration.
+                if (startupMode == StartupMode.COLD && iteration == 0) {
+                    primeSession()
+                    killProcess()
+                    dropKernelPageCache()
+                }
+            },
         ) {
             pressHome()
             startActivityAndWait()

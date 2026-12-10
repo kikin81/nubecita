@@ -179,7 +179,7 @@ class MarketingScreenshotJourney {
 
     /**
      * 09 — Post detail: a deep link straight into the bench gallery post
-     * (`BenchFakePostThreadRepository`). Renders the multi-image focus post +
+     * (the `ridgewalk2357` thread fixture). Renders the multi-image focus post +
      * replies; on tablets this fills the list-detail detail pane instead of the
      * empty "select post" placeholder. Launches via the VIEW deep-link intent
      * (the same path adb uses), so no feed-row tap / post-row tag is needed.
@@ -468,8 +468,8 @@ class MarketingScreenshotJourney {
         const val PROFILE_LIST = "profile_list"
         const val POST_DETAIL_LIST = "post_detail_list"
 
-        // Deep link into the bench gallery post (BenchFakePostThreadRepository /
-        // benchGalleryPost). The rkey is a valid 13-char TID so the post
+        // Deep link into the bench gallery post (GALLERY_POST in
+        // scripts/benchmark/bench_fixtures_to_wire.py). The rkey is a valid 13-char TID so the post
         // deep-link matcher (isValidRkey) accepts it.
         const val POST_DEEPLINK_URI = "https://bsky.app/profile/jess.trails/post/ridgewalk2357"
         const val WAIT_MS = 10_000L

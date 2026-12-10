@@ -58,8 +58,8 @@ benchmark/build/outputs/connected_android_test_additional_output/<variant>/conne
 
 Wired by `.github/workflows/macrobench.yaml` (crmi.6 Section C).
 The workflow runs `:benchmark:connectedBenchmarkReleaseAndroidTest`
-against the bench-flavor `:app` (fake-network Feed) on a hosted
-emulator, then pipes the per-cell JSON through
+against the bench-flavor `:app` (no network: XRPC requests are answered
+from bundled fixtures) on a hosted emulator, then pipes the per-cell JSON through
 `benchmark-action/github-action-benchmark@v1` to build a historical
 trend on the `gh-pages` branch.
 
@@ -214,17 +214,35 @@ produce materially different profiles:
   logcat (in `build/outputs/androidTest-results/connected/nonMinifiedRelease/`).
 
 - **`bench` — the default; validation only.** The deterministic offline
-  path (fake repos, fake `SignedIn`, mock feed). No sign-in needed and it
-  never routes to Login, so it's what CI Macrobench / `StartupBenchmark`
-  measurement and profile *validation* use, where stable numbers matter.
-  But it is **not** representative of the real launch path — it omits
-  ~13k network/crypto/serialization rules (measured: production-gen
-  startup profile is +41% vs bench-gen), so **do not ship a
-  bench-generated profile**.
+  path. No sign-in needed and it never routes to Login, so it's what CI
+  Macrobench / `StartupBenchmark` measurement and profile *validation*
+  use, where stable numbers matter.
+
+  The feed, post threads and profiles run their **production**
+  repositories: the production `HttpClient` and DPoP-signed XRPC client,
+  the SDK's response decoding, the Room/Paging feed cache, and a session
+  read from the Tink-encrypted DataStore. Only the HTTP engine differs — a
+  Ktor `MockEngine` that answers from fixtures (see "Bench wire fixtures"
+  below). Everything else in bench is still an in-process fake.
+
+  It is still **not** the real launch path: no OkHttp or TLS, no token
+  refresh, no billing, and fakes for search, notifications, chats and the
+  rest. **Do not ship a bench-generated profile.**
 
   ```bash
-  ./gradlew :app:generateBenchReleaseBaselineProfile   # bench (validation only; writes only bench src)
+  ANDROID_SERIAL=<serial> ./gradlew :app:generateBenchReleaseBaselineProfile \
+    -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator
   ```
+
+  Writes only `app/src/benchRelease/generated/` (gitignored).
+
+**A regenerated profile holds one run's rules.** The plugin's collect task
+keeps the previous run's files whenever a `class` filter is passed, and
+`:app` merges every file it finds, so profiles used to grow with each
+regeneration and never lose a rule. `:benchmark`'s convention plugin now
+empties `benchmark/build/intermediates/baselineprofiles/<variant>/` before
+each collection. The consequence: filtering to a single generator *method*
+produces a profile with only that method's rules.
 
 Outputs land in `app/src/productionRelease/generated/baselineProfiles/`:
 
@@ -256,6 +274,47 @@ The pre-profile reference number on Pixel 10 Pro XL (`crmi.1`,
 so the comparable today cell is `COLD-BaselineProfile`, not
 `COLD-None`. Compare only same-cell to same-cell — see the
 "Comparing results" section below for the discipline.
+
+## Bench wire fixtures
+
+The bench HTTP engine (`BenchXrpcMockHandler` in `:core:auth`'s bench
+source set) answers `/xrpc/<nsid>` from
+`core/auth/src/bench/assets/xrpc/<nsid>[/<key>].json`, where `<key>` comes
+from the request: a thread's anchor rkey, a generator's rkey, an
+author-feed filter, a record key, an actor's DID or handle. An endpoint
+with no fixture gets a `501 MethodNotImplemented` XRPC error and a
+`BenchXrpcMock` warning in logcat.
+
+The fixtures are **generated** — do not edit them:
+
+```bash
+python3 scripts/benchmark/bench_fixtures_to_wire.py           # regenerate
+python3 scripts/benchmark/bench_fixtures_to_wire.py --check   # fail on drift (pre-commit runs this)
+```
+
+The generator converts the bench UI fixtures (`timeline.json`,
+`discover.json`, `profile.json`) to lexicon shapes, derives facets for the
+`#tags`, `@mentions` and links in post text, and defines the threads: the
+gallery thread the marketing capture deep-links to, the numbered author
+thread, the foreign-language thread, and a generated conversation under
+every other post. Their shapes are pinned by `BenchWireFixturesTest`
+(`:core:feed-cache`) and `BenchThreadFixturesTest` (`:core:posts`), which
+decode them with the SDK and run the production mappers, and the routing by
+`BenchXrpcMockHandlerTest` (`:core:auth`, bench variant only):
+
+```bash
+./gradlew :core:feed-cache:testProductionDebugUnitTest :core:posts:testProductionDebugUnitTest :core:auth:testBenchDebugUnitTest
+```
+
+To see what a run asked for, enable the handler's per-request log before
+launching: `adb shell setprop log.tag.BenchXrpcMock DEBUG`.
+
+**The session.** Bench never signs in. On the first launch after an
+install it creates a session and saves it through the production
+encrypted store, so later launches decrypt it as a signed-in user's do.
+The profile generator and the cold `StartupBenchmark` cells make that
+first launch themselves, before anything is profiled or measured
+(`primeSession`).
 
 ## Running benches and comparing results
 

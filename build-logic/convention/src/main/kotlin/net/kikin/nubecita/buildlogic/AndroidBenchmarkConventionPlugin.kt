@@ -1,10 +1,12 @@
 package net.kikin.nubecita.buildlogic
 
+import androidx.baselineprofile.gradle.producer.tasks.CollectBaselineProfileTask
 import com.android.build.api.dsl.TestExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
+import org.gradle.kotlin.dsl.withType
 
 /**
  * Convention plugin for `:benchmark` — the AndroidX Macrobenchmark module
@@ -50,14 +52,16 @@ class AndroidBenchmarkConventionPlugin : Plugin<Project> {
             pluginManager.apply("com.squareup.sort-dependencies")
 
             // Which `:app` `environment` flavor `:benchmark` targets. Default
-            // `bench` (deterministic, offline, fake repos + fake SignedIn) — used
-            // by CI Macrobench/StartupBenchmark MEASUREMENT and baseline-profile
-            // VALIDATION, where stable numbers matter. Override with
-            // `-PbaselineProfileEnvironment=production` for the real-device,
-            // signed-in baseline-profile GENERATION run (weekly cadence): only
-            // `production` exercises the real Ktor / atproto / Tink-session-decrypt
-            // / kotlinx.serialization / billing cold-start path the bench flavor
-            // fakes away, so the shipped profile covers what users actually run.
+            // `bench` (deterministic, offline, fake SignedIn, fixture-backed
+            // HTTP engine) — used by CI Macrobench/StartupBenchmark MEASUREMENT
+            // and baseline-profile VALIDATION, where stable numbers matter.
+            // Override with `-PbaselineProfileEnvironment=production` for the
+            // real-device, signed-in baseline-profile GENERATION run (weekly
+            // cadence). `bench` runs the production Ktor / atproto /
+            // Tink-session-decrypt / kotlinx.serialization path for the feed,
+            // threads and profiles, but only `production` covers OkHttp + TLS,
+            // token refresh, billing and the features bench still fakes, so
+            // the shipped profile is generated there.
             // See benchmark/README.md ("Generate the baseline profile").
             val baselineProfileEnvironment =
                 providers.gradleProperty("baselineProfileEnvironment").orNull ?: "bench"
@@ -117,24 +121,22 @@ class AndroidBenchmarkConventionPlugin : Plugin<Project> {
                     // for the per-module fake-network source-set splits
                     // landed across PRs #330 + #332.
                     //
-                    // `:benchmark` now targets the `bench` variant so the
-                    // Macrobench journey hits FakeFeedRepository, the
-                    // FakeSessionStateProvider's hardcoded SignedIn, the
-                    // bench-source-set AppInitializer (empty — no FCM /
-                    // notifications-polling / muted-actor refresh chatter
-                    // during cold start), and the bundled `clip-1/2/3.mp4`
-                    // assets — deterministic across runs.
+                    // `:benchmark` targets the `bench` variant so a run is
+                    // deterministic and offline: FakeSessionStateProvider's
+                    // hardcoded SignedIn, the bench-source-set AppInitializer
+                    // (empty — no FCM / notifications-polling / muted-actor
+                    // refresh chatter during cold start), the bundled
+                    // `clip-1/2/3.mp4` assets, and a `MockEngine` under the
+                    // production `HttpClient` that answers XRPC requests from
+                    // bundled fixtures (`BenchXrpcMockHandler` in `:core:auth`).
                     //
-                    // The 2026-05-27 scope refresh on crmi.6 lists 14 repos
-                    // total; today only Auth, Preferences, and Feed are
-                    // faked. Other journeys (PostDetail, Profile, Search,
-                    // Notifications) will hit FakeXrpcClientProvider's
-                    // NoSessionException throw and render InitialError if
-                    // a future bench journey traverses them — those need
-                    // per-feature bench fakes (tracked under crmi.6's
-                    // remaining sections). The current bench-flavor
-                    // FeedScrollBenchmark + StartupBenchmark exercise only
-                    // the bench-quiet path (Splash → MainShell → Feed).
+                    // The feed, post threads and profiles run their production
+                    // repositories against that engine; other features bind
+                    // bench fakes. An endpoint with neither gets a
+                    // `MethodNotImplemented` error and a `BenchXrpcMock`
+                    // warning in logcat, and its screen renders its error
+                    // state — give it a fixture or a fake before a journey
+                    // goes there.
                     // Default `bench`; `-PbaselineProfileEnvironment=production`
                     // selects the real signed-in path for weekly profile gen.
                     missingDimensionStrategy("environment", baselineProfileEnvironment)
@@ -152,6 +154,33 @@ class AndroidBenchmarkConventionPlugin : Plugin<Project> {
                 // declare our own build types here — doing so collides
                 // with the plugin's naming and produces awkward task
                 // names like `assembleBenchmarkBenchmark`.
+            }
+
+            // A generated profile holds the rules of the run that produced it
+            // and nothing else.
+            //
+            // The collect task copies each test's profile into its output
+            // directory under a name that ends in the run's timestamp, and
+            // `:app`'s merge task unions every file it finds there. The plugin
+            // empties the directory first only when no `class` runner argument
+            // is set; with one it assumes a partial run that should update the
+            // earlier result. Every documented generation passes
+            // `class=…BaselineProfileGenerator` (without it the whole module's
+            // benchmarks run), and because of the timestamps nothing is ever
+            // overwritten, so each regeneration silently added to the last:
+            // rules for code that no longer runs stayed in the profile, and a
+            // before/after comparison showed nothing removed.
+            //
+            // The cost: a run filtered to a single generator method writes a
+            // profile with that method's rules only.
+            tasks.withType<CollectBaselineProfileTask>().configureEach {
+                doFirst {
+                    outputDir
+                        .get()
+                        .asFile
+                        .listFiles()
+                        ?.forEach { it.deleteRecursively() }
+                }
             }
 
             dependencies {

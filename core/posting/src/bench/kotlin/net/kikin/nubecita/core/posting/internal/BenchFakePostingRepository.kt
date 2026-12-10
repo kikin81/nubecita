@@ -14,10 +14,10 @@ import javax.inject.Inject
 /**
  * Bench-flavor [PostingRepository]: returns a synthetic AtUri with no network.
  *
- * The bench flavor fakes reads but not writes — `FakeXrpcClientProvider`
- * (`:core:auth` bench) throws on `authenticated()`, so the real
- * `DefaultPostingRepository` would fail every submit with
- * `ComposerError.Unauthorized`. This fake makes the offline bench build's
+ * The bench flavor serves reads but not post writes: the bench HTTP engine
+ * (`:core:auth` bench) has no fixtures for a submit's handle lookups and record
+ * writes, so the real `DefaultPostingRepository` would fail every submit. This
+ * fake makes the offline bench build's
  * compose → submit flow (new post, reply, quote) succeed end to end, which is
  * what an on-device walkthrough of quote-compose needs.
  *

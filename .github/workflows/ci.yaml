@@ -209,6 +209,15 @@ jobs:
       - name: Unit tests with coverage
         run: ./gradlew jacocoTestReportAggregated
 
+      # The aggregate above runs the production variant only. The bench build's
+      # HTTP engine (`BenchXrpcMockHandler`) exists only in the bench variant,
+      # and it decides which fixture answers each request for the offline app,
+      # the nightly benchmarks and the bench baseline profile, so its routing
+      # tests run here. The fixtures themselves are decoded by tests in the
+      # shared `src/test` sets, which the aggregate already covers.
+      - name: Bench HTTP engine tests
+        run: ./gradlew :core:auth:testBenchDebugUnitTest
+
       - name: Coverage report
         if: github.event_name == 'pull_request'
         uses: madrapps/jacoco-report@v1.8.0

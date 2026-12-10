@@ -1,11 +1,12 @@
 package net.kikin.nubecita.core.auth.di
 
+import android.content.Context
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.engine.HttpClientEngine
-import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
@@ -16,18 +17,26 @@ import javax.inject.Singleton
  * (e.g. with `MockEngine`) via `@TestInstallIn(replaces = [NetworkEngineModule::class])`
  * without losing the production [HttpClientModule] configuration (timeouts, logging,
  * header sanitization).
+ *
+ * The engines themselves come from the flavor's `EnvironmentEngines.kt`:
+ * `production` returns OkHttp, `bench` returns a Ktor `MockEngine` that answers
+ * from bundled fixtures. Everything above the engine is the same code in both.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkEngineModule {
     @Provides
     @Singleton
-    fun provideHttpClientEngine(): HttpClientEngine = OkHttp.create()
+    fun provideHttpClientEngine(
+        @ApplicationContext context: Context,
+    ): HttpClientEngine = environmentHttpClientEngine(context)
 
     @Provides
     @Singleton
     @TokenEndpoint
-    fun provideTokenEndpointEngine(): HttpClientEngine = OkHttp.create { preconfigured = tokenEndpointOkHttpClient() }
+    fun provideTokenEndpointEngine(
+        @ApplicationContext context: Context,
+    ): HttpClientEngine = environmentTokenEndpointEngine(context)
 
     /**
      * A client that sends each request exactly once.

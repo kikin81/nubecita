@@ -20,9 +20,9 @@ import javax.inject.Singleton
  * - `benchDebug` / `benchRelease` → this module (binds
  *   [BenchFakePostingRepository], a network-free synthetic success).
  *
- * Without this, the bench build's `FakeXrpcClientProvider.authenticated()`
- * throws, so any post/quote submit fails with `ComposerError.Unauthorized`.
- * Binding the fake lets the offline bench app exercise the full compose →
+ * Without this, a post/quote submit would reach the bench HTTP engine, which
+ * has no fixture for the handle lookups and record writes a submit makes, and
+ * fail. Binding the fake lets the offline bench app exercise the full compose →
  * submit flow (post, reply, quote) on a device with no network.
  */
 @Module

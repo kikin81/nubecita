@@ -9,12 +9,12 @@ import io.github.kikin81.atproto.oauth.InMemoryPendingAuthStore
 import io.github.kikin81.atproto.oauth.OAuthSessionStore
 import io.github.kikin81.atproto.oauth.PendingAuthStore
 import net.kikin.nubecita.core.auth.AuthRepository
+import net.kikin.nubecita.core.auth.BenchOAuthSessionStore
 import net.kikin.nubecita.core.auth.DefaultSessionLifetimeProvider
+import net.kikin.nubecita.core.auth.DefaultXrpcClientProvider
 import net.kikin.nubecita.core.auth.FakeAuthRepository
 import net.kikin.nubecita.core.auth.FakeOAuthRedirectBroker
-import net.kikin.nubecita.core.auth.FakeOAuthSessionStore
 import net.kikin.nubecita.core.auth.FakeSessionStateProvider
-import net.kikin.nubecita.core.auth.FakeXrpcClientProvider
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
 import net.kikin.nubecita.core.auth.SessionLifetimeProvider
 import net.kikin.nubecita.core.auth.SessionStateProvider
@@ -32,13 +32,15 @@ import javax.inject.Singleton
  * downstream feature androidTests resolve identically regardless of
  * which flavor variant they run against.
  *
- * Each `@Binds` swaps the production implementation for its bench-flavor
- * fake. See:
- * - [FakeOAuthSessionStore] — always reports "no session"
+ * The account, sign-in and redirect bindings are bench fakes; the session store
+ * and the XRPC client are the production ones:
+ * - [BenchOAuthSessionStore] — the production encrypted store, seeded with a bench session on first use
  * - [FakeAuthRepository] — deterministic happy-path results
  * - [FakeOAuthRedirectBroker] — empty redirect stream, no-op publish
  * - [FakeSessionStateProvider] — [SessionState.SignedIn] at boot, togglable via `setSignedIn`
- * - [FakeXrpcClientProvider] — throws on `authenticated()` (no real XRPC)
+ * - [DefaultXrpcClientProvider] — the production DPoP-signed `XrpcClient` over the
+ *   production `HttpClient`, whose engine in this flavor is a `MockEngine`
+ *   answering from bundled fixtures (`environmentHttpClientEngine`)
  *
  * See `bd show nubecita-crmi.6` for the broader Section A scope.
  */
@@ -47,7 +49,7 @@ import javax.inject.Singleton
 abstract class AuthBindingsModule {
     @Binds
     @Singleton
-    internal abstract fun bindOAuthSessionStore(impl: FakeOAuthSessionStore): OAuthSessionStore
+    internal abstract fun bindOAuthSessionStore(impl: BenchOAuthSessionStore): OAuthSessionStore
 
     @Binds
     @Singleton
@@ -63,7 +65,7 @@ abstract class AuthBindingsModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindXrpcClientProvider(impl: FakeXrpcClientProvider): XrpcClientProvider
+    internal abstract fun bindXrpcClientProvider(impl: DefaultXrpcClientProvider): XrpcClientProvider
 
     // Bound here rather than with the token-mediation settings so a test graph
     // that replaces this module (and so has no session store) can supply its own.
@@ -74,9 +76,8 @@ abstract class AuthBindingsModule {
     companion object {
         /**
          * The bench flavor never runs a real OAuth roundtrip (sign-in is
-         * skipped entirely), so the SDK's in-memory store is sufficient — and
-         * keeps bench builds from touching the Keystore or DataStore at all.
-         * The production flavor binds the encrypted, durable store.
+         * skipped entirely), so the SDK's in-memory store is sufficient. The
+         * production flavor binds the encrypted, durable store.
          */
         @Provides
         @Singleton
