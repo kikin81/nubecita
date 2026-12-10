@@ -344,6 +344,10 @@ private const val TRENDING_VIDEO_SWIPES: Int = 3
 private const val VIDEO_PLAY_MS: Long = 1_500
 private const val MAX_BACK_PRESSES: Int = 4
 
+/** How many tags, and how many texts, a failure message lists. */
+private const val MAX_DESCRIBED_NODES: Int = 25
+private const val MAX_DESCRIBED_TEXT_CHARS: Int = 30
+
 /** How far below a nav item its icon can sit. */
 private const val TAB_ICON_MAX_DEPTH: Int = 3
 
@@ -444,7 +448,9 @@ private fun UiDevice.returnToFeed() {
             hasObject(By.selected(true).hasDescendant(By.desc(TAB_FEED_DESC), TAB_ICON_MAX_DEPTH))
         val tappedFeedTab = !feedTabSelected && hasObject(By.desc(TAB_FEED_DESC)) && tapDesc(TAB_FEED_DESC)
         if (tappedFeedTab && awaitRes(FEED_LIST_RES_ID, NAV_SETTLE_WAIT_MS) != null) break
-        if (backPresses == MAX_BACK_PRESSES) error("feed not reachable after $MAX_BACK_PRESSES back presses")
+        if (backPresses == MAX_BACK_PRESSES) {
+            error("feed not reachable after $MAX_BACK_PRESSES back presses; on screen: ${describeScreen()}")
+        }
         pressBack()
         waitForIdle()
         backPresses++
@@ -560,9 +566,43 @@ private inline fun step(
         // The throwable itself, not its message: UiAutomator's
         // StaleObjectException has none, and "skipped: null" explains nothing.
         Log.w(TAG, "journey step '$name' failed (attempt ${attempt + 1} of $STEP_ATTEMPTS)", caught)
+        // Where the step left the app. The retry opens with [returnToFeed], and
+        // by the time that gives up the screen says nothing about what failed.
+        Log.w(TAG, "journey step '$name' left on screen: ${describeScreenOrWhy()}")
     }
     return failure.toString()
 }
+
+/**
+ * What is in front, for a failure message: the foreground package, then the
+ * app's tagged nodes and the text on screen.
+ *
+ * A step that cannot find the feed fails the same way whether the app crashed,
+ * was backed out of to the launcher, or is sitting on a screen the journey did
+ * not expect, and the nightly emulator cannot be looked at afterwards.
+ */
+private fun UiDevice.describeScreen(): String {
+    val tags =
+        findObjects(By.pkg(TARGET_PACKAGE))
+            .mapNotNull { runCatching { it.resourceName }.getOrNull() }
+            .distinct()
+            .take(MAX_DESCRIBED_NODES)
+    val texts =
+        findObjects(By.textStartsWith(""))
+            .mapNotNull { runCatching { it.text }.getOrNull() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(MAX_DESCRIBED_NODES)
+            .map { it.take(MAX_DESCRIBED_TEXT_CHARS) }
+    return "package=$currentPackageName tags=$tags text=$texts"
+}
+
+private fun describeScreenOrWhy(): String =
+    try {
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).describeScreen()
+    } catch (e: Exception) {
+        "unavailable ($e)"
+    }
 
 /** Wait until any of [selectors] matches; `false` if none does within [timeoutMs]. */
 private fun UiDevice.awaitAny(

@@ -339,8 +339,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: macrobench-output
+          # androidTest-results carries each test's logcat: the generator's
+          # per-step lines (tag BaselineJourney) and any crash in the app.
           path: |
             benchmark/build/outputs/connected_android_test_additional_output/
+            benchmark/build/outputs/androidTest-results/
             benchmark/build/reports/
           if-no-files-found: ignore
           retention-days: 14
