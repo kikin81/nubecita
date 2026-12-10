@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 import net.kikin.nubecita.data.models.StarterPackUi
 import net.kikin.nubecita.data.models.StarterPackUiFixtures
 import net.kikin.nubecita.feature.search.impl.DiscoverFeedUi
@@ -45,6 +46,11 @@ internal class BenchFakeExploreRepository
         override val content: StateFlow<ExploreContent> = state.asStateFlow()
 
         override suspend fun load(force: Boolean) {
+            val marketing = BenchFixtureSet.current == BenchFixtureSet.Marketing
+            val feeds = if (marketing) marketingFeeds else this.feeds
+            val accounts = if (marketing) marketingAccounts else this.accounts
+            val trends = if (marketing) marketingTrends else this.trends
+            val starterPacks = if (marketing) marketingStarterPacks else this.starterPacks
             state.update { current ->
                 val priorByUri = current.feeds.associateBy { it.feed.uri }
                 current.copy(
@@ -73,7 +79,8 @@ internal class BenchFakeExploreRepository
                         current.feeds
                             .map {
                                 if (it.feed.uri == feedUri && it.previewStatus == FeedPreviewStatus.Idle) {
-                                    it.copy(preview = previewPosts.toImmutableList(), previewStatus = FeedPreviewStatus.Loaded)
+                                    val posts = if (BenchFixtureSet.current == BenchFixtureSet.Marketing) marketingPreviewPosts else previewPosts
+                                    it.copy(preview = posts.toImmutableList(), previewStatus = FeedPreviewStatus.Loaded)
                                 } else {
                                     it
                                 }
@@ -235,6 +242,50 @@ internal class BenchFakeExploreRepository
                 ),
             )
 
+        // The marketing scenario (the Play Store captures) shows the same
+        // feeds, accounts and previews with every avatar filled in: a flat
+        // placeholder tile reads as a broken image in a store screenshot.
+        private val marketingFeedAvatars: Map<String, String> =
+            mapOf(
+                "science" to "$BENCH_IMG/feeds/science.jpg",
+                "art" to "$BENCH_IMG/feeds/art.jpg",
+                "dev" to "$BENCH_IMG/feeds/dev.jpg",
+            )
+        private val marketingFeeds: List<SuggestedFeedUi> =
+            feeds.map { it.copy(avatarUrl = marketingFeedAvatars[it.uri.substringAfterLast('/')]) }
+        private val marketingAccountAvatars: List<String> =
+            listOf("$BENCH_IMG/feeds/photo.jpg", "$BENCH_IMG/feeds/trails.jpg", "$BENCH_IMG/feeds/sound.jpg")
+        private val marketingMutuals: List<String> =
+            listOf("$BENCH_IMG/avatars/elena.jpg", "$BENCH_IMG/avatars/bob.jpg", "$BENCH_IMG/avatars/hugo.jpg")
+        private val marketingAccounts: List<SuggestedAccountUi> =
+            accounts.mapIndexed { index, account ->
+                account.copy(
+                    avatarUrl = marketingAccountAvatars[index % marketingAccountAvatars.size],
+                    mutualAvatarUrls = marketingMutuals.toImmutableList(),
+                )
+            }
+
+        // Names only: each trend keeps its link, so every link shape still opens.
+        // The last two had the category "tech", which fits neither new name.
+        private val marketingTrendNames: List<String> =
+            listOf("Wildflower season", "Film photography", "Trail running starter pack", "Night trains", "Sourdough", "Slow mornings")
+        private val marketingTrends: List<TrendUi> =
+            trends.mapIndexed { index, trend ->
+                trend.copy(
+                    displayName = marketingTrendNames[index % marketingTrendNames.size],
+                    category = trend.category.takeUnless { it == "tech" },
+                )
+            }
+        private val marketingPortraits: List<String> =
+            listOf("alice", "bob", "carmen", "diego", "elena", "fede", "gabe", "hugo").map { "$BENCH_IMG/avatars/$it.jpg" }
+        private val marketingStarterPacks: List<StarterPackUi> =
+            starterPacks.mapIndexed { index, pack ->
+                // Four faces per pack, a different run of people for each.
+                pack.copy(avatarUrls = List(4) { marketingPortraits[(index * 3 + it) % marketingPortraits.size] }.toImmutableList())
+            }
+        private val marketingPreviewAvatars: List<String> =
+            listOf("$BENCH_IMG/avatars/hugo.jpg", "$BENCH_IMG/avatars/alice.jpg", "$BENCH_IMG/avatars/fede.jpg")
+
         private val previewPosts: List<FeedPreviewPostUi> =
             listOf(
                 FeedPreviewPostUi(
@@ -256,4 +307,21 @@ internal class BenchFakeExploreRepository
                     thumbnailUrl = null,
                 ),
             )
+        private val marketingPreviewTexts: List<String> =
+            listOf(
+                "First clear night in weeks. The whole sky was out.",
+                "Finished the last page of the sketchbook this morning.",
+                "Forty kilometres of coast path, done. Legs gone, heart full.",
+            )
+        private val marketingPreviewPosts: List<FeedPreviewPostUi> =
+            previewPosts.mapIndexed { index, post ->
+                post.copy(
+                    authorAvatarUrl = marketingPreviewAvatars[index % marketingPreviewAvatars.size],
+                    text = marketingPreviewTexts[index % marketingPreviewTexts.size],
+                )
+            }
+
+        private companion object {
+            const val BENCH_IMG = "file:///android_asset/img"
+        }
     }

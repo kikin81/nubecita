@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 
 /**
  * Bench only: who the offline bench build is signed in as. Picked at launch
@@ -18,6 +19,12 @@ public enum class BenchAccountScenario(
 
     /** A brand-new account that follows nobody: new-account onboarding opens. */
     NewAccount("new_account"),
+
+    /**
+     * The account the Play Store captures are taken as. It also switches every
+     * bench fixture to the marketing set ([BenchFixtureSet.Marketing]).
+     */
+    Marketing("marketing"),
     ;
 
     public companion object {
@@ -44,6 +51,7 @@ public object BenchAccountGraph {
     public val account: StateFlow<CurrentAccount> = _account.asStateFlow()
 
     public fun setScenario(value: BenchAccountScenario) {
+        BenchFixtureSet.current = if (value == BenchAccountScenario.Marketing) BenchFixtureSet.Marketing else BenchFixtureSet.Default
         scenario.value = value
         follows.value = emptySet()
         recompute()
@@ -77,18 +85,26 @@ public object BenchAccountGraph {
     ): CurrentAccount =
         CurrentAccount(
             did = BENCH_DID,
-            handle = "bench.nubecita.app",
-            displayName = "Nubecita Bench",
-            avatarUrl = null,
+            handle = if (scenario == BenchAccountScenario.Marketing) MARKETING_HANDLE else "bench.nubecita.app",
+            displayName = if (scenario == BenchAccountScenario.Marketing) MARKETING_DISPLAY_NAME else "Nubecita Bench",
+            avatarUrl = if (scenario == BenchAccountScenario.Marketing) MARKETING_AVATAR_URL else null,
             followsCount =
                 when (scenario) {
                     // Follows people, so default bench runs never get new-account onboarding.
                     BenchAccountScenario.Default -> DEFAULT_FOLLOWS_COUNT
                     BenchAccountScenario.NewAccount -> follows.size.toLong()
+                    BenchAccountScenario.Marketing -> MARKETING_FOLLOWS_COUNT
                 },
         )
 
     /** Matches the bench session (`FakeSessionStateProvider`). */
     internal const val BENCH_DID: String = "did:plc:benchnubecita0000000000000"
     private const val DEFAULT_FOLLOWS_COUNT = 42L
+
+    // The same person as the marketing set's own-profile fixture
+    // (scripts/benchmark/bench_marketing_content.py).
+    private const val MARKETING_HANDLE = "maya.nubecita.app"
+    private const val MARKETING_DISPLAY_NAME = "Maya Ortega"
+    private const val MARKETING_AVATAR_URL = "file:///android_asset/img/avatars/gabe.jpg"
+    private const val MARKETING_FOLLOWS_COUNT = 421L
 }

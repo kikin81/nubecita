@@ -1,6 +1,7 @@
 package net.kikin.nubecita.core.videofeed
 
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PostStatsUi
@@ -18,7 +19,10 @@ import kotlin.time.Instant
 public class FakeVideoFeedSource
     @Inject
     constructor() : VideoFeedSource {
-        override suspend fun loadPage(cursor: String?): Result<VideoFeedPage> = Result.success(VideoFeedPage(items = ITEMS, cursor = null))
+        override suspend fun loadPage(cursor: String?): Result<VideoFeedPage> {
+            val items = if (BenchFixtureSet.current == BenchFixtureSet.Marketing) MARKETING_ITEMS else ITEMS
+            return Result.success(VideoFeedPage(items = items, cursor = null))
+        }
 
         private companion object {
             val ITEMS: List<PostUi> =
@@ -36,6 +40,21 @@ public class FakeVideoFeedSource
                     videoPost(3, "Studio session take 4", "alice.jpg", "Jess"),
                     videoPost(1, "Rewatching the good part", "hugo.jpg", "Hugo"),
                     videoPost(2, "One more loop", "carmen.jpg", "Ivy"),
+                )
+
+            /**
+             * The marketing scenario's feed (the Play Store captures): the same
+             * clips with captions a person would write. The clips are Blender
+             * open movies (CC BY), so each caption credits its film and the
+             * credit is in the capture. Portrait first: that is the page the
+             * vertical-feed capture shows.
+             */
+            val MARKETING_ITEMS: List<PostUi> =
+                listOf(
+                    videoPost(4, "Tears of Steel, shot for shot. Still my favourite open movie. 🎬 CC BY Blender Foundation · mango.blender.org", "diego.jpg", "Daniel Costa", handle = "daniel.costa"),
+                    videoPost(3, "The bridge scene from Tears of Steel. CC BY Blender Foundation · mango.blender.org", "hugo.jpg", "Amara Okafor", handle = "amara.okafor"),
+                    videoPost(1, "Big Buck Bunny never gets old. CC BY Blender Foundation · peach.blender.org", "bob.jpg", "Marcus Lee", handle = "marcus.lee"),
+                    videoPost(2, "Sintel's opening, one more time. CC BY Blender Foundation · durian.blender.org", "elena.jpg", "Jess Moreno", handle = "jess.trails"),
                 )
 
             /**
@@ -68,14 +87,15 @@ public class FakeVideoFeedSource
                 avatar: String,
                 name: String,
                 declaredAspectRatio: Float = aspectFor(clip),
+                handle: String = "${name.lowercase()}.bsky.social",
             ): PostUi =
                 PostUi(
-                    id = "at://did:plc:benchvideo/app.bsky.feed.post/vid-$clip-${name.lowercase()}",
+                    id = "at://did:plc:benchvideo/app.bsky.feed.post/vid-$clip-${name.lowercase().replace(' ', '-')}",
                     cid = "bafyreifakevideobenchbenchbenchbenchbenchbenc$clip",
                     author =
                         AuthorUi(
                             did = "did:plc:benchvideo$clip",
-                            handle = "${name.lowercase()}.bsky.social",
+                            handle = handle,
                             displayName = name,
                             avatarUrl = "file:///android_asset/img/avatars/$avatar",
                         ),

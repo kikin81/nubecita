@@ -16,6 +16,7 @@ import kotlinx.serialization.json.decodeFromStream
 import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.feature.chats.impl.ChatHeader
 import net.kikin.nubecita.feature.chats.impl.ConvoRowUi
@@ -87,7 +88,10 @@ internal class BenchFakeChatRepository
                 initMutex.withLock {
                     if (isInitialized) return@withLock
                     try {
-                        val stream = context.assets.open(CHATS_ASSET_PATH)
+                        // The marketing scenario has its own conversations; the
+                        // set is fixed by the launch that first opens Chats.
+                        val asset = if (BenchFixtureSet.current == BenchFixtureSet.Marketing) MARKETING_CHATS_ASSET_PATH else CHATS_ASSET_PATH
+                        val stream = context.assets.open(asset)
                         val dto =
                             stream.use { input ->
                                 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
@@ -471,6 +475,7 @@ internal class BenchFakeChatRepository
         private companion object {
             private const val TAG = "BenchFakeChatRepository"
             private const val CHATS_ASSET_PATH = "chats.json"
+            private const val MARKETING_CHATS_ASSET_PATH = "chats-marketing.json"
 
             private val JSON =
                 Json {

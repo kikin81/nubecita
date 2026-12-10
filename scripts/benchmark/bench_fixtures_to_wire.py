@@ -27,6 +27,12 @@ Usage, from anywhere in the repository:
 
 Regenerate after editing a source fixture or this script, and commit the
 output. `--check` is what the `bench-wire-fixtures` pre-commit hook runs.
+
+Two sets are written. The default set, above, is what benchmarks and journeys
+run against. The marketing set (`core/auth/src/bench/assets/xrpc-marketing/`)
+is what the Play Store captures show; its content is defined in
+`bench_marketing_content.py`, next to this script, and shares nothing with the
+default set, so editing it never changes a benchmark's input.
 """
 
 import argparse
@@ -38,6 +44,7 @@ import re
 import shutil
 import sys
 import tempfile
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TIMELINE = ROOT / "core/feed-cache/src/bench/assets/timeline.json"
@@ -544,7 +551,7 @@ def flat_thread(focus, replies, focus_reply=None, has_other_replies=False):
     return {"thread": items, "hasOtherReplies": has_other_replies}
 
 
-def author_thread(focus_index):
+def author_thread(content, focus_index):
     """The numbered author thread opened at one of its posts, as the server orders it.
 
     The earlier thread posts sit above the opened one and the later ones
@@ -552,27 +559,28 @@ def author_thread(focus_index):
     cut the server makes on a long thread, so the "more replies" row is
     reachable with five posts; other people's replies follow.
     """
-    root = strong_ref(AUTHOR_THREAD[0])
+    thread = content.author_thread
+    root = strong_ref(thread[0])
 
     def refs(index):
-        return {"root": root, "parent": strong_ref(AUTHOR_THREAD[index - 1])} if index > 0 else None
+        return {"root": root, "parent": strong_ref(thread[index - 1])} if index > 0 else None
 
-    items = [thread_item(AUTHOR_THREAD[i], i - focus_index, refs(i), op_thread=True) for i in range(focus_index + 1)]
-    below = list(range(focus_index + 1, min(focus_index + 1 + AUTHOR_THREAD_BELOW_FOCUS, AUTHOR_THREAD_LENGTH)))
-    unshown = AUTHOR_THREAD_LENGTH - (focus_index + 1) - len(below)
+    items = [thread_item(thread[i], i - focus_index, refs(i), op_thread=True) for i in range(focus_index + 1)]
+    below = list(range(focus_index + 1, min(focus_index + 1 + AUTHOR_THREAD_BELOW_FOCUS, len(thread))))
+    unshown = len(thread) - (focus_index + 1) - len(below)
     for depth, index in enumerate(below, start=1):
-        items.append(thread_item(AUTHOR_THREAD[index], depth, refs(index), more_replies=unshown if index == below[-1] else 0, op_thread=True))
-    focus_refs = {"root": root, "parent": strong_ref(AUTHOR_THREAD[focus_index])}
-    items += [thread_item(reply, 1, focus_refs) for reply in AUTHOR_THREAD_REPLIES]
+        items.append(thread_item(thread[index], depth, refs(index), more_replies=unshown if index == below[-1] else 0, op_thread=True))
+    focus_refs = {"root": root, "parent": strong_ref(thread[focus_index])}
+    items += [thread_item(reply, 1, focus_refs) for reply in content.author_thread_replies]
     return {"thread": items, "hasOtherReplies": True}
 
 
-def author_thread_other_replies(focus_index):
-    refs = {"root": strong_ref(AUTHOR_THREAD[0]), "parent": strong_ref(AUTHOR_THREAD[focus_index])}
-    return {"thread": [thread_item(reply, 1, refs) for reply in AUTHOR_THREAD_OTHER_REPLIES]}
+def author_thread_other_replies(content, focus_index):
+    refs = {"root": strong_ref(content.author_thread[0]), "parent": strong_ref(content.author_thread[focus_index])}
+    return {"thread": [thread_item(reply, 1, refs) for reply in content.author_thread_other_replies]}
 
 
-def conversation_thread(anchor, ancestors, pool):
+def conversation_thread(content, anchor, ancestors, pool):
     """A generated conversation under `anchor`.
 
     Replies reuse other fixture posts' authors and text, re-addressed to this
@@ -611,10 +619,10 @@ def conversation_thread(anchor, ancestors, pool):
 
     first = add(reply(0, anchor, text=f"@{anchor['author']['handle']} {sources[0]['text']}"), 1)
     answer = add(reply(1, first, author=anchor["author"]), 2)
-    add(reply(2, answer, text=f"{sources[2 % len(sources)]['text']} #nubecita #bench"), 3)
-    add(reply(3, anchor, text=f"{sources[3 % len(sources)]['text']} https://nubecita.app/changelog"), 1)
-    add(reply(4, anchor, embed={"type": "Record", "quoted": GALLERY_POST}), 1)
-    add(reply(5, anchor, embed={"type": "RecordWithMedia", "quoted": QUOTED_IMAGE_POST, "items": [image("ridge-trail.jpg", "The trail up to the crux.", 0.75)]}), 1)
+    add(reply(2, answer, text=f"{sources[2 % len(sources)]['text']} {content.conversation_tags}"), 3)
+    add(reply(3, anchor, text=f"{sources[3 % len(sources)]['text']} {content.conversation_link}"), 1)
+    add(reply(4, anchor, embed={"type": "Record", "quoted": content.gallery_post}), 1)
+    add(reply(5, anchor, embed={"type": "RecordWithMedia", "quoted": content.quoted_image_post, "items": [image("ridge-trail.jpg", "The trail up to the crux.", 0.75)]}), 1)
     for index in (6, 7, 8):
         add(reply(index, anchor), 1)
     return {"thread": items, "hasOtherReplies": False}
@@ -673,16 +681,15 @@ def own_profile(header):
     )
 
 
-def other_profile(author, following):
+def other_profile(content, author, following):
     """A profile for a fixture author: enough for the header, and a relationship Follow can act on."""
     seed = sum(author["did"].encode("utf-8"))
-    name = author.get("displayName") or author["handle"]
     return drop_none(
         {
             "did": author["did"],
             "handle": author["handle"],
             "displayName": author.get("displayName"),
-            "description": f"{name} on the Nubecita bench timeline. #bench https://nubecita.app",
+            "description": content.bio(author),
             "avatar": author.get("avatarUrl"),
             "followersCount": 120 + seed % 900,
             "followsCount": 40 + seed % 300,
@@ -707,19 +714,87 @@ def actor_key(actor):
 # ---------------------------------------------------------------------------
 
 
-def generate(out):
-    timeline = json.loads(TIMELINE.read_text(encoding="utf-8"))["items"]
-    discover = json.loads(DISCOVER.read_text(encoding="utf-8"))["items"]
-    profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+# The fields of a response a person reads on screen. Identifiers (DIDs, CIDs,
+# record keys) are not among them and may say whatever they like.
+VISIBLE_KEYS = {"text", "displayName", "description", "handle", "title", "name", "alt"}
+
+
+def visible_strings(payload):
+    """Every (key, string) under a VISIBLE_KEYS key, at any depth."""
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            if key in VISIBLE_KEYS and isinstance(value, str):
+                yield key, value
+            else:
+                yield from visible_strings(value)
+    elif isinstance(payload, list):
+        for item in payload:
+            yield from visible_strings(item)
+
+
+def default_content():
+    """The set benchmarks and journeys run against: the source fixtures plus the threads defined above."""
+
+    def bio(author):
+        return f"{author.get('displayName') or author['handle']} on the Nubecita bench timeline. #bench https://nubecita.app"
+
+    return types.SimpleNamespace(
+        name="default",
+        out=OUT,
+        timeline=json.loads(TIMELINE.read_text(encoding="utf-8"))["items"],
+        discover=json.loads(DISCOVER.read_text(encoding="utf-8"))["items"],
+        profile=json.loads(PROFILE.read_text(encoding="utf-8")),
+        gallery_post=GALLERY_POST,
+        quoted_image_post=QUOTED_IMAGE_POST,
+        gallery_replies=GALLERY_REPLIES + GALLERY_FILLERS,
+        author_thread=AUTHOR_THREAD,
+        author_thread_replies=AUTHOR_THREAD_REPLIES,
+        author_thread_other_replies=AUTHOR_THREAD_OTHER_REPLIES,
+        foreign_rkey=TOKYO_RKEY,
+        foreign_replies=TOKYO_REPLIES,
+        # None: replies are drawn from the feed's own text-only posts.
+        reply_pool=None,
+        conversation_tags="#nubecita #bench",
+        conversation_link="https://nubecita.app/changelog",
+        bio=bio,
+        fallback_person=person("benchfriend00000000000000", "friend.nubecita.app", "Bench Friend", "alice.jpg"),
+        # Nothing is off limits here: this set is about the build on purpose.
+        forbidden=None,
+    )
+
+
+def marketing_content():
+    """The set the Play Store captures show. Defined in bench_marketing_content.py."""
+    import bench_marketing_content
+
+    return bench_marketing_content.build(sys.modules[__name__])
+
+
+def generate(out, content):
+    POSTS_BY_URI.clear()
+    HANDLE_TO_DID.clear()
+    timeline, discover, profile = content.timeline, content.discover, content.profile
 
     def write(relative, payload):
+        if content.forbidden:
+            for key, value in visible_strings(payload):
+                if content.forbidden.search(value):
+                    sys.exit(f"{content.name}: {relative} shows {key}={value!r}, which matches {content.forbidden.pattern!r}")
         path = out / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
     feed_posts = list(all_posts(timeline)) + list(all_posts(discover))
     profile_posts = profile["posts"] + profile["replies"] + profile["media"]
-    local_posts = [GALLERY_POST, QUOTED_IMAGE_POST, *GALLERY_REPLIES, *GALLERY_FILLERS, *AUTHOR_THREAD, *AUTHOR_THREAD_REPLIES, *AUTHOR_THREAD_OTHER_REPLIES, *TOKYO_REPLIES]
+    local_posts = [
+        content.gallery_post,
+        content.quoted_image_post,
+        *content.gallery_replies,
+        *content.author_thread,
+        *content.author_thread_replies,
+        *content.author_thread_other_replies,
+        *content.foreign_replies,
+    ]
     every_post = feed_posts + profile_posts + local_posts
     for post in every_post:
         POSTS_BY_URI.setdefault(post["id"], post)
@@ -740,13 +815,13 @@ def generate(out):
     write("app.bsky.feed.getListFeed.json", {"feed": timeline_body["feed"]})
 
     # -- threads -------------------------------------------------------------
-    gallery = flat_thread(GALLERY_POST, GALLERY_REPLIES + GALLERY_FILLERS)
-    threads = {rkey_of(GALLERY_POST["id"]): gallery}
-    for index, post in enumerate(AUTHOR_THREAD):
-        threads[rkey_of(post["id"])] = author_thread(index)
-        write(f"app.bsky.unspecced.getPostThreadOtherV2/{rkey_of(post['id'])}.json", author_thread_other_replies(index))
-    tokyo = next(p for p in feed_posts if rkey_of(p["id"]) == TOKYO_RKEY)
-    threads[TOKYO_RKEY] = flat_thread(tokyo, TOKYO_REPLIES)
+    gallery = flat_thread(content.gallery_post, content.gallery_replies)
+    threads = {rkey_of(content.gallery_post["id"]): gallery}
+    for index, post in enumerate(content.author_thread):
+        threads[rkey_of(post["id"])] = author_thread(content, index)
+        write(f"app.bsky.unspecced.getPostThreadOtherV2/{rkey_of(post['id'])}.json", author_thread_other_replies(content, index))
+    foreign = next(p for p in feed_posts if rkey_of(p["id"]) == content.foreign_rkey)
+    threads[content.foreign_rkey] = flat_thread(foreign, content.foreign_replies)
 
     ancestors_of = {}
     for item in timeline + discover:
@@ -760,9 +835,9 @@ def generate(out):
         root = POSTS_BY_URI.get(post.get("threadRootUri") or "")
         if root and root["id"] != post["id"]:
             ancestors_of.setdefault(post["id"], [root])
-    pool = [p for p in feed_posts if (p.get("embed") or {}).get("type", "Empty") == "Empty" and not p.get("langs")]
+    pool = content.reply_pool or [p for p in feed_posts if (p.get("embed") or {}).get("type", "Empty") == "Empty" and not p.get("langs")]
     for post in feed_posts + profile_posts:
-        threads.setdefault(rkey_of(post["id"]), conversation_thread(post, ancestors_of.get(post["id"], []), pool))
+        threads.setdefault(rkey_of(post["id"]), conversation_thread(content, post, ancestors_of.get(post["id"], []), pool))
     for rkey, body in threads.items():
         write(f"app.bsky.unspecced.getPostThreadV2/{rkey}.json", body)
     # A post with no thread of its own (search results, the trending video
@@ -772,7 +847,7 @@ def generate(out):
     # The older thread read: the video comments sheet, and the fallback when
     # the ordered read cannot be used.
     write("app.bsky.feed.getPostThread.json", thread_view_v1(gallery))
-    write(f"app.bsky.feed.getPostThread/{TOKYO_RKEY}.json", thread_view_v1(threads[TOKYO_RKEY]))
+    write(f"app.bsky.feed.getPostThread/{content.foreign_rkey}.json", thread_view_v1(threads[content.foreign_rkey]))
 
     # -- profiles ------------------------------------------------------------
     header = profile["header"]
@@ -788,13 +863,13 @@ def generate(out):
         if (post.get("viewer") or {}).get("isFollowingAuthor"):
             following.add(author["did"])
     for did, author in authors.items():
-        body = other_profile(author, did in following)
+        body = other_profile(content, author, did in following)
         for key in (did, author["handle"]):
             write(f"app.bsky.actor.getProfile/{actor_key(key)}.json", body)
     # An actor with no fixture (a search result, a chat member) is someone the
     # viewer does not follow yet.
-    write("app.bsky.actor.getProfile.json", other_profile(person("benchfriend00000000000000", "friend.nubecita.app", "Bench Friend", "alice.jpg"), False))
-    write("app.bsky.actor.getProfiles.json", {"profiles": [other_profile(VERIFIER, False)]})
+    write("app.bsky.actor.getProfile.json", other_profile(content, content.fallback_person, False))
+    write("app.bsky.actor.getProfiles.json", {"profiles": [other_profile(content, VERIFIER, False)]})
 
     for bench_key, wire_filter in (("posts", "posts_no_replies"), ("replies", "posts_with_replies"), ("media", "posts_with_media")):
         write(f"app.bsky.feed.getAuthorFeed/{wire_filter}.json", {"feed": [{"post": post_view(p)} for p in profile[bench_key]]})
@@ -839,28 +914,36 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--check", action="store_true", help="fail if the committed fixtures differ from what would be generated")
     args = parser.parse_args()
+    contents = [default_content(), marketing_content()]
 
     if args.check:
-        with tempfile.TemporaryDirectory() as tmp:
-            fresh = pathlib.Path(tmp) / "xrpc"
-            generate(fresh)
-            want = {p.relative_to(fresh) for p in fresh.rglob("*.json")}
-            have = {p.relative_to(OUT) for p in OUT.rglob("*.json")} if OUT.exists() else set()
-            changed = sorted(p for p in want & have if not filecmp.cmp(fresh / p, OUT / p, shallow=False))
-            drift = [f"missing: {p}" for p in sorted(want - have)] + [f"stale: {p}" for p in sorted(have - want)] + [f"differs: {p}" for p in changed]
-        if drift:
-            print(f"{OUT.relative_to(ROOT)} is out of date ({len(drift)} files):", file=sys.stderr)
-            print("\n".join("  " + line for line in drift[:20]), file=sys.stderr)
+        failed = False
+        for content in contents:
+            out = content.out
+            with tempfile.TemporaryDirectory() as tmp:
+                fresh = pathlib.Path(tmp) / out.name
+                generate(fresh, content)
+                want = {p.relative_to(fresh) for p in fresh.rglob("*.json")}
+                have = {p.relative_to(out) for p in out.rglob("*.json")} if out.exists() else set()
+                changed = sorted(p for p in want & have if not filecmp.cmp(fresh / p, out / p, shallow=False))
+                drift = [f"missing: {p}" for p in sorted(want - have)] + [f"stale: {p}" for p in sorted(have - want)] + [f"differs: {p}" for p in changed]
+            if drift:
+                failed = True
+                print(f"{out.relative_to(ROOT)} is out of date ({len(drift)} files):", file=sys.stderr)
+                print("\n".join("  " + line for line in drift[:20]), file=sys.stderr)
+        if failed:
             print("Run: python3 scripts/benchmark/bench_fixtures_to_wire.py", file=sys.stderr)
             return 1
         return 0
 
-    if OUT.exists():
-        shutil.rmtree(OUT)
-    counts = generate(OUT)
-    files = sorted(OUT.rglob("*.json"))
-    print(f"wrote {len(files)} files, {sum(f.stat().st_size for f in files)} bytes, under {OUT.relative_to(ROOT)}")
-    print(", ".join(f"{name}={count}" for name, count in counts.items()))
+    for content in contents:
+        out = content.out
+        if out.exists():
+            shutil.rmtree(out)
+        counts = generate(out, content)
+        files = sorted(out.rglob("*.json"))
+        print(f"wrote {len(files)} files, {sum(f.stat().st_size for f in files)} bytes, under {out.relative_to(ROOT)}")
+        print(", ".join(f"{name}={count}" for name, count in counts.items()))
     return 0
 
 
