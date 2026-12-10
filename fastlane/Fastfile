@@ -397,6 +397,76 @@ rescue StandardError => e
   nil
 end
 
+# Run an adb command on [serial] and return its trimmed output.
+def nubecita_adb(serial, cmd)
+  sh("adb -s #{serial.shellescape} #{cmd}", log: false).to_s.strip
+end
+
+# The serial to capture on: [device] when given, else the one attached device.
+def nubecita_capture_serial(device)
+  given = nubecita_blank(device)
+  return given if given
+
+  attached = sh("adb devices", log: false).lines.map { |l| l[/\A(\S+)\tdevice\b/, 1] }.compact
+  return attached.first if attached.size == 1
+
+  UI.user_error!("Pass device:<adb serial>: #{attached.size} devices are attached (#{attached.join(', ')}).")
+end
+
+# The capture lanes reinstall the app on the serial they are given, and serials
+# are reused across boots. A device that is not a bench AVD may hold a real
+# signed-in session under the same package name, so it is refused: [expect]
+# names the one AVD a store set may run on, and without it any Nubecita_Bench_*
+# AVD is accepted. Returns the AVD's name.
+def nubecita_require_bench_avd(serial, expect: nil)
+  avd = sh("adb -s #{serial.shellescape} emu avd name", log: false, error_callback: ->(_) {}).to_s.lines.first.to_s.strip
+  if expect
+    UI.user_error!("#{serial} is '#{avd}', not #{expect}; refusing to capture.") unless avd == expect
+  elsif !avd.start_with?("Nubecita_Bench_")
+    UI.user_error!("#{serial} is '#{avd}', not a Nubecita_Bench_* AVD; refusing to reinstall the app on it.")
+  end
+  avd
+end
+
+# Run the block with [serial] set up the way a marketing device is: all three
+# animation scales at 0 (crisp captures) and SystemUI demo mode showing a
+# fixed, quiet status bar (9:30, full Wi-Fi and battery, no notification or
+# debug icons). Whatever the block does, the scales and the demo-mode switch
+# are put back as they were found; a failed restore step only warns, so it
+# never hides the error that ended the capture.
+def nubecita_with_marketing_device(serial)
+  scales = %w[window_animation_scale transition_animation_scale animator_duration_scale]
+  saved_scales = scales.to_h { |k| [k, nubecita_adb(serial, "shell settings get global #{k}")] }
+  saved_demo = nubecita_adb(serial, "shell settings get global sysui_demo_allowed")
+  demo = ->(cmd, extras = "") { nubecita_adb(serial, "shell am broadcast -a com.android.systemui.demo -e command #{cmd} #{extras}") }
+  begin
+    scales.each { |k| nubecita_adb(serial, "shell settings put global #{k} 0") }
+    nubecita_adb(serial, "shell settings put global sysui_demo_allowed 1")
+    demo.call("enter")
+    demo.call("clock", "-e hhmm 0930")
+    demo.call("notifications", "-e visible false")
+    demo.call("battery", "-e level 100 -e plugged false")
+    demo.call("network", "-e wifi show -e level 4 -e fully true")
+    demo.call("network", "-e mobile hide")
+    yield
+  ensure
+    restore = lambda do |what, &step|
+      step.call
+    rescue StandardError => e
+      UI.error("Could not restore #{what} on #{serial}: #{e.message}")
+    end
+    restore.call("demo mode") { demo.call("exit") }
+    restore.call("sysui_demo_allowed") do
+      nubecita_adb(serial, "shell settings put global sysui_demo_allowed #{saved_demo == 'null' ? 0 : saved_demo.shellescape}")
+    end
+    saved_scales.each do |k, v|
+      restore.call(k) do
+        nubecita_adb(serial, v == "null" ? "shell settings delete global #{k}" : "shell settings put global #{k} #{v.shellescape}")
+      end
+    end
+  end
+end
+
 # The lanes that change images: the preview page is rewritten after each of
 # them (after_all / error below), as their last step.
 NUBECITA_IMAGE_LANES = %i[
@@ -663,6 +733,8 @@ platform :android do
     # feature module's bench androidTest, and those access internal composables
     # only reachable from their productionDebug test variant (they fail to
     # compile under bench). screengrab only needs :app's two APKs.
+    serial = nubecita_capture_serial(options[:device])
+    nubecita_require_bench_avd(serial)
     gradle(task: ":app:assembleBenchDebug")
     gradle(task: ":app:assembleBenchDebugAndroidTest")
 
@@ -671,7 +743,7 @@ platform :android do
     # way the standalone `screengrab` CLI does, so an explicit app_apk_path is
     # required — otherwise screengrab auto-discovers every APK under app/build
     # and can't pick one non-interactively.
-    begin
+    nubecita_with_marketing_device(serial) do
       capture_android_screenshots(
         app_package_name: "net.kikin.nubecita",
         tests_package_name: "net.kikin.nubecita.test",
@@ -690,9 +762,7 @@ platform :android do
         # Don't abort the whole run (and skip the pull) if one journey method
         # fails — keep the screens that did capture.
         exit_on_test_failure: false,
-        # nil → screengrab's default single-device selection; required only when
-        # more than one emulator/device is attached.
-        specific_device: options[:device],
+        specific_device: serial,
       )
     ensure
       # screengrab rewrites metadata/android/screenshots.html with its own
@@ -796,7 +866,8 @@ platform :android do
     # AVD). A plain uninstall/reinstall does NOT fix it. Cold-boot the AVD with a
     # data wipe first, then re-run:
     #   $ANDROID_HOME/emulator/emulator -avd Pixel_Tablet -no-snapshot -wipe-data
-    capture_large_screen_marketing_journey(device: serial)
+    nubecita_require_bench_avd(serial)
+    nubecita_with_marketing_device(serial) { capture_large_screen_marketing_journey(device: serial) }
 
     # screengrab routes every capture to phoneScreenshots regardless of device;
     # relocate the freshly-captured (timestamped) tablet shots into the tenInch
@@ -833,13 +904,11 @@ platform :android do
     gradle(task: ":app:assembleBenchDebug")
     gradle(task: ":app:assembleBenchDebugAndroidTest")
 
-    # Kill all three animation scales for crisp captures. (POST_NOTIFICATIONS is
-    # handled inside the journey via GrantPermissionRule, so a fresh install
-    # won't pop the dialog that otherwise covers the feed.)
+    # The caller wraps this in nubecita_with_marketing_device (animation scales
+    # at 0, quiet status bar). POST_NOTIFICATIONS is handled inside the journey
+    # via GrantPermissionRule, so a fresh install won't pop the dialog that
+    # otherwise covers the feed.
     dev = serial.shellescape
-    %w[window_animation_scale transition_animation_scale animator_duration_scale].each do |scale|
-      sh("adb -s #{dev} shell settings put global #{scale} 0 || true")
-    end
 
     begin
       capture_android_screenshots(
@@ -894,18 +963,11 @@ platform :android do
     set_name = options[:set].to_s
     spec = STORE_SCREENSHOT_SETS[set_name] ||
            UI.user_error!("Pass set:<#{STORE_SCREENSHOT_SETS.keys.join('|')}>, got '#{set_name}'.")
-    dev = serial.shellescape
-    adb = ->(cmd) { sh("adb -s #{dev} #{cmd}", log: false).to_s.strip }
+    adb = ->(cmd) { nubecita_adb(serial, cmd) }
 
-    # Serials are reused across boots, and screengrab reinstalls the app on the
-    # serial it is given: refuse anything that is not the set's bench AVD.
-    avd = adb.call("emu avd name").lines.first.to_s.strip
-    UI.user_error!("#{serial} is '#{avd}', not #{spec[:avd]}; refusing to capture.") unless avd == spec[:avd]
+    # Refuse anything that is not the set's bench AVD.
+    nubecita_require_bench_avd(serial, expect: spec[:avd])
 
-    scales = %w[window_animation_scale transition_animation_scale animator_duration_scale]
-    saved_scales = scales.to_h { |k| [k, adb.call("shell settings get global #{k}")] }
-    saved_demo = adb.call("shell settings get global sysui_demo_allowed")
-    demo = ->(cmd, extras = "") { adb.call("shell am broadcast -a com.android.systemui.demo -e command #{cmd} #{extras}") }
     # Desktop: the app's window, read from the task list, and the window
     # state found before the capture, restored afterwards.
     launch_app = lambda do
@@ -961,75 +1023,69 @@ platform :android do
         adb.call("shell am force-stop net.kikin.nubecita")
       end
 
-      # A fixed, quiet status bar (SystemUI demo mode), as on a marketing device.
-      adb.call("shell settings put global sysui_demo_allowed 1")
-      demo.call("enter")
-      demo.call("clock", "-e hhmm 0930")
-      demo.call("notifications", "-e visible false")
-      demo.call("battery", "-e level 100 -e plugged false")
-      demo.call("network", "-e wifi show -e level 4 -e fully true")
-      demo.call("network", "-e mobile hide")
-
-      # Unframed sets keep their raw captures in raw/, next to the store images.
-      dest = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", spec[:bucket])
-      dest = File.join(dest, "raw") if spec[:store_crop]
-      FileUtils.mkdir_p(dest)
-      Dir.glob(File.join(dest, "*.{png,jpg}")).each { |f| File.delete(f) }
-      capture_large_screen_marketing_journey(
-        device: serial, skip_tests: (spec[:skip] || {}).values, xr_full_space: spec[:state] == :full_space,
-        # Desktop: a screen whose window is not the maximized one fails
-        # instead of being captured (the capture is the full display either way).
-        expect_window_bounds: spec[:state] == :maximized ? crop_bounds.call : nil,
-      )
-      shots = nubecita_relocate_timestamped_captures(dest)
-      UI.user_error!("No captures for #{set_name}; see the screengrab output above.") if shots.empty?
-      capture_size = spec[:capture] || spec[:size]
-      wrong = shots.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
-      UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
-      if spec[:panel_check]
-        # The app's panel is dark (the XR system theme); the environment
-        # around it is bright, so a bright centre of the store crop means the
-        # capture missed the app. A flat frame (the XR emulator sometimes
-        # returns an all-black screenshot) is not the app either. Such
-        # captures are dropped and their screens re-run, twice at most.
-        without_app = lambda do |files|
-          files.select do |f|
-            centre = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -gravity center " \
-                        "-crop 50%x50%+0+0 +repage -colorspace Gray -format '%[fx:mean]' info:", log: false).to_f
-            spread = sh("magick #{f.shellescape} -colorspace Gray -format '%[fx:standard_deviation]' info:",
-                        log: false).to_f
-            centre > 0.35 || spread < 0.02
+      # A fixed, quiet status bar and no animations, as on a marketing device.
+      nubecita_with_marketing_device(serial) do
+        # Unframed sets keep their raw captures in raw/, next to the store images.
+        dest = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", spec[:bucket])
+        dest = File.join(dest, "raw") if spec[:store_crop]
+        FileUtils.mkdir_p(dest)
+        Dir.glob(File.join(dest, "*.{png,jpg}")).each { |f| File.delete(f) }
+        capture_large_screen_marketing_journey(
+          device: serial, skip_tests: (spec[:skip] || {}).values, xr_full_space: spec[:state] == :full_space,
+          # Desktop: a screen whose window is not the maximized one fails
+          # instead of being captured (the capture is the full display either way).
+          expect_window_bounds: spec[:state] == :maximized ? crop_bounds.call : nil,
+        )
+        shots = nubecita_relocate_timestamped_captures(dest)
+        UI.user_error!("No captures for #{set_name}; see the screengrab output above.") if shots.empty?
+        capture_size = spec[:capture] || spec[:size]
+        wrong = shots.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
+        UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
+        if spec[:panel_check]
+          # The app's panel is dark (the XR system theme); the environment
+          # around it is bright, so a bright centre of the store crop means the
+          # capture missed the app. A flat frame (the XR emulator sometimes
+          # returns an all-black screenshot) is not the app either. Such
+          # captures are dropped and their screens re-run, twice at most.
+          without_app = lambda do |files|
+            files.select do |f|
+              centre = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -gravity center " \
+                          "-crop 50%x50%+0+0 +repage -colorspace Gray -format '%[fx:mean]' info:", log: false).to_f
+              spread = sh("magick #{f.shellescape} -colorspace Gray -format '%[fx:standard_deviation]' info:",
+                          log: false).to_f
+              centre > 0.35 || spread < 0.02
+            end
           end
-        end
-        bad = without_app.call(shots)
-        2.times do
-          break if bad.empty?
-          names = bad.map { |f| File.basename(f, ".png") }
-          UI.important("No app in #{names.join(', ')}; capturing those screens again.")
+          bad = without_app.call(shots)
+          2.times do
+            break if bad.empty?
+            names = bad.map { |f| File.basename(f, ".png") }
+            UI.important("No app in #{names.join(', ')}; capturing those screens again.")
+            bad.each { |f| File.delete(f) }
+            shots -= bad
+            capture_large_screen_marketing_journey(
+              device: serial, xr_full_space: spec[:state] == :full_space,
+              # 05_notifications -> a05Notifications
+              only_tests: names.map { |n| n.split("_").then { |num, *words| "a#{num}#{words.map(&:capitalize).join}" } },
+            )
+            again = nubecita_relocate_timestamped_captures(dest)
+            wrong = again.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
+            UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
+            shots += again
+            bad = without_app.call(again)
+          end
           bad.each { |f| File.delete(f) }
           shots -= bad
-          capture_large_screen_marketing_journey(
-            device: serial, xr_full_space: spec[:state] == :full_space,
-            # 05_notifications -> a05Notifications
-            only_tests: names.map { |n| n.split("_").then { |num, *words| "a#{num}#{words.map(&:capitalize).join}" } },
-          )
-          again = nubecita_relocate_timestamped_captures(dest)
-          wrong = again.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
-          UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
-          shots += again
-          bad = without_app.call(again)
+          UI.important("Dropped #{bad.map { |f| File.basename(f) }.join(', ')}: no app in the capture.") unless bad.empty?
         end
-        bad.each { |f| File.delete(f) }
-        shots -= bad
-        UI.important("Dropped #{bad.map { |f| File.basename(f) }.join(', ')}: no app in the capture.") unless bad.empty?
+        UI.success("Captured #{shots.size} #{set_name} screenshot(s) on #{spec[:avd]}.")
+        # The journey runs with exit_on_test_failure:false, so a failed screen is
+        # simply absent: name it rather than let a short set pass unnoticed.
+        titles = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "phoneScreenshots", "title.strings")
+        expected = File.readlines(titles, encoding: "UTF-8").map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact - (spec[:skip] || {}).keys
+        missing = expected - shots.map { |f| File.basename(f, ".png") }
+        UI.important("#{set_name} is missing #{missing.join(', ')}; see the journey failures above.") unless missing.empty?
       end
-      UI.success("Captured #{shots.size} #{set_name} screenshot(s) on #{spec[:avd]}.")
-      # The journey runs with exit_on_test_failure:false, so a failed screen is
-      # simply absent: name it rather than let a short set pass unnoticed.
-      titles = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "phoneScreenshots", "title.strings")
-      expected = File.readlines(titles, encoding: "UTF-8").map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact - (spec[:skip] || {}).keys
-      missing = expected - shots.map { |f| File.basename(f, ".png") }
-      UI.important("#{set_name} is missing #{missing.join(', ')}; see the journey failures above.") unless missing.empty?
     ensure
       # Each restore step runs even if another fails, and a failure here only
       # warns, so it never hides the error that ended the capture.
@@ -1037,15 +1093,6 @@ platform :android do
         step.call
       rescue StandardError => e
         UI.error("Could not restore #{what} on #{serial}: #{e.message}")
-      end
-      restore.call("demo mode") { demo.call("exit") }
-      restore.call("sysui_demo_allowed") do
-        adb.call("shell settings put global sysui_demo_allowed #{saved_demo == 'null' ? 0 : saved_demo.shellescape}")
-      end
-      saved_scales.each do |k, v|
-        restore.call(k) do
-          adb.call(v == "null" ? "shell settings delete global #{k}" : "shell settings put global #{k} #{v.shellescape}")
-        end
       end
       # Leave the foldable unfolded, the state the bench journeys expect.
       restore.call("the unfolded state") { adb.call("emu unfold") } if spec[:state] == :folded
