@@ -1,6 +1,8 @@
 package net.kikin.nubecita.benchmark
 
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.benchmark.macro.junit4.BaselineProfileRule
@@ -344,6 +346,10 @@ private const val TRENDING_VIDEO_SWIPES: Int = 3
 private const val VIDEO_PLAY_MS: Long = 1_500
 private const val MAX_BACK_PRESSES: Int = 4
 
+/** How many tags, and how many texts, a failure message lists. */
+private const val MAX_DESCRIBED_NODES: Int = 25
+private const val MAX_DESCRIBED_TEXT_CHARS: Int = 30
+
 /** How far below a nav item its icon can sit. */
 private const val TAB_ICON_MAX_DEPTH: Int = 3
 
@@ -427,7 +433,12 @@ private fun awaitSignedInFeed(device: UiDevice) {
  * later step failed looking for the feed underneath it.
  *
  * Back is never pressed while the feed list is visible: from the Feed tab's
- * root it would leave the app.
+ * root it would leave the app. Nor straight after a look that found no list
+ * under a selected Feed tab. Putting the feed back on Following swaps one
+ * page's list for another's, and on the nightly emulator (about 16 frames a
+ * second) the tree has no feed list for a moment in between: the step after
+ * the video feed looked in that moment, pressed back from the tab's root and
+ * left the app, which failed every later step (nubecita-7jgw).
  */
 private fun UiDevice.returnToFeed() {
     var backPresses = 0
@@ -442,9 +453,15 @@ private fun UiDevice.returnToFeed() {
         // descendant — bounded, so only the tab item itself can match.
         val feedTabSelected =
             hasObject(By.selected(true).hasDescendant(By.desc(TAB_FEED_DESC), TAB_ICON_MAX_DEPTH))
+        // A selected Feed tab in view is either the tab's root with its list
+        // still arriving, or a wide window's rail over a sub-route. Only the
+        // second wants a back press, so the list gets a moment to show first.
+        if (feedTabSelected && awaitRes(FEED_LIST_RES_ID, NAV_SETTLE_WAIT_MS) != null) break
         val tappedFeedTab = !feedTabSelected && hasObject(By.desc(TAB_FEED_DESC)) && tapDesc(TAB_FEED_DESC)
         if (tappedFeedTab && awaitRes(FEED_LIST_RES_ID, NAV_SETTLE_WAIT_MS) != null) break
-        if (backPresses == MAX_BACK_PRESSES) error("feed not reachable after $MAX_BACK_PRESSES back presses")
+        if (backPresses == MAX_BACK_PRESSES) {
+            error("feed not reachable after $MAX_BACK_PRESSES back presses; on screen: ${describeScreen()}")
+        }
         pressBack()
         waitForIdle()
         backPresses++
@@ -560,9 +577,60 @@ private inline fun step(
         // The throwable itself, not its message: UiAutomator's
         // StaleObjectException has none, and "skipped: null" explains nothing.
         Log.w(TAG, "journey step '$name' failed (attempt ${attempt + 1} of $STEP_ATTEMPTS)", caught)
+        // Where the step left the app. The retry opens with [returnToFeed], and
+        // by the time that gives up the screen says nothing about what failed.
+        Log.w(TAG, "journey step '$name' left on screen: ${describeScreenOrWhy()}")
     }
     return failure.toString()
 }
+
+/**
+ * What is in front, for a failure message: the foreground package, then the
+ * app's tagged nodes and the text on screen.
+ *
+ * A step that cannot find the feed fails the same way whether the app crashed,
+ * was backed out of to the launcher, or is sitting on a screen the journey did
+ * not expect, and the nightly emulator cannot be looked at afterwards.
+ */
+private fun UiDevice.describeScreen(): String {
+    // Lazily: reading a node's tag or text is a call to the accessibility
+    // service, and only the first few distinct values are kept.
+    val tags =
+        findObjects(By.pkg(TARGET_PACKAGE))
+            .asSequence()
+            .mapNotNull { runCatching { it.resourceName }.getOrNull() }
+            .distinct()
+            .take(MAX_DESCRIBED_NODES)
+            .toList()
+    val texts =
+        findObjects(By.textStartsWith(""))
+            .asSequence()
+            .mapNotNull { runCatching { it.text }.getOrNull() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(MAX_DESCRIBED_NODES)
+            .map { it.take(MAX_DESCRIBED_TEXT_CHARS) }
+            .toList()
+    // The device too. An emulator that reports a hardware keyboard puts the
+    // app in keyboard-focus mode, and before API 36 Back is a key event: that
+    // pair is what made the feed unreachable on the nightly emulator and on
+    // no local one (nubecita-7jgw).
+    val configuration =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .context.resources.configuration
+    val hasKeyboard =
+        configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
+            configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+    return "package=$currentPackageName api=${Build.VERSION.SDK_INT} hardwareKeyboard=$hasKeyboard tags=$tags text=$texts"
+}
+
+private fun describeScreenOrWhy(): String =
+    try {
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).describeScreen()
+    } catch (e: Exception) {
+        "unavailable ($e)"
+    }
 
 /** Wait until any of [selectors] matches; `false` if none does within [timeoutMs]. */
 private fun UiDevice.awaitAny(

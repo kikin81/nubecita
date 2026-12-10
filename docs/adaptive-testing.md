@@ -263,6 +263,15 @@ The two builds are within run-to-run noise of each other; the battery warmed fro
   `adb` still arrive, but the app's keyboard-focus handling is off, so focus
   behaves differently from a device with a keyboard attached. Use the Desktop
   AVD or the two Canary foldables.
+- **Check Back on API 35 or older too.** From API 36 the system hands Back to
+  the back dispatcher; before that it is a key event, and Compose consumes its
+  key-down as a focus exit whenever something inside a keyboard focus anchor
+  holds focus. `EscapeKeyGoesBack` delivers the press from the key-up instead.
+  Every bench AVD here is newer, so this path needs its own emulator: an
+  API 35 image with `hw.keyboard=yes` in `config.ini`. Without the keyboard
+  the app takes no keyboard focus and Back works either way, which is how the
+  dead Back on the vertical video feed reached the nightly emulator and no
+  local one (`nubecita-7jgw`).
 - **`input keyboard text` stops at the first space.** Send
   `KEYCODE_SPACE` between words.
 - **Split-screen.** Launch a second app (Settings works), then

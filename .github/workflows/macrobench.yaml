@@ -199,6 +199,14 @@ jobs:
             ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.tests_regex='^(?!.*HOT).*$'
 
+      # The bench profile is a tracked file, and generating one above rewrote
+      # it. The store steps below switch the checkout to gh-pages, which git
+      # refuses with a modified tracked file in the way. The benchmark APK is
+      # already built and measured, so the checkout's copy goes back to the
+      # committed one.
+      - name: Restore the committed bench profile
+        run: git checkout -- app/src/benchRelease/generated/baselineProfiles
+
       # The per-device output dir name varies (`<profile>(AVD) - <api>`), so
       # resolve the JSON by glob and hand the action a concrete path.
       - name: Locate benchmark JSON
@@ -339,8 +347,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: macrobench-output
+          # androidTest-results carries each test's logcat: the generator's
+          # per-step lines (tag BaselineJourney) and any crash in the app.
           path: |
             benchmark/build/outputs/connected_android_test_additional_output/
+            benchmark/build/outputs/androidTest-results/
             benchmark/build/reports/
           if-no-files-found: ignore
           retention-days: 14

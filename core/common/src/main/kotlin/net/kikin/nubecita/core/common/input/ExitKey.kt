@@ -15,15 +15,15 @@ import android.view.KeyEvent as AndroidKeyEvent
 
 /**
  * True for the release of a hardware Esc key: the moment Esc should leave the
- * current surface. Back is not an exit key here; the system already turns it
- * into a back press.
+ * current surface. Back is not an exit key here: a screen that gives Esc a
+ * meaning of its own (the search field) must not take Back with it.
  */
 fun isExitKeyUp(
     key: Key,
     type: KeyEventType,
 ): Boolean = key == Key.Escape && type == KeyEventType.KeyUp
 
-/** What a window does with an Esc key event that nothing inside it handled. */
+/** What a window does with an Esc or Back key event that nothing inside it handled. */
 internal enum class UnhandledExitKey {
     /** Not ours: let the window's own key handling see it. */
     Ignore,
@@ -44,6 +44,16 @@ internal enum class UnhandledExitKey {
  * purpose: Compose consumes the Esc down for a focus exit even when the exit is
  * cancelled, so pairing ups with downs would make Esc dead whenever a list holds
  * keyboard focus.
+ *
+ * Back has the same problem wherever it still arrives as a key event (API 35 and
+ * older; later versions deliver it to the back dispatcher directly). Compose
+ * treats its key-down as a focus exit too, so with focus inside a keyboard focus
+ * anchor the window never starts tracking the press and does nothing on the
+ * key-up: Back was dead on the vertical video feed with a hardware keyboard
+ * attached. An unhandled Back up therefore goes back as well. Its key-down is
+ * left to the window, and so is a cancelled key-up, which the window ignores.
+ * Back does not depend on [canGoBack]: with no handler enabled the dispatcher
+ * falls back to leaving the app, which is what Back on the root should do.
  */
 internal fun unhandledExitKey(
     key: Key,
@@ -51,10 +61,15 @@ internal fun unhandledExitKey(
     canGoBack: Boolean,
     isCanceled: Boolean,
 ): UnhandledExitKey =
-    when {
-        key != Key.Escape || !canGoBack -> UnhandledExitKey.Ignore
-        isExitKeyUp(key, type) && !isCanceled -> UnhandledExitKey.GoBack
-        else -> UnhandledExitKey.Swallow
+    when (key) {
+        Key.Back -> if (type == KeyEventType.KeyUp && !isCanceled) UnhandledExitKey.GoBack else UnhandledExitKey.Ignore
+        Key.Escape ->
+            when {
+                !canGoBack -> UnhandledExitKey.Ignore
+                isExitKeyUp(key, type) && !isCanceled -> UnhandledExitKey.GoBack
+                else -> UnhandledExitKey.Swallow
+            }
+        else -> UnhandledExitKey.Ignore
     }
 
 /**
@@ -68,6 +83,10 @@ internal fun unhandledExitKey(
  * keeps doing that. The listener is a View unhandled-key listener, which runs
  * after the view hierarchy and before the window's own default key handling
  * (Activity, Dialog). It sees key events only, so touch input never reaches it.
+ *
+ * It also delivers a Back key press whose key-down Compose consumed for a focus
+ * exit, which the window would otherwise drop (see [unhandledExitKey]). That
+ * only happens where Back is still a key event, on API 35 and older.
  *
  * Every window needs its own call: an Activity, a Compose `Dialog` and a
  * `ModalBottomSheet` are separate windows with separate key dispatch. Compose a
@@ -96,7 +115,7 @@ private fun onUnhandledKey(
     view: View,
     nativeEvent: AndroidKeyEvent,
 ): Boolean {
-    if (nativeEvent.keyCode != AndroidKeyEvent.KEYCODE_ESCAPE) return false
+    if (nativeEvent.keyCode != AndroidKeyEvent.KEYCODE_ESCAPE && nativeEvent.keyCode != AndroidKeyEvent.KEYCODE_BACK) return false
     val dispatcher = view.findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher ?: return false
     val event = KeyEvent(nativeEvent)
     return when (
