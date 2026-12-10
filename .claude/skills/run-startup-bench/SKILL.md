@@ -70,9 +70,12 @@ offline, runs nightly). The production flavor answers "does the shipped profile
 help" (real signed-in cold start, manual only — OAuth cannot be automated). Run
 the production lane before shipping a profile regen.
 
-**Generate the BENCH profile** (needed before any local bench run — it is
-gitignored, so a fresh checkout has none, and `:app:verify…BaselineProfileRules`
-will fail the build until you run this):
+**Generate the BENCH profile.** A bench profile is committed
+(`app/src/benchRelease/generated/`, refreshed weekly by
+`.github/workflows/baseline-profile.yaml`), so a fresh checkout can run the
+bench lane as it is. Regenerate it when the branch changes a journey, the wire
+fixtures or the launch path, and `git checkout -- app/src/benchRelease/generated`
+afterwards unless that change is the reason to commit the new one:
 
 ```bash
 ./gradlew :app:generateBenchReleaseBaselineProfile
@@ -91,7 +94,7 @@ will fail the build until you run this):
 - **Every regen needs a fresh sign-in.** The test task uninstalls the app when the run ends, so the session never survives into the next run. Install `productionNonMinifiedRelease`, sign in, then run the task — the install the task does itself keeps the data (same signing key), only the end-of-run uninstall wipes it.
 - **Check journey coverage before committing.** `grep "baseline journey coverage" "benchmark/build/outputs/androidTest-results/connected/nonMinifiedRelease/<device>/logcat-…generateJourneyProfile.txt"` — a `SKIPPED` journey leaves its screens out of the profile (the first 2026-10-30 attempt covered only `feed_scroll`).
 
-Then commit `app/src/productionRelease/generated/baselineProfiles/{startup,baseline}-prof.txt` if the diff is meaningful. (`:app:generateBenchReleaseBaselineProfile` against the deterministic `bench` flavor is **required**, not optional, before any local bench run — see Pre-flight above; the profile is gitignored and the verify task fails the build without it. But **don't commit a bench-generated profile** (it omits OkHttp/TLS, token refresh, billing and every feature bench still fakes). Use the **variant-specific** task, NOT the generic `:app:generateReleaseBaselineProfile`: the generic task generates both flavors, so without the `-P` flag it silently overwrites the committed `productionRelease` profile with the bench one.)
+Then commit `app/src/productionRelease/generated/baselineProfiles/{startup,baseline}-prof.txt` if the diff is meaningful. (The bench profile from `:app:generateBenchReleaseBaselineProfile` is committed too, under `app/src/benchRelease/`, but **never copy a bench-generated profile into `productionRelease/`**: it omits OkHttp/TLS, token refresh, billing and every feature bench still fakes. Use the **variant-specific** task, NOT the generic `:app:generateReleaseBaselineProfile`: the generic task generates both flavors, so without the `-P` flag it silently overwrites the committed `productionRelease` profile with the bench one.)
 
 **Run StartupBenchmark — COLD cells only** (recommended default):
 

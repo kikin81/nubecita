@@ -106,12 +106,6 @@ health-reports/
 # repo, copyright); committed specs cite source URLs. See docs/references/README.md.
 docs/references/
 
-# Bench-flavor baseline profile. Generated per-run (nightly in CI, on demand
-# locally) and never committed — see benchmark/README.md. The production
-# profile at app/src/productionRelease/generated/ IS committed; this one is
-# not.
-app/src/benchRelease/generated/
-
 # Perfetto trace_processor wrapper, downloaded on demand by the perfetto-sql
 # skill to query Macrobenchmark traces. Not a project dependency.
 trace_processor

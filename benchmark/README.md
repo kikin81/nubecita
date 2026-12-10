@@ -103,8 +103,10 @@ pipeline.
 
 > **Baseline profile in CI.** The workflow *generates* the bench-flavor
 > profile on the emulator before measuring — see the "Generate bench
-> baseline profile" step. Nothing is committed; `app/src/benchRelease/generated/`
-> is gitignored.
+> baseline profile" step — so each night measures that night's code with
+> that night's profile. It commits nothing; the committed bench profile is
+> refreshed by the weekly workflow described under
+> [Weekly bench profile refresh](#weekly-bench-profile-refresh).
 >
 > It does **not** generate the production profile: that requires the
 > signed-in OAuth cold-start path, which cannot run unattended. Production
@@ -126,8 +128,13 @@ The production lane can never be automated — OAuth is not mockable. Use the
 bench lane for trend tracking and the production lane to validate a regen
 before it ships.
 
-A locally-generated bench profile is only valid for the branch that produced
-it. `./gradlew :app:clean` resets it.
+The bench profile is committed (`app/src/benchRelease/generated/`), so a fresh
+checkout can run the bench lane without generating one first. It is as old as
+its last refresh: after changing a journey, the wire fixtures or the launch
+path, regenerate it before reading a `COLD-BaselineProfile` number. A local
+regeneration rewrites both committed files; `git checkout --
+app/src/benchRelease/generated` puts them back if you did not mean to update
+them.
 
 ### Re-baselining the gh-pages trend
 
@@ -164,6 +171,14 @@ Until a few nightly cycles accumulate, also run the bench locally on a
 physical device and post numbers to the `nubecita-crmi` epic comment
 thread — the on-device track is the higher-signal trend while the CI
 history is still short.
+
+> **Due once `nubecita-2eei` is on `main`: a full wipe + re-seed.** That
+> change moved the bench feed, threads and profiles from in-process fakes to
+> the production repositories over a fixture-backed HTTP engine, and made
+> every launch decrypt a stored session. Every startup and scroll cell now
+> does more work than the history it would be compared with, so the first
+> nightly after the merge alerts on all of them. Do option 2 above, and note
+> the discontinuity.
 
 ## Regenerating the startup baseline profile
 
@@ -234,15 +249,25 @@ produce materially different profiles:
     -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator
   ```
 
-  Writes only `app/src/benchRelease/generated/` (gitignored).
+  Writes only `app/src/benchRelease/generated/`. Those two files are
+  committed, but nothing ships from them: commit a local regeneration only
+  when the change you made is the reason they moved, and otherwise leave the
+  refresh to the weekly workflow below.
 
 **A regenerated profile holds one run's rules.** The plugin's collect task
 keeps the previous run's files whenever a `class` filter is passed, and
 `:app` merges every file it finds, so profiles used to grow with each
 regeneration and never lose a rule. `:benchmark`'s convention plugin now
 empties `benchmark/build/intermediates/baselineprofiles/<variant>/` before
-each collection. The consequence: filtering to a single generator *method*
-produces a profile with only that method's rules.
+each collection.
+
+> **Never filter to one generator method when the result will be kept.**
+> `class=…BaselineProfileGenerator#generateStartupProfile` (or
+> `#generateJourneyProfile`) now writes a profile holding only that method's
+> rules: the other file is not carried over from the previous run, it is
+> gone. Filter to the *class*, as every command in this document does. A
+> single-method run is fine for debugging a journey; `git checkout --` the
+> profile afterwards.
 
 Outputs land in `app/src/productionRelease/generated/baselineProfiles/`:
 
@@ -275,6 +300,39 @@ so the comparable today cell is `COLD-BaselineProfile`, not
 `COLD-None`. Compare only same-cell to same-cell — see the
 "Comparing results" section below for the discipline.
 
+### Weekly bench profile refresh
+
+`.github/workflows/baseline-profile.yaml` regenerates the **bench** profile
+every Monday (and on `workflow_dispatch`) on the same hosted emulator the
+nightly bench uses, runs the 500-app-rule floor check
+(`:app:verifyBenchBenchmarkReleaseBaselineProfileRules`), and opens a pull
+request — `chore(bench): regenerate the bench baseline profile`, on the
+branch `chore/bench-baseline-profile` — when either committed file changed.
+An unmerged pull request is updated in place by the next run.
+
+Reading that pull request:
+
+- The body is written by `scripts/benchmark/profile_summary.py`: rule counts
+  before and after, and the packages that gained or lost the most. Rules are
+  compared without their `H`/`S`/`P` flags.
+- Two runs over the same commit differ, so the files change almost every
+  week: measured on 2026-12-09, 7 of 42,000 startup rules and 138 of 63,000
+  baseline rules. Small counts on both sides of a package are noise. A package that only loses rules means a journey stopped reaching
+  that screen, or a fixture went missing.
+- The body lists any request the run made that had no wire fixture. Add it
+  to the generator (next section); until then that screen's decoding is not
+  in the profile.
+- The run fails, and opens nothing, when a journey step was skipped or the
+  floor check fails.
+
+It never writes the production profile. A bench launch has no OkHttp or TLS,
+no token refresh, no billing and no Play services; measured on 2026-12-09
+the bench `startup-prof.txt` lacked about 16,000 of the committed production
+file's 56,000 rules (RevenueCat, the atproto SDK's refresh path, WorkManager,
+Play services, OkHttp). The compiled size is not the constraint either way:
+`baseline.prof` in the release bundle is about 25 KB for bench and 33 KB for
+production, against Android's 1.5 MB limit.
+
 ## Bench wire fixtures
 
 The bench HTTP engine (`BenchXrpcMockHandler` in `:core:auth`'s bench
@@ -289,8 +347,23 @@ The fixtures are **generated** — do not edit them:
 
 ```bash
 python3 scripts/benchmark/bench_fixtures_to_wire.py           # regenerate
-python3 scripts/benchmark/bench_fixtures_to_wire.py --check   # fail on drift (pre-commit runs this)
+python3 scripts/benchmark/bench_fixtures_to_wire.py --check   # fail on drift
 ```
+
+The workflow for a fixture change:
+
+1. Edit the generator, or one of its three inputs (`timeline.json` and
+   `discover.json` in `:core:feed-cache`'s bench assets, `profile.json` in
+   `:feature:profile:impl`'s). The gallery thread is also defined in
+   `:core:posts`' `BenchPosts.kt`, for the fakes that still read it; change
+   both.
+2. Regenerate, and commit the generator and its output together.
+3. The `bench-wire-fixtures` pre-commit hook runs `--check` whenever the
+   generator, an input or an output is staged, locally and in CI's `lint`
+   job. It regenerates into a temporary directory and fails, naming the
+   files, if the committed output is missing one, has a stale extra, or
+   differs. A hand-edited fixture fails the same way.
+4. Run the three test tasks below.
 
 The generator converts the bench UI fixtures (`timeline.json`,
 `discover.json`, `profile.json`) to lexicon shapes, derives facets for the
