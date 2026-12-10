@@ -1,7 +1,9 @@
 package net.kikin.nubecita.feature.search.impl
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -10,8 +12,10 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShellNavState
+import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.testing.android.HiltTestActivity
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
@@ -54,6 +58,8 @@ class SearchPostsScreenInstrumentationTest {
 
     private lateinit var navState: MainShellNavState
 
+    private val appNavigator = OuterBackStack()
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -69,16 +75,7 @@ class SearchPostsScreenInstrumentationTest {
 
     @Test
     fun postTap_pushesPostDetailRouteOntoActiveTabStack() {
-        composeTestRule.setContent {
-            CompositionLocalProvider(LocalMainShellNavState provides navState) {
-                NubecitaTheme {
-                    SearchPostsScreen(
-                        onClearQuery = {},
-                        onShowAppendError = {},
-                    )
-                }
-            }
-        }
+        setSearchPostsContent()
 
         // The VM's first-page fetch resolves via the synchronous fake repo,
         // but the result still has to land through StateFlow -> recomposition.
@@ -107,20 +104,12 @@ class SearchPostsScreenInstrumentationTest {
             listOf<NavKey>(Search, PostDetailRoute(postUri = FakeSearchPostsRepository.POST_ALICE_URI)),
             navState.backStack.toList(),
         )
+        assertEquals(listOf<NavKey>(Search), appNavigator.backStack.toList())
     }
 
     @Test
     fun doubleTapOnSamePost_doesNotStackDuplicatePostDetailRoutes() {
-        composeTestRule.setContent {
-            CompositionLocalProvider(LocalMainShellNavState provides navState) {
-                NubecitaTheme {
-                    SearchPostsScreen(
-                        onClearQuery = {},
-                        onShowAppendError = {},
-                    )
-                }
-            }
-        }
+        setSearchPostsContent()
 
         composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) {
             composeTestRule
@@ -151,6 +140,44 @@ class SearchPostsScreenInstrumentationTest {
             listOf<NavKey>(Search, PostDetailRoute(postUri = FakeSearchPostsRepository.POST_ALICE_URI)),
             navState.backStack.toList(),
         )
+    }
+
+    private fun setSearchPostsContent() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(
+                LocalMainShellNavState provides navState,
+                // The screen opens a tapped image in the full-screen viewer, an
+                // outer-shell route, so it reads the app navigator as it composes.
+                LocalAppNavigator provides appNavigator,
+            ) {
+                NubecitaTheme {
+                    SearchPostsScreen(
+                        onClearQuery = {},
+                        onShowAppendError = {},
+                    )
+                }
+            }
+        }
+    }
+
+    /** The outer back stack, which neither test should touch: a post tap stays inside the tab. */
+    private class OuterBackStack : Navigator {
+        override val backStack: SnapshotStateList<NavKey> = mutableStateListOf(Search)
+
+        override fun goTo(key: NavKey) {
+            backStack.add(key)
+        }
+
+        override fun goBack() {
+            backStack.removeLastOrNull()
+        }
+
+        override fun closeAndOpenInMainShell(key: NavKey) = goBack()
+
+        override fun replaceTo(key: NavKey) {
+            backStack.clear()
+            backStack.add(key)
+        }
     }
 
     private companion object {

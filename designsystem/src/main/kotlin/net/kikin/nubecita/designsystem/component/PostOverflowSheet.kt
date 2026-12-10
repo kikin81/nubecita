@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.R
@@ -70,7 +72,16 @@ fun PostOverflowSheet(
                     // Sequential, on the composition's main-thread scope: dispatch
                     // only after the hide animation completes.
                     scope.launch {
-                        sheetState.hide()
+                        try {
+                            sheetState.hide()
+                        } catch (e: CancellationException) {
+                            // A touch on the sheet while it is hiding takes the
+                            // animation over and cancels this call, which used
+                            // to end the coroutine here: the sheet stayed up
+                            // and the row the reader picked did nothing. The
+                            // selection stands unless the sheet itself is gone.
+                            ensureActive()
+                        }
                         onDismiss()
                         onAction(action)
                     }

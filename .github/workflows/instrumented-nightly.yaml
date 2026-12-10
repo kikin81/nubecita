@@ -191,11 +191,38 @@ jobs:
         run: |
           MOD="${{ matrix.module }}"
           PROD="${MOD}:connectedProductionDebugAndroidTest"
-          if ./gradlew "${PROD}" --dry-run -q >/dev/null 2>&1; then
-            echo "task=${PROD}" >> "$GITHUB_OUTPUT"
-          else
-            echo "task=${MOD}:connectedDebugAndroidTest" >> "$GITHUB_OUTPUT"
+          PLAIN="${MOD}:connectedDebugAndroidTest"
+          # The plain name is used only when Gradle says the flavored task
+          # does not exist. Any other failure of the dry run is retried, and
+          # the step fails with the output if it keeps failing.
+          #
+          # A failed dry run used to mean "unflavored", whatever the reason.
+          # The dry run downloads build dependencies, and Maven Central
+          # sometimes answers a leg with 429: on 2026-12-10 that sent
+          # :feature:feed:impl to the plain name, where it died on "task is
+          # ambiguous" with the dry run's own output discarded.
+          LOG="${RUNNER_TEMP}/dry-run.log"
+          TASK=""
+          for ATTEMPT in 1 2 3; do
+            if ./gradlew "${PROD}" --dry-run -q >"${LOG}" 2>&1; then
+              TASK="${PROD}"
+              break
+            fi
+            if grep -q "task 'connectedProductionDebugAndroidTest' not found in project" "${LOG}"; then
+              if ./gradlew "${PLAIN}" --dry-run -q >"${LOG}" 2>&1; then
+                TASK="${PLAIN}"
+                break
+              fi
+            fi
+            echo "::warning::Attempt ${ATTEMPT} to resolve the connected task for ${MOD} failed"
+            tail -n 40 "${LOG}"
+            if [ "${ATTEMPT}" -lt 3 ]; then sleep $((ATTEMPT * 30)); fi
+          done
+          if [ -z "${TASK}" ]; then
+            echo "::error::Neither ${PROD} nor ${PLAIN} resolves for ${MOD}"
+            exit 1
           fi
+          echo "task=${TASK}" >> "$GITHUB_OUTPUT"
           # Artifact names can't contain ':' or '/', so emit a filesystem-safe
           # module slug (e.g. ':feature:feed:impl' -> 'feature-feed-impl') for
           # the report upload name below.

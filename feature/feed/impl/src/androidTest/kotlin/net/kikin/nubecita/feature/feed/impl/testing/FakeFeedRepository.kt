@@ -1,5 +1,7 @@
 package net.kikin.nubecita.feature.feed.impl.testing
 
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -62,7 +64,7 @@ internal class FakeFeedRepository
         override fun pagedFeed(
             feedKey: FeedKey,
             initialPosition: Int?,
-        ): Flow<PagingData<CachedFeedRow>> = projection.map { PagingData.from(it) }
+        ): Flow<PagingData<CachedFeedRow>> = projection.map { PagingData.from(it, sourceLoadStates = WHOLE_PARTITION) }
 
         override fun head(
             feedKey: FeedKey,
@@ -143,6 +145,19 @@ internal class FakeFeedRepository
         override suspend fun clearAccount(accountDid: String) = Unit
 
         companion object {
+            /**
+             * The one page is the whole partition, so nothing is left to load
+             * on either side of it. Without saying so the window never reports
+             * that it starts at the top, and the screen holds back the scroll
+             * to the newest entry until it does.
+             */
+            private val WHOLE_PARTITION =
+                LoadStates(
+                    refresh = LoadState.NotLoading(endOfPaginationReached = false),
+                    prepend = LoadState.NotLoading(endOfPaginationReached = true),
+                    append = LoadState.NotLoading(endOfPaginationReached = true),
+                )
+
             val DEFAULT_ITEMS: List<FeedItemUi> =
                 listOf(
                     singlePost(

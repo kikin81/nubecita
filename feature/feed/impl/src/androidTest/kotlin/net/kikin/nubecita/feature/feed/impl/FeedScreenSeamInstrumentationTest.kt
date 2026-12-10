@@ -72,8 +72,8 @@ class FeedScreenSeamInstrumentationTest {
         show()
         awaitPost(0)
 
-        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { isDisplayed(SEAM_LOAD_LABEL) }
-        composeTestRule.onNodeWithText(SEAM_LOAD_LABEL).assertIsDisplayed()
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { isDisplayed(seamLoadLabel) }
+        composeTestRule.onNodeWithText(seamLoadLabel).assertIsDisplayed()
     }
 
     @Test
@@ -86,8 +86,8 @@ class FeedScreenSeamInstrumentationTest {
         show()
         awaitPost(0)
 
-        composeTestRule.onNodeWithText(SEAM_LOAD_LABEL).assertDoesNotExist()
-        composeTestRule.onNodeWithText(SEAM_CAPPED_LABEL).assertDoesNotExist()
+        composeTestRule.onNodeWithText(seamLoadLabel).assertDoesNotExist()
+        composeTestRule.onNodeWithText(seamCappedLabel).assertDoesNotExist()
         assertEquals(0, fake.catchUpCalls)
     }
 
@@ -126,8 +126,8 @@ class FeedScreenSeamInstrumentationTest {
         show()
         awaitPost(0)
 
-        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { !isDisplayed(SEAM_LOAD_LABEL) }
-        composeTestRule.onNodeWithText(SEAM_LOAD_LABEL).assertDoesNotExist()
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { !isDisplayed(seamLoadLabel) }
+        composeTestRule.onNodeWithText(seamLoadLabel).assertDoesNotExist()
     }
 
     @Test
@@ -142,8 +142,8 @@ class FeedScreenSeamInstrumentationTest {
         show()
         awaitPost(0)
 
-        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { isDisplayed(SEAM_LOAD_LABEL) }
-        composeTestRule.onNodeWithText(SEAM_LOAD_LABEL).assertIsDisplayed()
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { isDisplayed(seamLoadLabel) }
+        composeTestRule.onNodeWithText(seamLoadLabel).assertIsDisplayed()
     }
 
     @Test
@@ -157,8 +157,8 @@ class FeedScreenSeamInstrumentationTest {
         show()
         awaitPost(0)
 
-        composeTestRule.onNodeWithText(SEAM_CAPPED_LABEL).assertIsDisplayed()
-        composeTestRule.onNodeWithText(SEAM_JUMP_LABEL).assertIsDisplayed()
+        composeTestRule.onNodeWithText(seamCappedLabel).assertIsDisplayed()
+        composeTestRule.onNodeWithText(seamJumpLabel).assertIsDisplayed()
         // Nothing to fill, so nothing was asked for.
         assertEquals(0, fake.catchUpCalls)
     }
@@ -173,7 +173,7 @@ class FeedScreenSeamInstrumentationTest {
         show()
         awaitPost(0)
 
-        composeTestRule.onNodeWithText(SEAM_JUMP_LABEL).performClick()
+        composeTestRule.onNodeWithText(seamJumpLabel).performClick()
 
         composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { fake.anchorCleared }
         assertEquals(true, fake.anchorCleared)
@@ -198,6 +198,12 @@ class FeedScreenSeamInstrumentationTest {
         return posts.take(at) + CachedFeedRow.Seam(position = -250, exhausted = exhausted) + posts.drop(at)
     }
 
+    // Read from the resources the row renders, not mirrored here: a mirrored
+    // copy of the capped label outlived a rewording of the string by a month.
+    private val seamLoadLabel: String get() = composeTestRule.activity.getString(R.string.feed_seam_load)
+    private val seamCappedLabel: String get() = composeTestRule.activity.getString(R.string.feed_seam_capped)
+    private val seamJumpLabel: String get() = composeTestRule.activity.getString(R.string.feed_seam_jump_to_newest)
+
     private fun isDisplayed(text: String): Boolean =
         composeTestRule
             .onAllNodes(hasText(text))
@@ -217,10 +223,5 @@ class FeedScreenSeamInstrumentationTest {
         const val FIXTURE_SIZE = 20
         const val SCROLL_TARGET = 12
         const val WAIT_TIMEOUT_MILLIS = 10_000L
-
-        /** Mirror `R.string.feed_seam_*`; the row's text is what the reader acts on. */
-        const val SEAM_LOAD_LABEL = "Load the posts in between"
-        const val SEAM_CAPPED_LABEL = "There is more here than we keep"
-        const val SEAM_JUMP_LABEL = "Jump to newest"
     }
 }
