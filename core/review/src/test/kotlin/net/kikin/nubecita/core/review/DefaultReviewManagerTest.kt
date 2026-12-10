@@ -8,11 +8,14 @@ import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.AnalyticsEvent
 import net.kikin.nubecita.core.analytics.AnalyticsScreen
+import net.kikin.nubecita.core.analytics.ReviewBlockReason
+import net.kikin.nubecita.core.analytics.ReviewFlowError
+import net.kikin.nubecita.core.analytics.ReviewFlowStage
+import net.kikin.nubecita.core.analytics.ReviewPromptBlocked
 import net.kikin.nubecita.core.analytics.ReviewRequested
 import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.analytics.UserProperty
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -75,12 +78,87 @@ internal class DefaultReviewManagerTest {
         }
 
     @Test
-    fun `a failed request logs nothing`() =
+    fun `a failed request is logged as blocked and as a request error, never as a request`() =
         runTest {
-            manager(FakeReviewPreferences(reader), FakeReviewClient(requestThrows = true))
-                .onPositiveMoment(activity, ReviewTrigger.Follow)
+            manager(
+                FakeReviewPreferences(reader),
+                FakeReviewClient(requestError = ReviewFlowException("play_store_not_found", RuntimeException())),
+            ).onPositiveMoment(activity, ReviewTrigger.Follow)
 
-            assertTrue(analytics.events.isEmpty())
+            assertEquals(
+                listOf<AnalyticsEvent>(
+                    ReviewPromptBlocked(ReviewTrigger.Follow, ReviewBlockReason.RequestFlowFailed, activeDays = 5, likes = 3, posts = 0),
+                    ReviewFlowError(ReviewFlowStage.Request, ReviewTrigger.Follow, "play_store_not_found"),
+                ),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `a failed launch is logged after the request`() =
+        runTest {
+            manager(FakeReviewPreferences(reader), FakeReviewClient(launchError = IllegalStateException()))
+                .onPositiveMoment(activity, ReviewTrigger.Share)
+
+            assertEquals(
+                listOf<AnalyticsEvent>(
+                    ReviewRequested(ReviewTrigger.Share),
+                    ReviewFlowError(ReviewFlowStage.Launch, ReviewTrigger.Share, "java.lang.IllegalStateException"),
+                ),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `a blocked moment is logged with the rule that blocked it and the reader's counts`() =
+        runTest {
+            manager(FakeReviewPreferences(reader.copy(activeDayCount = 2)), FakeReviewClient())
+                .onPositiveMoment(activity, ReviewTrigger.MediaExit)
+
+            assertEquals(
+                listOf<AnalyticsEvent>(
+                    ReviewPromptBlocked(
+                        ReviewTrigger.MediaExit,
+                        ReviewBlockReason.InsufficientEngagement,
+                        activeDays = 2,
+                        likes = 3,
+                        posts = 0,
+                    ),
+                ),
+                analytics.events,
+            )
+        }
+
+    /** Every gallery close is a positive moment; without this GA4 gets one event per close. */
+    @Test
+    fun `a blocking rule is logged once a day however often it blocks`() =
+        runTest {
+            val clock = MutableClock(now)
+            val manager = manager(FakeReviewPreferences(reader.copy(activeDayCount = 2)), FakeReviewClient(), clock)
+
+            repeat(3) { manager.onPositiveMoment(activity, ReviewTrigger.MediaExit) }
+            manager.onPositiveMoment(activity, ReviewTrigger.Follow)
+            assertEquals(1, analytics.events.size)
+
+            clock.instant = now + 1.days
+            manager.onPositiveMoment(activity, ReviewTrigger.MediaExit)
+            assertEquals(2, analytics.events.size)
+        }
+
+    @Test
+    fun `different blocking rules on one day are each logged`() =
+        runTest {
+            val prefs = FakeReviewPreferences(reader.copy(activeDayCount = 2))
+            val manager = manager(prefs, FakeReviewClient())
+
+            manager.onPositiveMoment(activity, ReviewTrigger.MediaExit)
+            prefs.state = reader.copy(requestCount = 1, lastRequestedAt = now - 1.days)
+            manager.onPositiveMoment(activity, ReviewTrigger.MediaExit)
+
+            assertEquals(
+                listOf(ReviewBlockReason.InsufficientEngagement, ReviewBlockReason.Cooldown),
+                analytics.events.map { (it as ReviewPromptBlocked).reason },
+            )
         }
 
     @Test
@@ -134,7 +212,7 @@ internal class DefaultReviewManagerTest {
     fun `request failure is silent and not recorded`() =
         runTest {
             val prefs = FakeReviewPreferences(eligible)
-            val client = FakeReviewClient(requestThrows = true)
+            val client = FakeReviewClient(requestError = RuntimeException("request failed"))
 
             manager(prefs, client).onPostPublished(activity)
 
@@ -147,7 +225,7 @@ internal class DefaultReviewManagerTest {
     fun `launch failure is silent but the attempt is recorded`() =
         runTest {
             val prefs = FakeReviewPreferences(eligible)
-            val client = FakeReviewClient(launchThrows = true)
+            val client = FakeReviewClient(launchError = RuntimeException("launch failed"))
 
             manager(prefs, client).onPostPublished(activity)
 
@@ -170,23 +248,25 @@ internal class DefaultReviewManagerTest {
     private fun manager(
         prefs: ReviewPreferences,
         client: ReviewClient,
+        clock: Clock = MutableClock(now),
     ) = DefaultReviewManager(
         client,
         prefs,
         // Installed 10 days ago — clears the new-user window.
         InstallTimeProvider { now - 10.days },
-        fixedClock(now),
+        clock,
         UnconfinedTestDispatcher(),
         analytics,
     )
 
-    private fun fixedClock(instant: Instant) =
-        object : Clock {
-            override fun now(): Instant = instant
-        }
+    private class MutableClock(
+        var instant: Instant,
+    ) : Clock {
+        override fun now(): Instant = instant
+    }
 
     private class FakeReviewPreferences(
-        private var state: ReviewState,
+        var state: ReviewState,
     ) : ReviewPreferences {
         var incrementCalls = 0
         var recordCalls = 0
@@ -215,15 +295,15 @@ internal class DefaultReviewManagerTest {
     }
 
     private class FakeReviewClient(
-        private val requestThrows: Boolean = false,
-        private val launchThrows: Boolean = false,
+        private val requestError: Throwable? = null,
+        private val launchError: Throwable? = null,
     ) : ReviewClient {
         var requestCalls = 0
         var launchCalls = 0
 
         override suspend fun requestReview(activity: Activity): ReviewHandle {
             requestCalls++
-            if (requestThrows) error("request failed")
+            requestError?.let { throw it }
             return ReviewHandle(Any())
         }
 
@@ -232,7 +312,7 @@ internal class DefaultReviewManagerTest {
             handle: ReviewHandle,
         ) {
             launchCalls++
-            if (launchThrows) error("launch failed")
+            launchError?.let { throw it }
         }
     }
 

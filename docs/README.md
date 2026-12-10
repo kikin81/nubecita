@@ -2,7 +2,8 @@
 
 Plain in-repo documentation: design-system contracts, runbooks
 (`beads-multi-machine.md`), architecture notes (`adaptive-layouts.md`),
-and the OAuth client-metadata field reference (`oauth/README.md`). Read
+the OAuth client-metadata field reference (`oauth/README.md`),
+and the analytics event and GA4 dimension registry (`analytics.md`). Read
 it on GitHub or in your editor — nothing here is deployed anywhere.
 
 ## History: this folder used to be a GitHub Pages site

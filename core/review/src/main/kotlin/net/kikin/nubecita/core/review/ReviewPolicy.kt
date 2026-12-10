@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.review
 
+import net.kikin.nubecita.core.analytics.ReviewBlockReason
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
@@ -33,13 +34,31 @@ internal object ReviewPolicy {
         state: ReviewState,
         firstInstallTime: Instant,
         now: Instant,
-    ): Boolean =
-        // Two ways in: writing posts, or reading on enough days to have a
-        // view. Most people only read, so the post path alone never asked them.
-        (state.successfulPostCount >= MIN_POSTS || isEngagedReader(state)) &&
-            (now - firstInstallTime) >= MIN_AGE &&
-            state.requestCount < MAX_LIFETIME_REQUESTS &&
-            (state.lastRequestedAt == null || (now - state.lastRequestedAt) >= COOLDOWN)
+    ): Boolean = blockingReason(state, firstInstallTime, now) == null
+
+    /**
+     * The rule that keeps [state] from a request, or `null` when it is eligible.
+     *
+     * One reason per check, in this order: the spent-request rules first, as
+     * no engagement can lift them; then the install age, which a new reader
+     * nearly always fails alongside engagement; engagement last, so it counts
+     * only readers who pass everything else, the ones a threshold change would
+     * reach.
+     */
+    fun blockingReason(
+        state: ReviewState,
+        firstInstallTime: Instant,
+        now: Instant,
+    ): ReviewBlockReason? =
+        when {
+            state.requestCount >= MAX_LIFETIME_REQUESTS -> ReviewBlockReason.MaxRequestsReached
+            state.lastRequestedAt != null && (now - state.lastRequestedAt) < COOLDOWN -> ReviewBlockReason.Cooldown
+            (now - firstInstallTime) < MIN_AGE -> ReviewBlockReason.MinDaysSinceInstall
+            // Two ways in: writing posts, or reading on enough days to have a
+            // view. Most people only read, so the post path alone never asked them.
+            !(state.successfulPostCount >= MIN_POSTS || isEngagedReader(state)) -> ReviewBlockReason.InsufficientEngagement
+            else -> null
+        }
 
     private fun isEngagedReader(state: ReviewState): Boolean = state.activeDayCount >= MIN_ACTIVE_DAYS && state.likeCount >= MIN_LIKES
 }

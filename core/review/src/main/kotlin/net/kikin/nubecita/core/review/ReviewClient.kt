@@ -14,6 +14,15 @@ internal class ReviewHandle(
 )
 
 /**
+ * A failed Play review task, carrying [code]: a short, stable label for
+ * analytics (Play's error code name), never the exception message.
+ */
+internal class ReviewFlowException(
+    val code: String,
+    cause: Throwable,
+) : Exception(code, cause)
+
+/**
  * Internal seam over the Google Play review API, split into request + launch so
  * [DefaultReviewManager] can record the attempt between them (the quota keys on
  * the request, and there is no submission signal). Faked in manager tests;

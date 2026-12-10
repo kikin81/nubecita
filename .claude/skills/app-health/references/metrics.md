@@ -10,6 +10,7 @@ them here.
 - [1. Auth & login](#1-auth--login)
 - [1a. Spurious logouts](#1a-spurious-logouts--read-this-before-judging-the-number)
 - [1b. Refresh-POST rate](#1b-refresh-post-rate--the-exposure-metric)
+- [1c. Token path and refusal reasons](#1c-token-path-and-refusal-reasons)
 - [2. Engagement](#2-engagement)
 - [3. Paywall & Pro](#3-paywall--pro)
 - [4. Stability](#4-stability)
@@ -39,6 +40,12 @@ names below). Query with `mcp__analytics-mcp__run_report`:
   filter over the step events, then read the user counts in order. That gives the same
   user-level drop-off, just without GA's own funnel attribution. Note it under Data gaps.
 
+**Every registered dimension, the question it answers and who reads it is in
+`docs/analytics.md`** — the registry. Use it to find the right dimension, and
+when a run finds a registered dimension that nothing reads, list it under Data
+gaps as a candidate to archive (47 of 50 slots were in use before the
+2026-12-09 cleanup).
+
 **Param-level breakdowns need registered custom dimensions, and the dimension
 name is NOT always the param name.** GA4 only splits by an event param if it's
 registered as a custom dimension. **Always run
@@ -50,7 +57,7 @@ change):
 | use it for | dimension `api_name` |
 |---|---|
 | login_error reason · session_cleared reason | `customEvent:reason` |
-| login_error stage | `customEvent:stage` |
+| login_error stage | `customEvent:stage` (shown as "Stage"; shared with review_flow_error) |
 | session_read_error cause | `customEvent:cause` |
 | login_redirect kind | `customEvent:redirect_kind` |
 | login / login_error / login_redirect_* flow (sign_in/sign_up/unknown) | `customEvent:auth_flow` (registered 2026-12-06; forward-only, so earlier events read `(not set)`) |
@@ -72,6 +79,11 @@ change):
 | translation_model_download result | `customEvent:outcome` |
 | translate_error reason | `customEvent:reason` (shared with login_error / session_cleared — always filter by `eventName`) |
 | notification_tap type · source | `customEvent:notification_type` · `customEvent:notification_source` |
+| token_refresh / session_cleared route · client · refusal | `customEvent:token_path` · `customEvent:client_auth` · `customEvent:error_detail` (§1c) |
+| token_refresh replay · issuer | `customEvent:replayed` (0/1) · `customEvent:issuer_kind` (§1c) |
+| review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (registered 2026-11-07, shown as "Review Trigger") |
+| review_prompt_blocked rule · reader counts | `customEvent:blocking_reason` · `customEvent:active_days` · `customEvent:likes` · `customEvent:posts` (registered 2026-12-09; nubecita-jnyp) |
+| review_flow_error stage · error | `customEvent:stage` · `customEvent:error_code` (both shared — login_error, api_error, video_playback_error; always filter by `eventName`) |
 
 There's also a **`customUser:is_pro`** user-scoped dim — useful to segment any
 metric by Pro vs free. If a param isn't registered, report the event total and
@@ -225,6 +237,28 @@ Two conclusions worth not re-deriving:
 `lost_response` was 0 again that week (`not_sent` 1), so the mechanism itself
 is still not directly observed — the denominator is only 10 instrumented
 users.
+
+### 1c. Token path and refusal reasons
+
+Registered 2026-11-26 (epic nubecita-dcvt, nubecita-75wm); earlier events read
+`(not set)`. `docs/oauth-confidential-client.md` explains the backend and has
+the investigation checklist; this is the weekly read.
+
+1. `token_refresh` by `customEvent:token_path`. `direct_fallback` in volume
+   means the token-mediating backend was unreachable or bypassed: 🟡 above a
+   few percent of refreshes, 🔴 if most refreshes fall back.
+2. `token_refresh` by `customEvent:replayed`. Each `1` is a lost refresh
+   response the backend's replay store saved: a logout that did not happen.
+   Report the count; it should be small and nonzero.
+3. `session_cleared` by `customEvent:error_detail` × `customEvent:client_auth`,
+   paired with `days_since_login` (§1a). `session_expired` is the lifetime cap
+   (expected); `refresh_token_replayed` is a session lost to a spent token. A
+   `confidential` clear with a low `days_since_login` is a loss that should not
+   happen: investigate each one.
+4. `token_refresh` by `customEvent:error_detail`. `dpop_proof_replayed` means
+   one request reached the server twice (nubecita-75wm).
+5. `token_refresh` by `customEvent:issuer_kind`. The `other` share is the
+   population on non-bsky.social servers; report it, no verdict.
 
 ### 1a. Spurious logouts — read this before judging the number
 
@@ -648,6 +682,7 @@ note ("no translations this week"), and keep the counts that do exist.
 | `translation` | Is translation working, for which languages, and where does it fail? | Which language pairs to prioritise; whether the on-device model is the bottleneck |
 | `notifications` | Which notifications bring people back into the app? | Which notification types earn their interruption |
 | `paywall_plan` | Which plan do people pick, and do they carry it to checkout? | Plan pricing and ordering on the paywall |
+| `review_prompt` | Which rule keeps readers from the review prompt, and does Play's flow fail? | Which `ReviewPolicy` threshold to loosen (nubecita-jnyp) |
 | `api_errors` | Which endpoints fail, and with what? | Reuses §5 — no new queries |
 
 ### `catch_up_cap` — `feed_catch_up_exhausted`
@@ -693,8 +728,8 @@ only, never 🔴.
 5. `translation_model_download` by `customEvent:outcome` — download success
    versus failure.
 6. `translate_batch` — `eventCount` and `activeUsers` only (automatic
-   translation on scroll). `translated_count` is registered but adds little
-   week to week; skip it unless the batch count moves.
+   translation on scroll). Its `translated_count` dimension was archived on
+   2026-12-09, so only the totals are available.
 
 Reading it: a user-level error rate above ~10%, or a model-download failure
 share above ~20%, is 🟡; a single `reason` dominating errors names the fix, and
@@ -733,6 +768,41 @@ Crashlytics `PushRegistration` non-fatals).
 Reading it: volumes are tiny (§3's exposure note), so report counts and the
 pairing, never a percentage on single digits. A plan that is picked but rarely
 checked out points at its price or its checkout path.
+
+### `review_prompt` — `review_requested`, `review_prompt_blocked`, `review_flow_error`
+
+`review_prompt_blocked` and `review_flow_error` ship in the build after
+1.396.0 (nubecita-jnyp); before it there is no data — "not shipped yet", not 0.
+`review_prompt_blocked` is sent at most **once per `blocking_reason` per local
+day per process**, so its `activeUsers` counts blocked readers; its
+`eventCount` is not a count of blocked moments.
+
+1. `review_requested` `eventCount` and `activeUsers` by `customEvent:trigger`
+   — the requests Play counted. Pair with the Play Console ratings count for
+   the same window; nothing in GA says whether a card appeared.
+2. `review_prompt_blocked` by `customEvent:blocking_reason`, `activeUsers`.
+   One reason per check, first match in this order: `max_requests_reached`,
+   `cooldown_90d`, `min_days_since_install`, `insufficient_engagement`. So
+   `insufficient_engagement` counts only readers who pass every other rule —
+   exactly the readers a threshold change would reach. **This is the
+   headline:** the reason with the most users is the rule to look at.
+   `request_flow_failed` means the reader was eligible but Play's request
+   failed.
+3. For `blocking_reason = insufficient_engagement`, split by
+   `customEvent:active_days` × `customEvent:likes` (strings, capped at `7+` /
+   `5+`; `posts` capped at `3+`). Readers at 3–4 active days are the ones
+   lowering `MIN_ACTIVE_DAYS` to 3 would admit; readers with 5+ days and under
+   3 likes are the ones decoupling the likes gate would admit. Report both
+   counts — that is the decision.
+4. `review_flow_error` by `customEvent:stage` × `customEvent:error_code`. `request`
+   errors spend nothing and retry; `launch` errors come after Play counted the
+   attempt. `error_code` is Play's code name (`play_store_not_found`,
+   `invalid_request`, `internal_error`) or the exception class.
+
+Reading it: verdict 🟢/🟡 only. Requests near zero while
+`insufficient_engagement` users are many means the gate is too strict for the
+audience. Any `launch` errors are 🟡 and a bug to reproduce; `request` errors
+concentrated on `play_store_not_found` are devices without Play (expected).
 
 ### `api_errors` — reuse §5
 
