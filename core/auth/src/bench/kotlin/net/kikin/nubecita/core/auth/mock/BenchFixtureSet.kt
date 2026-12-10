@@ -16,9 +16,16 @@ package net.kikin.nubecita.core.auth.mock
  */
 public enum class BenchFixtureSet(
     internal val xrpcAssetDir: String,
+    /**
+     * The asset holding this set's canned post translations, or null when the
+     * set has none and posts are translated on the device as in production.
+     * Read by the bench translator in `:core:translation`. The file is
+     * generated with the set (`scripts/benchmark/bench_fixtures_to_wire.py`).
+     */
+    public val translationsAsset: String?,
 ) {
-    Default("xrpc"),
-    Marketing("xrpc-marketing"),
+    Default("xrpc", translationsAsset = null),
+    Marketing("xrpc-marketing", translationsAsset = "xrpc-marketing/_translations.json"),
     ;
 
     public companion object {
