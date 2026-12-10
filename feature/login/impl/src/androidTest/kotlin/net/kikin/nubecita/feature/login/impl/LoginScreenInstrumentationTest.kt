@@ -9,10 +9,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.test.espresso.intent.Intents.intended
+import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
-import androidx.test.espresso.intent.matcher.IntentMatchers.hasData
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -20,7 +19,6 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import net.kikin.nubecita.core.testing.android.HiltTestActivity
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.login.impl.testing.FakeAuthRepository
-import org.hamcrest.Matchers.allOf
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -57,7 +55,7 @@ class LoginScreenInstrumentationTest {
     val composeTestRule = createAndroidComposeRule<HiltTestActivity>()
 
     // IntentsRule wraps Espresso's Intents.init() / Intents.release()
-    // around the test so intended(...) and intending(...) work without
+    // around the test so intending(...) and the recorded intents work without
     // manual lifecycle.
     @get:Rule(order = 2)
     val intentsRule = IntentsRule()
@@ -67,7 +65,7 @@ class LoginScreenInstrumentationTest {
         hiltRule.inject()
 
         // Intercept Custom Tab launches so the real browser doesn't open
-        // on the emulator. The intent is still recorded for intended(...).
+        // on the emulator. The intent is still recorded.
         intending(hasAction(Intent.ACTION_VIEW))
             .respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
     }
@@ -96,20 +94,10 @@ class LoginScreenInstrumentationTest {
 
         // The submit click → ViewModel.submitLogin() → coroutine →
         // sendEffect(LaunchCustomTab) → LaunchedEffect collector →
-        // CustomTabsIntent.launchUrl(...) chain is asynchronous. Poll
-        // intended(...) under composeTestRule.waitUntil so the
-        // assertion succeeds as soon as the intent has been recorded
-        // rather than failing on a fixed instant.
-        composeTestRule.waitUntil(timeoutMillis = INTENT_WAIT_TIMEOUT_MILLIS) {
-            runCatching {
-                intended(
-                    allOf(
-                        hasAction(Intent.ACTION_VIEW),
-                        hasData(Uri.parse(FakeAuthRepository.DEFAULT_AUTHORIZATION_URL)),
-                    ),
-                )
-            }.isSuccess
-        }
+        // CustomTabsIntent.launchUrl(...) chain is asynchronous, so wait
+        // for the intent to be recorded rather than checking at a fixed
+        // instant.
+        awaitViewIntentFor(FakeAuthRepository.DEFAULT_AUTHORIZATION_URL)
     }
 
     @Test
@@ -127,15 +115,23 @@ class LoginScreenInstrumentationTest {
                 .getString(R.string.login_signup_cta_label)
         composeTestRule.onNodeWithText(ctaLabel).performClick()
 
+        awaitViewIntentFor(FakeAuthRepository.DEFAULT_SIGNUP_AUTHORIZATION_URL)
+    }
+
+    /**
+     * Waits until an `ACTION_VIEW` intent for [url] has been recorded.
+     *
+     * Reads the recorded intents rather than calling `intended(...)`:
+     * with an activity resumed, `intended` runs as a view assertion and
+     * first waits about ten seconds for a window that has input focus.
+     * On the nightly emulator the test window sometimes never has it,
+     * and both tests then timed out with the intent already recorded.
+     * Whether this screen launches the intent does not depend on focus.
+     */
+    private fun awaitViewIntentFor(url: String) {
+        val expected = Uri.parse(url)
         composeTestRule.waitUntil(timeoutMillis = INTENT_WAIT_TIMEOUT_MILLIS) {
-            runCatching {
-                intended(
-                    allOf(
-                        hasAction(Intent.ACTION_VIEW),
-                        hasData(Uri.parse(FakeAuthRepository.DEFAULT_SIGNUP_AUTHORIZATION_URL)),
-                    ),
-                )
-            }.isSuccess
+            Intents.getIntents().any { it.action == Intent.ACTION_VIEW && it.data == expected }
         }
     }
 
