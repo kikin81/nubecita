@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796922381390,
+  "lastUpdate": 1796922385079,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -70,6 +70,126 @@ window.BENCHMARK_DATA = {
             "value": 564,
             "range": "+/- 1%",
             "unit": "frames"
+          }
+        ]
+      }
+    ],
+    "Baseline profile effectiveness": [
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "2c69ca16ce1793967d162c7088688619a5a3c1bd",
+          "message": "ci(release): 1.396.1\n\n## [1.396.1](https://github.com/kikin81/nubecita/compare/v1.396.0...v1.396.1) (2026-12-10)\n\n### Miscellaneous\n\n* **bench:** run the production feed, thread and profile stack on a fixture-backed MockEngine ([#1349](https://github.com/kikin81/nubecita/issues/1349)) ([3c6462b](https://github.com/kikin81/nubecita/commit/3c6462b22d380e44bcd972f3dd9dc338124fdfb5))\n\n### Documentation\n\n* **app-health:** mark the auth_flow dimension as registered ([#1346](https://github.com/kikin81/nubecita/issues/1346)) ([325720d](https://github.com/kikin81/nubecita/commit/325720da6674dc6deeb7b984daf1d474aaab4b30))\n\n### Bug Fixes\n\n* **input:** keep Back working on the video feed with a hardware keyboard on Android 15 and older ([#1350](https://github.com/kikin81/nubecita/issues/1350)) ([6123466](https://github.com/kikin81/nubecita/commit/612346658b78eda2ed3c48f094d15c7a790aa2c7)), closes [#1316](https://github.com/kikin81/nubecita/issues/1316)",
+          "timestamp": "2026-12-10T16:14:01Z",
+          "url": "https://github.com/kikin81/nubecita/commit/2c69ca16ce1793967d162c7088688619a5a3c1bd"
+        },
+        "date": 1796922384536,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitCount",
+            "value": 197,
+            "range": "+/- 0%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitSumMs",
+            "value": 10.368,
+            "range": "+/- 100.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationCount",
+            "value": 73,
+            "range": "+/- 7.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationSumMs",
+            "value": 169.817,
+            "range": "+/- 84.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitCount",
+            "value": 141,
+            "range": "+/- 0.6%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitSumMs",
+            "value": 24.306,
+            "range": "+/- 34.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationCount",
+            "value": 0,
+            "range": "+/- 0%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationSumMs",
+            "value": 0,
+            "range": "+/- 0%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitCount",
+            "value": 1,
+            "range": "+/- 81.4%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitSumMs",
+            "value": 0.05,
+            "range": "+/- 207.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationCount",
+            "value": 410,
+            "range": "+/- 51.4%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationSumMs",
+            "value": 1258.204,
+            "range": "+/- 28.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitCount",
+            "value": 0,
+            "range": "+/- 149.1%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitSumMs",
+            "value": 0,
+            "range": "+/- 200.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationCount",
+            "value": 45,
+            "range": "+/- 27.6%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
+            "value": 511.124,
+            "range": "+/- 16.1%",
+            "unit": "ms"
           }
         ]
       }
