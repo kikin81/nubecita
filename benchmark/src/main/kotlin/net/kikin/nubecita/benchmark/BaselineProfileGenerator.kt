@@ -1,6 +1,8 @@
 package net.kikin.nubecita.benchmark
 
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.benchmark.macro.junit4.BaselineProfileRule
@@ -582,19 +584,36 @@ private inline fun step(
  * not expect, and the nightly emulator cannot be looked at afterwards.
  */
 private fun UiDevice.describeScreen(): String {
+    // Lazily: reading a node's tag or text is a call to the accessibility
+    // service, and only the first few distinct values are kept.
     val tags =
         findObjects(By.pkg(TARGET_PACKAGE))
+            .asSequence()
             .mapNotNull { runCatching { it.resourceName }.getOrNull() }
             .distinct()
             .take(MAX_DESCRIBED_NODES)
+            .toList()
     val texts =
         findObjects(By.textStartsWith(""))
+            .asSequence()
             .mapNotNull { runCatching { it.text }.getOrNull() }
             .filter { it.isNotBlank() }
             .distinct()
             .take(MAX_DESCRIBED_NODES)
             .map { it.take(MAX_DESCRIBED_TEXT_CHARS) }
-    return "package=$currentPackageName tags=$tags text=$texts"
+            .toList()
+    // The device too. An emulator that reports a hardware keyboard puts the
+    // app in keyboard-focus mode, and before API 36 Back is a key event: that
+    // pair is what made the feed unreachable on the nightly emulator and on
+    // no local one (nubecita-7jgw).
+    val configuration =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .context.resources.configuration
+    val hasKeyboard =
+        configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
+            configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+    return "package=$currentPackageName api=${Build.VERSION.SDK_INT} hardwareKeyboard=$hasKeyboard tags=$tags text=$texts"
 }
 
 private fun describeScreenOrWhy(): String =

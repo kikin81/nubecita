@@ -20,7 +20,7 @@ class ExitKeyTest {
 
     @Test
     fun backKeyUp_isNotExitKeyUp() {
-        // The system already turns Back into a back press.
+        // A screen that gives Esc a meaning of its own does not get Back as well.
         assertFalse(isExitKeyUp(Key.Back, KeyEventType.KeyUp))
     }
 
@@ -30,9 +30,45 @@ class ExitKeyTest {
             UnhandledExitKey.Ignore,
             unhandledExitKey(Key.Enter, KeyEventType.KeyUp, canGoBack = true, isCanceled = false),
         )
+    }
+
+    @Test
+    fun backKeyUp_goesBackEvenWhenThisListenerDidNotSeeTheKeyDown() {
+        // Where Back arrives as a key event (API 35 and older), Compose consumes its
+        // key-down for a focus exit whenever something inside a keyboard focus anchor
+        // holds focus. The window then never starts tracking the press, and its own
+        // handling of the key-up does nothing: Back was dead on the vertical video feed
+        // with a hardware keyboard attached (nubecita-7jgw).
+        assertEquals(
+            UnhandledExitKey.GoBack,
+            unhandledExitKey(Key.Back, KeyEventType.KeyUp, canGoBack = true, isCanceled = false),
+        )
+    }
+
+    @Test
+    fun backKeyUp_goesBackWithNothingToGoBackTo() {
+        // Unlike Esc: Back on the root of the app leaves it, which is the dispatcher's
+        // fallback when no handler is enabled.
+        assertEquals(
+            UnhandledExitKey.GoBack,
+            unhandledExitKey(Key.Back, KeyEventType.KeyUp, canGoBack = false, isCanceled = false),
+        )
+    }
+
+    @Test
+    fun backKeyDown_isLeftToTheWindow() {
         assertEquals(
             UnhandledExitKey.Ignore,
-            unhandledExitKey(Key.Back, KeyEventType.KeyUp, canGoBack = true, isCanceled = false),
+            unhandledExitKey(Key.Back, KeyEventType.KeyDown, canGoBack = true, isCanceled = false),
+        )
+    }
+
+    @Test
+    fun canceledBackKeyUp_isLeftToTheWindow() {
+        // The window ignores a cancelled Back too.
+        assertEquals(
+            UnhandledExitKey.Ignore,
+            unhandledExitKey(Key.Back, KeyEventType.KeyUp, canGoBack = true, isCanceled = true),
         )
     }
 
