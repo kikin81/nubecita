@@ -192,23 +192,37 @@ jobs:
           MOD="${{ matrix.module }}"
           PROD="${MOD}:connectedProductionDebugAndroidTest"
           PLAIN="${MOD}:connectedDebugAndroidTest"
-          # Both names are tried and the step fails if neither resolves. A
-          # failed dry run of the flavored name used to mean "unflavored",
-          # whatever the reason: on 2026-12-10 it failed once for
-          # :feature:feed:impl, the leg then ran the plain name and died on
-          # "task is ambiguous", and the dry run's own output was discarded.
-          if ./gradlew "${PROD}" --dry-run -q >"${RUNNER_TEMP}/dry-run-flavored.log" 2>&1; then
-            echo "task=${PROD}" >> "$GITHUB_OUTPUT"
-          elif ./gradlew "${PLAIN}" --dry-run -q >"${RUNNER_TEMP}/dry-run-plain.log" 2>&1; then
-            echo "task=${PLAIN}" >> "$GITHUB_OUTPUT"
-          else
+          # The plain name is used only when Gradle says the flavored task
+          # does not exist. Any other failure of the dry run is retried, and
+          # the step fails with the output if it keeps failing.
+          #
+          # A failed dry run used to mean "unflavored", whatever the reason.
+          # The dry run downloads build dependencies, and Maven Central
+          # sometimes answers a leg with 429: on 2026-12-10 that sent
+          # :feature:feed:impl to the plain name, where it died on "task is
+          # ambiguous" with the dry run's own output discarded.
+          LOG="${RUNNER_TEMP}/dry-run.log"
+          TASK=""
+          for ATTEMPT in 1 2 3; do
+            if ./gradlew "${PROD}" --dry-run -q >"${LOG}" 2>&1; then
+              TASK="${PROD}"
+              break
+            fi
+            if grep -q "task 'connectedProductionDebugAndroidTest' not found in project" "${LOG}"; then
+              if ./gradlew "${PLAIN}" --dry-run -q >"${LOG}" 2>&1; then
+                TASK="${PLAIN}"
+                break
+              fi
+            fi
+            echo "::warning::Attempt ${ATTEMPT} to resolve the connected task for ${MOD} failed"
+            tail -n 40 "${LOG}"
+            if [ "${ATTEMPT}" -lt 3 ]; then sleep $((ATTEMPT * 30)); fi
+          done
+          if [ -z "${TASK}" ]; then
             echo "::error::Neither ${PROD} nor ${PLAIN} resolves for ${MOD}"
-            echo "--- ${PROD} --dry-run"
-            tail -n 60 "${RUNNER_TEMP}/dry-run-flavored.log"
-            echo "--- ${PLAIN} --dry-run"
-            tail -n 60 "${RUNNER_TEMP}/dry-run-plain.log"
             exit 1
           fi
+          echo "task=${TASK}" >> "$GITHUB_OUTPUT"
           # Artifact names can't contain ':' or '/', so emit a filesystem-safe
           # module slug (e.g. ':feature:feed:impl' -> 'feature-feed-impl') for
           # the report upload name below.
