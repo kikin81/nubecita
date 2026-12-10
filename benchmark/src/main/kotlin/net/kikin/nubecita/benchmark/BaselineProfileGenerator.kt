@@ -433,7 +433,12 @@ private fun awaitSignedInFeed(device: UiDevice) {
  * later step failed looking for the feed underneath it.
  *
  * Back is never pressed while the feed list is visible: from the Feed tab's
- * root it would leave the app.
+ * root it would leave the app. Nor straight after a look that found no list
+ * under a selected Feed tab. Putting the feed back on Following swaps one
+ * page's list for another's, and on the nightly emulator (about 16 frames a
+ * second) the tree has no feed list for a moment in between: the step after
+ * the video feed looked in that moment, pressed back from the tab's root and
+ * left the app, which failed every later step (nubecita-7jgw).
  */
 private fun UiDevice.returnToFeed() {
     var backPresses = 0
@@ -448,6 +453,10 @@ private fun UiDevice.returnToFeed() {
         // descendant — bounded, so only the tab item itself can match.
         val feedTabSelected =
             hasObject(By.selected(true).hasDescendant(By.desc(TAB_FEED_DESC), TAB_ICON_MAX_DEPTH))
+        // A selected Feed tab in view is either the tab's root with its list
+        // still arriving, or a wide window's rail over a sub-route. Only the
+        // second wants a back press, so the list gets a moment to show first.
+        if (feedTabSelected && awaitRes(FEED_LIST_RES_ID, NAV_SETTLE_WAIT_MS) != null) break
         val tappedFeedTab = !feedTabSelected && hasObject(By.desc(TAB_FEED_DESC)) && tapDesc(TAB_FEED_DESC)
         if (tappedFeedTab && awaitRes(FEED_LIST_RES_ID, NAV_SETTLE_WAIT_MS) != null) break
         if (backPresses == MAX_BACK_PRESSES) {
