@@ -7,7 +7,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.espresso.Espresso
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.feature.moderation.api.ReportSubject
@@ -123,19 +122,16 @@ class ReportDialogScreenInstrumentationTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag(ReportDialogTestTags.DETAILS_STEP).assertIsDisplayed()
 
-        // The Details step auto-focuses its notes OutlinedTextField, so the soft
-        // keyboard is up. On Android the first back press is consumed by the IME to
-        // hide itself (before any OnBackPressedCallback), so close it explicitly
-        // first — otherwise `pressBack()` just dismisses the keyboard and the step
-        // stays on Details. This mirrors real use: a user dismisses the keyboard,
-        // then back navigates.
-        Espresso.closeSoftKeyboard()
-        composeTestRule.waitForIdle()
-
-        // Fire system back — the screen's BackHandler intercepts (step
-        // != Subject) and dispatches OnBackPressed → reducer transitions
-        // Details → SubReason.
-        Espresso.pressBack()
+        // A back press as the screen's BackHandler receives it, sent to the
+        // dispatcher rather than as a Back key. The Details step focuses its
+        // notes field, so the soft keyboard is on its way up, and a Back key
+        // goes to a visible keyboard first. Closing the keyboard before the
+        // key did not make that safe: on the nightly emulator the keyboard
+        // finished showing after the close had been asked for, and the key
+        // then hid the keyboard and left the step on Details.
+        composeTestRule.runOnUiThread {
+            composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag(ReportDialogTestTags.SUBREASON_STEP).assertIsDisplayed()
