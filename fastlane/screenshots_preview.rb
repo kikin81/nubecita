@@ -111,9 +111,9 @@ module NubecitaScreenshotsPreview
       note: "Play's Android XR section. #{HAND_UPLOAD} Store images at the top of the folder; the raw " \
             "captures are in <code>raw/</code>.",
       req: {
-        text: "Android XR: between 4 and 8, PNG or JPEG up to 8 MB, 8:5, at least 1920 × 1200 " \
-              "(3840 × 2400 recommended) (#{PLAY_HELP}).",
-        min: 4, max: 8, ratios: [[8, 5]], min_size: [1920, 1200], max_bytes: 8_000_000,
+        text: "Android XR: 4 to 8, PNG or JPEG up to 15 MB, 16:9 or 9:16, each side 720–7,680 px " \
+              "(Play Console's upload form, 2026-12-11; its Help page said 8:5, and an 8:5 image is refused).",
+        min: 4, max: 8, side: [720, 7680], ratios: [[16, 9], [9, 16]], max_bytes: 15_000_000,
       },
     },
   ].freeze
