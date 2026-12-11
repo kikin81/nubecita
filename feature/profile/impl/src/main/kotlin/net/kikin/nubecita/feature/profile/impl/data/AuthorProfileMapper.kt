@@ -23,9 +23,6 @@ import net.kikin.nubecita.feature.profile.impl.ViewerRelationship
 import net.kikin.nubecita.feature.profile.impl.links.isSupportLink
 import net.kikin.nubecita.feature.profile.impl.links.linkHost
 import net.kikin.nubecita.feature.profile.impl.links.linkLabel
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.time.Instant
 
 /**
@@ -60,7 +57,7 @@ internal fun ProfileViewDetailed.toProfileHeaderUi(
         bio = description?.takeUnless { it.isBlank() },
         location = null, // No location field on profileViewDetailed yet — atproto-side stretch.
         website = website?.raw,
-        joinedDisplay = createdAt?.raw?.toJoinedDisplay(),
+        joinedAt = createdAt?.raw?.toJoinedAt(),
         postsCount = postsCount ?: 0L,
         followersCount = followersCount ?: 0L,
         followsCount = followsCount ?: 0L,
@@ -145,20 +142,13 @@ private fun ViewerState?.toViewerModerationState(): ViewerModerationState {
 }
 
 /**
- * Render the wire `createdAt` (an RFC3339 timestamp string) into the
- * profile's `Joined <Month YYYY>` display. Returns null when the
- * string can't be parsed — the meta row simply hides the joined-date
- * line in that case (per the spec's `Meta row hides absent optional
- * fields` scenario).
+ * Parse the wire `createdAt` (an RFC3339 timestamp string). Returns null when
+ * the string can't be parsed — the meta row simply hides the joined-date line
+ * in that case (per the spec's `Meta row hides absent optional fields`
+ * scenario). The wording and the month/year format are the UI's job
+ * (`ProfileMetaRow`), which knows the current locale.
  */
-private fun String.toJoinedDisplay(): String? =
-    runCatching {
-        ZonedDateTime.parse(this).format(JOINED_FORMATTER)
-    }.getOrNull()
-
-// `LLLL` = full month name (locale-aware); `yyyy` = 4-digit year.
-private val JOINED_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("'Joined' LLLL yyyy", Locale.getDefault())
+private fun String.toJoinedAt(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
 
 /**
  * Pair of the UI-ready header and the viewer's relationship to the

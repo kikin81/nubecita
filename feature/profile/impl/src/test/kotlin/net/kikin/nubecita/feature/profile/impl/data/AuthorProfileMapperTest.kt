@@ -18,9 +18,9 @@ import net.kikin.nubecita.core.moderation.ModerationPrefs
 import net.kikin.nubecita.feature.profile.impl.ViewerModerationState
 import net.kikin.nubecita.feature.profile.impl.ViewerRelationship
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 
 /**
  * Unit tests for [toProfileHeaderUi] — the inline atproto wire-to-UI
@@ -90,20 +90,15 @@ internal class AuthorProfileMapperTest {
     }
 
     @Test
-    fun `createdAt RFC3339 renders to Joined Month YYYY`() {
+    fun `createdAt RFC3339 parses to joinedAt`() {
         val ui = sampleView(createdAt = "2023-04-15T12:34:56Z").toProfileHeaderUi()
-        // Locale-dependent month name; assert prefix + year so the
-        // test passes across locales without hard-coding "April".
-        val joined = ui.joinedDisplay
-        assertNotEquals(null, joined)
-        assertEquals(true, joined!!.startsWith("Joined "), "expected 'Joined ' prefix, got: $joined")
-        assertEquals(true, joined.contains("2023"), "expected year 2023 in: $joined")
+        assertEquals(Instant.parse("2023-04-15T12:34:56Z"), ui.joinedAt)
     }
 
     @Test
-    fun `unparseable createdAt yields null joinedDisplay`() {
+    fun `unparseable createdAt yields null joinedAt`() {
         val ui = sampleView(createdAt = "not-a-date").toProfileHeaderUi()
-        assertNull(ui.joinedDisplay)
+        assertNull(ui.joinedAt)
     }
 
     @Test

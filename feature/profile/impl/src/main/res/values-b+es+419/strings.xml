@@ -35,6 +35,7 @@
     <string name="profile_meta_link_content_description">Sitio web</string>
     <string name="profile_meta_location_content_description">Ubicación</string>
     <string name="profile_meta_joined_content_description">Fecha de registro</string>
+    <string name="profile_meta_joined">Se unió en %1$s</string>
 
     <string name="profile_avatar_content_description">Foto de perfil de %1$s</string>
 

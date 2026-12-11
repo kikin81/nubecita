@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.profile.impl.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,13 +8,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.profile.impl.R
+import kotlin.time.Instant
 
 /**
  * Up to three optional meta rows rendered as `NubecitaIcon` (14 dp) +
@@ -37,10 +41,10 @@ import net.kikin.nubecita.feature.profile.impl.R
 internal fun ProfileMetaRow(
     website: String?,
     location: String?,
-    joinedDisplay: String?,
+    joinedAt: Instant?,
     modifier: Modifier = Modifier,
 ) {
-    if (website == null && location == null && joinedDisplay == null) return
+    if (website == null && location == null && joinedAt == null) return
     Column(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -59,11 +63,22 @@ internal fun ProfileMetaRow(
                 text = location,
             )
         }
-        if (joinedDisplay != null) {
+        if (joinedAt != null) {
+            // Keyed on the Compose-propagated locale so a Settings-app
+            // language switch re-renders the month name.
+            val locale = LocalLocale.current.platformLocale
+            val monthYear =
+                remember(joinedAt, locale) {
+                    formatJoinedMonthYear(
+                        joinedAt = joinedAt,
+                        locale = locale,
+                        pattern = DateFormat.getBestDateTimePattern(locale, JOINED_SKELETON),
+                    )
+                }
             MetaRowEntry(
                 iconName = NubecitaIconName.Article,
                 contentDescription = stringResource(R.string.profile_meta_joined_content_description),
-                text = joinedDisplay,
+                text = stringResource(R.string.profile_meta_joined, monthYear),
             )
         }
     }

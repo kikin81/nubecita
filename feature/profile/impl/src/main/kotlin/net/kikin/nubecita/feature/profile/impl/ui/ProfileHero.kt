@@ -314,7 +314,7 @@ private fun ProfileHeroLoaded(
             ProfileMetaRow(
                 website = header.website,
                 location = header.location,
-                joinedDisplay = header.joinedDisplay,
+                joinedAt = header.joinedAt,
             )
         }
     }

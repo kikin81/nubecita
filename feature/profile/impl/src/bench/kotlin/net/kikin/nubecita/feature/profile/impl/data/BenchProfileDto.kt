@@ -26,7 +26,8 @@ internal data class BenchProfileHeaderDto(
     val bio: String? = null,
     val location: String? = null,
     val website: String? = null,
-    val joinedDisplay: String? = null,
+    /** RFC3339 timestamp of the account's creation, e.g. `2026-06-15T12:00:00Z`. */
+    val joinedAt: String? = null,
     val postsCount: Long = 0,
     val followersCount: Long = 0,
     val followsCount: Long = 0,

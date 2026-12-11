@@ -3152,7 +3152,7 @@ internal class ProfileViewModelTest {
                 bio = null,
                 location = null,
                 website = null,
-                joinedDisplay = null,
+                joinedAt = null,
                 postsCount = 0L,
                 followersCount = 0L,
                 followsCount = 0L,

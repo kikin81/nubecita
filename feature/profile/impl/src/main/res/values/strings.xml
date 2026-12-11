@@ -49,6 +49,8 @@
     <string name="profile_meta_link_content_description">Website</string>
     <string name="profile_meta_location_content_description">Location</string>
     <string name="profile_meta_joined_content_description">Joined date</string>
+    <!-- Profile meta row. %1$s is the month and year the account was created, already formatted for the locale (e.g. "April 2023", "abril de 2023"). -->
+    <string name="profile_meta_joined">Joined %1$s</string>
 
     <!-- Hero accessibility -->
     <string name="profile_avatar_content_description">Profile photo of %1$s</string>

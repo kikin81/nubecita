@@ -248,7 +248,11 @@ data class ProfileHeaderUi(
     val bio: String?,
     val location: String?,
     val website: String?,
-    val joinedDisplay: String?,
+    /**
+     * When the account was created, or null when the server sent no parseable
+     * `createdAt`. The meta row words and formats it for the current locale.
+     */
+    val joinedAt: Instant?,
     val postsCount: Long,
     val followersCount: Long,
     val followsCount: Long,

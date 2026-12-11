@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import kotlin.time.Instant
 
 /**
  * Screenshot baselines for [ProfileMetaRow]. The "all" variant pins the
@@ -24,7 +25,7 @@ private fun ProfileMetaRowAllScreenshot() {
         ProfileMetaRow(
             website = "alice.example.com",
             location = "Lima, Peru",
-            joinedDisplay = "Joined April 2023",
+            joinedAt = Instant.parse("2023-04-15T12:00:00Z"),
         )
     }
 }
@@ -42,7 +43,7 @@ private fun ProfileMetaRowJoinedOnlyScreenshot() {
         ProfileMetaRow(
             website = null,
             location = null,
-            joinedDisplay = "Joined April 2023",
+            joinedAt = Instant.parse("2023-04-15T12:00:00Z"),
         )
     }
 }

@@ -36,7 +36,7 @@ internal object BenchProfileMapper {
                 bio = dto.bio,
                 location = dto.location,
                 website = dto.website,
-                joinedDisplay = dto.joinedDisplay,
+                joinedAt = dto.joinedAt?.let { raw -> runCatching { Instant.parse(raw) }.getOrNull() },
                 postsCount = dto.postsCount,
                 followersCount = dto.followersCount,
                 followsCount = dto.followsCount,
