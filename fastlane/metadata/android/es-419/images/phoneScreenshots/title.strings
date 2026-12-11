@@ -1,17 +1,13 @@
-/* Play Store marketing headlines (es-419, Spanish — Latin America), keyed by
-   screenshot filename (sans .png). Shared by the phone (frameit) and tablet
-   (compose_tablet.sh) framing for this locale.
-
-   The captured app UI is English until the app ships es-419 string resources —
-   only these title bands are localized (they're baked into the images, so the
-   Play Console can't translate them). Swap in your preferred copy and re-run
-   `fastlane localize_marketing_screenshots` to regenerate. Keep to 3–5 words so
-   the title font stays crisp on small store thumbnails. */
-"01_feed" = "Cronologías bellamente expresivas.";
-"03_chat" = "Mantén la conversación privada.";
-"04_video" = "Reproducción multimedia inmersiva.";
-"05_notifications" = "No te pierdas ninguna reacción.";
-"06_search_posts" = "Búsqueda a fondo.";
-"07_search_feeds" = "Encuentra a tu gente y tus pasiones.";
-"08_profile" = "Haz que tu perfil brille.";
-"09_post_detail" = "Sigue toda la conversación.";
+/* Play Store marketing headlines, keyed by capture name (the file name
+   without .png). The first, larger line of the caption that
+   fastlane/screenshot_assets/compose_screenshots.sh draws above each screen;
+   subtitle.strings holds the second line. Keep a headline to two to four
+   words: a longer one is drawn smaller to fit. */
+"01_feed" = "Desliza con estilo";
+"02_translate" = "Lee en cualquier idioma";
+"03_video" = "Video a pantalla completa";
+"04_thread" = "Sigue el hilo";
+"05_big_screen" = "Hecha para pantallas grandes";
+"06_chat" = "Chatea en grupo";
+"07_explore" = "Encuentra tus feeds";
+"08_profile" = "Hazla tuya";
