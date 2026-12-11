@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796922385079,
+  "lastUpdate": 1796975852778,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -69,6 +69,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 564,
             "range": "+/- 1%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "3c590f9ac15a609265c04cb8946304f0e7f313c2",
+          "message": "docs(openspec): record the Play Store screenshot refresh (#1357)\n\n* docs(openspec): record the Play Store screenshot refresh\n\nThe change for epic nubecita-621j: a marketing fixture scenario beside\nthe benchmark one, a canned translator for it, the eight-screen\nstoryboard, one compositor for every form factor, and screenshots\npublished only by a manual dispatch that goes with a promote. Adds the\nstore-listing-screenshots capability.\n\nRefs: nubecita-621j\n\n* docs(openspec): credit no provider for bundled translations\n\nThe store captures show translations from the fixtures' table, so the bench build's label names the source language only.\n\nRefs: nubecita-621j\n\n* docs(openspec): correct the cause of the XR translate failure\n\nThe post is opened by the positioning drag's release, not by the tap on the translate chip.\n\nRefs: nubecita-621j",
+          "timestamp": "2026-12-11T07:22:25Z",
+          "url": "https://github.com/kikin81/nubecita/commit/3c590f9ac15a609265c04cb8946304f0e7f313c2"
+        },
+        "date": 1796975850785,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 48,
+            "range": "+/- 4.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 350,
+            "range": "+/- 2.5%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 47,
+            "range": "+/- 55.4%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1560.513,
+            "range": "+/- 6.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1346.901,
+            "range": "+/- 6.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1136.872,
+            "range": "+/- 27.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1073.349,
+            "range": "+/- 18.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 594,
+            "range": "+/- 1.9%",
             "unit": "frames"
           }
         ]
