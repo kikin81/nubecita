@@ -127,7 +127,7 @@ class ProfileScreenPostsTabOverflowReportInstrumentationTest {
                 bio = null,
                 location = null,
                 website = null,
-                joinedDisplay = null,
+                joinedAt = null,
                 postsCount = 1L,
                 followersCount = 0L,
                 followsCount = 0L,

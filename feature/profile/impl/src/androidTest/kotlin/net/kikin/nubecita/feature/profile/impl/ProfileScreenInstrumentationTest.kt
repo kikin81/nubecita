@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Instant
 
 /**
  * Smoke instrumentation test: tapping Edit on the actions row surfaces
@@ -263,7 +264,7 @@ class ProfileScreenInstrumentationTest {
                     bio = null,
                     location = null,
                     website = null,
-                    joinedDisplay = "Joined April 2023",
+                    joinedAt = Instant.parse("2023-04-15T12:00:00Z"),
                     postsCount = 0L,
                     followersCount = 0L,
                     followsCount = 0L,

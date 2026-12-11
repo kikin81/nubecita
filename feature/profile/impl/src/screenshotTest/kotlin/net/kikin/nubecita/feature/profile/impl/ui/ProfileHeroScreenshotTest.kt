@@ -9,6 +9,7 @@ import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.profile.impl.ProfileHeaderUi
 import net.kikin.nubecita.feature.profile.impl.ViewerModerationState
+import kotlin.time.Instant
 
 /**
  * Screenshot baselines for [ProfileHero] covering two concerns:
@@ -39,7 +40,7 @@ private val SAMPLE_HEADER =
         bio = "Designer · lima → barcelona · she/her",
         location = "Lima, Peru",
         website = "alice.example.com",
-        joinedDisplay = "Joined April 2023",
+        joinedAt = Instant.parse("2023-04-15T12:00:00Z"),
         postsCount = 412,
         followersCount = 2_142,
         followsCount = 342,
