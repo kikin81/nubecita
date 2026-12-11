@@ -109,7 +109,7 @@ STORE_SCREENSHOT_SETS = {
     bucket: "xrScreenshots", avd: "Nubecita_Bench_XR", state: :full_space, size: "2560x2558", capture: "2558x2558",
     # The XR emulator cannot play video: a feed video aborts the app
     # (app/src/journeysTest/xr_spatial_shell.journey.xml).
-    skip: { "04_video" => "a04Video" }, store_crop: "2320x1450+5+685", panel_check: true,
+    skip: { "03_video" => "a03Video" }, store_crop: "2320x1450+5+685", panel_check: true,
   },
 }.freeze
 
@@ -121,11 +121,11 @@ STORE_SCREENSHOT_SETS = {
 # store name => [set, capture].
 FOLDABLE_STORE_SELECTION = {
   "01_1x1_feed" => ["1x1-unfolded", "01_feed"],
-  "02_1x1_chat" => ["1x1-unfolded", "03_chat"],
-  "03_1x1_video" => ["1x1-unfolded", "04_video"],
+  "02_1x1_chat" => ["1x1-unfolded", "06_chat"],
+  "03_1x1_video" => ["1x1-unfolded", "03_video"],
   "04_4x3_feed" => ["4x3-unfolded", "01_feed"],
-  "05_4x3_search_posts" => ["4x3-unfolded", "06_search_posts"],
-  "06_4x3_post_detail" => ["4x3-unfolded", "09_post_detail"],
+  "05_4x3_explore" => ["4x3-unfolded", "07_explore"],
+  "06_4x3_thread" => ["4x3-unfolded", "05_big_screen"],
   "07_10x16_feed" => ["10x16-folded", "01_feed"],
   "08_10x16_profile" => ["10x16-folded", "08_profile"],
 }.freeze
@@ -431,13 +431,17 @@ end
 # Run the block with [serial] set up the way a marketing device is: all three
 # animation scales at 0 (crisp captures) and SystemUI demo mode showing a
 # fixed, quiet status bar (9:30, full Wi-Fi and battery, no notification or
-# debug icons). Whatever the block does, the scales and the demo-mode switch
-# are put back as they were found; a failed restore step only warns, so it
-# never hides the error that ended the capture.
+# debug icons). Whatever the block does, the scales, the demo-mode switch and
+# the night mode (the journey sets it per capture) are put back as they were
+# found; a failed restore step only warns, so it never hides the error that
+# ended the capture.
 def nubecita_with_marketing_device(serial)
   scales = %w[window_animation_scale transition_animation_scale animator_duration_scale]
   saved_scales = scales.to_h { |k| [k, nubecita_adb(serial, "shell settings get global #{k}")] }
   saved_demo = nubecita_adb(serial, "shell settings get global sysui_demo_allowed")
+  # "Night mode: yes", "no", "auto" or a custom schedule; only the first three
+  # can be handed back to `cmd uimode night`.
+  saved_night = nubecita_adb(serial, "shell cmd uimode night")[/Night mode: (yes|no|auto)\b/, 1]
   demo = ->(cmd, extras = "") { nubecita_adb(serial, "shell am broadcast -a com.android.systemui.demo -e command #{cmd} #{extras}") }
   begin
     scales.each { |k| nubecita_adb(serial, "shell settings put global #{k} 0") }
@@ -456,6 +460,7 @@ def nubecita_with_marketing_device(serial)
       UI.error("Could not restore #{what} on #{serial}: #{e.message}")
     end
     restore.call("demo mode") { demo.call("exit") }
+    restore.call("night mode") { nubecita_adb(serial, "shell cmd uimode night #{saved_night}") } if saved_night
     restore.call("sysui_demo_allowed") do
       nubecita_adb(serial, "shell settings put global sysui_demo_allowed #{saved_demo == 'null' ? 0 : saved_demo.shellescape}")
     end
@@ -1065,7 +1070,7 @@ platform :android do
             shots -= bad
             capture_large_screen_marketing_journey(
               device: serial, xr_full_space: spec[:state] == :full_space,
-              # 05_notifications -> a05Notifications
+              # 05_big_screen -> a05BigScreen
               only_tests: names.map { |n| n.split("_").then { |num, *words| "a#{num}#{words.map(&:capitalize).join}" } },
             )
             again = nubecita_relocate_timestamped_captures(dest)

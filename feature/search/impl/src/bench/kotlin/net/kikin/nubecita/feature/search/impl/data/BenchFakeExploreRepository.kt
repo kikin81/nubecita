@@ -257,9 +257,16 @@ internal class BenchFakeExploreRepository
             listOf("$BENCH_IMG/feeds/photo.jpg", "$BENCH_IMG/feeds/trails.jpg", "$BENCH_IMG/feeds/sound.jpg")
         private val marketingMutuals: List<String> =
             listOf("$BENCH_IMG/avatars/elena.jpg", "$BENCH_IMG/avatars/bob.jpg", "$BENCH_IMG/avatars/hugo.jpg")
+
+        // Named for the photos they get, so a card's name and picture agree.
+        private val marketingAccountNames: List<Pair<String, String>> =
+            listOf("Alpine Journal" to "alpine.journal", "Forest Notes" to "forest.notes", "Field Recordings" to "field.recordings")
         private val marketingAccounts: List<SuggestedAccountUi> =
             accounts.mapIndexed { index, account ->
+                val (name, handle) = marketingAccountNames[index % marketingAccountNames.size]
                 account.copy(
+                    displayName = name,
+                    handle = handle,
                     avatarUrl = marketingAccountAvatars[index % marketingAccountAvatars.size],
                     mutualAvatarUrls = marketingMutuals.toImmutableList(),
                 )

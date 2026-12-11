@@ -1,13 +1,19 @@
 package net.kikin.nubecita.screenshots
 
 import android.Manifest
+import android.app.LocaleManager
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.LocaleList
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.annotation.StringRes
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,8 +31,16 @@ import androidx.xr.runtime.SessionCreateSuccess
 import androidx.xr.scenecore.scene
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import kotlinx.coroutines.runBlocking
 import net.kikin.nubecita.BuildConfig
 import net.kikin.nubecita.MainActivity
+import net.kikin.nubecita.R
+import net.kikin.nubecita.core.preferences.ThemePreference
+import net.kikin.nubecita.core.preferences.TranslationPreferences
+import net.kikin.nubecita.core.preferences.UserPreferencesRepository
+import net.kikin.nubecita.core.testing.android.MockEngineHandlerHolder
+import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.ClassRule
@@ -38,19 +52,30 @@ import org.junit.runners.MethodSorters
 import tools.fastlane.screengrab.Screengrab
 import tools.fastlane.screengrab.UiAutomatorScreenshotStrategy
 import tools.fastlane.screengrab.locale.LocaleTestRule
+import java.util.Locale
+import javax.inject.Inject
 
 /**
- * fastlane screengrab journey — Play Store marketing captures driven by the
- * **bench flavor** (signed-in, deterministic fake data, zero network). Each
- * `@Test` launches a fresh [MainActivity], navigates to one screen, and emits
- * one Screengrab frame; the `screenshots` fastlane lane runs the class and
- * pulls the PNGs into `fastlane/metadata/android/<locale>/images/`, which
- * `frame_marketing_screenshots` then wraps in a device frame + headline.
+ * fastlane screengrab journey: the Play Store captures, taken on the **bench
+ * flavor** in its `marketing` scenario (signed in, bundled content written for
+ * the listing, no network). Each `@Test` launches a fresh [MainActivity],
+ * opens one screen and emits one Screengrab frame; the capture lanes in
+ * `fastlane/Fastfile` run the class and turn the frames into store images.
  *
- * Screenshot names are numbered to control listing order (frameit keys
- * `title.strings` by these names). All eight surfaces are backed by `src/bench`
- * fakes: feed/discover/chat/profile/video plus the search (posts + feeds) and
- * notifications fakes added in Phase 2.
+ * The eight screens are the listing's storyboard, in order. A capture's name
+ * is its place in it (`01_feed` ... `08_profile`): Play orders a listing by
+ * file name, and the headline files key on these names.
+ *
+ * Each screen is captured in the theme the storyboard gives it, so the
+ * carousel alternates. The theme is set two ways before the launch: the
+ * system's night mode (`cmd uimode night`), for the system bars and anything
+ * the system draws, and the app's own theme setting, because left on "match
+ * the system colours" the app takes its palette from the emulator's wallpaper
+ * and not from the brand.
+ *
+ * Nothing here reads on-screen English: tabs are found by their localized
+ * label, rows by `testTag` or by fixture text (a handle, a feed's name), so
+ * the same journey captures every listing language.
  *
  * Bench-only: `FakeSessionStateProvider` boots signed-in, so on `production`
  * (no fake session) the screens never appear; the suite [assumeTrue]-skips.
@@ -76,7 +101,19 @@ class MarketingScreenshotJourney {
     val grantNotifications: GrantPermissionRule =
         GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
 
+    @Inject
+    lateinit var network: MockEngineHandlerHolder
+
+    @Inject
+    lateinit var userPreferences: UserPreferencesRepository
+
+    @Inject
+    lateinit var translationPreferences: TranslationPreferences
+
     private lateinit var device: UiDevice
+
+    /** The capture's locale once it has been applied as a per-app language; see [applyCaptureLocale]. */
+    private var captureLocale: Locale? = null
 
     /**
      * `xrFullSpace=true` (instrumentation argument, passed by the XR store set):
@@ -109,85 +146,145 @@ class MarketingScreenshotJourney {
         hiltRule.inject()
         device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         Screengrab.setDefaultScreenshotStrategy(UiAutomatorScreenshotStrategy())
+        serveBenchFixtures(network, InstrumentationRegistry.getInstrumentation().targetContext)
+        // A translate tap is followed by "translate this language
+        // automatically?" the first time. Mark the offer as already made, so
+        // the dialog never covers the translated posts.
+        runBlocking { translationPreferences.setAutoTranslateOffered(TRANSLATED_LANGUAGES) }
+        applyCaptureLocale()
     }
 
-    /** 01 — Following timeline (the hero shot). */
+    @After
+    fun tearDown() {
+        if (::network.isInitialized) network.reset()
+    }
+
+    /** 01: the Following timeline, opening on a photo post and a quote post. */
     @Test
     fun a01Feed() =
-        capture("01_feed") {
-            awaitTag(FEED_LIST)
+        capture("01_feed", dark = false) {
+            awaitFollowingFeed()
         }
 
-    // 02 (Discover) dropped: Play caps the listing at 8 screenshots/locale, and
-    // the Discover feed shot was a near-duplicate of 01 (both timeline lists).
-    // The feeds story is covered by 07 (search Feeds directory) + the Following
-    // hero. The numbering keeps its gap — Play orders by filename, so 01,03,04…
-    // sorts fine and renumbering would churn every locale/bucket needlessly.
-
-    /** 03 — A direct-message thread: Chats tab → first conversation. */
+    /**
+     * 02: two posts in other languages, translated in place. Scrolls to the
+     * first translate chip, brings its post to the top of the list, and taps
+     * every chip on screen; the bench build answers from its translation table
+     * in the capture's own language (no language pack, no network).
+     */
     @Test
-    fun a03Chat() =
-        capture("03_chat") {
-            openTab("Chats")
+    fun a02Translate() =
+        capture("02_translate", dark = true) {
+            awaitFollowingFeed()
+            val chip = scrollFeedTo(TRANSLATE_CHIP)
+            dragToHeight(chip, fractionOfDisplay = TRANSLATED_POST_HEIGHT)
+            var taps = 0
+            while (taps < MAX_TRANSLATE_TAPS) {
+                val before = device.findObjects(By.res(TRANSLATE_CHIP)).size
+                if (before == 0) break
+                device.findObject(By.res(TRANSLATE_CHIP))?.click() ?: break
+                // A translated post has no chip: wait for one fewer on screen.
+                val deadline = SystemClock.uptimeMillis() + WAIT_MS
+                while (device.findObjects(By.res(TRANSLATE_CHIP)).size >= before) {
+                    if (SystemClock.uptimeMillis() > deadline) {
+                        val offers = device.findObjects(By.res(TRANSLATE_CHIP)).map { chipNode -> chipNode.children.map { it.text } }
+                        throw AssertionError("A tapped translate chip is still offering to translate (tap ${taps + 1}, $before before): $offers")
+                    }
+                    Thread.sleep(POLL_MS)
+                }
+                device.waitForIdle()
+                taps++
+            }
+            // Both posts or no capture: one translated post, or a different
+            // stretch of the feed, is not this screen.
+            if (taps < TRANSLATED_POSTS) throw AssertionError("Translated $taps post(s) on screen, expected $TRANSLATED_POSTS")
+        }
+
+    /**
+     * 03: the vertical video feed, mid-clip. Opened the way a reader opens it:
+     * the Discover feed's trending-videos row. The capture waits for the clip
+     * to be playing, so the frame is from the video and not its poster.
+     */
+    @Test
+    fun a03Video() =
+        capture(
+            "03_video",
+            dark = true,
+            // ActivityScenario.close() first waits for the main thread to go
+            // idle, and it never does while a clip plays: the run sat here
+            // for as long as the clip had left (40 s to 9 min). Leave the
+            // player before the scenario closes.
+            afterCapture = {
+                device.pressBack()
+                device.wait(Until.gone(By.res(VIDEO_FEED)), WAIT_MS)
+            },
+        ) {
+            awaitTag(FEED_LIST)
+            tap(By.pkg(BuildConfig.APPLICATION_ID).text(DISCOVER_FEED_NAME)) { "the Discover feed chip" }
+            tap(By.res(TRENDING_VIDEO_THUMB)) { "a trending video" }
+            awaitTag(VIDEO_FEED)
+            awaitTag(VIDEO_FEED_CAPTION)
+            Thread.sleep(VIDEO_PLAYING_MS)
+            if (device.hasObject(By.res(VIDEO_FEED_PAUSE_INDICATOR))) {
+                throw AssertionError("The video is paused; the capture would show the pause indicator")
+            }
+        }
+
+    /**
+     * 04: a thread, through a deep link straight into the gallery post (the
+     * `ridgewalk2357` thread fixture): the multi-image focus post and its
+     * replies. Launches via the VIEW deep-link intent (the same path adb
+     * uses), so no feed-row tap is needed.
+     */
+    @Test
+    fun a04Thread() =
+        captureDeepLink("04_thread", POST_DEEPLINK_URI, dark = false) {
+            awaitTag(POST_DETAIL_LIST)
+        }
+
+    /**
+     * 05: two panes. Only on a window wide enough for them (a tablet, an
+     * unfolded foldable): the same thread, open beside the timeline it was
+     * opened from. A phone skips this; the phone listing's fifth image is the
+     * foldable's capture of it.
+     */
+    @Test
+    fun a05BigScreen() {
+        assumeTrue("Two panes need a window at least ${TWO_PANE_MIN_WIDTH_DP}dp wide", device.displaySizeDp.x >= TWO_PANE_MIN_WIDTH_DP)
+        captureDeepLink("05_big_screen", POST_DEEPLINK_URI, dark = true) {
+            awaitTag(POST_DETAIL_LIST)
+            // Both panes, or this is just the thread again.
+            awaitTag(FEED_LIST)
+        }
+    }
+
+    /** 06: a group conversation. Chats tab, then the newest conversation (the group). */
+    @Test
+    fun a06Chat() =
+        capture("06_chat", dark = false) {
+            openTab(R.string.main_shell_tab_chats)
             tap(By.res(CHAT_CONVO_ITEM)) { "first conversation row" }
             awaitTag(CHAT_THREAD_LIST)
         }
 
-    /** 04 — Immersive fullscreen video player (tap a feed video embed). */
+    /** 07: Explore, the Search tab before a search: trending topics, people and feeds to follow. */
     @Test
-    fun a04Video() =
-        capture("04_video") {
-            awaitTag(FEED_LIST)
-            scrollFeedTo(FEED_VIDEO_EMBED).click()
-            awaitTag(VIDEO_PLAYER)
+    fun a07Explore() =
+        capture("07_explore", dark = true) {
+            openTab(R.string.main_shell_tab_search)
+            // On a phone the landing page has no list tag of its own (the
+            // tagged Explore list is the wide window's second pane), so wait
+            // for its first row: the first trend of the marketing fixtures.
+            device.wait(Until.findObject(By.pkg(BuildConfig.APPLICATION_ID).textContains(EXPLORE_FIRST_TREND)), WAIT_MS)
+                ?: throw AssertionError("Explore did not show '$EXPLORE_FIRST_TREND' within ${WAIT_MS}ms")
         }
 
-    /** 05 — Notifications (likes/follows/reposts/replies). */
-    @Test
-    fun a05Notifications() =
-        capture("05_notifications") {
-            openTab("Notifications")
-            awaitTag(NOTIFICATIONS_LIST)
-        }
-
-    /** 06 — Search results, Posts tab (query-driven). */
-    @Test
-    fun a06SearchPosts() =
-        capture("06_search_posts") {
-            openTab("Search")
-            typeInto(SEARCH_INPUT, "design")
-            awaitTag(SEARCH_POSTS_LIST)
-        }
-
-    /** 07 — Search results, Feeds tab. */
-    @Test
-    fun a07SearchFeeds() =
-        capture("07_search_feeds") {
-            openTab("Search")
-            typeInto(SEARCH_INPUT, "feeds")
-            tap(By.pkg(BuildConfig.APPLICATION_ID).text("Feeds")) { "Feeds search sub-tab" }
-            awaitTag(SEARCH_FEEDS_LIST)
-        }
-
-    /** 08 — Profile: the "You" tab (hero + Posts/Replies/Media pill tabs). */
+    /** 08: the signed-in account's profile, the "You" tab. */
     @Test
     fun a08Profile() =
-        capture("08_profile") {
-            openTab("You")
+        capture("08_profile", dark = true) {
+            openTab(R.string.main_shell_tab_you)
             awaitTag(PROFILE_LIST)
-        }
-
-    /**
-     * 09 — Post detail: a deep link straight into the bench gallery post
-     * (the `ridgewalk2357` thread fixture). Renders the multi-image focus post +
-     * replies; on tablets this fills the list-detail detail pane instead of the
-     * empty "select post" placeholder. Launches via the VIEW deep-link intent
-     * (the same path adb uses), so no feed-row tap / post-row tag is needed.
-     */
-    @Test
-    fun a09PostDetail() =
-        captureDeepLink("09_post_detail", POST_DEEPLINK_URI) {
-            awaitTag(POST_DETAIL_LIST)
         }
 
     /**
@@ -204,9 +301,11 @@ class MarketingScreenshotJourney {
     private fun captureDeepLink(
         name: String,
         uri: String,
+        dark: Boolean,
         navigate: () -> Unit,
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        applyTheme(dark)
         // ActivityScenario boots the app under the bench Hilt graph; once the
         // feed is up, deliver the deep link as a NEW_TASK VIEW intent so
         // singleTask routes it to onNewIntent -> MainActivity.handleIntent -> the
@@ -214,10 +313,10 @@ class MarketingScreenshotJourney {
         // reuse detaches the instance from ActivityScenario, so its close() can't
         // reach DESTROYED — swallow that benign teardown failure (the capture is
         // already done) rather than fail the journey.
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val scenario = ActivityScenario.launch<MainActivity>(marketingLaunch())
         try {
             enterFullSpaceIfAsked(scenario)
-            awaitTag(FEED_LIST)
+            awaitFollowingFeed()
             // Let MainShell's DeepLinkRouter collector subscribe before delivering
             // — otherwise a fast emission can land before the collector is ready
             // and the route is dropped (the post-detail then never appears).
@@ -245,12 +344,98 @@ class MarketingScreenshotJourney {
         }
     }
 
-    /** Launch a fresh activity, run [navigate], let images settle, then shoot [name]. */
+    /**
+     * Show the app in the capture's locale (screengrab's `testLocale`
+     * argument) as a per-app language.
+     *
+     * [LocaleTestRule] is meant to do this by changing the device locale, but
+     * it reaches for a hidden API that recent Android versions no longer
+     * expose, logs the failure and leaves the device in English. A per-app
+     * language needs no permission for the app's own package, and this test
+     * runs in the app's process. Before API 33 the rule still works.
+     */
+    private fun applyCaptureLocale() {
+        val tag = InstrumentationRegistry.getArguments().getString(TEST_LOCALE_ARG) ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val wanted = LocaleList.forLanguageTags(tag)
+        val locales = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(LocaleManager::class.java)
+        if (locales.applicationLocales != wanted) locales.applicationLocales = wanted
+        captureLocale = wanted[0]
+    }
+
+    /**
+     * The app's string [id] in the capture's locale. Not read from the target
+     * context as it is: the application's resources drop back to the device
+     * language whenever the device configuration changes (each capture sets
+     * the night mode), while activities keep the per-app language.
+     */
+    private fun appString(
+        @StringRes id: Int,
+    ): String {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val locale = captureLocale ?: return context.getString(id)
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
+        return context.createConfigurationContext(configuration).getString(id)
+    }
+
+    /**
+     * The launch every capture starts from: [MainActivity] in the bench
+     * build's `marketing` scenario. The extra is read before the activity is
+     * created, and switches every bench data source to the listing's content.
+     */
+    private fun marketingLaunch(): Intent =
+        Intent(InstrumentationRegistry.getInstrumentation().targetContext, MainActivity::class.java)
+            .putExtra(SCENARIO_EXTRA, SCENARIO_MARKETING)
+
+    /**
+     * Put the device and the app in the [dark] or light theme before a launch.
+     * The app's own setting is set as well as the system's: on "match the
+     * system colours" the palette comes from the emulator's wallpaper, and the
+     * listing has to show the brand's.
+     */
+    private fun applyTheme(dark: Boolean) {
+        device.executeShellCommand("cmd uimode night ${if (dark) "yes" else "no"}")
+        runBlocking { userPreferences.setThemePreference(if (dark) ThemePreference.DARK else ThemePreference.LIGHT) }
+        device.waitForIdle()
+    }
+
+    /**
+     * Drag the list under [node] until [node] sits [fractionOfDisplay] of the
+     * way down the display. A slow drag, not a fling: the list stops where the
+     * finger does.
+     */
+    private fun dragToHeight(
+        node: UiObject2,
+        fractionOfDisplay: Float,
+    ) {
+        val from = node.visibleCenter
+        val to = (device.displayHeight * fractionOfDisplay).toInt()
+        if (from.y <= to) return
+        // Start beside the chip, on the post's text column: a drag that starts
+        // on the chip can be taken as a tap on it. The end point is listed
+        // twice so the finger rests there before it lifts. Lifting while it
+        // still moves starts a fling, and with animations off (which every
+        // capture lane sets) the list then stays "scrolling" without moving:
+        // the next tap only stops that scroll and never reaches the chip.
+        val start = Point(from.x, from.y - DRAG_START_OFFSET_PX)
+        val end = Point(from.x, to - DRAG_START_OFFSET_PX)
+        device.swipe(arrayOf(start, end, end), DRAG_STEPS)
+        device.waitForIdle()
+    }
+
+    /**
+     * Launch a fresh activity, run [navigate], let images settle, then shoot
+     * [name]. [afterCapture] runs once the shot is taken, for a screen that
+     * has to be left before the activity can close.
+     */
     private fun capture(
         name: String,
+        dark: Boolean,
+        afterCapture: () -> Unit = {},
         navigate: () -> Unit,
     ) {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        applyTheme(dark)
+        ActivityScenario.launch<MainActivity>(marketingLaunch()).use { scenario ->
             enterFullSpaceIfAsked(scenario)
             navigate()
             // Marketing shots must show the screen, not the IME. Search auto-focuses
@@ -262,6 +447,7 @@ class MarketingScreenshotJourney {
             Thread.sleep(SETTLE_MS)
             assertWindowBounds(name)
             Screengrab.screenshot(name)
+            afterCapture()
         }
     }
 
@@ -329,8 +515,16 @@ class MarketingScreenshotJourney {
         }
     }
 
-    /** Open the top-level destination described [desc] (Feed, Search, Notifications, Chats, You). */
-    private fun openTab(desc: String) {
+    /**
+     * Open the top-level destination labelled [label] (one of the
+     * `main_shell_tab_*` strings). The label is read from the app's resources
+     * in the capture's locale, which is what the navigation item is described
+     * with.
+     */
+    private fun openTab(
+        @StringRes label: Int,
+    ) {
+        val desc = appString(label)
         if (xrFullSpace) clickByAccessibility(desc) else tap(appDesc(desc)) { "$desc navigation item" }
     }
 
@@ -400,6 +594,35 @@ class MarketingScreenshotJourney {
             )
     }
 
+    /**
+     * Wait for the feed, and for it to be the Following timeline. The feed
+     * pager has been seen to move to Discover on its own a moment after a
+     * launch (about every other launch, no touch involved), and every feed
+     * capture here is written against Following: without this the journey
+     * passed with the wrong feed in the frame.
+     */
+    private fun awaitFollowingFeed() {
+        awaitTag(FEED_LIST)
+        // The move comes within a few frames of the first one: look after it.
+        device.waitForIdle()
+        Thread.sleep(SETTLE_MS)
+        val label = By.pkg(BuildConfig.APPLICATION_ID).text(FOLLOWING_FEED_NAME)
+        // The chip is the label's parent, and the selected state is the chip's.
+        val selectedChip = By.pkg(BuildConfig.APPLICATION_ID).selected(true).hasChild(By.text(FOLLOWING_FEED_NAME))
+        val chipLabel =
+            device.wait(Until.findObject(label), WAIT_MS)
+                ?: throw AssertionError("The '$FOLLOWING_FEED_NAME' feed chip is not on screen")
+        if (!device.hasObject(selectedChip)) {
+            Log.w(TAG, "The feed opened on another feed; going back to $FOLLOWING_FEED_NAME")
+            chipLabel.click()
+            if (!device.wait(Until.hasObject(selectedChip), WAIT_MS)) {
+                throw AssertionError("The '$FOLLOWING_FEED_NAME' feed did not open")
+            }
+            device.waitForIdle()
+        }
+        awaitTag(FEED_LIST)
+    }
+
     /** Tap the first node matching [selector], failing with [describe] if absent. */
     private fun tap(
         selector: BySelector,
@@ -409,32 +632,6 @@ class MarketingScreenshotJourney {
             device.wait(Until.findObject(selector), WAIT_MS)
                 ?: throw AssertionError("Could not find ${describe()} within ${WAIT_MS}ms")
         node.click()
-        device.waitForIdle()
-    }
-
-    /**
-     * Type [text] into the field tagged [resId] (drives query-based screens).
-     * Focuses the field, then dispatches the text as key events via
-     * `sendStringSync` — UiObject2.setText does NOT reliably reach a Compose
-     * `TextFieldState`-backed field, leaving the query blank (search then never
-     * leaves its Discover phase, so the result tabs/lists never mount).
-     */
-    private fun typeInto(
-        resId: String,
-        text: String,
-    ) {
-        val field =
-            device.wait(Until.findObject(By.res(resId)), WAIT_MS)
-                ?: throw AssertionError("Could not find input '$resId' within ${WAIT_MS}ms")
-        field.click()
-        device.waitForIdle()
-        Thread.sleep(FOCUS_SETTLE_MS)
-        InstrumentationRegistry.getInstrumentation().sendStringSync(text)
-        device.waitForIdle()
-        // The field's imeAction is Search: results (and the Posts/People/Feeds
-        // tabs) mount on SUBMIT, not on type. Press the action to leave the
-        // Discover phase and enter Results.
-        device.pressEnter()
         device.waitForIdle()
     }
 
@@ -456,37 +653,81 @@ class MarketingScreenshotJourney {
         // Tags contracted with the feature modules (mirrors the macrobench
         // FEED_LIST_RES_ID convention); single-arg By.res matches the
         // unqualified resource-id Compose emits under testTagsAsResourceId.
+        const val TAG = "MarketingJourney"
         const val FEED_LIST = "feed_list"
-        const val FEED_VIDEO_EMBED = "feed_video_embed"
-        const val VIDEO_PLAYER = "video_player"
+        const val TRANSLATE_CHIP = "post_card_translate_chip"
+        const val TRENDING_VIDEO_THUMB = "trending_video_thumb"
+        const val VIDEO_FEED = "video_feed"
+        const val VIDEO_FEED_CAPTION = "video_feed_caption"
+        const val VIDEO_FEED_PAUSE_INDICATOR = "video_feed_pause_indicator"
         const val CHAT_CONVO_ITEM = "chat_convo_item"
         const val CHAT_THREAD_LIST = "chat_thread_list"
-        const val NOTIFICATIONS_LIST = "notifications-list"
-        const val SEARCH_INPUT = "search_input"
-        const val SEARCH_POSTS_LIST = "search_posts_list"
-        const val SEARCH_FEEDS_LIST = "search_feeds_list"
         const val PROFILE_LIST = "profile_list"
         const val POST_DETAIL_LIST = "post_detail_list"
 
-        // Deep link into the bench gallery post (GALLERY_POST in
-        // scripts/benchmark/bench_fixtures_to_wire.py). The rkey is a valid 13-char TID so the post
+        // The launch extra the bench build reads its scenario from
+        // (BenchAccountScenario in :core:profile's bench source set, which
+        // this source set, shared with the production flavor, cannot name).
+        const val SCENARIO_EXTRA = "scenario"
+        const val SCENARIO_MARKETING = "marketing"
+
+        // The foreign-language posts of the marketing fixtures
+        // (scripts/benchmark/bench_marketing_content.py).
+        val TRANSLATED_LANGUAGES = setOf("ja", "fr")
+
+        // A pinned feed's name comes from the fixtures, not from a string
+        // resource, so it reads the same in every locale.
+        const val DISCOVER_FEED_NAME = "Discover"
+        const val FOLLOWING_FEED_NAME = "Following"
+
+        // The first trend Explore lists in the marketing scenario
+        // (BenchFakeExploreRepository in :feature:search:impl's bench source
+        // set). Fixture text too, so the same in every locale.
+        const val EXPLORE_FIRST_TREND = "Wildflower season"
+
+        // Deep link into the marketing gallery post (gallery_post in
+        // scripts/benchmark/bench_marketing_content.py). The rkey is a valid 13-char TID so the post
         // deep-link matcher (isValidRkey) accepts it.
         const val POST_DEEPLINK_URI = "https://bsky.app/profile/jess.trails/post/ridgewalk2357"
+
+        // Where the first translated post's chip is dragged to: high enough
+        // that the post under it, with its photo, is in the capture too.
+        const val TRANSLATED_POST_HEIGHT = 0.26f
+        const val MAX_TRANSLATE_TAPS = 4
+
+        // The posts in other languages that the translate capture shows.
+        const val TRANSLATED_POSTS = 2
+        const val DRAG_STEPS = 120
+        const val DRAG_START_OFFSET_PX = 60
+
+        // Long enough for the first frames to decode and the clip to be a few
+        // seconds in; the shortest bundled clip is nine seconds.
+        const val VIDEO_PLAYING_MS = 3_500L
+        const val TWO_PANE_MIN_WIDTH_DP = 840
+        const val TEST_LOCALE_ARG = "testLocale"
         const val WAIT_MS = 10_000L
         const val SETTLE_MS = 1_200L
-        const val FOCUS_SETTLE_MS = 400L
         const val POLL_MS = 200L
 
-        // The bench timeline's first video post sits about ten screens down on
-        // a foldable (below the translation posts), and on a phone-shaped
-        // folded display a scroll of 80% of the list flung it past between two
-        // looks. Half-list steps with a bigger budget stop at the first video;
-        // a device that found one before finds the same one or an earlier one.
+        // Half-list steps: on a phone-shaped folded display a scroll of 80% of
+        // the list flung a row past between two looks.
         const val SCROLL_PERCENT = 0.5f
         const val SCROLL_TRIES = 30
 
         @JvmField
         @ClassRule
         val localeTestRule = LocaleTestRule()
+
+        /** Hand the app back in the device's language; see [applyCaptureLocale]. */
+        @JvmStatic
+        @AfterClass
+        fun clearCaptureLocale() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+            InstrumentationRegistry
+                .getInstrumentation()
+                .targetContext
+                .getSystemService(LocaleManager::class.java)
+                .applicationLocales = LocaleList.getEmptyLocaleList()
+        }
     }
 }
