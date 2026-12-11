@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796975852778,
+  "lastUpdate": 1796975857112,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -259,6 +259,124 @@ window.BENCHMARK_DATA = {
             "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
             "value": 511.124,
             "range": "+/- 16.1%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "3c590f9ac15a609265c04cb8946304f0e7f313c2",
+          "message": "docs(openspec): record the Play Store screenshot refresh (#1357)\n\n* docs(openspec): record the Play Store screenshot refresh\n\nThe change for epic nubecita-621j: a marketing fixture scenario beside\nthe benchmark one, a canned translator for it, the eight-screen\nstoryboard, one compositor for every form factor, and screenshots\npublished only by a manual dispatch that goes with a promote. Adds the\nstore-listing-screenshots capability.\n\nRefs: nubecita-621j\n\n* docs(openspec): credit no provider for bundled translations\n\nThe store captures show translations from the fixtures' table, so the bench build's label names the source language only.\n\nRefs: nubecita-621j\n\n* docs(openspec): correct the cause of the XR translate failure\n\nThe post is opened by the positioning drag's release, not by the tap on the translate chip.\n\nRefs: nubecita-621j",
+          "timestamp": "2026-12-11T07:22:25Z",
+          "url": "https://github.com/kikin81/nubecita/commit/3c590f9ac15a609265c04cb8946304f0e7f313c2"
+        },
+        "date": 1796975856006,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitCount",
+            "value": 193,
+            "range": "+/- 0%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitSumMs",
+            "value": 13.988,
+            "range": "+/- 135.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationCount",
+            "value": 72,
+            "range": "+/- 4.7%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationSumMs",
+            "value": 215.343,
+            "range": "+/- 24.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitCount",
+            "value": 141,
+            "range": "+/- 0.6%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitSumMs",
+            "value": 23.055,
+            "range": "+/- 43.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationCount",
+            "value": 0,
+            "range": "+/- 223.6%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationSumMs",
+            "value": 0,
+            "range": "+/- 223.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitCount",
+            "value": 2,
+            "range": "+/- 95.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitSumMs",
+            "value": 0.06,
+            "range": "+/- 116%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationCount",
+            "value": 301,
+            "range": "+/- 43%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationSumMs",
+            "value": 1022.573,
+            "range": "+/- 21.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitCount",
+            "value": 0,
+            "range": "+/- 149.1%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitSumMs",
+            "value": 0,
+            "range": "+/- 180.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationCount",
+            "value": 52,
+            "range": "+/- 29.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
+            "value": 257.709,
+            "range": "+/- 49.5%",
             "unit": "ms"
           }
         ]
