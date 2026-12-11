@@ -32,10 +32,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -54,8 +52,6 @@ import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
@@ -151,29 +147,12 @@ internal fun FeedHost(
             pageCount = { resolvedFeeds.size },
         )
 
-    val currentResolvedFeeds by rememberUpdatedState(resolvedFeeds)
-    val currentSelectedFeedUri by rememberUpdatedState(state.selectedFeedUri)
-
-    // Sync pager settled page to host ViewModel selection only on user-driven swipes
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
-            .drop(1)
-            .distinctUntilChanged()
-            .collect { page ->
-                val targetFeed = currentResolvedFeeds.getOrNull(page)
-                if (targetFeed != null && targetFeed.uri != currentSelectedFeedUri) {
-                    hostViewModel.handleEvent(FeedHostEvent.SelectFeed(targetFeed.uri))
-                }
-            }
-    }
-
-    // Sync external/chip selection change to pager page
-    LaunchedEffect(state.selectedFeedUri, resolvedFeeds) {
-        val targetIndex = resolvedFeeds.indexOfFirst { it.uri == state.selectedFeedUri }
-        if (targetIndex >= 0 && targetIndex != pagerState.targetPage) {
-            pagerState.scrollToPage(targetIndex)
-        }
-    }
+    FeedPagerSelectionSync(
+        pagerState = pagerState,
+        feeds = resolvedFeeds,
+        selectedFeedUri = state.selectedFeedUri,
+        onSelectFeed = { uri -> hostViewModel.handleEvent(FeedHostEvent.SelectFeed(uri)) },
+    )
 
     // Back gesture: navigate to Following before exiting app or popping tab
     val followingIndex =
