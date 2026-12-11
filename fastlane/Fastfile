@@ -504,8 +504,12 @@ def nubecita_with_marketing_device(serial)
   snoozed = []
   snooze_all = lambda do
     keys = notifications.call("list").lines.map(&:strip).select { |k| k.match?(/\A\d+\|[^']+\z/) }
-    keys.each { |key| notifications.call("snooze --for #{NUBECITA_NOTIFICATION_SNOOZE_MS}", "'#{key}'") }
-    snoozed |= keys
+    keys.each do |key|
+      # Noted before the call: the watcher thread can be killed during it,
+      # and the notification must still be handed back afterwards.
+      snoozed << key unless snoozed.include?(key)
+      notifications.call("snooze --for #{NUBECITA_NOTIFICATION_SNOOZE_MS}", "'#{key}'")
+    end
   end
   watcher = nil
   begin

@@ -255,8 +255,8 @@ compose_carousel() {
     subtitle="$(string_for "$subtitles" "$name")"
     magick "$WORK/panorama.png" -crop "${BASE_W}x${BASE_H}+$((i * BASE_W))+0" +repage "$WORK/slice.png"
     # The largest screen that fits below the caption, at the capture's ratio.
-    w="$(magick identify -format %w "$f")"
-    h="$(magick identify -format %h "$f")"
+    # The newline matters: `read` fails at an end of input without one.
+    read -r w h < <(magick identify -format '%w %h\n' "$f")
     sw=$avail_w
     sh=$((sw * h / w))
     if [ "$sh" -gt "$avail_h" ]; then
@@ -291,8 +291,8 @@ compose_panel() {
       echo "skip (no headline in title.strings): $name"
       continue
     fi
-    w="$(magick identify -format %w "$f")"
-    h="$(magick identify -format %h "$f")"
+    # The newline matters: `read` fails at an end of input without one.
+    read -r w h < <(magick identify -format '%w %h\n' "$f")
     first=0
     [ "$mode" = text ] && first="$(scaled $CAPTION_END "$s")"
     if [ "$width" = fit ]; then
