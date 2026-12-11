@@ -35,6 +35,11 @@ In the marketing scenario, translating a post SHALL return a translation bundled
 - **WHEN** a marketing post written in another language is translated on a device with no language pack and no network
 - **THEN** the post shows the bundled translation in the app's language
 
+#### Scenario: A bundled translation is on screen
+
+- **WHEN** a marketing post shows its bundled translation
+- **THEN** the line under it names the source language and credits no translation provider
+
 #### Scenario: A foreign-language post lacks a capture language
 
 - **WHEN** the fixtures are generated and a foreign-language marketing post has no translation for one of the capture languages

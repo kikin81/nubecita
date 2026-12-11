@@ -113,6 +113,12 @@ API, and they are large); the refreshed sets are pushed to a branch named in
 - [On XR an injected tap on a translate chip also opens the post] → the
   journey clicks the chip through an accessibility action there; whether a
   real XR pointer does the same is open (`nubecita-j2uf`).
+- [A bundled translation would be credited to Google] → the bench build
+  replaces the label's string and names no provider. A resource cannot follow
+  the scenario at run time, so this covers every bench scenario, the default
+  one's ML Kit translations included; the bench build is never distributed.
+  Production keeps the credit, so that one line of the store image differs
+  from the shipped screen.
 - [The desktop emulator boots to a sign-in screen where nothing can be
   maximized] → the lane stops with the command that starts the desktop
   session.

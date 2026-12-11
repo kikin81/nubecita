@@ -39,6 +39,7 @@ Tracked in beads as epic `nubecita-621j`; each group is one PR of the stack.
 - [x] 6.6 Push the foldable, desktop and XR images to the unmerged branch `chore/nubecita-621j.6-store-set-images` and name it in `docs/adaptive-testing.md`.
 - [x] 6.7 Make `screenshots-upload.yaml` manual-dispatch only and add the upload step to the `promote-to-production` skill; verify the workflow has no `push` trigger.
 - [x] 6.8 Rewrite `docs/screenshots.md`; update `docs/adaptive-testing.md` and `docs/wear-testing.md`.
+- [x] 6.9 Name no translation provider under a translated post in the bench build (`app/src/bench/res/`), then re-capture phone and tablet so the Spanish and Portuguese profiles show the localized joined line; check `02_translate` and `08_profile` in the three locales.
 
 ## Workflow follow-up
 
