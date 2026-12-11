@@ -430,7 +430,11 @@ read on 2026-12-03:
   that is not part of your core app experience, as this can get cut off".
 - Android XR: "you must upload between 4 and 8 screenshots", "PNG or JPEG, up
   to 8 MB each, 8:5 aspect ratio", "Recommended image resolution: 3840x2400
-  (minimum 1920x1200)".
+  (minimum 1920x1200)". **Play Console does not accept that.** Its upload
+  form says "Upload 4-8 screenshots. Screenshots must be PNG or JPEG, up to
+  15 MB each, 16:9 or 9:16 aspect ratio, with each side between 720 px and
+  7,680 px", and it refused the 8:5 set on 2026-12-11. The XR set follows the
+  form: 16:9.
 - Phones: "Upload between 2 and 8 phone screenshots (PNG or JPEG, up to 8 MB
   each, with each side between 320 px and 3,840 px)". "For standard phone and
   tablet screenshots, the maximum dimension can't be more than 2.3 times as
@@ -464,7 +468,7 @@ no top inset (an XR panel) gives its headers a 12dp minimum top inset.
 |---|---|---|
 | Foldables | `foldableScreenshots/store/` | 8 raw captures: `01_1x1_feed`, `02_1x1_chat`, `03_1x1_video` (2106 × 2106, 1:1), `04_4x3_feed`, `05_4x3_explore`, `06_4x3_thread` (2688 × 2016, 4:3), `07_10x16_feed`, `08_10x16_profile` (1260 × 2016, 10:16) |
 | Large screens | `desktopScreenshots/` | 8 screens, 2848 × 1602 (16:9), unframed |
-| Android XR | `xrScreenshots/` | 7 screens, 2320 × 1450 (8:5), unframed; no video screen |
+| Android XR | `xrScreenshots/` | 7 screens, 2320 × 1305 (16:9), unframed; no video screen |
 
 Every store image (these three folders' top level) is a JPEG, no alpha, at
 the highest quality from 100 down to 70 that fits under 500 KB, the
@@ -520,7 +524,7 @@ argument, `MarketingScreenshotJourney` requests Full Space for each launch
 through a Jetpack XR `Session` and opens tabs through accessibility actions
 (injected taps never reach the navigation Orbiter's window). Captures are
 2558 × 2558 (the environment with the panel and the Orbiter); the store crop,
-`2320x1450+5+685`, is one 8:5 box around the panel and the Orbiter for every
+`2320x1305+5+775`, is one 16:9 box around the panel and the Orbiter for every
 screen. The video screen is left out: the XR emulator cannot play video (see
 `app/src/journeysTest/xr_spatial_shell.journey.xml`). One more thing differs
 there: lifting the finger of the slow drag that positions the translated posts
@@ -546,7 +550,7 @@ do not have.
 | `4x3-unfolded` | `Nubecita_Bench_Fold_4x3`, unfolded, landscape (rotation 0) | 2688 × 2016 px | in `store/` (marketing: 2560 × 2390 px framed) |
 | `10x16-folded` | `Nubecita_Bench_Fold_4x3`, folded, portrait | 1260 × 2016 px | in `store/` (marketing: 1560 × 2660 px framed) |
 | `desktop` | `Nubecita_Bench_Desktop`, app window maximized | 2880 × 1800 px | 2848 × 1602 px |
-| `xr` | `Nubecita_Bench_XR`, Full Space | 2558 × 2558 px (`wm size` 2560 × 2558) | 2320 × 1450 px |
+| `xr` | `Nubecita_Bench_XR`, Full Space | 2558 × 2558 px (`wm size` 2560 × 2558) | 2320 × 1305 px |
 
 The folded Fold_1x1 is 1053 × 1872 px (9:16); the folded Fold_4x3 is the 10:16
 one.

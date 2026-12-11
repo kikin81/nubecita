@@ -115,18 +115,21 @@ STORE_SCREENSHOT_SETS = {
     bucket: "desktopScreenshots", avd: "Nubecita_Bench_Desktop", state: :maximized, size: "2880x1800",
     window: "2880x1680+0+36", store_crop: "2848x1602+16+111",
   },
-  # Play's Android XR section: 8:5, at least 1920 x 1200. One box for every
-  # screen, around the panel and the navigation Orbiter (Full Space draws no
-  # grab bar above the panel).
+  # Play's Android XR section: 16:9 or 9:16, each side 720 to 7,680 px (what
+  # Play Console's upload form says and enforces; its Help page said 8:5, and
+  # an 8:5 image is refused). One box for every screen, around the panel and
+  # the navigation Orbiter (Full Space draws no grab bar above the panel): the
+  # panel is at x 302 to 2255, y 820 to 2034 of the capture, the Orbiter from
+  # x 79.
   "xr" => {
     bucket: "xrScreenshots", avd: "Nubecita_Bench_XR", state: :full_space, size: "2560x2558", capture: "2558x2558",
     # The XR emulator cannot play video: a feed video aborts the app
     # (app/src/journeysTest/xr_spatial_shell.journey.xml).
-    skip: { "03_video" => "a03Video" }, store_crop: "2320x1450+5+685",
+    skip: { "03_video" => "a03Video" }, store_crop: "2320x1305+5+775",
     # Below the profile's banner, above the panel's bottom corner. Measured on
     # 2026-12-10: 0 to 0.03 on the six screens, 0.06 to 0.29 on the environment
     # beside the panel at the same height.
-    panel_margin: "12x450+304+820",
+    panel_margin: "12x450+304+730",
   },
 }.freeze
 

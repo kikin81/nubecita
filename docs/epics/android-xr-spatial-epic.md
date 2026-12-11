@@ -38,7 +38,7 @@ Wear is fenced off: `build-logic/.../WearForbiddenDependencies.kt` bans `android
 
 - **Screenshots:** `SpatialScaffoldScreenshotTest` (Home Space capsule), `MainShellSpatialTest`, and the `xr-targets` `PostCard` previews. All fake XR through `LocalSpatialSessionEnvironment`, because layoutlib cannot render a `Subspace` or an `Orbiter`. Full Space is never captured by a screenshot test.
 - **Journey:** `app/src/journeysTest/xr_spatial_shell.journey.xml`. It enters Full Space with `am start --xrActivityStartMode 1` and checks with `dumpsys … xrDesktopMode`. Orbiters are separate windows, so `adb input tap` cannot reach them. **The XR emulator cannot play video**, so every video step needs hardware.
-- **Play store set:** `MarketingScreenshotJourney` with `xrFullSpace=true` produces 7 screens at 2320×1450 (8:5), cropped in `fastlane/Fastfile:105` (`docs/adaptive-testing.md` §XR).
+- **Play store set:** `MarketingScreenshotJourney` with `xrFullSpace=true` produces 7 screens at 2320×1305 (16:9), cropped by the `xr` entry of `STORE_SCREENSHOT_SETS` in `fastlane/Fastfile` (`docs/adaptive-testing.md` §XR).
 
 ### Open work this epic absorbs or replaces
 
@@ -80,7 +80,7 @@ Read from the `1.0.0-rc01` class files (`javap`), not from the docs.
 2. **One `NavDisplay` and one back stack.** Panels are a *placement* of Nav3 entries, decided by a `SceneStrategy`, never a second navigation graph. Entry state retention (CLAUDE.md § Entry state retention) has to survive a panel moving between windows.
 3. **Same strategy pattern as `AdaptiveDialogSceneStrategy`:** the new strategy declines (`calculateScene` → `null`) whenever its condition fails, and it goes **before** the dialog and list-detail strategies.
 4. **Full Space only on user intent.** Start mode stays Home Space. Workspace mode starts from the system title-bar control, the Theater button, or a new "Spread out" action (PR 3). Leaving Full Space by any route collapses cleanly.
-5. **Play XR quality:** 8:5 screenshots of at least 1920×1200, 56dp minimum targets (already enforced by a token), no Orbiter covering content, panels inside `clampToMaxSafePanelSize`, and Home Space ⇄ Full Space without losing state.
+5. **Play XR quality:** 16:9 or 9:16 screenshots with each side between 720 and 7,680 px (Play Console's upload form; it refuses the 8:5 its Help page names), 56dp minimum targets (already enforced by a token), no Orbiter covering content, panels inside `clampToMaxSafePanelSize`, and Home Space ⇄ Full Space without losing state.
 6. **Optical see-through specifics (XREAL Aura):** on an additive display black renders as *transparent*, and Theater Mode's passthrough fade cannot black out the real world. The narrower field of view (to verify on device) may not fit three ~600dp panels at 825dp radius. So the default workspace is **two panels**, and the third panel is opt-in.
 7. **Battery first:** extra panels are extra surfaces. The companion panel is opt-in, and hidden panels are removed from composition, never just made invisible.
 
@@ -193,7 +193,7 @@ Each child gets **lint on its touched modules**. The top of the stack gets the f
 | 7 | `feat(xr): forward theater panel for video` | Theater `SpatialPanel` in front of the row, aspect-locked and resizable, controls Orbiter on it, comments in B. Closes `nubecita-0639` (re-scoped) | Opening video in Full Space spawns the panel, and closing it leaves the row intact. PiP and tabletop unchanged | Placement unit tests. `video_player_tabletop` + phone `media_viewer` + XR hardware video steps |
 | 8 | `feat(xr): panel-anchored spatial audio` | `rememberPointSourceExoplayerAudioOutput` on the theater panel. **Ships only if S4 passes** | Audio follows the panel when it is resized or moved, and normal audio comes back on close | Hardware only (Galaxy XR / Aura); note in the journey |
 | 9 | `feat(xr): spatial lightbox with elevation depth` | Media viewer forward panel, feathering, `SpatialElevation` on the selected image | Carousel swipes, zoom and keys unchanged. Depth only in Full Space | `gallery_lightbox_carousel` journey + XR steps |
-| 10 | `docs(xr): workspace journeys and Play XR screenshots` | Update `xr_spatial_shell`, `MarketingScreenshotJourney` XR set, Fastfile crop (one 8:5 box around the row) | New 8:5 ≥1920×1200 store set that shows the workspace | Run the XR store set and check the crops |
+| 10 | `docs(xr): workspace journeys and Play XR screenshots` | Update `xr_spatial_shell`, `MarketingScreenshotJourney` XR set, Fastfile crop (one 16:9 box around the row) | New 16:9 store set that shows the workspace | Run the XR store set and check the crops |
 
 At least one child is `feat:`, so the stack cuts one minor release that reaches Play.
 
