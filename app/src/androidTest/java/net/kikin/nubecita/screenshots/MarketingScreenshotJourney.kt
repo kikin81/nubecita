@@ -178,6 +178,7 @@ class MarketingScreenshotJourney {
             awaitFollowingFeed()
             val chip = scrollFeedTo(TRANSLATE_CHIP)
             dragToHeight(chip, fractionOfDisplay = TRANSLATED_POST_HEIGHT)
+            if (xrFullSpace) closeThreadOpenedByDrag()
             var taps = 0
             while (taps < MAX_TRANSLATE_TAPS) {
                 val before = device.findObjects(By.res(TRANSLATE_CHIP)).size
@@ -309,10 +310,13 @@ class MarketingScreenshotJourney {
         // ActivityScenario boots the app under the bench Hilt graph; once the
         // feed is up, deliver the deep link as a NEW_TASK VIEW intent so
         // singleTask routes it to onNewIntent -> MainActivity.handleIntent -> the
-        // matchers (exactly like an external link / adb am start). The NEW_TASK
-        // reuse detaches the instance from ActivityScenario, so its close() can't
-        // reach DESTROYED — swallow that benign teardown failure (the capture is
-        // already done) rather than fail the journey.
+        // matchers (exactly like an external link / adb am start). onNewIntent
+        // calls setIntent(), and ActivityScenario follows its activity by the
+        // launch intent, so from here on it no longer sees this one: close()
+        // would wait out its 45 s timeout and leave the activity running, and on
+        // a desktop the next two launches then open in a default-size window
+        // instead of the maximized one. So this capture finishes the activity
+        // itself and never calls close().
         val scenario = ActivityScenario.launch<MainActivity>(marketingLaunch())
         try {
             enterFullSpaceIfAsked(scenario)
@@ -334,14 +338,29 @@ class MarketingScreenshotJourney {
             assertWindowBounds(name)
             Screengrab.screenshot(name)
         } finally {
-            try {
-                scenario.close()
-            } catch (teardownFailure: Throwable) {
-                // The NEW_TASK deep-link reuse detached the instance from
-                // ActivityScenario, so close() throws trying to reach DESTROYED.
-                // The capture already happened — swallow rather than fail the run.
-            }
+            finishActivities()
         }
+    }
+
+    /**
+     * Finish the app's activities and wait until none is left. For a capture
+     * whose activity ActivityScenario can no longer close: see [captureDeepLink].
+     */
+    private fun finishActivities() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        val deadline = SystemClock.uptimeMillis() + WAIT_MS
+        do {
+            var left = 0
+            instrumentation.runOnMainSync {
+                val activities = LIVE_STAGES.flatMap { monitor.getActivitiesInStage(it) }
+                left = activities.size
+                activities.forEach { if (!it.isFinishing) it.finish() }
+            }
+            if (left == 0) return
+            SystemClock.sleep(POLL_MS)
+        } while (SystemClock.uptimeMillis() < deadline)
+        Log.w(TAG, "An activity was still alive ${WAIT_MS}ms after the capture")
     }
 
     /**
@@ -409,7 +428,12 @@ class MarketingScreenshotJourney {
         fractionOfDisplay: Float,
     ) {
         val from = node.visibleCenter
-        val to = (device.displayHeight * fractionOfDisplay).toInt()
+        var to = (device.displayHeight * fractionOfDisplay).toInt()
+        // The finger has to stay on the list. An XR panel is a part of the
+        // display, and that height is above it: where the display's fraction
+        // is off the list, take the same fraction of the list.
+        val list = device.findObject(By.res(FEED_LIST))?.visibleBounds
+        if (list != null && to - DRAG_START_OFFSET_PX < list.top) to = list.top + (list.height() * fractionOfDisplay).toInt()
         if (from.y <= to) return
         // Start beside the chip, on the post's text column: a drag that starts
         // on the chip can be taken as a tap on it. The end point is listed
@@ -420,6 +444,22 @@ class MarketingScreenshotJourney {
         val start = Point(from.x, from.y - DRAG_START_OFFSET_PX)
         val end = Point(from.x, to - DRAG_START_OFFSET_PX)
         device.swipe(arrayOf(start, end, end), DRAG_STEPS)
+        device.waitForIdle()
+    }
+
+    /**
+     * XR Full Space only. Lifting the finger of [dragToHeight] there opens the
+     * post under it in the second pane more often than not (4 runs of 5 on
+     * `Nubecita_Bench_XR`, with no tap made; `nubecita-j2uf`). The pane's
+     * replies carry translate chips of their own, so it is closed again: Back
+     * leaves the list where the drag put it.
+     */
+    private fun closeThreadOpenedByDrag() {
+        if (device.wait(Until.hasObject(By.res(POST_DETAIL_LIST)), XR_STRAY_OPEN_MS) != true) return
+        device.pressBack()
+        if (device.wait(Until.gone(By.res(POST_DETAIL_LIST)), WAIT_MS) != true) {
+            throw AssertionError("The thread opened by the drag is still open after Back")
+        }
         device.waitForIdle()
     }
 
@@ -525,15 +565,23 @@ class MarketingScreenshotJourney {
         @StringRes label: Int,
     ) {
         val desc = appString(label)
-        if (xrFullSpace) clickByAccessibility(desc) else tap(appDesc(desc)) { "$desc navigation item" }
+        if (xrFullSpace) {
+            clickByAccessibility("'$desc' item") { it.contentDescription?.toString() == desc }
+        } else {
+            tap(appDesc(desc)) { "$desc navigation item" }
+        }
     }
 
     /**
-     * Click the app's node described [desc] through an accessibility action, in
-     * whichever window holds it. In XR Full Space the navigation lives in an
-     * Orbiter, a separate window that injected touches never reach.
+     * Click the app's first node that [matches] through an accessibility
+     * action, in whichever window holds it; [what] names it in the failure. In
+     * XR Full Space the navigation lives in an Orbiter, a separate window that
+     * injected touches never reach.
      */
-    private fun clickByAccessibility(desc: String) {
+    private fun clickByAccessibility(
+        what: String,
+        matches: (AccessibilityNodeInfo) -> Boolean,
+    ) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val deadline = SystemClock.uptimeMillis() + WAIT_MS
         while (SystemClock.uptimeMillis() < deadline) {
@@ -542,7 +590,7 @@ class MarketingScreenshotJourney {
                     .asSequence()
                     .mapNotNull { it.root }
                     .flatMap { descendants(it) }
-                    .firstOrNull { it.packageName == BuildConfig.APPLICATION_ID && it.contentDescription?.toString() == desc }
+                    .firstOrNull { it.packageName == BuildConfig.APPLICATION_ID && matches(it) }
             var node: AccessibilityNodeInfo? = target
             while (node != null && !node.isClickable) node = node.parent
             if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) {
@@ -551,7 +599,7 @@ class MarketingScreenshotJourney {
             }
             Thread.sleep(POLL_MS)
         }
-        throw AssertionError("Could not click the app's '$desc' item within ${WAIT_MS}ms")
+        throw AssertionError("Could not click the app's $what within ${WAIT_MS}ms")
     }
 
     /**
@@ -654,6 +702,9 @@ class MarketingScreenshotJourney {
         // FEED_LIST_RES_ID convention); single-arg By.res matches the
         // unqualified resource-id Compose emits under testTagsAsResourceId.
         const val TAG = "MarketingJourney"
+
+        // Every stage of an activity that has not been destroyed.
+        val LIVE_STAGES = listOf(Stage.PRE_ON_CREATE, Stage.CREATED, Stage.STARTED, Stage.RESUMED, Stage.PAUSED, Stage.STOPPED, Stage.RESTARTED)
         const val FEED_LIST = "feed_list"
         const val TRANSLATE_CHIP = "post_card_translate_chip"
         const val TRENDING_VIDEO_THUMB = "trending_video_thumb"
@@ -698,6 +749,10 @@ class MarketingScreenshotJourney {
         // The posts in other languages that the translate capture shows.
         const val TRANSLATED_POSTS = 2
         const val DRAG_STEPS = 120
+
+        // How long a thread opened by a drag's release has to show up. It was
+        // there within 0.1 s when it came at all.
+        const val XR_STRAY_OPEN_MS = 1_500L
         const val DRAG_START_OFFSET_PX = 60
 
         // Long enough for the first frames to decode and the clip to be a few

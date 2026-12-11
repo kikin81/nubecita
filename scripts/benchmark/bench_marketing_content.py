@@ -266,6 +266,8 @@ def build(w):
     def own_post(rkey, when, body, stats, embed=None, viewer=None):
         return text_post(own, rkey, cid(own), when, body, stats=stats, embed=embed, viewer=viewer)
 
+    # Also written out by hand as benchMarketingPinnedPost in :core:posts'
+    # BenchPosts.kt, which is what the profile's pinned slot resolves. Change both.
     pinned = own_post(
         "pinned0000001",
         "2026-06-09T08:00:00Z",

@@ -140,6 +140,44 @@ internal val benchPinnedPost: PostUi =
     )
 
 /**
+ * The pinned post of the marketing set's account (Maya Ortega). Both fixture
+ * sets sign in as the same DID, so this shares [benchPinnedPost]'s uri; it is
+ * what `getPost` answers while the marketing set is active, or the marketing
+ * profile would pin the bench account's post above its own.
+ *
+ * The same post as the first item of the marketing author feed, written by
+ * `scripts/benchmark/bench_marketing_content.py` (`pinned`). Change both:
+ * `BenchFakePostRepositoryTest` compares the two.
+ */
+internal val benchMarketingPinnedPost: PostUi =
+    PostUi(
+        id = benchPinnedPost.id,
+        cid = "bafyreimkmaya0035000000000000000000000000000000",
+        author =
+            AuthorUi(
+                did = "did:plc:benchnubecita0000000000000",
+                handle = "maya.nubecita.app",
+                displayName = "Maya Ortega",
+                avatarUrl = "file:///android_asset/img/avatars/gabe.jpg",
+            ),
+        createdAt = Instant.parse("2026-06-09T08:00:00Z"),
+        text =
+            "New here? Start with the Ridge Walk series: three days, forty kilometres, " +
+                "and one very tired pair of shoes. 🥾",
+        facets = persistentListOf(),
+        embed =
+            EmbedUi.Images(
+                items =
+                    persistentListOf(
+                        galleryImage("ridge-overlook.jpg", "A wide valley under broken cloud, mountains on both sides.", 1.5f),
+                    ),
+            ),
+        stats = PostStatsUi(replyCount = 18, repostCount = 44, likeCount = 731),
+        viewer = ViewerStateUi(isOwnPost = true, isPinned = true),
+        repostedBy = null,
+    )
+
+/**
  * The multi-image **gallery** post used as the focus of the bench post-detail
  * thread. Tapping any image opens the media viewer, which re-reads the post via
  * `getPost(focus.id)` — DID-based, so it resolves (the deep-link fix). Backed by
@@ -333,3 +371,11 @@ internal val benchPostsByUri: Map<String, PostUi> =
         benchGalleryReplies.forEach { put(it.id, it) }
         benchThreadFillerReplies.forEach { put(it.id, it) }
     }
+
+/**
+ * The posts the marketing set answers differently from [benchPostsByUri], by
+ * the same uri. [BenchFakePostRepository.getPost] looks here first while that
+ * set is active.
+ */
+internal val benchMarketingPostsByUri: Map<String, PostUi> =
+    mapOf(benchMarketingPinnedPost.id to benchMarketingPinnedPost)

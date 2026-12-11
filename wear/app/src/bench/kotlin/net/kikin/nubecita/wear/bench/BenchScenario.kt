@@ -42,6 +42,12 @@ internal enum class BenchScenario(
 
     /** Likes, reposts, bookmarks, replies and reactions stay pending for [SLOW_MS]. */
     SlowActions("slow_actions"),
+
+    /**
+     * [Default] with the Play listing's people, posts and photos: the same
+     * cast as the phone's `marketing` bench scenario, for `wear_screenshots`.
+     */
+    Marketing("marketing"),
     ;
 
     companion object {

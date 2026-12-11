@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- See values/strings.xml: the bench build names no translation provider. -->
+    <string name="post_translated_from" tools:ignore="UnusedResources">Traduzido do %1$s</string>
+</resources>

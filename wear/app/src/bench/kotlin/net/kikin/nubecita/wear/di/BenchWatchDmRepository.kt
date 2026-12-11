@@ -47,6 +47,22 @@ internal class BenchWatchDmRepository
                 Triple("dm-cleo", "Cleo Marsh", false) to listOf(Msg(false, null, "Loved the lake photos!", 180)),
             )
 
+        // The marketing scenario: the Play listing's cast, with the same shape and
+        // unread counts as the default conversations.
+        private val marketingConvos =
+            listOf(
+                Triple("dm-jess", "Jess Moreno", false) to listOf(Msg(true, null, "Saturday, sunrise start?", 9), Msg(false, null, "Yes! I'll bring the map.", 3)),
+                Triple("dm-hikers", "Weekend Hikers", true) to
+                    listOf(
+                        Msg(false, "Jess", "Forecast for Saturday just flipped to clear skies ☀️", 50),
+                        Msg(false, "Marcus", "Then it's settled. Ridge loop, sunrise start?", 44),
+                        Msg(true, null, "I'm in. I'll bring the good coffee.", 40),
+                    ),
+                Triple("dm-marcus", "Marcus Lee", false) to listOf(Msg(false, null, "The tomatoes are ready. Come by!", 180)),
+            )
+
+        private fun convosFor(scenario: BenchScenario) = if (scenario == BenchScenario.Marketing) marketingConvos else convos
+
         // Never synced: no header and no conversations. Synced but empty: a header with none.
         // Like the real store: signing out clears DMs, and without the phone app (or on an
         // iPhone) they never arrive, so the complication and widget see no count there either.
@@ -70,7 +86,7 @@ internal class BenchWatchDmRepository
         override fun convos(accountDid: String): Flow<List<WatchConvoEntity>> =
             BenchScenarios.current.map { scenario ->
                 if (!visible(scenario)) return@map emptyList()
-                convos.mapIndexed { position, (meta, messages) ->
+                convosFor(scenario).mapIndexed { position, (meta, messages) ->
                     val (id, title, group) = meta
                     WatchConvoEntity(
                         accountDid,
@@ -88,7 +104,7 @@ internal class BenchWatchDmRepository
         override fun lastMessages(accountDid: String): Flow<List<WatchMessageEntity>> =
             BenchScenarios.current.map { scenario ->
                 if (!visible(scenario)) return@map emptyList()
-                convos.map { (meta, messages) -> messages.last().toEntity(accountDid, meta.first, messages.lastIndex) }
+                convosFor(scenario).map { (meta, messages) -> messages.last().toEntity(accountDid, meta.first, messages.lastIndex) }
             }
 
         override fun messages(
@@ -97,7 +113,7 @@ internal class BenchWatchDmRepository
         ): Flow<List<WatchMessageEntity>> =
             BenchScenarios.current.map { scenario ->
                 if (!visible(scenario)) return@map emptyList()
-                convos
+                convosFor(scenario)
                     .firstOrNull { it.first.first == convoId }
                     ?.second
                     ?.mapIndexed { i, m -> m.toEntity(accountDid, convoId, i) }

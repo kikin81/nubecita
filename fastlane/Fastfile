@@ -65,6 +65,10 @@ MARKETING_SOURCE_LOCALE = "en-US"
 MARKETING_LOCALIZED = %w[es-419 pt-BR].freeze
 MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 
+# The most a panel_margin strip may vary (standard deviation of its grey
+# levels, 0 to 1) and still be the app's panel.
+XR_PANEL_MARGIN_MAX = 0.05
+
 # Store screenshot sets for form factors Play's API has no image type for
 # (foldable, desktop, XR; supply's SCREENSHOT_TYPES has none either), captured
 # by `screenshots_store_set`. They are never uploaded by a lane: they land in
@@ -79,9 +83,11 @@ MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 #   capture     the size the journey's captures must have (default: size)
 #   window      desktop: the bounds (WxH+X+Y) the maximized window must have
 #   skip        screens left out on this device, by journey method
-#   panel_check drop a capture whose store crop has no app panel at its
-#               centre, or that is one flat colour (XR: a capture can show only
-#               the environment, or come back all black)
+#   panel_margin drop a capture whose store crop does not show the app's
+#               panel, or that is one flat colour (XR: a capture can show only
+#               the environment, or come back all black). The value is a strip
+#               (WxH+X+Y inside the store crop) of the panel's left margin,
+#               which is plain in every screen and both themes
 # and how its store images are made, one of:
 #   canvas, shot_width  framed (foldables): compose_screenshots.sh puts the
 #               capture on the backdrop under the localized caption, in every
@@ -94,7 +100,12 @@ MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 STORE_SCREENSHOT_SETS = {
   "1x1-unfolded" => { bucket: "foldableScreenshots/1x1-unfolded", avd: "Nubecita_Bench_Fold_1x1", state: :unfolded, size: "2106x2106", canvas: "2400x2780", shot_width: 2040 },
   "4x3-unfolded" => { bucket: "foldableScreenshots/4x3-unfolded", avd: "Nubecita_Bench_Fold_4x3", state: :unfolded, size: "2688x2016", canvas: "2560x2390", shot_width: 2200 },
-  "10x16-folded" => { bucket: "foldableScreenshots/10x16-folded", avd: "Nubecita_Bench_Fold_4x3", state: :folded, size: "1260x2016", canvas: "1560x2660", shot_width: 1200 },
+  "10x16-folded" => {
+    bucket: "foldableScreenshots/10x16-folded", avd: "Nubecita_Bench_Fold_4x3", state: :folded, size: "1260x2016",
+    canvas: "1560x2660", shot_width: 1200,
+    # Folded, the window is too narrow for two panes.
+    skip: { "05_big_screen" => "a05BigScreen" },
+  },
   # Play's Large screens section: 16:9. The maximized window is 2880 x 1680
   # (below the 36 px status bar, above the 84 px taskbar), of which the top
   # 72 px are its caption bar, leaving 2880 x 1608 of app. The store crop is
@@ -111,7 +122,11 @@ STORE_SCREENSHOT_SETS = {
     bucket: "xrScreenshots", avd: "Nubecita_Bench_XR", state: :full_space, size: "2560x2558", capture: "2558x2558",
     # The XR emulator cannot play video: a feed video aborts the app
     # (app/src/journeysTest/xr_spatial_shell.journey.xml).
-    skip: { "03_video" => "a03Video" }, store_crop: "2320x1450+5+685", panel_check: true,
+    skip: { "03_video" => "a03Video" }, store_crop: "2320x1450+5+685",
+    # Below the profile's banner, above the panel's bottom corner. Measured on
+    # 2026-12-10: 0 to 0.03 on the six screens, 0.06 to 0.29 on the environment
+    # beside the panel at the same height.
+    panel_margin: "12x450+304+820",
   },
 }.freeze
 
@@ -674,9 +689,8 @@ platform :android do
     # this lane on every feat/fix (10+×/day), and re-uploading identical
     # screenshots each time is wasteful and would clobber any Console-side
     # edits. The committed marketing screenshots are pushed by the separate
-    # `upload_screenshots` lane, run from
-    # `.github/workflows/screenshots-upload.yaml` only when the committed images
-    # actually change on main.
+    # `upload_screenshots` lane, dispatched by hand
+    # (`.github/workflows/screenshots-upload.yaml`) together with a promote.
     Dir.mktmpdir("nubecita-fastlane-metadata") do |metadata_path|
       changelog_dir = File.join(metadata_path, "en-US", "changelogs")
       FileUtils.mkdir_p(changelog_dir)
@@ -761,7 +775,7 @@ platform :android do
   end
 
   desc "Upload the committed framed marketing screenshots to the Play listing."
-  desc "Run from .github/workflows/screenshots-upload.yaml on image changes — NOT on every release."
+  desc "Run by .github/workflows/screenshots-upload.yaml, dispatched by hand with a promote: never on a merge or a release."
   lane :upload_screenshots do
     Dir.mktmpdir("nubecita-fastlane-screenshots") do |metadata_path|
       # Stage every locale bucket (en-US + localized). A locale with no committed
@@ -1073,6 +1087,12 @@ platform :android do
       UI.user_error!("#{spec[:avd]} reports #{size}, expected #{spec[:size]} for #{set_name}.") unless size == spec[:size]
 
       if spec[:state] == :maximized
+        # After a cold boot the desktop image waits at its sign-in screen as
+        # user 0, where an app opens full screen with no window to maximize.
+        if adb.call("shell am get-current-user").strip == "0"
+          UI.user_error!("#{spec[:avd]} is at its sign-in screen (user 0). Start the desktop session first: " \
+                         "`adb -s #{serial} shell am switch-user 10` (the other user in `pm list users`).")
+        end
         launch_app.call
         saved_window = app_window.call || UI.user_error!("No net.kikin.nubecita window on #{serial} after launch.")
         toggle_maximize.call unless saved_window[:bounds] == crop_bounds.call
@@ -1110,19 +1130,22 @@ platform :android do
         capture_size = spec[:capture] || spec[:size]
         wrong = shots.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
         UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
-        if spec[:panel_check]
-          # The app's panel is dark (the XR system theme); the environment
-          # around it is bright, so a bright centre of the store crop means the
-          # capture missed the app. A flat frame (the XR emulator sometimes
-          # returns an all-black screenshot) is not the app either. Such
-          # captures are dropped and their screens re-run, twice at most.
+        if spec[:panel_margin]
+          # The margin down the left of the app's panel is one plain colour,
+          # light or dark by the screen's theme (the journey sets it per
+          # screen, so brightness says nothing). The environment is rock and
+          # sky: where that strip is not plain, the capture missed the app. A
+          # flat frame (the XR emulator sometimes returns an all-black
+          # screenshot) is not the app either. Such captures are dropped and
+          # their screens re-run, twice at most.
           without_app = lambda do |files|
             files.select do |f|
-              centre = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -gravity center " \
-                          "-crop 50%x50%+0+0 +repage -colorspace Gray -format '%[fx:mean]' info:", log: false).to_f
+              margin = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -crop #{spec[:panel_margin]} " \
+                          "+repage -colorspace Gray -format '%[fx:standard_deviation]' info:", log: false).to_f
               spread = sh("magick #{f.shellescape} -colorspace Gray -format '%[fx:standard_deviation]' info:",
                           log: false).to_f
-              centre > 0.35 || spread < 0.02
+              UI.message("#{File.basename(f)}: panel margin #{margin.round(3)}, frame spread #{spread.round(3)}")
+              margin > XR_PANEL_MARGIN_MAX || spread < 0.02
             end
           end
           bad = without_app.call(shots)
