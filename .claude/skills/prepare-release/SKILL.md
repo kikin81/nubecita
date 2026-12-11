@@ -109,14 +109,14 @@ If the repo has a `translate-strings` skill and the English copy changed meaning
 
 ## Step 3 — store screenshots
 
-**Committing an image to `main` publishes it immediately.** `.github/workflows/screenshots-upload.yaml` fires on any push to `main` touching `fastlane/metadata/android/**/images/**` and uploads to the Play listing. That listing is **global** — the Play API keys store images by language and image type, with no track — so an image committed while the build is still on `internal` is visible to everyone on the store page.
+**Committing an image to `main` does not publish it.** `.github/workflows/screenshots-upload.yaml` runs on manual dispatch only, and `promote-to-production` dispatches it with the promote. The Play listing is **global** — the Play API keys store images by language and image type, with no track — so an upload is visible to everyone on the store page at once, and a listing change sent while a Play review is pending restarts the review.
 
-That is why this step prepares but does not commit:
+So this step prepares the images and leaves the upload to the promote:
 
 1. List every `feat:` merged since the last **production** promotion — not since the last release, because the listing is behind by however long promotion lags.
 2. Ask the user which of those change what a new user sees on the phone or Wear listing. Don't try to infer it; nothing in the repo links a feature to the listing, and guessing both misses things and cries wolf.
 3. For the ones they name, capture with the existing lanes — `screenshots` (phone, every marketing locale), `screenshots_big_screen` (the phone set's two-pane slot, on the 4:3 foldable), `screenshots_tablet` and `wear_screenshots`. The capture lanes compose the listing images themselves; `compose_marketing_screenshots` redoes the phone set from the raw captures after a caption change.
-4. Leave the images **uncommitted**, or on a branch that is not merged. Hand them to `promote-to-production`, where they go live with the feature.
+4. Commit the images through a normal PR (`chore:`), and tell `promote-to-production` they are waiting: it dispatches the upload with the promote, so they go live with the feature.
 
 ## Step 4 — baseline profile and startup
 

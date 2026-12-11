@@ -1,15 +1,13 @@
 name: Upload Play screenshots
 
-# Pushes the committed framed marketing screenshots to the Play Console
-# listing. Runs ONLY when the committed images change on main (or via manual
-# dispatch) — deliberately decoupled from the per-feat/fix semantic-release
-# `internal` upload, so identical screenshots aren't re-uploaded dozens of
-# times a day (and a Console-side edit isn't clobbered on every release).
+# Pushes the committed marketing screenshots (phone, tablet, Wear) to the Play
+# Console listing. Manual dispatch only. The listing is global (Play keys store
+# images by language and image type, with no track) and a listing change
+# submitted while a Play review is pending restarts that review, so a merge to
+# main must never publish images by itself: dispatch this together with the
+# promote that ships what the images show
+# (.claude/skills/promote-to-production).
 on:
-  push:
-    branches: [main]
-    paths:
-      - "fastlane/metadata/android/**/images/**"
   workflow_dispatch:
 
 # Never run two listing-mutating uploads at once; don't cancel an in-flight

@@ -1,6 +1,7 @@
 package net.kikin.nubecita.wear.screenshots
 
 import android.content.ComponentName
+import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.core.app.ActivityScenario
@@ -47,19 +48,19 @@ class WearMarketingScreenshotJourney {
 
     @Test
     fun feedAndPost() {
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchApp().use {
             // The app opens on the landing screen; Home is the feed.
             val home = appString(R.string.wear_landing_home)
             assertTrue("landing screen never appeared", device.wait(Until.hasObject(By.desc(home)), TIMEOUT_MS))
             device.findObject(By.desc(home)).click()
-            // The bench feed: fictional accounts, generated images, fixed clock.
-            assertTrue("bench feed never appeared", device.wait(Until.hasObject(By.text("Ana Ruiz")), TIMEOUT_MS))
+            // The marketing feed: the listing's fictional accounts and photos, fixed clock.
+            assertTrue("bench feed never appeared", device.wait(Until.hasObject(By.text(FIRST_AUTHOR)), TIMEOUT_MS))
             // Scroll past the header so the first post sits whole in the middle.
             scrollBy(from = 6, to = 4)
             Screengrab.screenshot("01_feed")
 
-            device.findObject(By.text("Ana Ruiz")).click()
-            assertTrue("post screen never opened", device.wait(Until.hasObject(By.textContains("Worth the cold hands")), TIMEOUT_MS))
+            device.findObject(By.text(FIRST_AUTHOR)).click()
+            assertTrue("post screen never opened", device.wait(Until.hasObject(By.textContains(FIRST_POST_WORDS)), TIMEOUT_MS))
             // Bring the whole image into the middle of the screen.
             scrollBy(from = 7, to = 2)
             Screengrab.screenshot("02_post")
@@ -68,16 +69,16 @@ class WearMarketingScreenshotJourney {
 
     @Test
     fun messagesConversationAndReply() {
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchApp().use {
             // "Messages", or "Messages · N" while something is unread.
             val messages = appString(R.string.wear_dms_open)
             assertTrue("messages button never appeared", device.wait(Until.hasObject(By.descStartsWith(messages)), TIMEOUT_MS))
             device.findObject(By.descStartsWith(messages)).click()
-            assertTrue("conversation list never opened", device.wait(Until.hasObject(By.text("Weekend Trip")), TIMEOUT_MS))
+            assertTrue("conversation list never opened", device.wait(Until.hasObject(By.text(GROUP_CHAT)), TIMEOUT_MS))
             device.waitForIdle()
             Screengrab.screenshot("03_messages")
 
-            device.findObject(By.text("Ana Ruiz")).click()
+            device.findObject(By.text(FIRST_AUTHOR)).click()
             assertTrue("conversation never opened", device.wait(Until.hasObject(By.text("Reply")), TIMEOUT_MS))
             device.waitForIdle()
             Screengrab.screenshot("04_conversation")
@@ -155,6 +156,12 @@ class WearMarketingScreenshotJourney {
         return false
     }
 
+    /** Opens the app in the bench's `marketing` scenario: the Play listing's people and photos. */
+    private fun launchApp(): ActivityScenario<MainActivity> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        return ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(SCENARIO_EXTRA, MARKETING_SCENARIO))
+    }
+
     /** Sends a Wear debug-surface operation as the shell user and returns `am`'s output. */
     private fun debugSurface(operation: String): String = device.executeShellCommand("am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation $operation")
 
@@ -178,6 +185,15 @@ class WearMarketingScreenshotJourney {
         private const val SETTLE_MS = 1_000L
         private const val SYSUI = "com.google.android.clockwork.sysui"
         private const val TAG = "WearScreenshotJourney"
+
+        // The bench build's launch extra and its scenario with the listing's
+        // content (BenchScenario, in the bench source set), and what that
+        // scenario puts on screen.
+        private const val SCENARIO_EXTRA = "scenario"
+        private const val MARKETING_SCENARIO = "marketing"
+        private const val FIRST_AUTHOR = "Jess Moreno"
+        private const val FIRST_POST_WORDS = "Three days on the ridge"
+        private const val GROUP_CHAT = "Weekend Hikers"
 
         /** The bench repository's unread DM count, which the tile shows. */
         private const val BENCH_UNREAD = 2

@@ -2,6 +2,7 @@ package net.kikin.nubecita.core.posts.internal
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.posts.BenchPostSource
 import net.kikin.nubecita.core.posts.PostNotFoundException
@@ -45,8 +46,11 @@ internal class BenchFakePostRepository
                 // image replies, quoted-image post), then any post another
                 // module's fixture rendered (e.g. the feed timeline); fall back
                 // to the video post so the fullscreen player still has a fixture.
+                // The marketing set replaces the few it shares a uri with.
+                val marketing = if (BenchFixtureSet.current == BenchFixtureSet.Marketing) benchMarketingPostsByUri[uri] else null
                 val post =
-                    benchPostsByUri[uri]
+                    marketing
+                        ?: benchPostsByUri[uri]
                         ?: sources.firstNotNullOfOrNull { it.findPost(uri) }
                         ?: if (uri.contains("canyon") || uri.contains("video")) benchVideoPost else benchGalleryPost
                 Result.success(post)

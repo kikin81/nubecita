@@ -45,10 +45,10 @@ module NubecitaScreenshotsPreview
     min: 4, max: 8, side: [1080, 7680], ratios: [[16, 9], [9, 16]],
   }.freeze
 
-  # The committed tablet set predates the Large screens guidance and is live
-  # on Play: its count and sizes are checked, the 16:9 / 9:16 ratio is shown
-  # as guidance only (Play's limit for standard tablet screenshots is the
-  # 2.3:1 one).
+  # The tablet set (2560 x 1440, no caption) follows the Large screens
+  # guidance. Play's hard limits for standard tablet screenshots are the count,
+  # the sides and 2.3:1, so those are checked and the 16:9 / 9:16 ratio is
+  # shown as guidance.
   TABLET = {
     text: "Tablet: at least 4 (at most 8), each side 1,080–7,680 px; \"for standard phone and tablet " \
           "screenshots, the maximum dimension can't be more than 2.3 times as long as the minimum " \

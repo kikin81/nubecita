@@ -105,6 +105,7 @@ purpose rather than quietly showing the happy path. The list lives in
 | `post_fails` | A post, and every retry, ends as "Not posted". |
 | `dm_fails` | A reply or reaction, and every retry, ends as "Not sent" after 2 seconds. |
 | `slow_actions` | Likes, reposts, bookmarks, replies and reactions take 15 seconds. |
+| `marketing` | `default` with the Play listing's people, posts and photos (the phone's `marketing` scenario); what `wear_screenshots` captures. |
 
 In every scenario a new post shows "Posting…" for 10 seconds before it settles.
 
