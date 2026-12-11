@@ -16,8 +16,8 @@ require "cgi"
 require "erb"
 
 module NubecitaScreenshotsPreview
-  # In order of preference when a screen has the same image twice (frameit
-  # leaves *_framed.png next to the *_framed.jpg the lanes convert it to).
+  # In order of preference when a screen has the same image twice (a .jpg
+  # store image next to a .png of the same name).
   IMAGE_EXTENSIONS = %w[.jpg .jpeg .png].freeze
 
   # A raw capture screengrab pulled but no lane relocated yet

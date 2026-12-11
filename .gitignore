@@ -83,11 +83,11 @@ vendor/bundle/
 fastlane/report.xml
 fastlane/test_output/
 
-# Marketing screenshots: commit ONLY the final framed images, as JPG
+# Marketing screenshots: commit ONLY the final composed images, as JPG
 # (*_framed.jpg) — small enough for the repo and accepted by Play. Raw PNG
-# captures and frameit's intermediate *_framed.png are reproducible from
-# `bundle exec fastlane screenshots` / `screenshots_tablet`, so ignore every
-# PNG in the screenshot dirs plus the HTML overview.
+# captures are reproducible from `bundle exec fastlane screenshots` /
+# `screenshots_big_screen` / `screenshots_tablet`, so ignore every PNG in the
+# screenshot dirs plus the HTML overview.
 fastlane/metadata/android/*/images/*Screenshots/*.png
 # Except Wear: Play rejects framed Wear screenshots (WO-G5), so the raw 1:1
 # captures from `fastlane wear_screenshots` ARE the listing images.

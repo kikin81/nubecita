@@ -115,7 +115,7 @@ That is why this step prepares but does not commit:
 
 1. List every `feat:` merged since the last **production** promotion — not since the last release, because the listing is behind by however long promotion lags.
 2. Ask the user which of those change what a new user sees on the phone or Wear listing. Don't try to infer it; nothing in the repo links a feature to the listing, and guessing both misses things and cries wolf.
-3. For the ones they name, capture with the existing lanes — `screenshots`, `screenshots_tablet`, `wear_screenshots`, then `frame_marketing_screenshots` and `localize_marketing_screenshots`.
+3. For the ones they name, capture with the existing lanes — `screenshots` (phone, every marketing locale), `screenshots_big_screen` (the phone set's two-pane slot, on the 4:3 foldable), `screenshots_tablet` and `wear_screenshots`. The capture lanes compose the listing images themselves; `compose_marketing_screenshots` redoes the phone set from the raw captures after a caption change.
 4. Leave the images **uncommitted**, or on a branch that is not merged. Hand them to `promote-to-production`, where they go live with the feature.
 
 ## Step 4 — baseline profile and startup

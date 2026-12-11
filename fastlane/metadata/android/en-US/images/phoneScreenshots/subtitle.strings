@@ -1,0 +1,10 @@
+/* The second, smaller caption line under each headline of title.strings,
+   keyed the same way. One short phrase: a longer one is drawn smaller. */
+"01_feed" = "Fast, native, 120 Hz smooth";
+"02_translate" = "On-device translation, in the post";
+"03_video" = "Swipe through a vertical feed";
+"04_thread" = "Replies and galleries in one view";
+"05_big_screen" = "Two panes on foldables and tablets";
+"06_chat" = "Direct messages with reactions";
+"07_explore" = "Trending topics and custom feeds";
+"08_profile" = "An expressive profile, light or dark";
