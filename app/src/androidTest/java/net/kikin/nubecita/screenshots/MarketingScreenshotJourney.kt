@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.annotation.StringRes
@@ -162,7 +163,7 @@ class MarketingScreenshotJourney {
     @Test
     fun a01Feed() =
         capture("01_feed", dark = false) {
-            awaitTag(FEED_LIST)
+            awaitFollowingFeed()
         }
 
     /**
@@ -174,7 +175,7 @@ class MarketingScreenshotJourney {
     @Test
     fun a02Translate() =
         capture("02_translate", dark = true) {
-            awaitTag(FEED_LIST)
+            awaitFollowingFeed()
             val chip = scrollFeedTo(TRANSLATE_CHIP)
             dragToHeight(chip, fractionOfDisplay = TRANSLATED_POST_HEIGHT)
             var taps = 0
@@ -194,7 +195,9 @@ class MarketingScreenshotJourney {
                 device.waitForIdle()
                 taps++
             }
-            if (taps == 0) throw AssertionError("No translate chip was tapped")
+            // Both posts or no capture: one translated post, or a different
+            // stretch of the feed, is not this screen.
+            if (taps < TRANSLATED_POSTS) throw AssertionError("Translated $taps post(s) on screen, expected $TRANSLATED_POSTS")
         }
 
     /**
@@ -313,7 +316,7 @@ class MarketingScreenshotJourney {
         val scenario = ActivityScenario.launch<MainActivity>(marketingLaunch())
         try {
             enterFullSpaceIfAsked(scenario)
-            awaitTag(FEED_LIST)
+            awaitFollowingFeed()
             // Let MainShell's DeepLinkRouter collector subscribe before delivering
             // — otherwise a fast emission can land before the collector is ready
             // and the route is dropped (the post-detail then never appears).
@@ -591,6 +594,35 @@ class MarketingScreenshotJourney {
             )
     }
 
+    /**
+     * Wait for the feed, and for it to be the Following timeline. The feed
+     * pager has been seen to move to Discover on its own a moment after a
+     * launch (about every other launch, no touch involved), and every feed
+     * capture here is written against Following: without this the journey
+     * passed with the wrong feed in the frame.
+     */
+    private fun awaitFollowingFeed() {
+        awaitTag(FEED_LIST)
+        // The move comes within a few frames of the first one: look after it.
+        device.waitForIdle()
+        Thread.sleep(SETTLE_MS)
+        val label = By.pkg(BuildConfig.APPLICATION_ID).text(FOLLOWING_FEED_NAME)
+        // The chip is the label's parent, and the selected state is the chip's.
+        val selectedChip = By.pkg(BuildConfig.APPLICATION_ID).selected(true).hasChild(By.text(FOLLOWING_FEED_NAME))
+        val chipLabel =
+            device.wait(Until.findObject(label), WAIT_MS)
+                ?: throw AssertionError("The '$FOLLOWING_FEED_NAME' feed chip is not on screen")
+        if (!device.hasObject(selectedChip)) {
+            Log.w(TAG, "The feed opened on another feed; going back to $FOLLOWING_FEED_NAME")
+            chipLabel.click()
+            if (!device.wait(Until.hasObject(selectedChip), WAIT_MS)) {
+                throw AssertionError("The '$FOLLOWING_FEED_NAME' feed did not open")
+            }
+            device.waitForIdle()
+        }
+        awaitTag(FEED_LIST)
+    }
+
     /** Tap the first node matching [selector], failing with [describe] if absent. */
     private fun tap(
         selector: BySelector,
@@ -621,6 +653,7 @@ class MarketingScreenshotJourney {
         // Tags contracted with the feature modules (mirrors the macrobench
         // FEED_LIST_RES_ID convention); single-arg By.res matches the
         // unqualified resource-id Compose emits under testTagsAsResourceId.
+        const val TAG = "MarketingJourney"
         const val FEED_LIST = "feed_list"
         const val TRANSLATE_CHIP = "post_card_translate_chip"
         const val TRENDING_VIDEO_THUMB = "trending_video_thumb"
@@ -645,6 +678,7 @@ class MarketingScreenshotJourney {
         // A pinned feed's name comes from the fixtures, not from a string
         // resource, so it reads the same in every locale.
         const val DISCOVER_FEED_NAME = "Discover"
+        const val FOLLOWING_FEED_NAME = "Following"
 
         // The first trend Explore lists in the marketing scenario
         // (BenchFakeExploreRepository in :feature:search:impl's bench source
@@ -660,6 +694,9 @@ class MarketingScreenshotJourney {
         // that the post under it, with its photo, is in the capture too.
         const val TRANSLATED_POST_HEIGHT = 0.26f
         const val MAX_TRANSLATE_TAPS = 4
+
+        // The posts in other languages that the translate capture shows.
+        const val TRANSLATED_POSTS = 2
         const val DRAG_STEPS = 120
         const val DRAG_START_OFFSET_PX = 60
 
