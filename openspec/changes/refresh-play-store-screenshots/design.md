@@ -110,9 +110,11 @@ API, and they are large); the refreshed sets are pushed to a branch named in
   prints the measurement, and re-captures a screen that fails it. The limit
   was set from one run's numbers, so the XR set is still reviewed by eye
   before upload.
-- [On XR an injected tap on a translate chip also opens the post] → the
-  journey clicks the chip through an accessibility action there; whether a
-  real XR pointer does the same is open (`nubecita-j2uf`).
+- [On XR, lifting the finger of the drag that positions the translated posts
+  opens the post under it, four runs in five] → the journey waits for that
+  thread and closes it with Back before it taps the translate chips. Whether
+  a real XR pointer does the same is open (`nubecita-j2uf`). The first
+  diagnosis blamed the tap on the chip; a run with no tap disproved it.
 - [A bundled translation would be credited to Google] → the bench build
   replaces the label's string and names no provider. A resource cannot follow
   the scenario at run time, so this covers every bench scenario, the default

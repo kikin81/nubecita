@@ -35,7 +35,7 @@ Tracked in beads as epic `nubecita-621j`; each group is one PR of the stack.
 - [x] 6.2 Re-capture the three foldable sets and rebuild the eight-image store selection.
 - [x] 6.3 Resolve the marketing profile's pinned post to the marketing account's post; `BenchFakePostRepositoryTest` (bench unit test) covers both sets. Re-capture the desktop set and check `08_profile`.
 - [x] 6.4 Add the Wear `marketing` bench scenario and re-capture the six Wear images; verify on the Wear emulator that a `default` launch still shows the default feed.
-- [x] 6.5 Re-capture the XR set: click translate chips through accessibility there (`nubecita-j2uf`) and test the panel's left margin instead of a dark centre, so light screens are kept; verify the lane captures all seven screens.
+- [x] 6.5 Re-capture the XR set: close the thread that the positioning drag opens there (`nubecita-j2uf`), keep that drag on the list, and test the panel's left margin instead of a dark centre, so light screens are kept; verify the lane captures all seven screens.
 - [x] 6.6 Push the foldable, desktop and XR images to the unmerged branch `chore/nubecita-621j.6-store-set-images` and name it in `docs/adaptive-testing.md`.
 - [x] 6.7 Make `screenshots-upload.yaml` manual-dispatch only and add the upload step to the `promote-to-production` skill; verify the workflow has no `push` trigger.
 - [x] 6.8 Rewrite `docs/screenshots.md`; update `docs/adaptive-testing.md` and `docs/wear-testing.md`.
