@@ -6,6 +6,7 @@ import io.github.kikin81.atproto.oauth.OAuthRefreshFailedException
 import io.github.kikin81.atproto.oauth.OAuthSession
 import io.github.kikin81.atproto.oauth.OAuthSessionExpiredException
 import io.github.kikin81.atproto.oauth.OAuthSessionStore
+import io.github.kikin81.atproto.oauth.RefreshCooldown
 import io.github.kikin81.atproto.oauth.TokenEndpointRequest
 import io.github.kikin81.atproto.oauth.TokenEndpointResponse
 import io.github.kikin81.atproto.oauth.TokenEndpointTransport
@@ -101,7 +102,11 @@ class MediatedRefreshIntegrationTest {
                 direct = direct,
                 attestation = AttestationTokenProvider.None,
             )
-        return Fixture(DpopAuthProvider(session, signer, store, transport), store, direct) { calls }
+        // These tests script one refresh straight after another to see where each
+        // is sent. The SDK's wait after a failed refresh would hold the second
+        // one back, and it is not what they are about, so there is none.
+        val provider = DpopAuthProvider(session, signer, store, transport, refreshCooldown = RefreshCooldown.None)
+        return Fixture(provider, store, direct) { calls }
     }
 
     private suspend fun Fixture.refresh() = provider.onUnauthorized(mapOf("WWW-Authenticate" to """DPoP error="invalid_token""""))
