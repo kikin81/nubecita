@@ -36,8 +36,8 @@ module NubecitaScreenshotsPreview
               "(support.google.com/googleplay/android-developer/answer/9866151), read 2026-12-03"
 
   LANE_UPLOAD = "Committed in the repository and uploaded to Play by the <code>upload_screenshots</code> lane."
-  HAND_UPLOAD = "Play's API has no image type for this section: the images live on the unmerged " \
-                "images branch, never on <code>main</code>, and are uploaded by hand in Play Console " \
+  HAND_UPLOAD = "Play's API has no image type for this section: the store images are committed in the " \
+                "repository and uploaded by hand in Play Console " \
                 "(<code>docs/adaptive-testing.md</code>, \"Store screenshots\")."
 
   LARGE_SCREENS = {

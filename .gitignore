@@ -93,11 +93,17 @@ fastlane/metadata/android/*/images/*Screenshots/*.png
 # captures from `fastlane wear_screenshots` ARE the listing images.
 !fastlane/metadata/android/*/images/wearScreenshots/*.png
 fastlane/metadata/android/screenshots.html
-# Foldable, desktop and XR sets live on an unmerged images branch (added there with
-# `git add -f`); a push to `main` under images/ publishes the listing.
-fastlane/metadata/android/*/images/foldableScreenshots/
-fastlane/metadata/android/*/images/desktopScreenshots/
-fastlane/metadata/android/*/images/xrScreenshots/
+# Foldable, desktop and XR sets: commit ONLY the images uploaded by hand in
+# Play Console (Play's API has no image type for them): the JPGs in
+# foldableScreenshots/store/ and at the top of desktopScreenshots/ and
+# xrScreenshots/. Committing them publishes nothing: the listing upload runs
+# on manual dispatch only (.github/workflows/screenshots-upload.yaml) and
+# never stages these folders. The per-shape and per-language foldable sets and
+# the raw desktop and XR captures stay ignored.
+fastlane/metadata/android/*/images/foldableScreenshots/*
+!fastlane/metadata/android/*/images/foldableScreenshots/store/
+fastlane/metadata/android/*/images/desktopScreenshots/raw/
+fastlane/metadata/android/*/images/xrScreenshots/raw/
 
 # app-health skill: local health reports contain real user metrics — never commit (public repo)
 health-reports/

@@ -85,7 +85,7 @@ Per-track behavior handled by the lane (both apps): **rollout % and update prior
    git diff --stat "$last" origin/main -- 'fastlane/metadata/android/*/images'
    gh workflow run screenshots-upload.yaml --ref main    # only after a yes
    ```
-   The listing is global (no track) and changing it while a Play review is pending restarts that review, so never dispatch it on its own between promotes. The foldable, desktop and XR sets have no Play API image type: they are uploaded by hand in Play Console from the unmerged images branch (`docs/adaptive-testing.md`, "Store screenshots").
+   The listing is global (no track) and changing it while a Play review is pending restarts that review, so never dispatch it on its own between promotes. The foldable, desktop and XR sets have no Play API image type: they are uploaded by hand in Play Console from the images committed on `main` (`docs/adaptive-testing.md`, "Store screenshots").
 
 ## Notes & guardrails
 
