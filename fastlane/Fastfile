@@ -393,10 +393,10 @@ def nubecita_clear_stale_captures
 end
 
 # Move the captures screengrab just pulled out of
-# <locale>/images/phoneScreenshots — where screengrab puts every capture
-# whatever the device — into [dest], stripping the timestamp. The committed
-# phone *_framed.jpg and the caption strings there are untouched. Returns the
-# moved paths.
+# <locale>/images/phoneScreenshots — where the capture lanes have screengrab
+# put every capture, whatever the device (device_type: "phone") — into [dest],
+# stripping the timestamp. The committed phone *_framed.jpg and the caption
+# strings there are untouched. Returns the moved paths.
 def nubecita_relocate_timestamped_captures(dest, locale: MARKETING_SOURCE_LOCALE)
   FileUtils.mkdir_p(dest)
   nubecita_timestamped_captures(locale).map do |f|
@@ -873,6 +873,9 @@ platform :android do
         # screengrab's own clearing takes every PNG in every locale's
         # phoneScreenshots, the foldable's capture included.
         clear_previous_screenshots: false,
+        # Named, though it is the default: from fastlane 2.243.0 screengrab
+        # picks the bucket from the device's width when this is left out.
+        device_type: "phone",
         reinstall_app: true,
         # Don't abort the whole run (and skip the pull) if one journey method
         # fails — keep the screens that did capture.
@@ -955,8 +958,8 @@ platform :android do
     end
 
     MARKETING_LOCALES.each do |loc|
-      # screengrab routes every capture to phoneScreenshots regardless of
-      # device; relocate the freshly-captured (timestamped) tablet shots into
+      # The capture lane sends every capture to phoneScreenshots, whatever
+      # the device; relocate the freshly-captured (timestamped) tablet shots into
       # the tenInch bucket, stripping the timestamp.
       ten = File.join(nubecita_metadata_android_dir, loc, "images", "tenInchScreenshots")
       Dir.glob(File.join(ten, "[0-9]*.png")).each { |f| File.delete(f) }
@@ -1009,6 +1012,10 @@ platform :android do
         # Don't wipe the phone bucket — large-screen captures are relocated by
         # the caller.
         clear_previous_screenshots: false,
+        # Every capture goes to phoneScreenshots, where the callers look for
+        # it. Left out, screengrab (from fastlane 2.243.0) picks the bucket
+        # from the device's width: tenInchScreenshots on each of these devices.
+        device_type: "phone",
         reinstall_app: true,
         exit_on_test_failure: false,
         specific_device: serial,
