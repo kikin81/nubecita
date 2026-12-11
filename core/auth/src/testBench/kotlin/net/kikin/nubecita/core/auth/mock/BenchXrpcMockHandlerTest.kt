@@ -53,6 +53,11 @@ class BenchXrpcMockHandlerTest {
     @AfterEach
     fun restoreLog() = unmockkStatic(Log::class)
 
+    @AfterEach
+    fun restoreFixtureSet() {
+        BenchFixtureSet.current = BenchFixtureSet.Default
+    }
+
     private suspend fun get(pathAndQuery: String): HttpResponse = client.get("https://bench.nubecita.invalid/xrpc/$pathAndQuery")
 
     private suspend fun served(pathAndQuery: String): String {
@@ -62,6 +67,20 @@ class BenchXrpcMockHandlerTest {
         assertEquals("application/json", response.headers["Content-Type"])
         return opened.last()
     }
+
+    @Test
+    fun `the marketing scenario is served from its own fixtures, and switching back restores the default ones`() =
+        runTest {
+            BenchFixtureSet.current = BenchFixtureSet.Marketing
+            assertEquals("xrpc-marketing/app.bsky.feed.getTimeline.json", served("app.bsky.feed.getTimeline"))
+            assertEquals(
+                "xrpc-marketing/app.bsky.unspecced.getPostThreadV2/ridgewalk2357.json",
+                served("app.bsky.unspecced.getPostThreadV2?anchor=at://did:plc:mkjess/app.bsky.feed.post/ridgewalk2357"),
+            )
+
+            BenchFixtureSet.current = BenchFixtureSet.Default
+            assertEquals("xrpc/app.bsky.feed.getTimeline.json", served("app.bsky.feed.getTimeline"))
+        }
 
     @Test
     fun `a thread is served by its anchor's record key`() =

@@ -1,0 +1,295 @@
+{
+  "_comment": "Conversations for the bench build's marketing scenario (the Play Store captures). Loaded by BenchFakeChatRepository instead of chats.json when BenchFixtureSet.Marketing is active. Same people as scripts/benchmark/bench_marketing_content.py.",
+  "convos": [
+    {
+      "convoId": "mk_group_hikers",
+      "kind": "group",
+      "name": "Weekend Hikers",
+      "lastMessageSnippet": "Perfect. See you at the car park at five.",
+      "lastMessageFromViewer": false,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-12T09:12:00Z",
+      "members": [
+        {
+          "did": "did:plc:mkjess",
+          "handle": "jess.trails",
+          "displayName": "Jess Moreno",
+          "avatarUrl": "file:///android_asset/img/avatars/elena.jpg"
+        },
+        {
+          "did": "did:plc:mkmarcus",
+          "handle": "marcus.lee",
+          "displayName": "Marcus Lee",
+          "avatarUrl": "file:///android_asset/img/avatars/bob.jpg"
+        },
+        {
+          "did": "did:plc:mkdaniel",
+          "handle": "daniel.costa",
+          "displayName": "Daniel Costa",
+          "avatarUrl": "file:///android_asset/img/avatars/diego.jpg"
+        },
+        {
+          "did": "did:plc:benchnubecita0000000000000",
+          "handle": "maya.nubecita.app",
+          "displayName": "Maya Ortega",
+          "avatarUrl": "file:///android_asset/img/avatars/gabe.jpg"
+        }
+      ],
+      "messages": [
+        {
+          "id": "mk_group_7",
+          "senderDid": "did:plc:mkmarcus",
+          "text": "Perfect. See you at the car park at five.",
+          "sentAt": "2026-06-12T09:12:00Z",
+          "reactions": [
+            {
+              "emoji": "👍",
+              "count": 2
+            },
+            {
+              "emoji": "❤️",
+              "count": 1,
+              "reactedByViewer": true
+            }
+          ]
+        },
+        {
+          "id": "mk_group_6",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "Sending the route now 🗺️",
+          "sentAt": "2026-06-12T09:10:00Z"
+        },
+        {
+          "id": "mk_group_5",
+          "senderDid": "did:plc:mkjess",
+          "text": "Deal. Pancakes at the trailhead café after.",
+          "sentAt": "2026-06-12T09:09:00Z"
+        },
+        {
+          "id": "mk_group_4",
+          "senderDid": "did:plc:mkdaniel",
+          "text": "Sunrise means a 4:30 alarm. You all owe me breakfast.",
+          "sentAt": "2026-06-12T09:07:00Z",
+          "reactions": [
+            {
+              "emoji": "😂",
+              "count": 3,
+              "reactedByViewer": true
+            }
+          ]
+        },
+        {
+          "id": "mk_group_3",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "I'm in. I'll bring the good coffee.",
+          "sentAt": "2026-06-12T09:05:00Z",
+          "reactions": [
+            {
+              "emoji": "❤️",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "id": "mk_group_2",
+          "senderDid": "did:plc:mkmarcus",
+          "text": "Then it's settled. Ridge loop, sunrise start?",
+          "sentAt": "2026-06-12T09:04:00Z",
+          "reactions": [
+            {
+              "emoji": "👍",
+              "count": 2
+            }
+          ]
+        },
+        {
+          "id": "mk_group_1",
+          "senderDid": "did:plc:mkjess",
+          "text": "Forecast for Saturday just flipped to clear skies ☀️",
+          "sentAt": "2026-06-12T09:02:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_jess",
+      "otherUserDid": "did:plc:mkjess",
+      "otherUserHandle": "jess.trails",
+      "displayName": "Jess Moreno",
+      "avatarUrl": "file:///android_asset/img/avatars/elena.jpg",
+      "lastMessageSnippet": "Bring the big thermos this time.",
+      "lastMessageFromViewer": false,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-12T08:40:00Z",
+      "messages": [
+        {
+          "id": "mk_jess_3",
+          "senderDid": "did:plc:mkjess",
+          "text": "Bring the big thermos this time.",
+          "sentAt": "2026-06-12T08:40:00Z"
+        },
+        {
+          "id": "mk_jess_2",
+          "senderDid": "did:plc:mkjess",
+          "text": "Yes! Just checking the forecast now.",
+          "sentAt": "2026-06-12T08:38:00Z"
+        },
+        {
+          "id": "mk_jess_1",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "Are we still on for the ridge this weekend?",
+          "sentAt": "2026-06-12T08:36:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_roasters",
+      "otherUserDid": "did:plc:mkthirdwave",
+      "otherUserHandle": "thirdwave.coffee",
+      "displayName": "Third Wave Roasters",
+      "avatarUrl": "file:///android_asset/img/avatars/mk-coffee.jpg",
+      "lastMessageSnippet": "We do. Roasted this morning, two bags set aside for you ☕",
+      "lastMessageFromViewer": false,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-11T17:20:00Z",
+      "messages": [
+        {
+          "id": "mk_roasters_2",
+          "senderDid": "did:plc:mkthirdwave",
+          "text": "We do. Roasted this morning, two bags set aside for you ☕",
+          "sentAt": "2026-06-11T17:20:00Z"
+        },
+        {
+          "id": "mk_roasters_1",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "Do you still have the Yirgacheffe?",
+          "sentAt": "2026-06-11T17:18:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_amelie",
+      "otherUserDid": "did:plc:mkamelie",
+      "otherUserHandle": "amelie.laurent",
+      "displayName": "Amélie Laurent",
+      "avatarUrl": "file:///android_asset/img/avatars/alice.jpg",
+      "lastMessageSnippet": "I did. I may never leave.",
+      "lastMessageFromViewer": false,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-11T14:10:00Z",
+      "messages": [
+        {
+          "id": "mk_amelie_3",
+          "senderDid": "did:plc:mkamelie",
+          "text": "I did. I may never leave.",
+          "sentAt": "2026-06-11T14:10:00Z"
+        },
+        {
+          "id": "mk_amelie_2",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "Told you. Did you find the map room upstairs?",
+          "sentAt": "2026-06-11T14:08:00Z"
+        },
+        {
+          "id": "mk_amelie_1",
+          "senderDid": "did:plc:mkamelie",
+          "text": "That bookshop you told me about was perfect.",
+          "sentAt": "2026-06-11T14:06:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_marcus",
+      "otherUserDid": "did:plc:mkmarcus",
+      "otherUserHandle": "marcus.lee",
+      "displayName": "Marcus Lee",
+      "avatarUrl": "file:///android_asset/img/avatars/bob.jpg",
+      "lastMessageSnippet": "These are gorgeous. Frame three is the one.",
+      "lastMessageFromViewer": true,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-10T19:30:00Z",
+      "messages": [
+        {
+          "id": "mk_marcus_2",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "These are gorgeous. Frame three is the one.",
+          "sentAt": "2026-06-10T19:30:00Z"
+        },
+        {
+          "id": "mk_marcus_1",
+          "senderDid": "did:plc:mkmarcus",
+          "text": "Sent you the edits from the pass.",
+          "sentAt": "2026-06-10T19:28:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_amara",
+      "otherUserDid": "did:plc:mkamara",
+      "otherUserHandle": "amara.okafor",
+      "displayName": "Amara Okafor",
+      "avatarUrl": "file:///android_asset/img/avatars/hugo.jpg",
+      "lastMessageSnippet": "Twice. I moved my desk because of it.",
+      "lastMessageFromViewer": true,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-10T11:00:00Z",
+      "messages": [
+        {
+          "id": "mk_amara_2",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "Twice. I moved my desk because of it.",
+          "sentAt": "2026-06-10T11:00:00Z"
+        },
+        {
+          "id": "mk_amara_1",
+          "senderDid": "did:plc:mkamara",
+          "text": "Did you read the piece I sent about room acoustics?",
+          "sentAt": "2026-06-10T10:58:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_jonas",
+      "otherUserDid": "did:plc:mkjonas",
+      "otherUserHandle": "jonas.weber",
+      "displayName": "Jonas Weber",
+      "avatarUrl": "file:///android_asset/img/avatars/fede.jpg",
+      "lastMessageSnippet": "The tomatoes are yours if you bring the bread.",
+      "lastMessageFromViewer": false,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-09T18:15:00Z",
+      "messages": [
+        {
+          "id": "mk_jonas_1",
+          "senderDid": "did:plc:mkjonas",
+          "text": "The tomatoes are yours if you bring the bread.",
+          "sentAt": "2026-06-09T18:15:00Z"
+        }
+      ]
+    },
+    {
+      "convoId": "mk_convo_haruka",
+      "otherUserDid": "did:plc:mkharuka",
+      "otherUserHandle": "haruka.tokyo",
+      "displayName": "ハルカ",
+      "avatarUrl": "file:///android_asset/img/avatars/carmen.jpg",
+      "lastMessageSnippet": "Thank you! Come and see it in April 🌸",
+      "lastMessageFromViewer": false,
+      "lastMessageIsAttachment": false,
+      "sentAt": "2026-06-08T07:45:00Z",
+      "messages": [
+        {
+          "id": "mk_haruka_2",
+          "senderDid": "did:plc:mkharuka",
+          "text": "Thank you! Come and see it in April 🌸",
+          "sentAt": "2026-06-08T07:45:00Z"
+        },
+        {
+          "id": "mk_haruka_1",
+          "senderDid": "did:plc:benchnubecita0000000000000",
+          "text": "Your park photos made my whole morning.",
+          "sentAt": "2026-06-08T07:43:00Z"
+        }
+      ]
+    }
+  ]
+}

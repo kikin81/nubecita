@@ -90,14 +90,15 @@ repos:
       - id: bench-wire-fixtures
         name: bench wire fixtures are up to date
         # The bench build answers XRPC requests from generated fixtures
-        # (core/auth/src/bench/assets/xrpc/). They are derived from the bench
+        # (core/auth/src/bench/assets/xrpc/, and xrpc-marketing/ for the Play
+        # Store captures). They are derived from the bench
         # UI fixtures and from the generator itself, so a change to either has
         # to be followed by a regeneration or the bench app, its benchmarks and
         # its baseline profile keep running the old data. Pure Python, no
         # Gradle; regenerates into a temp dir and compares.
         entry: python3 scripts/benchmark/bench_fixtures_to_wire.py --check
         language: system
-        files: '^(scripts/benchmark/bench_fixtures_to_wire\.py|core/auth/src/bench/assets/xrpc/|core/feed-cache/src/bench/assets/(timeline|discover)\.json|feature/profile/impl/src/bench/assets/profile\.json)'
+        files: '^(scripts/benchmark/bench_(fixtures_to_wire|marketing_content)\.py|core/auth/src/bench/assets/xrpc(-marketing)?/|core/feed-cache/src/bench/assets/(timeline|discover)\.json|feature/profile/impl/src/bench/assets/profile\.json)'
         pass_filenames: false
 
       - id: brand-progress-indicator

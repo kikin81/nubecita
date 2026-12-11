@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.profile
 
+import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -53,7 +54,19 @@ class BenchAccountGraphTest {
     }
 
     @Test
+    fun `the marketing scenario signs in as its own person and switches every fixture with it`() {
+        BenchAccountGraph.setScenario(BenchAccountScenario.Marketing)
+        assertEquals(BenchFixtureSet.Marketing, BenchFixtureSet.current)
+        assertEquals("maya.nubecita.app", BenchAccountGraph.account.value.handle)
+
+        BenchAccountGraph.setScenario(BenchAccountScenario.Default)
+        assertEquals(BenchFixtureSet.Default, BenchFixtureSet.current)
+        assertEquals("bench.nubecita.app", BenchAccountGraph.account.value.handle)
+    }
+
+    @Test
     fun `scenario names resolve and unknown ones are ignored`() {
+        assertNotNull(BenchAccountScenario.of("marketing"))
         assertNotNull(BenchAccountScenario.of("new_account"))
         assertNull(BenchAccountScenario.of("signed_out"))
     }

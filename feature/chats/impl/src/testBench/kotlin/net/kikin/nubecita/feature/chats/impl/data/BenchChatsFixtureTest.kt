@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
+import kotlin.time.Instant
 
 /**
  * Pins the shape of the bench chats fixture.
@@ -20,17 +21,35 @@ import java.io.File
 class BenchChatsFixtureTest {
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun fixture(): BenchConvoListDto {
+    private fun fixture(name: String = "chats.json"): BenchConvoListDto {
         // Probe module-relative and repo-root-relative: the working directory
         // differs between a Gradle run and an IDE run. Same shape as
         // BenchTimelineFixtureTest.
         val file =
             listOf(
-                File("src/bench/assets/chats.json"),
-                File("feature/chats/impl/src/bench/assets/chats.json"),
+                File("src/bench/assets/$name"),
+                File("feature/chats/impl/src/bench/assets/$name"),
             ).firstOrNull { it.exists() }
-                ?: error("bench chats.json not found from ${File("").absolutePath}")
+                ?: error("bench $name not found from ${File("").absolutePath}")
         return json.decodeFromString(BenchConvoListDto.serializer(), file.readText())
+    }
+
+    @Test
+    fun `every timestamp in both fixtures is a valid instant`() {
+        // The mapper reads a timestamp it cannot parse as "now", so a typo
+        // shows no error: the message just moves to the end of its thread
+        // (the marketing fixture once carried "11:-2:00Z").
+        listOf("chats.json", "chats-marketing.json").forEach { name ->
+            fixture(name).convos.forEach { convo ->
+                val stamps = listOfNotNull(convo.sentAt) + convo.messages.map { it.sentAt }
+                stamps.forEach { stamp ->
+                    assertTrue(
+                        runCatching { Instant.parse(stamp) }.isSuccess,
+                        "$name, ${convo.convoId}: '$stamp' is not an instant",
+                    )
+                }
+            }
+        }
     }
 
     @Test
