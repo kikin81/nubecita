@@ -732,6 +732,36 @@ def visible_strings(payload):
             yield from visible_strings(item)
 
 
+# Where a set's canned translations go, inside its own directory. The name is
+# not an NSID, so no request can be routed to it.
+TRANSLATIONS_FILE = "_translations.json"
+# The languages the store listing is captured in.
+TRANSLATION_TARGETS = ("en", "es", "pt")
+
+
+def canned_translations(content, posts):
+    """The translation the bench build shows for each foreign-language post.
+
+    The captures must not depend on a downloaded language pack, so the bench
+    translator answers from this table instead of running a model. Every post
+    that declares a language other than English needs all of
+    TRANSLATION_TARGETS, and every entry has to belong to a post: a table that
+    drifts from the posts would leave a capture showing the offer instead of
+    the translation, which nothing else would notice.
+    """
+    foreign = {p["text"] for p in posts if p.get("langs") and "en" not in p["langs"]}
+    table = content.translations
+    problems = [f"no translations for {text!r}" for text in sorted(foreign - table.keys())]
+    problems += [f"translations for a text no post has: {text!r}" for text in sorted(table.keys() - foreign)]
+    for text, targets in table.items():
+        missing = [t for t in TRANSLATION_TARGETS if not targets.get(t)]
+        if missing:
+            problems.append(f"{text!r} lacks {', '.join(missing)}")
+    if problems:
+        sys.exit(f"{content.name}: " + "; ".join(problems))
+    return {text: {t: table[text][t] for t in TRANSLATION_TARGETS} for text in sorted(table)}
+
+
 def default_content():
     """The set benchmarks and journeys run against: the source fixtures plus the threads defined above."""
 
@@ -760,6 +790,8 @@ def default_content():
         fallback_person=person("benchfriend00000000000000", "friend.nubecita.app", "Bench Friend", "alice.jpg"),
         # Nothing is off limits here: this set is about the build on purpose.
         forbidden=None,
+        # This set translates on the device, as production does.
+        translations=None,
     )
 
 
@@ -777,7 +809,8 @@ def generate(out, content):
 
     def write(relative, payload):
         if content.forbidden:
-            for key, value in visible_strings(payload):
+            shown = [("translation", t) for per_text in payload.values() for t in per_text.values()] if relative == TRANSLATIONS_FILE else visible_strings(payload)
+            for key, value in shown:
                 if content.forbidden.search(value):
                     sys.exit(f"{content.name}: {relative} shows {key}={value!r}, which matches {content.forbidden.pattern!r}")
         path = out / relative
@@ -800,6 +833,9 @@ def generate(out, content):
         POSTS_BY_URI.setdefault(post["id"], post)
         HANDLE_TO_DID.setdefault(post["author"]["handle"].lower(), post["author"]["did"])
     HANDLE_TO_DID.setdefault(profile["header"]["handle"].lower(), profile["header"]["did"])
+
+    if content.translations is not None:
+        write(TRANSLATIONS_FILE, canned_translations(content, every_post))
 
     # -- feeds ---------------------------------------------------------------
     # startCursor is what production records as the partition's catch-up

@@ -10,6 +10,10 @@ Rules for this file:
 - Nothing dated or topical, no claims about ranking, awards or prices, and no
   real people or brands (Play's preview-asset rules).
 - Every author has an avatar. Photos come from `app/src/bench/assets/img/`.
+- A post in another language declares it (`langs=`) and has an entry in
+  `translations` below for every language the listing is captured in. The
+  bench build shows that text as the post's translation; nothing is
+  translated by a model, so the captures need no language pack and no network.
 - The video clips are Blender open movies (CC BY). A post that embeds one
   credits it in its own text, so the credit is in the capture.
 
@@ -342,5 +346,28 @@ def build(w):
         fallback_person=person("mksam", "sam.rivera", "Sam Rivera", "mk-poppies.jpg"),
         # Generation fails if any text a person can read matches this: the
         # captures must not mention the build they were taken on.
+        # What "Translate" shows for each foreign-language post, per reader language.
+        translations={
+            "今朝の代々木公園。朝の光がとてもきれいで、つい遠回りして帰りました。": {
+                "en": "Yoyogi Park this morning. The light was so beautiful that I took the long way home.",
+                "es": "El parque Yoyogi esta mañana. La luz estaba tan bonita que terminé volviendo a casa por el camino largo.",
+                "pt": "O Parque Yoyogi hoje de manhã. A luz estava tão bonita que acabei voltando para casa pelo caminho mais longo.",
+            },
+            "Dimanche pluvieux, une théière, et toute la bibliothèque pour moi.": {
+                "en": "A rainy Sunday, a pot of tea, and the whole library to myself.",
+                "es": "Domingo lluvioso, una tetera y toda la biblioteca para mí.",
+                "pt": "Domingo chuvoso, um bule de chá e a biblioteca inteira só para mim.",
+            },
+            "この季節の朝の公園は最高ですね。私も明日行ってみます。": {
+                "en": "The park in the morning is at its best this time of year. I am going tomorrow too.",
+                "es": "El parque por la mañana es lo mejor en esta época del año. Yo también voy a ir mañana.",
+                "pt": "O parque de manhã é o máximo nesta época do ano. Eu também vou lá amanhã.",
+            },
+            "Quelle lumière ! Ici il pleut depuis trois jours, je suis jalouse.": {
+                "en": "What light! It has been raining here for three days. I am jealous.",
+                "es": "¡Qué luz! Aquí lleva tres días lloviendo, qué envidia.",
+                "pt": "Que luz! Aqui chove há três dias, estou com inveja.",
+            },
+        },
         forbidden=re.compile(r"bench|fixture|deterministic|macrobench|example\.(com|test)", re.IGNORECASE),
     )
