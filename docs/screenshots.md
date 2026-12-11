@@ -23,10 +23,12 @@ a real account.
 | Wear | `wear_screenshots` | `Wear_OS_Large_Round` | 6 × 454 × 454 (1:1), the raw capture | en-US | `upload_screenshots` |
 | Foldable, desktop, XR | `screenshots_store_set` | see `docs/adaptive-testing.md`, "Store screenshots" | per set | en-US | by hand in Play Console |
 
-Committed: the composed `NN_name_framed.jpg` of the phone and tablet sets and
-the Wear PNGs. The raw phone and tablet captures (`NN_name.png`) are
-git-ignored, and so are the foldable, desktop and XR folders, which live on an
-unmerged images branch.
+Committed: the composed `NN_name_framed.jpg` of the phone and tablet sets, the
+Wear PNGs, and the foldable, desktop and XR images that are uploaded by hand
+(`foldableScreenshots/store/` and the JPGs at the top of `desktopScreenshots/`
+and `xrScreenshots/`). The raw phone and tablet captures (`NN_name.png`) are
+git-ignored, and so are the per-shape foldable sets and the raw desktop and XR
+captures.
 
 ## The storyboard
 

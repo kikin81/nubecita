@@ -627,15 +627,19 @@ set `LC_ALL=en_US.UTF-8` (fastlane warns about it, and reading a
 
 **Where the images live.** The lanes write to
 `fastlane/metadata/android/<locale>/images/foldableScreenshots/`,
-`desktopScreenshots/` and `xrScreenshots/`. `.gitignore` ignores these three
-folders outright, so they never land on a stack branch by accident; on the
-images branch, add them by path with `git add -f`, never `git add -A`. The
-images are kept on an unmerged branch,
-`chore/nubecita-621j.6-store-set-images` (it replaces
-`chore/nubecita-3aa1.4-foldable-store-images`, which holds the earlier
-storyboard), and uploaded by hand with the promote that ships what they show. They stay off
-`main`: nothing uploads them from there, and the repository keeps only what a
-lane publishes.
+`desktopScreenshots/` and `xrScreenshots/`. The 23 images that are uploaded
+are committed on `main`, en-US only: the eight in `foldableScreenshots/store/`,
+the eight JPGs at the top of `desktopScreenshots/` and the seven at the top of
+`xrScreenshots/`. Committing them publishes nothing: the listing upload runs
+on manual dispatch only and never stages these folders
+(`docs/screenshots.md`, "Upload"). After a recapture, commit the changed JPGs
+with the change that needed them.
+
+`.gitignore` ignores the rest: the per-shape foldable sets (`1x1-unfolded/`,
+`4x3-unfolded/`, `10x16-folded/`, raw and framed, in every language) and the
+`raw/` captures of the desktop and XR sets. The framed foldable images of the
+current storyboard are kept on an unmerged branch,
+`chore/nubecita-621j.6-store-set-images`; nothing is uploaded from it.
 
 **Upload.** In Play Console, open the app's store listing and upload, under
 each section the store listing's screenshot area names at upload time, the
