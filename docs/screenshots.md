@@ -213,6 +213,42 @@ To add a language: add its Play locale code to `MARKETING_LOCALIZED`, give it
 `title.strings` and `subtitle.strings`, add it to the translation table's
 languages in `bench_marketing_content.py`, and regenerate.
 
+## Feature graphic
+
+`fastlane/metadata/android/en-US/images/featureGraphic.png` (1024 × 500,
+24-bit PNG, no alpha) is the banner at the top of the listing. Its source is a
+web page, `fastlane/screenshot_assets/feature_graphic.html`, rendered by
+headless Chrome:
+
+```bash
+fastlane/screenshot_assets/render_feature_graphic.sh
+```
+
+Nothing on it is generated or drawn by hand. The words are type set in the
+app's fonts (`designsystem/src/main/res/font`), and the two screens are raw
+en-US captures: `phoneScreenshots/06_chat.png` (lane `screenshots`) and
+`foldableScreenshots/4x3-unfolded/05_big_screen.png` (lane
+`screenshots_store_set`). Both are git-ignored, so capture them first on a
+fresh clone. To change the wording, the layout or a screen, edit the page and
+run the script again.
+
+The script stops without writing the image when a font or a capture does not
+load, and checks the result: 1024 × 500, no alpha channel, and background to
+every edge (Play rounds the corners itself, so a frame drawn on the canvas
+shows as a second border). Look at the image before committing it all the
+same; the checks do not judge the layout.
+
+Play's guidance for this image
+([preview assets](https://support.google.com/googleplay/android-developer/answer/9866151),
+read on 2026-12-11): keep the logo, the name and the slogan away from the
+edges, which some surfaces cut off, and avoid device imagery. Hence the lockup
+set in from the left and the screens shown as cards without a bezel.
+
+There is one graphic, in English; Play shows it for every language that has
+none of its own. No lane uploads it (every `supply` call sets
+`skip_upload_images`): it is uploaded by hand in Play Console, with a promote,
+for the reason given under "Upload".
+
 ## Upload
 
 Merging images to `main` does not publish them.
