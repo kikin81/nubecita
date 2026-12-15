@@ -104,6 +104,23 @@ internal class CachedPostDaoTest : DatabaseTest() {
         }
 
     @Test
+    fun byUris_withMoreUrisThanOneStatementCanBind_returnsEveryStoredPost() =
+        runTest {
+            // SQLite refuses a statement with too many bound variables: 999 on
+            // Android 11 and older, 32,766 from Android 12. 40,000 is past both,
+            // so this fails on any device unless the lookup is split up.
+            val stored = (0 until 1_200).map { cached("at://post/$it") }
+            dao.upsert(stored)
+            // The stored posts are spread through the request, so every chunk
+            // has rows to return and a dropped chunk shows up as missing posts.
+            val requested = (0 until 40_000).map { if (it % 33 == 0) "at://post/${it / 33}" else "at://post/absent-$it" }
+
+            val got = dao.byUris(ACCOUNT, requested)
+
+            assertEquals(stored.map { it.uri }.sorted(), got.map { it.uri }.sorted())
+        }
+
+    @Test
     fun deleteUnreferenced_keepsReferencedPosts_andDropsOrphans() =
         runTest {
             feedDao.upsert(listOf(entry(position = 0, postUri = "at://post/kept")))
