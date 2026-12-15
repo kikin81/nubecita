@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.database.DatabaseTest
 import net.kikin.nubecita.core.database.model.CachedPostEntity
+import net.kikin.nubecita.core.database.model.FeedItemEntity
 import net.kikin.nubecita.core.database.model.FeedItemMemberEntity
+import net.kikin.nubecita.core.database.model.FeedPartitionRef
 import net.kikin.nubecita.core.database.model.FeedPostEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -312,6 +314,75 @@ internal class FeedPostDaoTest : DatabaseTest() {
             assertEquals(0, dao.head(ACCOUNT, TYPE, FEED_URI, 10).first().size)
             assertEquals(0, dao.head(ACCOUNT, "DISCOVER", "at://feed/x", 10).first().size)
             assertEquals(1, dao.head("did:other", TYPE, FEED_URI, 10).first().size)
+        }
+
+    @Test
+    fun partitionsOver_namesOnlyThePartitionsPastTheCap() =
+        runTest {
+            val generator = "at://feed/x"
+            upsertEntries(
+                // Four entries against a cap of three: over.
+                (0..3).map { post(position = it) } +
+                    // Exactly at the cap: not over, so the comparison is strict.
+                    (0..2).map { post(type = "CUSTOM", uri = generator, position = it, postUri = "at://g/$it") } +
+                    // Over, but another account's.
+                    (0..3).map { post(account = "did:other", position = it, postUri = "at://other-acct/$it") },
+            )
+
+            assertEquals(listOf(FeedPartitionRef(TYPE, FEED_URI)), dao.partitionsOver(ACCOUNT, cap = 3))
+        }
+
+    @Test
+    fun partitionsOver_countsRowsNotPositionValues() =
+        runTest {
+            // A prepend leaves the unused end of its window empty, so a
+            // partition's positions span far more values than it has rows.
+            upsertEntries(listOf(post(position = -400), post(position = 0), post(position = 900)))
+
+            assertEquals(emptyList<FeedPartitionRef>(), dao.partitionsOver(ACCOUNT, cap = 3))
+            assertEquals(listOf(FeedPartitionRef(TYPE, FEED_URI)), dao.partitionsOver(ACCOUNT, cap = 2))
+        }
+
+    @Test
+    fun partitionsOver_countsTheProjectionAsWell() =
+        runTest {
+            // Gap markers are projection rows with no entry behind them, so
+            // the projection can be over the cap while the entries are not.
+            upsertEntries(listOf(post(position = 0)))
+            db.feedItemDao().upsert(
+                (0..3).map { position ->
+                    FeedItemEntity(
+                        accountDid = ACCOUNT,
+                        feedType = "LIST",
+                        feedUri = "at://list/friends",
+                        position = position,
+                        rowType = FeedItemEntity.ROW_TYPE_SEAM,
+                        itemKey = "seam:$position",
+                    )
+                },
+            )
+
+            assertEquals(listOf(FeedPartitionRef("LIST", "at://list/friends")), dao.partitionsOver(ACCOUNT, cap = 3))
+        }
+
+    @Test
+    fun partitionsOver_namesAPartitionOnceWhenBothGrainsAreOver() =
+        runTest {
+            upsertEntries((0..3).map { post(position = it) })
+            db.feedItemDao().upsert(
+                (0..3).map { position ->
+                    FeedItemEntity(
+                        accountDid = ACCOUNT,
+                        feedType = TYPE,
+                        feedUri = FEED_URI,
+                        position = position,
+                        rowType = FeedItemEntity.ROW_TYPE_SEAM,
+                        itemKey = "seam:$position",
+                    )
+                },
+            )
+
+            assertEquals(listOf(FeedPartitionRef(TYPE, FEED_URI)), dao.partitionsOver(ACCOUNT, cap = 3))
         }
 
     @Test

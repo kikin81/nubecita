@@ -14,9 +14,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
@@ -39,6 +42,7 @@ import net.kikin.nubecita.core.database.dao.ThreadSnapshotDao
 import net.kikin.nubecita.core.database.model.CachedFeedEntry
 import net.kikin.nubecita.core.database.model.CachedPostEntity
 import net.kikin.nubecita.core.database.model.FeedItemEntity
+import net.kikin.nubecita.core.database.model.FeedPartitionRef
 import net.kikin.nubecita.core.database.model.FeedPartitionStateEntity
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
 import net.kikin.nubecita.core.moderation.ModerationPrefs
@@ -88,7 +92,10 @@ internal class FeedRepositoryTest {
             ) = MediatorResult.Success(endOfPaginationReached = true)
         }
 
-    private fun repository(seed: List<FeedItemUi>): DefaultFeedRepository {
+    private fun repository(
+        seed: List<FeedItemUi>,
+        onSourceCreated: () -> Unit = {},
+    ): DefaultFeedRepository {
         val factory =
             object : FeedRemoteMediator.Factory {
                 override fun create(feedKey: FeedKey) = error("unused — repository wraps in a no-op for the test")
@@ -131,6 +138,7 @@ internal class FeedRepositoryTest {
             threadSnapshotDao = threadSnapshotDao,
             testMediator = noopMediator,
             testRows = seed,
+            onSourceCreated = onSourceCreated,
         )
     }
 
@@ -320,6 +328,193 @@ internal class FeedRepositoryTest {
 
             coVerify { feedPostDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 175) }
         }
+
+    // ---------- the trim on open ----------
+
+    @Test
+    fun `opening a feed trims its partition before the Pager exists`() =
+        runTest {
+            // The whole trigger is the open. No worker, widget or watch takes
+            // part, which is the point: the only other caller of the trim
+            // returns early for an account that has neither.
+            val order = mutableListOf<String>()
+            overCap(key)
+            capCutAt(key, position = 620)
+            coEvery { partitionStateDao.state(any(), any(), any()) } returns null
+            coEvery { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) } coAnswers { order += "trim" }
+            val repo = repository(listOf(item("a", text = "kept", position = 0)), onSourceCreated = { order += "pager" })
+
+            val items = repo.pagedFeed(key).asSnapshot()
+
+            // Before, not beside: a delete under a live source invalidates it,
+            // and the reload that follows is what a trim must never cause.
+            assertEquals(listOf("trim", "pager"), order)
+            assertEquals(listOf("kept"), items.map { it.asSingle().post.text })
+            coVerify { cachedPostDao.deleteUnreferenced("did:plc:me") }
+        }
+
+    @Test
+    fun `the reader's saved place survives the trim on open`() =
+        runTest {
+            overCap(key)
+            capCutAt(key, position = 620)
+            coEvery { partitionStateDao.state("did:plc:me", "FOLLOWING", "") } returns
+                FeedPartitionStateEntity(
+                    "did:plc:me",
+                    "FOLLOWING",
+                    "",
+                    anchorItemKey = "single:at://post/a",
+                    anchorPosition = 900,
+                    anchorOffset = 0,
+                )
+            coEvery { feedItemDao.positionOf("did:plc:me", "FOLLOWING", "", "single:at://post/a") } returns 900
+
+            repository(emptyList()).pagedFeed(key, initialPosition = 900).first()
+
+            // Extended past the anchor, not cut at the cap. The anchor is the
+            // row at the top of the screen the reader left, so the first load
+            // below it stays too: cutting at the anchor itself would leave one
+            // local row and fill the rest of the screen from the network.
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 900 + FIRST_LOAD) }
+            coVerify(exactly = 0) { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
+        }
+
+    @Test
+    fun `the position a Pager is about to open at is kept even with no stored anchor`() =
+        runTest {
+            // The caller resolved a place and is about to read from it. Trust
+            // that over a second lookup that could disagree — a scroll settling
+            // between the two would otherwise trim the row out from under the
+            // first page.
+            overCap(key)
+            capCutAt(key, position = 620)
+            coEvery { partitionStateDao.state(any(), any(), any()) } returns null
+
+            repository(emptyList()).pagedFeed(key, initialPosition = 700).first()
+
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 700 + FIRST_LOAD) }
+        }
+
+    @Test
+    fun `opening one feed trims the account's other partitions too`() =
+        runTest {
+            // A feed scrolled deep once and never opened again would otherwise
+            // keep whatever that one sitting left behind.
+            val generator = FeedKey("did:plc:me", FeedType.CUSTOM, "at://did:plc:gen/app.bsky.feed.generator/cats")
+            overCap(generator)
+            capCutAt(generator, position = 510)
+
+            repository(emptyList()).pagedFeed(key).first()
+
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "CUSTOM", generator.feedUri, 510) }
+            coVerify(exactly = 0) { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", any()) }
+        }
+
+    @Test
+    fun `a partition another Pager is reading is left alone until that Pager is gone`() =
+        runTest {
+            val list = FeedKey("did:plc:me", FeedType.LIST, "at://did:plc:me/app.bsky.graph.list/friends")
+            capCutAt(key, position = 620)
+            coEvery { partitionStateDao.state(any(), any(), any()) } returns null
+            val repo = repository(emptyList())
+
+            // Following is open and stays open — nothing over the cap yet.
+            val following = launch { repo.pagedFeed(key).collect { } }
+            runCurrent()
+
+            // It grows past the cap while it is being read, then a second
+            // screen opens a different feed.
+            overCap(key)
+            repo.pagedFeed(list).first()
+            coVerify(exactly = 0) { feedItemDao.deleteOlderThan(any(), any(), any(), any()) }
+
+            // Once nothing reads it, the next open of anything trims it.
+            following.cancelAndJoin()
+            repo.pagedFeed(list).first()
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
+        }
+
+    @Test
+    fun `a cache within its cap costs one read and no transaction`() =
+        runTest {
+            coEvery { feedPostDao.partitionsOver("did:plc:me", FeedRepository.DEFAULT_CAP) } returns emptyList()
+
+            repository(emptyList()).pagedFeed(key).first()
+
+            coVerify(exactly = 1) { feedPostDao.partitionsOver(any(), any()) }
+            coVerify(exactly = 0) { feedItemDao.positionAtOffsetFromTop(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { cachedPostDao.deleteUnreferenced(any()) }
+        }
+
+    @Test
+    fun `a trim that fails does not stop the feed opening`() =
+        runTest {
+            coEvery { feedPostDao.partitionsOver(any(), any()) } throws IllegalStateException("disk")
+            val repo = repository(listOf(item("a", text = "still here", position = 0)))
+
+            val items = repo.pagedFeed(key).asSnapshot()
+
+            assertEquals(listOf("still here"), items.map { it.asSingle().post.text })
+        }
+
+    @Test
+    fun `one partition failing to trim does not skip the next`() =
+        runTest {
+            val generator = FeedKey("did:plc:me", FeedType.CUSTOM, "at://did:plc:gen/app.bsky.feed.generator/cats")
+            overCap(key, generator)
+            capCutAt(generator, position = 510)
+            coEvery { partitionStateDao.state(any(), any(), any()) } returns null
+            coEvery { feedItemDao.positionAtOffsetFromTop("did:plc:me", "FOLLOWING", "", any()) } throws IllegalStateException("disk")
+
+            repository(emptyList()).pagedFeed(key).first()
+
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "CUSTOM", generator.feedUri, 510) }
+        }
+
+    @Test
+    fun `a partition of a kind this build does not know is skipped`() =
+        runTest {
+            // Rows written by a newer build and read after a downgrade. Not
+            // this build's to delete, and not worth failing an open over.
+            coEvery { feedPostDao.partitionsOver("did:plc:me", FeedRepository.DEFAULT_CAP) } returns
+                listOf(FeedPartitionRef("NOT_A_FEED_TYPE", "at://somewhere"))
+
+            repository(emptyList()).pagedFeed(key).first()
+
+            coVerify(exactly = 0) { feedItemDao.deleteOlderThan(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `a place within the cap does not deepen the trim`() =
+        runTest {
+            // The place only ever extends what is kept. A reader near the top
+            // gets the plain cap, margin or no margin.
+            overCap(key)
+            capCutAt(key, position = 620)
+            coEvery { partitionStateDao.state(any(), any(), any()) } returns null
+
+            repository(emptyList()).pagedFeed(key, initialPosition = 40).first()
+
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
+        }
+
+    /** Reports [partitions] as holding more than the cap. */
+    private fun overCap(vararg partitions: FeedKey) {
+        coEvery { feedPostDao.partitionsOver("did:plc:me", FeedRepository.DEFAULT_CAP) } returns
+            partitions.map { FeedPartitionRef(it.feedType.name, it.feedUri) }
+    }
+
+    /** Puts [feedKey]'s cap-th item at [position], with nothing else bounding the trim. */
+    private fun capCutAt(
+        feedKey: FeedKey,
+        position: Int,
+    ) {
+        val (did, type, uri) = Triple(feedKey.accountDid, feedKey.feedType.name, feedKey.feedUri)
+        coEvery { feedItemDao.positionAtOffsetFromTop(did, type, uri, FeedRepository.DEFAULT_CAP - 1) } returns position
+        coEvery { feedItemDao.positionAtOffsetFromTop(did, type, uri, FeedRepository.HARD_CEILING - 1) } returns null
+        coEvery { feedPostDao.positionAtOffsetFromTop(any(), any(), any(), any()) } returns null
+        coEvery { feedPostDao.oldestReferencedByProjection(any(), any(), any()) } returns null
+    }
 
     // ---------- the reader's place ----------
 
@@ -852,6 +1047,7 @@ private class TestFeedRepository(
     threadSnapshotDao: ThreadSnapshotDao,
     private val testMediator: RemoteMediator<Int, CachedFeedRow>,
     private val testRows: List<FeedItemUi>,
+    private val onSourceCreated: () -> Unit,
 ) : DefaultFeedRepository(
         feedPostDao,
         cachedPostDao,
@@ -873,7 +1069,10 @@ private class TestFeedRepository(
     override fun pagingSourceFor(
         feedKey: FeedKey,
         initialPosition: Int?,
-    ): PagingSource<Int, CachedFeedRow> = FakePagingSource(testRows)
+    ): PagingSource<Int, CachedFeedRow> {
+        onSourceCreated()
+        return FakePagingSource(testRows)
+    }
 }
 
 /** In-memory single-page [PagingSource] over the seeded rows. */
@@ -884,6 +1083,9 @@ private class FakePagingSource(
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CachedFeedRow> = LoadResult.Page(data = rows.map(CachedFeedRow::Item), prevKey = null, nextKey = null)
 }
+
+/** What Paging's first load reads downward from its key: three pages. */
+private const val FIRST_LOAD = FeedRepository.PAGE_SIZE * 3
 
 private val repoTestJson =
     Json {
