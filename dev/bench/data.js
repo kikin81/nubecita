@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797235153647,
+  "lastUpdate": 1797321290138,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -349,6 +349,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 707,
             "range": "+/- 1.3%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "81870cc74f9ebd7f3867bbdc4f0b04363e0d7e39",
+          "message": "ci(release): 1.396.6\n\n## [1.396.6](https://github.com/kikin81/nubecita/compare/v1.396.5...v1.396.6) (2026-12-12)\n\n### Miscellaneous\n\n* **screenshots:** crop the XR store set to 16:9 ([#1367](https://github.com/kikin81/nubecita/issues/1367)) ([02f286a](https://github.com/kikin81/nubecita/commit/02f286a1b9df8b5ed31251b50856dfa94568c37e))\n* **screenshots:** pin screengrab's device type to phone ([#1369](https://github.com/kikin81/nubecita/issues/1369)) ([90bf210](https://github.com/kikin81/nubecita/commit/90bf2105e36d4e9c2ba152634ebefbff8f888338))\n* **screenshots:** track the foldable, desktop and XR store images ([#1366](https://github.com/kikin81/nubecita/issues/1366)) ([4e52a61](https://github.com/kikin81/nubecita/commit/4e52a612178100144ba256687513bd0cef042e78)), closes [#1363](https://github.com/kikin81/nubecita/issues/1363)\n* **screenshots:** track the Play feature graphic and its source ([#1370](https://github.com/kikin81/nubecita/issues/1370)) ([1387322](https://github.com/kikin81/nubecita/commit/1387322e37773071e2ec541a3b354f1383987dd4))\n* **deps:** update dependency fastlane to v2.243.0 ([#1368](https://github.com/kikin81/nubecita/issues/1368)) ([c273e52](https://github.com/kikin81/nubecita/commit/c273e524f443844db96df08abbbba89c63401cdf))\n\n### Bug Fixes\n\n* **auth:** bump atproto SDK to 10.7.0 so a failed refresh is not retried per request ([#1371](https://github.com/kikin81/nubecita/issues/1371)) ([b7733ba](https://github.com/kikin81/nubecita/commit/b7733ba863626e2629cd962096d8224164700327)), closes [kikin81/atproto-kotlin#247](https://github.com/kikin81/atproto-kotlin/issues/247)",
+          "timestamp": "2026-12-12T00:38:45Z",
+          "url": "https://github.com/kikin81/nubecita/commit/81870cc74f9ebd7f3867bbdc4f0b04363e0d7e39"
+        },
+        "date": 1797321288669,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 49,
+            "range": "+/- 3.4%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 354,
+            "range": "+/- 2.3%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 44,
+            "range": "+/- 57.4%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1365.82,
+            "range": "+/- 4.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1251.833,
+            "range": "+/- 7.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1052.52,
+            "range": "+/- 21.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1142.363,
+            "range": "+/- 17.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 655,
+            "range": "+/- 2.9%",
             "unit": "frames"
           }
         ]
