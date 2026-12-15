@@ -6,6 +6,15 @@ import androidx.room.Upsert
 import net.kikin.nubecita.core.database.model.CachedPostEntity
 
 /**
+ * How many URIs [CachedPostDao.byUris] binds in one statement.
+ *
+ * Android 11 and older ship a SQLite that allows 999 bound variables per
+ * statement, and the lookup binds the account as well. 900 leaves room for
+ * that and for a further filter without revisiting this number.
+ */
+internal const val CACHED_POST_URIS_PER_STATEMENT = 900
+
+/**
  * DAO for the `cached_post` table — the one store for post content, keyed by
  * `(accountDid, uri)`.
  *
@@ -33,8 +42,37 @@ interface CachedPostDao {
         uri: String,
     ): CachedPostEntity?
 
-    @Query("SELECT * FROM cached_post WHERE account_did = :accountDid AND uri IN (:uris)")
+    /**
+     * The stored posts among [uris], in no particular order.
+     *
+     * [uris] can be any length. SQLite refuses a statement with too many bound
+     * variables (999 on Android 11 and older, 32,766 from Android 12), and a
+     * feed's whole partition is looked up through here, so a long list is
+     * split into statements of [CACHED_POST_URIS_PER_STATEMENT]. A list that
+     * fits in one statement, which is every page on the scroll path, is still
+     * one query.
+     *
+     * The statements are not wrapped in a transaction of their own: a caller
+     * that needs the rows to agree with other reads already runs inside one.
+     */
     suspend fun byUris(
+        accountDid: String,
+        uris: List<String>,
+    ): List<CachedPostEntity> {
+        if (uris.size <= CACHED_POST_URIS_PER_STATEMENT) return byUrisInOneStatement(accountDid, uris)
+        // Distinct first: a URI split across two statements would come back twice.
+        return uris
+            .distinct()
+            .chunked(CACHED_POST_URIS_PER_STATEMENT)
+            .flatMap { byUrisInOneStatement(accountDid, it) }
+    }
+
+    /**
+     * One `IN (…)` statement binding every URI. Call [byUris] instead: this
+     * throws `too many SQL variables` past SQLite's limit.
+     */
+    @Query("SELECT * FROM cached_post WHERE account_did = :accountDid AND uri IN (:uris)")
+    suspend fun byUrisInOneStatement(
         accountDid: String,
         uris: List<String>,
     ): List<CachedPostEntity>
