@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797321290138,
+  "lastUpdate": 1797321294405,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -775,6 +775,124 @@ window.BENCHMARK_DATA = {
             "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
             "value": 324.175,
             "range": "+/- 61.2%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "81870cc74f9ebd7f3867bbdc4f0b04363e0d7e39",
+          "message": "ci(release): 1.396.6\n\n## [1.396.6](https://github.com/kikin81/nubecita/compare/v1.396.5...v1.396.6) (2026-12-12)\n\n### Miscellaneous\n\n* **screenshots:** crop the XR store set to 16:9 ([#1367](https://github.com/kikin81/nubecita/issues/1367)) ([02f286a](https://github.com/kikin81/nubecita/commit/02f286a1b9df8b5ed31251b50856dfa94568c37e))\n* **screenshots:** pin screengrab's device type to phone ([#1369](https://github.com/kikin81/nubecita/issues/1369)) ([90bf210](https://github.com/kikin81/nubecita/commit/90bf2105e36d4e9c2ba152634ebefbff8f888338))\n* **screenshots:** track the foldable, desktop and XR store images ([#1366](https://github.com/kikin81/nubecita/issues/1366)) ([4e52a61](https://github.com/kikin81/nubecita/commit/4e52a612178100144ba256687513bd0cef042e78)), closes [#1363](https://github.com/kikin81/nubecita/issues/1363)\n* **screenshots:** track the Play feature graphic and its source ([#1370](https://github.com/kikin81/nubecita/issues/1370)) ([1387322](https://github.com/kikin81/nubecita/commit/1387322e37773071e2ec541a3b354f1383987dd4))\n* **deps:** update dependency fastlane to v2.243.0 ([#1368](https://github.com/kikin81/nubecita/issues/1368)) ([c273e52](https://github.com/kikin81/nubecita/commit/c273e524f443844db96df08abbbba89c63401cdf))\n\n### Bug Fixes\n\n* **auth:** bump atproto SDK to 10.7.0 so a failed refresh is not retried per request ([#1371](https://github.com/kikin81/nubecita/issues/1371)) ([b7733ba](https://github.com/kikin81/nubecita/commit/b7733ba863626e2629cd962096d8224164700327)), closes [kikin81/atproto-kotlin#247](https://github.com/kikin81/atproto-kotlin/issues/247)",
+          "timestamp": "2026-12-12T00:38:45Z",
+          "url": "https://github.com/kikin81/nubecita/commit/81870cc74f9ebd7f3867bbdc4f0b04363e0d7e39"
+        },
+        "date": 1797321293282,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitCount",
+            "value": 193,
+            "range": "+/- 0%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitSumMs",
+            "value": 12.036,
+            "range": "+/- 22.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationCount",
+            "value": 73,
+            "range": "+/- 5.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationSumMs",
+            "value": 196.023,
+            "range": "+/- 21.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitCount",
+            "value": 141,
+            "range": "+/- 0%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitSumMs",
+            "value": 16.61,
+            "range": "+/- 71.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationCount",
+            "value": 1,
+            "range": "+/- 55.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationSumMs",
+            "value": 2.466,
+            "range": "+/- 120.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitCount",
+            "value": 1,
+            "range": "+/- 81.4%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitSumMs",
+            "value": 0.039,
+            "range": "+/- 209.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationCount",
+            "value": 459,
+            "range": "+/- 29%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationSumMs",
+            "value": 1112.356,
+            "range": "+/- 32.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitCount",
+            "value": 0,
+            "range": "+/- 149.1%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitSumMs",
+            "value": 0,
+            "range": "+/- 187.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationCount",
+            "value": 58,
+            "range": "+/- 26.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
+            "value": 270.998,
+            "range": "+/- 42.9%",
             "unit": "ms"
           }
         ]
