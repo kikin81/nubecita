@@ -17,6 +17,17 @@ import org.junit.jupiter.api.Test
  */
 class CachedPostDaoByUrisTest {
     @Test
+    fun anEmptyList_runsNoQuery() =
+        runBlocking {
+            val dao = RecordingDao()
+
+            val got = dao.byUris(ACCOUNT, emptyList())
+
+            assertTrue(dao.statements.isEmpty())
+            assertTrue(got.isEmpty())
+        }
+
+    @Test
     fun aListThatFitsInOneStatement_isOneQuery() =
         runBlocking {
             val dao = RecordingDao()

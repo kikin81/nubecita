@@ -50,7 +50,7 @@ interface CachedPostDao {
      * feed's whole partition is looked up through here, so a long list is
      * split into statements of [CACHED_POST_URIS_PER_STATEMENT]. A list that
      * fits in one statement, which is every page on the scroll path, is still
-     * one query.
+     * one query, and an empty list is none.
      *
      * The statements are not wrapped in a transaction of their own: a caller
      * that needs the rows to agree with other reads already runs inside one.
@@ -59,6 +59,8 @@ interface CachedPostDao {
         accountDid: String,
         uris: List<String>,
     ): List<CachedPostEntity> {
+        // Nothing to look up: a page of only a seam row, or a thread with no bodies.
+        if (uris.isEmpty()) return emptyList()
         if (uris.size <= CACHED_POST_URIS_PER_STATEMENT) return byUrisInOneStatement(accountDid, uris)
         // Distinct first: a URI split across two statements would come back twice.
         return uris
