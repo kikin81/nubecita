@@ -14,6 +14,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -431,6 +432,27 @@ internal class FeedRepositoryTest {
             // Once nothing reads it, the next open of anything trims it.
             following.cancelAndJoin()
             repo.pagedFeed(list).first()
+            coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
+        }
+
+    @Test
+    fun `an open cancelled during its trim does not count as a reader`() =
+        runTest {
+            // The one place a cancelled open can stop short of its Pager. If
+            // it had registered by then, nothing would ever unregister it and
+            // the partition would look read for the life of the process.
+            val list = FeedKey("did:plc:me", FeedType.LIST, "at://did:plc:me/app.bsky.graph.list/friends")
+            coEvery { feedPostDao.partitionsOver(any(), any()) } coAnswers { awaitCancellation() }
+            val repo = repository(emptyList())
+            val abandoned = launch { repo.pagedFeed(key).collect { } }
+            runCurrent()
+            abandoned.cancelAndJoin()
+
+            overCap(key)
+            capCutAt(key, position = 620)
+            coEvery { partitionStateDao.state(any(), any(), any()) } returns null
+            repo.pagedFeed(list).first()
+
             coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
         }
 

@@ -308,6 +308,15 @@ internal open class DefaultFeedRepository
                     trimUnreadPartitions(opening = feedKey, initialPosition = initialPosition)
                     synchronized(readers) { readers[feedKey] = (readers[feedKey] ?: 0) + 1 }
                 }
+                // Nothing may suspend, or throw, between the registration
+                // above and this `try`. Cancellation is only ever delivered at
+                // a suspension point, and there is none: registering is the
+                // last thing the lock's block does, and releasing the lock
+                // does not suspend. A cancellation that lands earlier, while
+                // waiting for the lock or inside the trim, leaves before the
+                // count is touched. Put a suspending call in that gap and the
+                // count can be left one too high, and that partition is then
+                // never trimmed again in this process.
                 try {
                     emitAll(
                         Pager(
