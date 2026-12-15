@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import net.kikin.nubecita.core.database.model.CachedFeedEntry
+import net.kikin.nubecita.core.database.model.FeedPartitionRef
 import net.kikin.nubecita.core.database.model.FeedPostEntity
 
 /**
@@ -224,6 +225,32 @@ interface FeedPostDao {
         accountDid: String,
         uri: String,
     )
+
+    /**
+     * The account's partitions that hold more than [cap] rows, counted as
+     * entries or as projected items.
+     *
+     * What the trim on feed open asks before doing anything else, so a cache
+     * within its cap costs this one read and no transaction. Both grains,
+     * because the trim bounds both: entries normally outnumber the items they
+     * fold into, but a partition's gap markers are item rows with no entry
+     * behind them, so neither count implies the other.
+     *
+     * Each half walks the table's primary key, which leads with the account
+     * and the partition, so the grouping reads an index range in order rather
+     * than sorting.
+     */
+    @Query(
+        "SELECT feed_type, feed_uri FROM feed_post WHERE account_did = :accountDid " +
+            "GROUP BY feed_type, feed_uri HAVING COUNT(*) > :cap " +
+            "UNION " +
+            "SELECT feed_type, feed_uri FROM feed_item WHERE account_did = :accountDid " +
+            "GROUP BY feed_type, feed_uri HAVING COUNT(*) > :cap",
+    )
+    suspend fun partitionsOver(
+        accountDid: String,
+        cap: Int,
+    ): List<FeedPartitionRef>
 
     @Query("DELETE FROM feed_post WHERE account_did = :accountDid")
     suspend fun clearAccount(accountDid: String)

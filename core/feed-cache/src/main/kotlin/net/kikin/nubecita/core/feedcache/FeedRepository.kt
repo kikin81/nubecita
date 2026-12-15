@@ -8,11 +8,16 @@ import androidx.paging.PagingSource
 import androidx.paging.RemoteMediator
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.database.NubecitaDatabase
@@ -27,6 +32,7 @@ import net.kikin.nubecita.core.feedmapping.toPostUiCore
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.PostUi
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -50,6 +56,12 @@ interface FeedRepository {
      * one: passing it as the `Pager`'s initial key means the first frame is
      * already where the reader left off, rather than being scrolled there once
      * it has drawn somewhere else.
+     *
+     * Collecting this is also what bounds the cache. Before the `Pager` is
+     * built, every partition of the account that holds more than
+     * [DEFAULT_CAP] rows and that no `Pager` is reading is trimmed with
+     * [trimToCap], keeping each one's saved place. It is local — no request is
+     * made — and it is skipped, not retried, if it fails.
      */
     fun pagedFeed(
         feedKey: FeedKey,
@@ -174,8 +186,10 @@ interface FeedRepository {
      * Evict [feedKey]'s partition down to the newest [cap] rows, across every
      * grain the cache stores.
      *
-     * NOT called from the mediator's `load()` (D-A5) — invoked off the scroll
-     * path by the refresh worker. Leaves the partition's cursor row intact.
+     * NOT called from the mediator's `load()` (D-A5). It runs off the scroll
+     * path: when a feed is opened, before its `Pager` exists (see [pagedFeed]),
+     * and from the refresh worker after a background write. Leaves the
+     * partition's cursor row intact.
      *
      * [anchorItemPosition] is the reader's saved place, as a projection
      * position. Everything from it upward survives even when that is more than
@@ -189,9 +203,8 @@ interface FeedRepository {
      * [ceiling] bounds that exception, so a partition cannot grow without limit
      * just because an anchor sits deep in it.
      *
-     * Resolving the stored anchor (a URI plus an offset, D6) to a position
-     * belongs to the anchor work; until then callers pass `null` and get the
-     * plain row-count trim.
+     * The caller resolves the stored anchor to a position ([anchor]) and
+     * passes it; `null` gets the plain row-count trim.
      */
     suspend fun trimToCap(
         feedKey: FeedKey,
@@ -267,16 +280,132 @@ internal open class DefaultFeedRepository
          */
         protected open fun mediatorFor(feedKey: FeedKey): RemoteMediator<Int, CachedFeedRow> = mediatorFactory.create(feedKey)
 
+        /**
+         * Serializes feed opens: one open's trim, and its registration in
+         * [readers], finish before the next open looks at either.
+         *
+         * Without it two feeds opening together could each see the other's
+         * partition as unread and trim it while the other's `Pager` was being
+         * built.
+         */
+        private val openMutex = Mutex()
+
+        /**
+         * How many `Pager`s are reading each partition.
+         *
+         * Guarded by its own monitor rather than [openMutex], because the
+         * decrement runs in a `finally` under cancellation, where suspending
+         * to take a mutex would throw instead of releasing.
+         */
+        private val readers = HashMap<FeedKey, Int>()
+
         override fun pagedFeed(
             feedKey: FeedKey,
             initialPosition: Int?,
         ): Flow<PagingData<CachedFeedRow>> =
-            Pager(
-                config = PagingConfig(pageSize = FeedRepository.PAGE_SIZE),
-                initialKey = initialPosition,
-                remoteMediator = mediatorFor(feedKey),
-                pagingSourceFactory = { pagingSourceFor(feedKey, initialPosition) },
-            ).flow
+            flow {
+                openMutex.withLock {
+                    trimUnreadPartitions(opening = feedKey, initialPosition = initialPosition)
+                    synchronized(readers) { readers[feedKey] = (readers[feedKey] ?: 0) + 1 }
+                }
+                // Nothing may suspend, or throw, between the registration
+                // above and this `try`. Cancellation is only ever delivered at
+                // a suspension point, and there is none: registering is the
+                // last thing the lock's block does, and releasing the lock
+                // does not suspend. A cancellation that lands earlier, while
+                // waiting for the lock or inside the trim, leaves before the
+                // count is touched. Put a suspending call in that gap and the
+                // count can be left one too high, and that partition is then
+                // never trimmed again in this process.
+                try {
+                    emitAll(
+                        Pager(
+                            config = PagingConfig(pageSize = FeedRepository.PAGE_SIZE),
+                            initialKey = initialPosition,
+                            remoteMediator = mediatorFor(feedKey),
+                            pagingSourceFactory = { pagingSourceFor(feedKey, initialPosition) },
+                        ).flow,
+                    )
+                } finally {
+                    synchronized(readers) {
+                        val remaining = (readers[feedKey] ?: 1) - 1
+                        if (remaining > 0) readers[feedKey] = remaining else readers.remove(feedKey)
+                    }
+                }
+            }
+
+        /**
+         * Trims every partition of the account that is over the cap and that
+         * no `Pager` is reading — the one about to be opened included.
+         *
+         * **Why here.** The only other caller of [trimToCap] is the background
+         * refresh worker, which returns before it for an account with no
+         * widget and no watch (nubecita-kvh0). Following and list feeds are
+         * additive — a catch-up prepends, scrolling appends, and only
+         * pull-to-refresh clears — so for that account nothing ever deleted a
+         * row, and a partition grew for as long as it stayed signed in
+         * (nubecita-7sf2).
+         *
+         * An open is the one moment that is safe on every count. No `Pager`
+         * exists for the partition yet, so there is no live `PagingSource` to
+         * invalidate and no scroll to disturb (D-A5). The app is in front of
+         * the reader, so it adds no background work. And it reads and deletes
+         * local rows only.
+         *
+         * Trimming when the app goes to the background, or from the worker,
+         * was the alternative, and it is not local in effect even though the
+         * delete is. A `Pager` kept alive by a cached process is invalidated
+         * by the delete and builds a new generation, and Paging asks the
+         * mediator to prepend or append after any first load that reaches an
+         * end of the partition not already reported exhausted. That is a
+         * request made in the background, which is what can rotate the OAuth
+         * refresh token with nobody there to receive the answer.
+         *
+         * **Every partition, not just this one**, because a feed scrolled deep
+         * in one sitting and never opened again would otherwise keep that
+         * sitting's rows until sign-out. Partitions another `Pager` is reading
+         * are skipped and picked up by a later open.
+         *
+         * Never throws, cancellation aside: a storage guard failing is not a
+         * reason for a feed not to open.
+         */
+        private suspend fun trimUnreadPartitions(
+            opening: FeedKey,
+            initialPosition: Int?,
+        ) {
+            val oversized =
+                try {
+                    feedPostDao.partitionsOver(opening.accountDid, FeedRepository.DEFAULT_CAP)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    Timber.tag(TAG).w(exception, "could not list oversized partitions")
+                    return
+                }
+            for (partition in oversized) {
+                // A kind this build has no name for was written by a newer one
+                // and read after a downgrade. Not this build's to delete.
+                val type = FeedType.entries.firstOrNull { it.name == partition.feedType } ?: continue
+                val feedKey = FeedKey(opening.accountDid, type, partition.feedUri)
+                if (synchronized(readers) { feedKey in readers }) continue
+                try {
+                    val saved = anchor(feedKey)?.position
+                    // The position the caller is about to open at counts as
+                    // well as the stored one. They are normally the same row,
+                    // but they were read at different moments, and the first
+                    // page must not load from a row this just deleted.
+                    val opensAt = initialPosition.takeIf { feedKey == opening }
+                    val place = listOfNotNull(saved, opensAt).maxOrNull()
+                    trimToCap(feedKey, anchorItemPosition = place?.plus(ROWS_KEPT_BELOW_PLACE))
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (exception: Exception) {
+                    // The feed type only: the full key carries the account DID
+                    // and the feed URI, and this reaches Crashlytics.
+                    Timber.tag(TAG).w(exception, "trim on open failed: %s", type)
+                }
+            }
+        }
 
         /**
          * The partition's read source. An `open` seam for the same reason
@@ -549,6 +678,26 @@ data class FeedAnchor(
  * to read them.
  */
 private const val PILL_FACE_CANDIDATES = FeedRepository.PILL_FACES * 5
+
+/**
+ * How far below the reader's place the trim on open keeps rows, when that
+ * place is deeper than the cap.
+ *
+ * [FeedRepository.trimToCap] keeps everything from the position it is given
+ * upward, and a saved place is the row at the *top* of the viewport. Passing
+ * it as it is would delete the rest of the screen the reader left, and the
+ * first page would be one local row followed by whatever the network returned
+ * for the append cursor, which points past the old tail.
+ *
+ * Three pages is what Paging's first load reads downward from its key
+ * (`PagingConfig`'s default `initialLoadSize`), so the first frame is served
+ * whole from the cache. Counted in position values, which is the only unit
+ * the trim takes; positions below the head are close to dense, and where they
+ * are not this keeps fewer rows, never more.
+ */
+private const val ROWS_KEPT_BELOW_PLACE = FeedRepository.PAGE_SIZE * 3
+
+private const val TAG = "FeedRepository"
 
 /**
  * Tiny non-null carrier so a nullable [PostUi] can flow through `PagingData`

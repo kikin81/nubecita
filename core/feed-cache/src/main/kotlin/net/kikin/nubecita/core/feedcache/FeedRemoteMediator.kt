@@ -24,8 +24,9 @@ import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
  * path supplies the `PagingState`, while this mediator owns the network fetch +
  * write-through into the cache. Eviction ([trimToCap]) is deliberately NOT run
  * here (D-A5/D6) — trimming inside `load()` would delete rows out from under the
- * live `PagingSource` and invalidate it mid-scroll; the refresh worker
- * (sub-project B) calls `FeedRepository.trimToCap` off the scroll path instead.
+ * live `PagingSource` and invalidate it mid-scroll. `FeedRepository.trimToCap`
+ * runs off the scroll path instead: in `pagedFeed`, before this mediator's
+ * `Pager` is built, and from the refresh worker (sub-project B).
  */
 @OptIn(ExperimentalPagingApi::class)
 internal class FeedRemoteMediator
