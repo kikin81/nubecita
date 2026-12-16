@@ -1,0 +1,120 @@
+# Tasks
+
+Epic: `nubecita-pxvc`. Each numbered group is one bd child, one branch and one pull request, in this order, in a single `gh stack` (`gh stack init` for group 1, `gh stack add` for each next one). Nothing merges on its own; the stack lands with `gh stack merge --squash --yes`. This change's own docs PR is `nubecita-ugu1` and goes to `main` first.
+
+Per-branch gate before `gh stack submit`: lint of the touched modules only (flavored modules use `lintProductionDebug` / `testProductionDebugUnitTest`; check with `git grep -l nubecita.android.flavors -- <module-directory>`). The full gate runs once, in group 13.
+
+## 1. The `reader()` seam — `nubecita-pxvc.1`
+
+- [ ] 1.1 Move `@AnonymousXrpcClient` and `AnonymousXrpcModule` from `:core:actors` to `:core:auth` and keep `PublicActorSearch` injecting it; verify `:core:actors` and `:core:auth` compile and `DefaultPublicActorSearchTest` passes unchanged.
+- [ ] 1.2 Attach the `XrpcFailureReporter` error listener to the anonymous client; verify with a new unit test that a 429 from a `MockEngine` on the public host records an `api_error` with endpoint and status.
+- [ ] 1.3 Add `suspend fun reader(): XrpcClient` to `XrpcClientProvider` and implement it in `DefaultXrpcClientProvider`; verify with new tests in `DefaultXrpcClientProviderTest`: SignedIn returns the same instance as `authenticated()`, SignedOut returns the public client, a call during `Loading` suspends and resolves correctly when the state flips each way, and `authenticated()` still throws `NoSessionException` when signed out.
+- [ ] 1.4 Update every other implementor of `XrpcClientProvider` (find them with `git grep -n ": XrpcClientProvider"` across `src/main`, `src/bench`, `src/test`, `src/androidTest`); verify `./gradlew :app:assembleDebug :app:compileBenchDebugKotlin` succeeds and CI's androidTest Hilt compile step passes locally.
+
+## 2. Guest rule for posts — `nubecita-pxvc.2`
+
+- [ ] 2.1 Add the shared predicate "labels contain `!no-unauthenticated`" and a `viewerIsGuest: Boolean` parameter (default `false`) to `PostView.toPostUiCore` in `:core:feed-mapping`; verify with unit tests that a labelled author's post maps to "hidden for guest" when the flag is true, is unchanged when false, and that the label on `post.labels` alone (not `author.labels`) does not trigger it.
+- [ ] 2.2 Drop hidden posts in the list mappers (`FeedPostMappers`, `FeedProjectionMappers`, `FeedViewPostMapper`, `AuthorFeedMapper`, search posts, bookmarks, trending video, Explore previews, likes / quotes lists) and map a hidden quoted record to the existing unavailable-post embed; verify one test per mapper for guest, signed-in and loading (flag false) cases.
+- [ ] 2.3 Return a distinct "signed-in only" result for a thread's focused post in `PostThreadMapper` (and drop hidden replies); verify with `PostThreadMapperTest` cases for focus, ancestor and reply positions.
+- [ ] 2.4 Derive the flag from `SessionState.SignedOut` at each call site, never from a null viewer DID; verify with a test per repository that passes `Loading` and asserts nothing is hidden. Confirm existing mapper tests and screenshot fixtures are unchanged.
+
+## 3. Guest rule for accounts — `nubecita-pxvc.3`
+
+- [ ] 3.1 Apply the predicate in the account mappers for people search and typeahead (`:core:actors`), suggested accounts (`:core:suggestions`, Explore, search pane) and starter-pack members; verify a unit test per mapper for guest, signed-in and loading.
+- [ ] 3.2 Apply it to followers / following and likes lists, and return a "signed-in only" result for a labelled profile header in `:core:profile`; verify with repository tests for each list and for the header.
+- [ ] 3.3 Add a test that enumerates the account-list mapper functions touched and fails if a new one is added without the predicate (or, if that is impractical, record the `git grep` used and its empty result in the PR body); verify it fails when one call is removed.
+
+## 4. Guest Discover — `nubecita-pxvc.4`
+
+- [ ] 4.1 Add the guest partition constant and make `FeedViewModel.feedKey` resolve to it when signed out, with a null viewer DID for projection and the guest flag set; verify with `FeedViewModelTest`: SignedOut loads Discover from the guest partition, `Loading` emits nothing, SignedIn is unchanged.
+- [ ] 4.2 Route `getFeed` and `getFeedGenerators` through `reader()` in `FeedNetworkSource` / `FeedsDataSource`, leaving `getTimeline`, `getListFeed` and preferences on `authenticated()`; verify with source tests that a signed-out `getFeed` hits the public client and a signed-out `getTimeline` still fails.
+- [ ] 4.3 Make `FeedHostViewModel` expose Discover only when signed out and not read `saved_feeds`; verify with a test that seeds `saved_feeds` and asserts the guest pager has one page, Discover.
+- [ ] 4.4 Map a generator's 401 `AuthRequired` to `FeedError.Unauthenticated`; verify with a mapper test using the recorded `thevids` error body.
+- [ ] 4.5 Clear the guest partition at cold start and on sign-out; verify with a `:core:feed-cache` test that guest rows are gone after each and an account's rows are untouched.
+- [ ] 4.6 Compile the bench flavor (`:feature:feed:impl:compileBenchDebugKotlin`) and add or update the Feed screenshot fixture for the Discover-only pager; verify the new baseline renders one tab.
+
+## 5. Threads, profiles and post lookups — `nubecita-pxvc.5`
+
+- [ ] 5.1 Switch `DefaultPostThreadRepository` (thread v1, v2, other replies) and `DefaultPostRepository.getPosts` to `reader()`, passing the guest flag to the mappers; verify with repository tests that a signed-out fetch succeeds against a response with no `viewer` and that `ThreadSnapshotStore` is not written.
+- [ ] 5.2 Switch profile header, `getProfiles`, author feed and followers / following to `reader()`, keeping `getActorLikes` authenticated, and hide the Likes tab when the viewer is not the profile's owner or is a guest; verify with `ProfileViewModelTest` that a guest sees Posts, Replies, Media and Feeds and no Likes tab.
+- [ ] 5.3 Switch `DefaultStarterPackRepository` and the likes / quotes lists to `reader()`; first confirm `getStarterPack` and `getList` answer 200 on the public host for a real URI (record the curl result in the PR body). Verify with repository tests.
+- [ ] 5.4 Verify on a bench or debug build with no session that opening a thread and a profile through a deep link shows content (screenshot in the PR), once group 7 is stacked above; until then verify by unit test only.
+
+## 6. Search and Explore — `nubecita-pxvc.6`
+
+- [ ] 6.1 Switch people search, typeahead, feed search, starter-pack search and the Explore sources (trends, suggested users, suggested starter packs, feed previews, `resolveHandle`) to `reader()`; verify with a test per repository for the signed-out path.
+- [ ] 6.2 Add a "sign-in required" status to the Posts results tab and the second pane's post results that issues no request when signed out; verify with `SearchPostsViewModelTest` that no repository call is made and the status is set, and add a screenshot fixture for the tab in that status.
+- [ ] 6.3 Probe whether hashtag pages have a public equivalent; implement it if so, otherwise reuse the status from 6.2; verify with a test for whichever path is taken and note the probe result in the PR body.
+- [ ] 6.4 Give the trending-videos entry points a sign-in-required state for guests; verify with a ViewModel test that no feed request is made when signed out.
+- [ ] 6.5 Make `SearchFirstPages`, the Explore token / epoch logic and `recentActors` work with no DID and reset on the guest → signed-in change; verify with unit tests for each, including that a first page fetched as a guest is not served to the signed-in account.
+- [ ] 6.6 Run the `search`, `search_filters` and `search_second_pane` journeys on the bench build; verify all three pass and record the run in the bd issue.
+
+## 7. Guests land in the shell — `nubecita-pxvc.7`
+
+- [ ] 7.1 Add `GuestAccessible` to `:core:common:navigation` and implement it on the public route keys (`Profile` returns `handle != null`); verify with a unit test listing every `NavKey` registered under `@MainShell` and `@OuterShell` and asserting the expected classification, so a new key fails the test until classified.
+- [ ] 7.2 Add `SignInPrompt` to `:designsystem` with its variants (notifications, chats, you, post search, videos, signed-in-only author) and strings in en, es-419 and pt-BR; verify with screenshot tests for each variant in light and dark, and check the two buttons do not truncate in es-419 and pt-BR.
+- [ ] 7.3 Wrap private entries where `MainShellNavState` builds them so a guest sees `SignInPrompt` and the real content is not composed; verify with a Compose test that a private tab root's ViewModel factory is never invoked while signed out and is invoked after the state becomes `SignedIn`.
+- [ ] 7.4 Wire the "signed-in only" results from groups 2, 3 and 6 (focused post, profile header, post search, videos, `FeedError.Unauthenticated`) to `SignInPrompt`; verify with screenshot fixtures for thread and profile in that state.
+- [ ] 7.5 Extract the session router from `MainActivity` into a unit-testable class and implement the new table (`app-splash-routing` delta), without the sign-in-over-shell cases that group 8 adds; verify with a table-driven test covering every scenario in the delta except the redirect one.
+- [ ] 7.6 Reset the shell when a session ends (a session epoch on the `Main` entry or the shell's saved state, not a `key(...)` around the inner `NavDisplay`); verify with a test that the nav state is default after `SignedIn → SignedOut` and unchanged after `SignedOut → SignedIn`, and on a device that signing out from a chat thread leaves no way back to it.
+- [ ] 7.7 Add "Browse first" to the intro screen and make "Skip" behave the same; "Sign in" lands on `[Main, Login]`; verify with `OnboardingViewModelTest` for the three exits and an updated intro screenshot baseline for the last page.
+- [ ] 7.8 Add the guest "Sign in" action to the Feed top bar and the one-time "session ended" prompt after an expiry; verify with a screenshot fixture for the top bar and a ViewModel test that the prompt shows after a cleared session and not after a deliberate sign-out.
+- [ ] 7.9 Gate `NotificationsPollingObserver`, the muted-actors refresh in `AppLifecycleObserver`, the shell's unread-count collection and `NewAccountOnboardingGate` on `SignedIn`; verify with a test per observer that no call is made while signed out.
+- [ ] 7.10 Run `tab_state_retention` and `pane_boundary_state_retention` on a bench foldable AVD; verify both pass.
+
+## 8. Sign in over the shell and come back — `nubecita-pxvc.8`
+
+- [ ] 8.1 On a device, prototype the overlay scene for `Login` on the outer `NavDisplay` and check predictive back, the Custom Tab hand-off and return, and the splash exit; verify the screen beneath keeps its list (no reload) and record the result in the bd issue. If it cannot be made solid, stop and raise it: the fallback changes the `sign-in-at-action` spec.
+- [ ] 8.2 Add the sign-in gate (`LocalSignInGate`, saveable, hosted in `MainNavigation`) and the `@Serializable PendingAction` type with a timestamp; verify with unit tests for store, replace (one pending at a time), expiry after 30 minutes and clear-on-dismiss, and a save / restore round trip.
+- [ ] 8.3 Install the push guards on `MainShellNavState.add` and the outer `Navigator.goTo`; verify with tests that a private key while signed out is not pushed and becomes `request(Open(key))` with the right stack, a guest-accessible key is pushed, a tab switch is never blocked, and signed-in behaviour is unchanged.
+- [ ] 8.4 Extend the router with "sign-in while browsing removes only the sign-in screens" and run a pending `Open` on `SignedIn`; verify with the remaining router table cases and a test that `Open(ComposerRoute)` lands on the stack it was headed for.
+- [ ] 8.5 Add `Login` before publishing a redirect when none is on the outer stack, and keep an existing `Login` when establishing `Main`; verify with a router test and, on a device with a real account, `am kill` the app while the browser is open, finish sign-in, and confirm the app ends signed in with the composer open.
+- [ ] 8.6 Confirm the notification-permission prompt fires once after a sign-in started from an action; verify on a device with a fresh install and note it in the bd issue.
+- [ ] 8.7 Run sign-in once against the confidential test client on a debug build; verify it completes and record the `client_auth` value seen in logcat.
+- [ ] 8.8 Add a screenshot fixture for the overlay over a feed at phone and tablet widths; verify the baselines are produced by the CI bot, not committed from macOS.
+
+## 9. Finish the tapped action — `nubecita-pxvc.9`
+
+- [ ] 9.1 Give `DefaultPostInteractionHandler` the session state and emit `InteractionEffect.RequireSignIn(action)` for like, repost, bookmark and the account-only overflow actions when signed out; verify with new `DefaultPostInteractionHandlerTest` cases asserting on `interactionEffects` and that the cache is not touched.
+- [ ] 9.2 Forward `RequireSignIn` to the gate in `rememberPostInteractions`; verify with a Compose test on one surface that the gate receives the action and trigger, and check every implementor of the effect's `when` compiles (including bench).
+- [ ] 9.3 Add a target value to `toggleLike`, `toggleRepost` and `toggleBookmark` in the interactions cache; verify with cache tests that target = true on an already-set post issues no request and leaves the state set, and that existing toggle callers behave as before.
+- [ ] 9.4 Add the pending-action runner: read viewer state as the signed-in account (`getPosts` / `getProfile`), then set; verify with tests for each of Like, Repost, Bookmark and Follow in both "not yet set" and "already set" cases, and that a failure produces the existing error effect.
+- [ ] 9.5 Skip the new-account welcome for the session when an action is resumed; verify with a `NewAccountOnboardingGate` test and that the welcome is offered again at the next cold start.
+- [ ] 9.6 On a device with a real account: like a post on a thread as a guest, sign in, confirm the same thread, the like shown, and one like record (`com.atproto.repo.listRecords`); repeat with an account that had already liked it. Record both in the bd issue.
+
+## 10. Follow and the remaining writes — `nubecita-pxvc.10`
+
+- [ ] 10.1 Make the `FollowToggle` users (StarterPack, SearchActors, Discover, SearchPane, PostDetail) and the direct follow paths (`ProfileViewModel`, `ProfileConnectionsViewModel`, `PostDetailViewModel`) emit a `RequireSignIn` effect carrying `PendingAction.Follow(did)` when signed out; verify with a test per ViewModel and that `FollowToggle` no longer silently returns false for a guest.
+- [ ] 10.2 Do the same with `PendingAction.None` for feed pin / save and profile mute / block; verify with a test per ViewModel.
+- [ ] 10.3 Walk every write affordance on feed, thread, profile, search, starter pack, media viewer and video player as a guest on the bench build; verify each starts sign-in or is absent, and list the walked affordances in the PR body.
+
+## 11. Refresh in place and the feed keeps its place — `nubecita-pxvc.11`
+
+- [ ] 11.1 Keep a bound `FeedViewModel` on the guest partition across sign-in and re-bind on pull-to-refresh, clearing the guest partition then; verify with `FeedViewModelTest`: the key is unchanged across `SignedOut → SignedIn`, changes after a refresh event, and a newly created ViewModel binds to the account at once.
+- [ ] 11.2 Keep the Feed tab on Discover for the session after sign-in while Following and pinned feeds are added beside it; verify with a `FeedHostViewModelTest` that the selected page is still Discover and the page list grew.
+- [ ] 11.3 Re-fetch an open thread, profile, starter pack and search list on the guest → signed-in change without blanking; verify with a ViewModel test per screen that the previous content stays in state until the new result arrives.
+- [ ] 11.4 On a device: scroll Discover as a guest, like a post, sign in, confirm the same list and position with the like shown, then pull to refresh and confirm the personalised feed. Record in the bd issue.
+
+## 12. Guest funnel analytics — `nubecita-pxvc.12`
+
+- [ ] 12.1 Read `docs/analytics.md`, then add the session-state user property and the `sign_in_prompt` event (params `trigger`, `source_surface`) to `:core:analytics`, and carry `trigger` on `login_redirect_launched` and `login`; verify with `AnalyticsEvent` unit tests for names and param buckets.
+- [ ] 12.2 Log `sign_in_prompt` from the gate and from each in-place prompt's first display; verify with tests that each trigger in the design's list is emitted from its source and that a prompt shown twice on one screen visit logs once.
+- [ ] 12.3 Update `docs/analytics.md` and register the dimensions with the local Admin-API script; verify the registry count in the doc matches the property and the events appear in GA4 DebugView from a debug build.
+- [ ] 12.4 Add a guest section to the `app-health` skill (guests who viewed a feed; prompt → launched → returned → login by trigger); verify by running the skill's GA4 queries once and checking they return rows or an explicit zero.
+
+## 13. Bench scenario, journeys and the full gate — `nubecita-pxvc.13`
+
+- [ ] 13.1 Add `--es scenario guest` to the bench build (signed-out start, fake sign-in flips to signed in) with fixtures for public responses including a labelled author; verify by launching it on a `Nubecita_Bench_*` AVD after `pm clear` and seeing Discover with no session.
+- [ ] 13.2 Add the `guest_browse` and `guest_sign_in_return` journeys under `app/src/journeysTest/`; verify both pass on a bench phone AVD and a bench foldable, and that `guest_browse` asserts the labelled author's post is absent.
+- [ ] 13.3 Re-run `tab_state_retention`, `pane_boundary_state_retention`, `search_second_pane` and `config_combinations`; verify all pass.
+- [ ] 13.4 Device pass with the production build and a real account on a real device (never the `Pixel_10_Pro` / `Pixel_10_Pro_Fold` AVDs): the checks in the design doc §12; verify each and record what was observed in the bd issue.
+- [ ] 13.5 Run the full gate on this branch: `./gradlew :app:assembleDebug`, lint for every touched module (lint in its own invocation), `./gradlew jacocoTestReportAggregated`, CI's androidTest Hilt compile step, and the compose-expert review of `git diff origin/main...HEAD`; verify all green and findings resolved.
+- [ ] 13.6 Before merging: check every PR title in the stack is a Conventional Commit with at least one `feat`, that each PR's newest bot review is newer than its last commit, and that all threads are resolved; verify with `gh pr view` per PR.
+- [ ] 13.7 Write the release notes entry for guest browsing; verify the notes file validates in the release dry run.
+
+## Workflow follow-up
+
+- Land with `gh stack merge --squash --yes`, then count `Release` runs (`gh run list --workflow=release.yaml --limit 5`): one run expected.
+- `bd close` every child and the epic; archive this change with the `openspec-archive-change` skill and check other in-flight changes' MODIFIED blocks against the updated specs.
+- Do not promote this release at in-app-update priority 5; that slot is for the OAuth flip (`nubecita-fcpo`).
+- Four weeks after release, read the success metrics in the design doc §10 and write the result into `nubecita-pxvc`.
