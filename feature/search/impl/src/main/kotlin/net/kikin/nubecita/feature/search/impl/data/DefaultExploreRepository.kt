@@ -280,8 +280,8 @@ internal class DefaultExploreRepository
                             responseSerializer = GetSuggestedUsersResponse.serializer(),
                         ).actors
                         .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
-                        .map { it.toSuggestedAccountUi() }
                         .distinctBy { it.did }
+                        .map { it.toSuggestedAccountUi() }
                 }
             commit(token) { current ->
                 result.fold(
