@@ -18,9 +18,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -147,6 +149,7 @@ internal class DefaultXrpcClientProviderTest {
                     atOAuth = atOAuth,
                     sessionStateProvider = FakeSessionStateProvider(sessionState),
                     failureReporter = XrpcFailureReporter(RecordingAnalyticsClient()),
+                    publicClient = newClient(),
                     coroutineScope = collectorScope,
                 )
 
@@ -166,6 +169,116 @@ internal class DefaultXrpcClientProviderTest {
 
             collectorScope.cancel()
         }
+
+    @Test
+    fun `reader returns the authenticated client when signed in`() =
+        runTest {
+            val sessionState = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "alice", did = "did:plc:alice"))
+            val atOAuth = mockk<AtOAuth>()
+            val authenticatedClient = newClient()
+            coEvery { atOAuth.createClient(any()) } returns authenticatedClient
+
+            val provider = newProvider(atOAuth, FakeSessionStateProvider(sessionState))
+
+            assertSame(authenticatedClient, provider.reader())
+            assertSame(provider.authenticated(), provider.reader())
+            coVerify(exactly = 1) { atOAuth.createClient(any()) }
+        }
+
+    @Test
+    fun `reader returns the public client when signed out and never builds an authenticated one`() =
+        runTest {
+            val sessionState = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            val atOAuth = mockk<AtOAuth>()
+            val publicClient = newClient()
+
+            val provider = newProvider(atOAuth, FakeSessionStateProvider(sessionState), publicClient = publicClient)
+
+            assertSame(publicClient, provider.reader())
+            coVerify(exactly = 0) { atOAuth.createClient(any()) }
+        }
+
+    @Test
+    fun `reader suspends while the session is loading and resolves to the authenticated client on sign-in`() =
+        runTest {
+            val sessionState = MutableStateFlow<SessionState>(SessionState.Loading)
+            val atOAuth = mockk<AtOAuth>()
+            val authenticatedClient = newClient()
+            val publicClient = newClient()
+            coEvery { atOAuth.createClient(any()) } returns authenticatedClient
+
+            val provider = newProvider(atOAuth, FakeSessionStateProvider(sessionState), publicClient = publicClient)
+
+            val pending = async { provider.reader() }
+            runCurrent()
+            // A cold start of a signed-in reader: the read must wait, not go to
+            // the public host with no viewer.
+            assertFalse(pending.isCompleted, "reader() must not resolve while the session is Loading")
+
+            sessionState.value = SessionState.SignedIn(handle = "alice", did = "did:plc:alice")
+
+            assertSame(authenticatedClient, pending.await())
+        }
+
+    @Test
+    fun `reader suspends while the session is loading and resolves to the public client on sign-out`() =
+        runTest {
+            val sessionState = MutableStateFlow<SessionState>(SessionState.Loading)
+            val atOAuth = mockk<AtOAuth>()
+            val publicClient = newClient()
+
+            val provider = newProvider(atOAuth, FakeSessionStateProvider(sessionState), publicClient = publicClient)
+
+            val pending = async { provider.reader() }
+            runCurrent()
+            assertFalse(pending.isCompleted, "reader() must not resolve while the session is Loading")
+
+            sessionState.value = SessionState.SignedOut
+
+            assertSame(publicClient, pending.await())
+            coVerify(exactly = 0) { atOAuth.createClient(any()) }
+        }
+
+    @Test
+    fun `reader follows the session across sign-out and sign-in`() =
+        runTest {
+            val sessionState = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            val atOAuth = mockk<AtOAuth>()
+            val authenticatedClient = newClient()
+            val publicClient = newClient()
+            coEvery { atOAuth.createClient(any()) } returns authenticatedClient
+
+            val provider = newProvider(atOAuth, FakeSessionStateProvider(sessionState), publicClient = publicClient)
+
+            assertSame(publicClient, provider.reader())
+            sessionState.value = SessionState.SignedIn(handle = "alice", did = "did:plc:alice")
+            assertSame(authenticatedClient, provider.reader())
+            sessionState.value = SessionState.SignedOut
+            assertSame(publicClient, provider.reader())
+        }
+
+    @Test
+    fun `authenticated still throws while the session is loading`() =
+        runTest {
+            val sessionState = MutableStateFlow<SessionState>(SessionState.Loading)
+            val provider = newProvider(mockk<AtOAuth>(), FakeSessionStateProvider(sessionState))
+
+            val thrown = runCatching { provider.authenticated() }.exceptionOrNull()
+
+            assertTrue(thrown is NoSessionException, "expected NoSessionException, got $thrown")
+        }
+
+    @Test
+    fun `a provider that does not override reader falls back to authenticated`() =
+        runTest {
+            val client = newClient()
+            val provider =
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = client
+                }
+
+            assertSame(client, provider.reader())
+        }
 }
 
 private fun newClient(): XrpcClient = XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(OkHttp))
@@ -183,11 +296,13 @@ private fun TestScope.newProvider(
     atOAuth: AtOAuth,
     sessionStateProvider: SessionStateProvider,
     failureReporter: XrpcFailureReporter = XrpcFailureReporter(RecordingAnalyticsClient()),
+    publicClient: XrpcClient = newClient(),
 ): DefaultXrpcClientProvider =
     DefaultXrpcClientProvider(
         atOAuth = atOAuth,
         sessionStateProvider = sessionStateProvider,
         failureReporter = failureReporter,
+        publicClient = publicClient,
         coroutineScope = backgroundScope,
     )
 
