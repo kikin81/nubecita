@@ -4,7 +4,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.testing.asSnapshot
 import app.cash.turbine.test
+import io.github.kikin81.atproto.app.bsky.feed.FeedService
+import io.github.kikin81.atproto.app.bsky.feed.GetFeedRequest
+import io.github.kikin81.atproto.runtime.AtUri
+import io.github.kikin81.atproto.runtime.XrpcClient
 import io.github.kikin81.atproto.runtime.XrpcError
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.collections.immutable.ImmutableList
@@ -189,17 +199,73 @@ internal class FeedViewModelTest {
         }
 
     @Test
-    fun `a signed-out session reads no partition at all`() =
+    fun `a signed-out reader bound to Discover reads the guest partition`() =
         feedTest {
-            // There is no "the feed" without an account: a partition is keyed
-            // by DID, and falling back to a blank one would read another
-            // account's rows.
             session.state.value = SessionState.SignedOut
             val repo = FakeFeedRepository()
-            viewModel(repo)
+            val vm = viewModel(repo)
+
+            vm.handleEvent(FeedEvent.Bind(PinnedFeedsRepository.DISCOVER_FEED_URI, FeedKind.Generator))
+            vm.feed.first()
+
+            assertEquals(
+                listOf(FeedKey(FeedKey.GUEST_ACCOUNT, CacheFeedType.DISCOVER, PinnedFeedsRepository.DISCOVER_FEED_URI)),
+                repo.keys,
+            )
+        }
+
+    @Test
+    fun `a signed-out reader's custom feed reads the guest partition too`() =
+        feedTest {
+            // A generator opened from Search or a profile: the guest's rows go
+            // to the guest partition, never to an account's.
+            session.state.value = SessionState.SignedOut
+            val repo = FakeFeedRepository()
+            val vm = viewModel(repo)
+
+            vm.handleEvent(FeedEvent.Bind("at://did:plc:gen/app.bsky.feed.generator/cats", FeedKind.Generator))
+            vm.feed.first()
+
+            assertEquals(listOf(FeedKey.GUEST_ACCOUNT), repo.keys.map { it.accountDid })
+            assertEquals(listOf(CacheFeedType.CUSTOM), repo.keys.map { it.feedType })
+        }
+
+    @Test
+    fun `a signed-out reader bound to Following reads nothing`() =
+        feedTest {
+            // A guest has no home timeline: the public AppView refuses
+            // getTimeline. Opening the partition would only fail.
+            session.state.value = SessionState.SignedOut
+            val repo = FakeFeedRepository()
+            val vm = viewModel(repo)
+            // Collected, as the screen would: the feed is cold, so without a
+            // collector nothing is read whatever the key resolves to.
+            val reading = launch { vm.feed.collect { } }
             advanceUntilIdle()
 
             assertEquals(emptyList<FeedKey>(), repo.keys)
+            reading.cancel()
+        }
+
+    @Test
+    fun `nothing is read while the session is still loading`() =
+        feedTest {
+            // At cold start a signed-in reader is Loading first. Reading the
+            // guest partition in that moment would show them un-personalised
+            // rows; reading nothing is the only safe answer.
+            session.state.value = SessionState.Loading
+            val repo = FakeFeedRepository()
+            val vm = viewModel(repo)
+            vm.handleEvent(FeedEvent.Bind(PinnedFeedsRepository.DISCOVER_FEED_URI, FeedKind.Generator))
+            val reading = launch { vm.feed.collect { } }
+            advanceUntilIdle()
+            assertEquals(emptyList<FeedKey>(), repo.keys)
+
+            session.state.value = SessionState.SignedIn(handle = "viewer.bsky.social", did = VIEWER)
+            advanceUntilIdle()
+
+            assertEquals(listOf(VIEWER), repo.keys.map { it.accountDid })
+            reading.cancel()
         }
 
     // ---------- the optimistic transforms ----------
@@ -609,9 +675,10 @@ internal class FeedViewModelTest {
         }
 
     @Test
-    fun `nothing is saved while signed out`() =
+    fun `nothing is saved for a signed-out reader's Following pane`() =
         feedTest {
-            // There is no partition to key the place against.
+            // A guest bound to Following has no partition to key the place
+            // against.
             session.state.value = SessionState.SignedOut
             val repo = FakeFeedRepository()
             val vm = viewModel(repo)
@@ -1009,6 +1076,30 @@ internal class FeedViewModelTest {
         // Otherwise the screen renders a dangling "Message from server:" label.
         assertEquals(FeedError.FeedOffline(serverMessage = null), xrpcError("UpstreamFailure", "").toFeedError())
     }
+
+    @Test
+    fun `a generator that needs a signed-in viewer is Unauthenticated`() =
+        runTest {
+            // The body public.api.bsky.app returned for `thevids` with no
+            // session, recorded 2026-12-16. Driven through a real client so the
+            // test exercises the exception the SDK actually throws for a 401,
+            // not a mock shaped like the one the mapping expects.
+            val engine =
+                MockEngine {
+                    respond(
+                        content = """{"error":"AuthRequired","message":"this feed requires a signed-in viewer"}""",
+                        status = HttpStatusCode.Unauthorized,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            val failure =
+                runCatching {
+                    FeedService(XrpcClient("https://public.test", HttpClient(engine)))
+                        .getFeed(GetFeedRequest(feed = AtUri("at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/thevids")))
+                }.exceptionOrNull()
+
+            assertEquals(FeedError.Unauthenticated, requireNotNull(failure) { "the 401 must throw" }.toFeedError())
+        }
 
     @Test
     fun `an unmapped XrpcError is Unknown, not Network`() {

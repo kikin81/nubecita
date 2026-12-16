@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.feeds.PinnedFeedsResult
@@ -36,6 +38,10 @@ import javax.inject.Inject
  * [FeedHostEvent.SelectFeed] / [FeedHostEvent.SelectList] switch the
  * active feed and persist the choice so it survives relaunch.
  * [FeedHostEvent.Retry] triggers a new refresh.
+ *
+ * A signed-out reader gets Discover and nothing else: there is no Following
+ * timeline to show them, and the pinned-feed cache is not read at all. That
+ * table is not keyed by account and can still hold the last account's pins.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -46,6 +52,7 @@ class FeedHostViewModel
         private val userPreferencesRepository: UserPreferencesRepository,
         private val currentAccountRepository: CurrentAccountRepository,
         private val actorProfileRepository: ActorProfileRepository,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<FeedHostState, FeedHostEvent, FeedHostEffect>(FeedHostState()) {
         // Declared before init: Kotlin runs initializers and init blocks in order,
         // and observeAndRefresh() reads them.
@@ -67,16 +74,48 @@ class FeedHostViewModel
          */
         private var discoverFallback = false
 
+        /** True while the reader is signed out and the host shows Discover only. */
+        private var guest = false
+
         init {
-            observeAndRefresh()
-            observeDiscoverFallback()
+            viewModelScope.launch {
+                // Wait for the session first: a signed-in reader at cold start
+                // is Loading before it is SignedIn, and reading the account's
+                // pinned feeds is only right once that is known.
+                if (sessionStateProvider.state.first { it !is SessionState.Loading } is SessionState.SignedOut) {
+                    showGuestFeeds()
+                    sessionStateProvider.state.first { it is SessionState.SignedIn }
+                    // Signed in from here. Keep the reader on the feed they
+                    // were reading while the account's own feeds load beside
+                    // it, rather than jumping to a choice persisted earlier.
+                    guest = false
+                    userSelected = true
+                }
+                observeAndRefresh()
+                observeDiscoverFallback()
+            }
         }
 
         override fun handleEvent(event: FeedHostEvent) {
             when (event) {
-                FeedHostEvent.Load, FeedHostEvent.Retry -> triggerRefresh()
+                // Nothing to load for a guest: the refresh reads the account's
+                // preferences, which needs a session and would only fail.
+                FeedHostEvent.Load, FeedHostEvent.Retry -> if (!guest) triggerRefresh()
                 is FeedHostEvent.SelectFeed -> select(event.uri)
                 is FeedHostEvent.SelectList -> select(event.uri)
+            }
+        }
+
+        /** Discover as the only chip, selected, without reading the pinned-feed cache or the network. */
+        private fun showGuestFeeds() {
+            guest = true
+            setState {
+                copy(
+                    status = FeedHostStatus.Ready,
+                    feedChips = persistentListOf(GUEST_DISCOVER_CHIP),
+                    pinnedLists = persistentListOf(),
+                    selectedFeedUri = PinnedFeedsRepository.DISCOVER_FEED_URI,
+                )
             }
         }
 
@@ -261,6 +300,20 @@ class FeedHostViewModel
                     uri = PinnedFeedsRepository.FOLLOWING_FEED_URI,
                     kind = FeedKind.Following,
                     displayName = "Following",
+                    avatarUrl = null,
+                )
+
+            /**
+             * A signed-out reader's only chip. The same id and name as the
+             * repository's default Discover chip, so it renders identically
+             * (the local glyph, no hydration call).
+             */
+            val GUEST_DISCOVER_CHIP =
+                PinnedFeedUi(
+                    id = "whats-hot",
+                    uri = PinnedFeedsRepository.DISCOVER_FEED_URI,
+                    kind = FeedKind.Generator,
+                    displayName = "Discover",
                     avatarUrl = null,
                 )
         }

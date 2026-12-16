@@ -31,6 +31,29 @@ private fun FeedChipRowLoadingScreenshot() {
     }
 }
 
+/**
+ * A signed-out reader's row: Discover alone, selected. The guest pager has one
+ * page, so this is the whole of the feed switcher a guest sees.
+ */
+@PreviewTest
+@Preview(name = "ready-guest-discover-only", showBackground = true)
+@Composable
+private fun FeedChipRowReadyGuestDiscoverOnlyScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        FeedChipRow(
+            feedChips = persistentListOf(PinnedFeedUi("whats-hot", "generator-discover-uri", FeedKind.Generator, "Discover", null)),
+            pinnedLists = persistentListOf(),
+            selectedFeedUri = "generator-discover-uri",
+            status = FeedHostStatus.Ready,
+            onSelectFeed = {},
+            onSelectList = {},
+            onRetry = {},
+            onManageFeedsClick = {},
+            onOpenListsSheet = {},
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "ready-following-selected", showBackground = true)
 @Composable

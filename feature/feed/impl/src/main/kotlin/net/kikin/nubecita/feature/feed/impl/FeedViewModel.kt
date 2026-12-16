@@ -153,11 +153,15 @@ class FeedViewModel
         /** The "show newest" in flight, so a second tap does not start another. */
         private var showNewestJob: Job? = null
 
-        /** The partition this VM reads, once an account is known. */
+        /**
+         * The partition this VM reads, once the session has resolved: the
+         * account's own, or the guest partition for a signed-out reader.
+         * Nothing is read while the session is still loading, so a signed-in
+         * reader never briefly reads the guest partition at cold start.
+         */
         private val feedKey: Flow<FeedKey> =
-            combine(sessionStateProvider.state, binding) { session, bound ->
-                (session as? SessionState.SignedIn)?.did?.let { bound.toFeedKey(it) }
-            }.filterNotNull()
+            combine(sessionStateProvider.state, binding) { session, bound -> bound.toFeedKey(session) }
+                .filterNotNull()
                 .distinctUntilChanged()
 
         /**
@@ -463,10 +467,7 @@ class FeedViewModel
                 }
         }
 
-        private fun currentFeedKey(): FeedKey? =
-            (sessionStateProvider.state.value as? SessionState.SignedIn)
-                ?.did
-                ?.let { binding.value.toFeedKey(it) }
+        private fun currentFeedKey(): FeedKey? = binding.value.toFeedKey(sessionStateProvider.state.value)
 
         private fun pendingOutgoing(
             outgoing: List<OutgoingPost>,
@@ -497,11 +498,29 @@ class FeedViewModel
  */
 private const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
 
-/** What a [FeedViewModel] is bound to: one cached partition, once a DID is known. */
+/** What a [FeedViewModel] is bound to: one cached partition, once the session is known. */
 internal data class FeedBinding(
     val kind: FeedKind,
     val feedUri: String,
 ) {
+    /**
+     * The partition this binding reads for [session], or `null` when there is
+     * none to read yet.
+     *
+     * - Signed in: the account's own partition.
+     * - Signed out: the guest partition ([FeedKey.GUEST_ACCOUNT]), except for
+     *   Following. A guest has no home timeline (the public AppView refuses
+     *   `getTimeline`), and the host never binds a guest to it; a pane that
+     *   does is left empty rather than opening a partition that can only fail.
+     * - Loading: nothing, so the reader's first read is from the right side.
+     */
+    fun toFeedKey(session: SessionState): FeedKey? =
+        when (session) {
+            is SessionState.SignedIn -> toFeedKey(session.did)
+            SessionState.SignedOut -> if (kind == FeedKind.Following) null else toFeedKey(FeedKey.GUEST_ACCOUNT)
+            SessionState.Loading -> null
+        }
+
     /**
      * The cache partition this binding reads.
      *
@@ -548,6 +567,7 @@ internal fun Throwable.toFeedError(): FeedError =
                 UPSTREAM_FAILURE, UPSTREAM_TIMEOUT ->
                     FeedError.FeedOffline(serverMessage = errorMessage?.ifBlank { null })
                 UNKNOWN_FEED -> FeedError.FeedNotFound
+                AUTH_REQUIRED -> FeedError.Unauthenticated
                 else -> FeedError.Unknown(cause = message)
             }
         else -> FeedError.Unknown(cause = message)
@@ -561,6 +581,13 @@ private const val UPSTREAM_TIMEOUT = "UpstreamTimeout"
 
 /** No generator record exists at the requested AT URI. */
 private const val UNKNOWN_FEED = "UnknownFeed"
+
+/**
+ * The generator will not serve a viewer who is not signed in: the trending video
+ * feed `thevids` answers a signed-out reader with 401 and this name. For a guest
+ * the screen shows it as the sign-in prompt.
+ */
+private const val AUTH_REQUIRED = "AuthRequired"
 
 /**
  * Applies the three optimistic mechanisms to a paged feed.

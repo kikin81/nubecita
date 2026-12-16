@@ -43,7 +43,8 @@ internal interface FeedsDataSource {
 
     /**
      * Batch-hydrates generator metadata for [uris] via
-     * `app.bsky.feed.getFeedGenerators`. Throws on transport/auth failure.
+     * `app.bsky.feed.getFeedGenerators`, through [XrpcClientProvider.reader]
+     * because it needs no session. Throws on transport failure.
      */
     suspend fun getFeedGenerators(uris: List<String>): List<GeneratorMeta>
 
@@ -78,7 +79,10 @@ internal class DefaultFeedsDataSource
 
         override suspend fun getFeedGenerators(uris: List<String>): List<GeneratorMeta> {
             if (uris.isEmpty()) return emptyList()
-            val client = xrpcClientProvider.authenticated()
+            // A public read: the public AppView serves generator metadata to
+            // a signed-out reader. The preference reads and writes around it
+            // stay on authenticated().
+            val client = xrpcClientProvider.reader()
             val response =
                 FeedService(client).getFeedGenerators(
                     GetFeedGeneratorsRequest(feeds = uris.map { AtUri(it) }),
