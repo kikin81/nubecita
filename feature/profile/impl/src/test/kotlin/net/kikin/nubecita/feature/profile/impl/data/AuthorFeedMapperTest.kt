@@ -253,6 +253,62 @@ internal class AuthorFeedMapperTest {
         assertEquals(ThreadPositionUi(index = 2, count = 5), (item as TabItemUi.Post).post.threadPosition)
     }
 
+    /**
+     * An author feed can carry other people's posts (reposts, and replies'
+     * context), so the rule is applied per post here too.
+     */
+    @Test
+    fun `a guest's tabs leave out posts by an author who asks for signed-in viewers`() {
+        val feed = json.decodeFromString(GetAuthorFeedResponse.serializer(), signedInOnlyAuthorFeed()).feed
+
+        for (tab in listOf(ProfileTab.Posts, ProfileTab.Media, ProfileTab.Likes)) {
+            assertTrue(feed.toTabItems(tab, ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = true).isEmpty(), "$tab as a guest")
+            assertEquals(
+                1,
+                feed.toTabItems(tab, ModerationPrefs.DEFAULT, viewerDid = "did:plc:reader", viewerIsGuest = false).size,
+                "$tab signed in",
+            )
+            // Loading: no viewer DID yet, and not a guest.
+            assertEquals(1, feed.toTabItems(tab, ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = false).size, "$tab loading")
+        }
+    }
+
+    private fun signedInOnlyAuthorFeed(): String =
+        """
+        {
+          "feed": [
+            {
+              "post": {
+                "uri": "at://did:plc:carol/app.bsky.feed.post/s1",
+                "cid": "cid3",
+                "author": {
+                  "did": "did:plc:carol",
+                  "handle": "carol.bsky.social",
+                  "labels": [
+                    {
+                      "src": "did:plc:carol",
+                      "uri": "at://did:plc:carol/app.bsky.actor.profile/self",
+                      "val": "!no-unauthenticated",
+                      "cts": "2026-06-02T12:00:00Z"
+                    }
+                  ]
+                },
+                "indexedAt": "2026-06-02T12:00:00Z",
+                "record": {
+                  "${'$'}type": "app.bsky.feed.post",
+                  "text": "for signed-in people",
+                  "createdAt": "2026-06-02T12:00:00Z"
+                },
+                "embed": {
+                  "${'$'}type": "app.bsky.embed.images#view",
+                  "images": [{ "thumb": "https://cdn/t3.jpg", "fullsize": "https://cdn/f3.jpg", "alt": "" }]
+                }
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
     private fun labeledImagePostFeed(labelValue: String): String =
         """
         {

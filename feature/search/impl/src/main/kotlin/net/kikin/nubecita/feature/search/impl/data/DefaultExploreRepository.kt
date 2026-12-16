@@ -32,6 +32,7 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerDidOrNull
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
@@ -334,12 +335,13 @@ internal class DefaultExploreRepository
                     // Read once per page, not per post: a session change midway through would
                     // otherwise mark part of one page as the viewer's own and the rest not.
                     val viewerDid = sessionStateProvider.viewerDidOrNull
+                    val viewerIsGuest = sessionStateProvider.viewerIsGuest
                     FeedService(client)
                         .getFeed(GetFeedRequest(feed = AtUri(feedUri), limit = PREVIEW_LIMIT))
                         .feed
                         .take(PREVIEW_LIMIT.toInt())
                         .mapNotNull { feedViewPost ->
-                            feedViewPost.post.toPostUiCore(viewerDid)?.let { postUi ->
+                            feedViewPost.post.toPostUiCore(viewerDid, viewerIsGuest)?.let { postUi ->
                                 FeedPreviewPostUi(
                                     authorHandle = postUi.author.handle,
                                     authorAvatarUrl = postUi.author.avatarUrl,

@@ -13,7 +13,7 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
  * single Reason × {light, dark} pair is enough for screenshot
  * coverage.
  *
- * The "all four Reasons converge to identical output" contract is
+ * The "all Reasons converge to identical output" contract is
  * enforced at two layers, neither of which is a UI rendering test:
  *
  * - **Source-level guarantee** — the composable's `reason`
@@ -22,13 +22,13 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
  *   by `Reason`.
  * - **Enum-shape pin in `PostUiTest`** — a separate JVM unit test
  *   asserts `Reason.values()` is exactly
- *   `[NotFound, Blocked, Detached, Unknown]` in stable order. A
- *   future change that adds a 5th `Reason` breaks that test and
+ *   `[NotFound, Blocked, Detached, SignedInOnly, Unknown]` in stable
+ *   order. A future change that adds another `Reason` breaks that test and
  *   forces a deliberate decision about whether the new variant
  *   needs differentiated copy.
  *
  * Adding a Compose UI rendering test for "render the composable
- * four times with each Reason and assert identical Text content"
+ * once per Reason and assert identical Text content"
  * would require wiring `runComposeUiTest` / Robolectric into
  * `:designsystem` for marginal additional coverage; deferred until
  * a real UI-test need arrives.

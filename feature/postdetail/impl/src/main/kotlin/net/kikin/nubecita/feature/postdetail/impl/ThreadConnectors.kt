@@ -56,5 +56,6 @@ private fun joinsDownward(
         ThreadItem.OtherReplies,
         is ThreadItem.Blocked,
         is ThreadItem.NotFound,
+        is ThreadItem.SignedInOnly,
         -> false
     }

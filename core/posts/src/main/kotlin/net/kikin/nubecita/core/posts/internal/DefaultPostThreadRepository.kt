@@ -16,6 +16,7 @@ import kotlinx.serialization.SerializationException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
@@ -45,7 +46,7 @@ internal class DefaultPostThreadRepository
                     val raw = response.thread.toRawThreadEntries()
                     // Cover (never drop) warned media against the cached prefs +
                     // viewer DID — post-detail keeps every post in the thread.
-                    val items = raw.toThreadItems(moderationPreferences.prefs.value, viewerDid())
+                    val items = raw.toThreadItems(moderationPreferences.prefs.value, viewerDid(), sessionStateProvider.viewerIsGuest)
                     // Write-through: a readable thread replaces its snapshot; one
                     // whose focus is now blocked / not found drops it, so a dead
                     // thread never renders from cache.
@@ -97,7 +98,7 @@ internal class DefaultPostThreadRepository
                                 ),
                             )
                         val raw = response.toRawThreadEntries()
-                        val items = raw.toThreadItems(moderationPreferences.prefs.value, viewerDid())
+                        val items = raw.toThreadItems(moderationPreferences.prefs.value, viewerDid(), sessionStateProvider.viewerIsGuest)
                         // Same write-through rule as the v1 read: a readable
                         // thread replaces its snapshot, a dead one drops it.
                         cacheSafely {
@@ -146,7 +147,7 @@ internal class DefaultPostThreadRepository
                     UnspeccedService(client)
                         .getPostThreadOtherV2(GetPostThreadOtherV2Request(anchor = AtUri(uri)))
                         .toRawThreadEntries()
-                        .toThreadItems(moderationPreferences.prefs.value, viewerDid())
+                        .toThreadItems(moderationPreferences.prefs.value, viewerDid(), sessionStateProvider.viewerIsGuest)
                 }.onFailure { throwable ->
                     Timber.tag(TAG).w(
                         throwable,
@@ -169,7 +170,7 @@ internal class DefaultPostThreadRepository
                         Timber.tag(TAG).w(error, "Thread snapshot read failed: %s", error.javaClass.name)
                         null
                     } ?: return@withContext null
-                raw.toThreadItems(moderationPreferences.prefs.value, viewerDid()).takeIf { items -> items.isNotEmpty() }
+                raw.toThreadItems(moderationPreferences.prefs.value, viewerDid(), sessionStateProvider.viewerIsGuest).takeIf { items -> items.isNotEmpty() }
             }
 
         /**

@@ -95,7 +95,9 @@ fun FeedViewPost.toCachedPosts(feedKey: FeedKey): List<CachedPostEntity> =
  * - the blob is malformed (a single corrupt row must not fail a whole page);
  * - [toPostUiCore] cannot produce a well-formed `PostUi`;
  * - moderation drops the post (`dropFiltered = true`, matching the feed/list
- *   contract — a resolved HIDE removes the post; warned media is covered).
+ *   contract — a resolved HIDE removes the post; warned media is covered);
+ * - the reader is a guest ([viewerIsGuest]) and the author asks to be shown
+ *   only to signed-in people.
  *
  * The repost attribution comes from the **entry**, not the post: the same post
  * reposted by two people is two entries, and the post itself cannot say which.
@@ -105,9 +107,10 @@ fun FeedViewPost.toCachedPosts(feedKey: FeedKey): List<CachedPostEntity> =
 fun CachedFeedEntry.toPostUi(
     viewerDid: String?,
     prefs: ModerationPrefs,
+    viewerIsGuest: Boolean = false,
 ): PostUi? {
     val view = post.toPostViewOrNull() ?: return null
-    val postUi = view.toPostUiCore(viewerDid) ?: return null
+    val postUi = view.toPostUiCore(viewerDid, viewerIsGuest) ?: return null
     return postUi
         .copy(repostedBy = repostedByLabel)
         .applyModeration(
@@ -240,8 +243,9 @@ private fun Any?.toCachedPostOrTombstone(feedKey: FeedKey): CachedPostEntity? =
 /**
  * Decode the post's `record` to its `text`, or `""` when it can't be decoded.
  *
- * No `viewerDid` on purpose: this reads the record text only and discards the
- * viewer state, so ownership would be computed and thrown away.
+ * No `viewerDid` or guest flag on purpose: this reads the record text only,
+ * for the stored row, and discards the rest. Whether a reader may see the post
+ * is decided where the row is read back.
  */
 private fun PostView.extractRecordText(): String = toPostUiCore()?.text ?: ""
 

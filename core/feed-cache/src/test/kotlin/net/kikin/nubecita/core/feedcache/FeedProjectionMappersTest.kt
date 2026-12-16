@@ -2,8 +2,10 @@ package net.kikin.nubecita.core.feedcache
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import net.kikin.nubecita.core.database.model.CachedPostEntity
 import net.kikin.nubecita.core.database.model.FeedItemEntity
@@ -23,7 +25,10 @@ private val json =
         explicitNulls = false
     }
 
-private fun postViewJson(uri: String): JsonObject =
+private fun postViewJson(
+    uri: String,
+    signedInOnlyAuthor: Boolean = false,
+): JsonObject =
     buildJsonObject {
         put("\$type", "app.bsky.feed.defs#postView")
         put("uri", uri)
@@ -32,6 +37,16 @@ private fun postViewJson(uri: String): JsonObject =
             put("did", "did:plc:author")
             put("handle", "alice.bsky.social")
             put("displayName", "Alice")
+            if (signedInOnlyAuthor) {
+                putJsonArray("labels") {
+                    addJsonObject {
+                        put("src", "did:plc:author")
+                        put("uri", "at://did:plc:author/app.bsky.actor.profile/self")
+                        put("val", "!no-unauthenticated")
+                        put("cts", "2026-04-15T19:51:13.000Z")
+                    }
+                }
+            }
         }
         putJsonObject("record") {
             put("\$type", "app.bsky.feed.post")
@@ -41,15 +56,17 @@ private fun postViewJson(uri: String): JsonObject =
         put("indexedAt", "2026-04-15T19:51:13.000Z")
     }
 
-private fun storedPost(uri: String) =
-    CachedPostEntity(
-        accountDid = ACCOUNT,
-        uri = uri,
-        cid = "cid-$uri",
-        authorDid = "did:plc:author",
-        text = "body of $uri",
-        postBlob = json.encodeToString(JsonObject.serializer(), postViewJson(uri)),
-    )
+private fun storedPost(
+    uri: String,
+    signedInOnlyAuthor: Boolean = false,
+) = CachedPostEntity(
+    accountDid = ACCOUNT,
+    uri = uri,
+    cid = "cid-$uri",
+    authorDid = "did:plc:author",
+    text = "body of $uri",
+    postBlob = json.encodeToString(JsonObject.serializer(), postViewJson(uri, signedInOnlyAuthor)),
+)
 
 private fun tombstone(
     uri: String,
@@ -90,15 +107,44 @@ private fun item(
 private fun rehydrate(
     pair: Pair<FeedItemEntity, List<FeedItemMemberEntity>>,
     posts: List<CachedPostEntity>,
+    viewerDid: String? = ACCOUNT,
+    viewerIsGuest: Boolean = false,
 ): FeedItemUi? =
     pair.first.toFeedItemUi(
         members = pair.second,
         postsByUri = posts.associateBy { it.uri },
-        viewerDid = ACCOUNT,
+        viewerDid = viewerDid,
         prefs = ModerationPrefs.DEFAULT,
+        viewerIsGuest = viewerIsGuest,
     )
 
 internal class FeedProjectionMappersTest {
+    @Test
+    fun `a guest does not get a row whose post is by a signed-in-only author`() {
+        val row = item("single", "at://p1", listOf("at://p1"))
+        val posts = listOf(storedPost("at://p1", signedInOnlyAuthor = true))
+
+        assertNull(rehydrate(row, posts, viewerDid = null, viewerIsGuest = true))
+        assertInstanceOf(FeedItemUi.Single::class.java, rehydrate(row, posts))
+        // Loading: no viewer DID yet, and not a guest.
+        assertInstanceOf(FeedItemUi.Single::class.java, rehydrate(row, posts, viewerDid = null, viewerIsGuest = false))
+    }
+
+    /**
+     * A guest's own partition is never written with such a cluster: the write
+     * path maps the page with the same flag and stores the reply on its own.
+     * This is the read path's answer if it ever meets one anyway — the same as
+     * for any other cluster with an unreadable slot.
+     */
+    @Test
+    fun `a guest does not get a cluster with a signed-in-only author's post in it`() {
+        val row = item("cluster", "at://leaf", listOf("at://root", "at://parent", "at://leaf"))
+        val posts = listOf(storedPost("at://root"), storedPost("at://parent", signedInOnlyAuthor = true), storedPost("at://leaf"))
+
+        assertNull(rehydrate(row, posts, viewerDid = null, viewerIsGuest = true))
+        assertInstanceOf(FeedItemUi.ReplyCluster::class.java, rehydrate(row, posts))
+    }
+
     @Test
     fun `a single round-trips with its suppressed count`() {
         val result = rehydrate(item("single", "at://p1", listOf("at://p1"), suppressed = 3), listOf(storedPost("at://p1")))

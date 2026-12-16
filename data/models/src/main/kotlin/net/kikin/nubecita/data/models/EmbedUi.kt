@@ -218,6 +218,12 @@ public sealed interface EmbedUi {
             Detached,
 
             /**
+             * Not a wire shape: the quoted post's author asks to be shown only
+             * to signed-in people and the reader is signed out.
+             */
+            SignedInOnly,
+
+            /**
              * Open-union `Unknown` member, OR a `viewRecord` whose
              * record `value` failed to decode as a valid
              * `app.bsky.feed.post`, OR whose `createdAt` failed to

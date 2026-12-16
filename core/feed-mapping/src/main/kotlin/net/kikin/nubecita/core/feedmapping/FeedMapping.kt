@@ -67,8 +67,24 @@ private val recordJson: Json =
  * lives on [io.github.kikin81.atproto.app.bsky.feed.FeedViewPost.reason]
  * and isn't visible from a bare [PostView], so it's a feed-layer
  * concern not a core projection concern.
+ *
+ * Also returns `null` when [viewerIsGuest] is `true` and the author asks to
+ * be shown only to signed-in people ([asksForSignedInViewers]); a quoted post
+ * by such an author maps to [EmbedUi.RecordUnavailable] instead. Every post
+ * the app shows passes through here, which is why the rule lives here.
+ *
+ * @param viewerIsGuest whether the reader is known to have no session. Pass
+ *   `SessionStateProvider.viewerIsGuest`; never derive it from a null
+ *   [viewerDid], which is also what a signed-in reader's cold start looks like
+ *   while the session is still loading. The default hides nothing, so a caller
+ *   that cannot tell errs towards showing a signed-in reader everything.
  */
-fun PostView.toPostUiCore(viewerDid: String? = null): PostUi? {
+fun PostView.toPostUiCore(
+    viewerDid: String? = null,
+    viewerIsGuest: Boolean = false,
+): PostUi? {
+    if (viewerIsGuest && author.labels.asksForSignedInViewers()) return null
+
     val postRecord =
         runCatching {
             recordJson.decodeFromJsonElement(Post.serializer(), record)
@@ -88,7 +104,7 @@ fun PostView.toPostUiCore(viewerDid: String? = null): PostUi? {
         createdAt = createdAt,
         text = postRecord.text,
         facets = postRecord.facets.valueOrEmpty().toImmutableList(),
-        embed = embed.toEmbedUi(),
+        embed = embed.toEmbedUi(viewerIsGuest),
         stats =
             PostStatsUi(
                 replyCount = (replyCount ?: 0L).toInt(),
@@ -151,22 +167,28 @@ private fun AtField<List<Language>>.toLanguageTags(): ImmutableList<String> {
  * Callers should filter `null` entries at the collection boundary
  * (e.g. `posts.mapNotNull(PostView::toFlatFeedItemUiSingle)`).
  */
-fun PostView.toFlatFeedItemUiSingle(viewerDid: String? = null): FeedItemUi.Single? = toPostUiCore(viewerDid)?.let(FeedItemUi::Single)
+fun PostView.toFlatFeedItemUiSingle(
+    viewerDid: String? = null,
+    viewerIsGuest: Boolean = false,
+): FeedItemUi.Single? = toPostUiCore(viewerDid, viewerIsGuest)?.let(FeedItemUi::Single)
 
 /**
  * Maps the [PostViewEmbedUnion] open-union variant to PostCard's
  * [EmbedUi] surface (Empty / Images / Video / External / Record /
  * RecordUnavailable / RecordWithMedia / Unsupported).
+ *
+ * [viewerIsGuest] reaches the quoted-post variants only; see
+ * [toRecordOrUnavailable].
  */
-fun PostViewEmbedUnion?.toEmbedUi(): EmbedUi =
+fun PostViewEmbedUnion?.toEmbedUi(viewerIsGuest: Boolean = false): EmbedUi =
     when (this) {
         null -> EmbedUi.Empty
         is ImagesView -> toEmbedUiImages()
         is GalleryView -> toEmbedUiGallery()
         is ExternalView -> toEmbedUiExternalOrGif()
-        is RecordView -> toRecordOrUnavailable()
+        is RecordView -> toRecordOrUnavailable(viewerIsGuest)
         is VideoView -> toEmbedUiVideo() ?: EmbedUi.Unsupported(typeUri = "app.bsky.embed.video")
-        is RecordWithMediaView -> toEmbedUiRecordWithMedia()
+        is RecordWithMediaView -> toEmbedUiRecordWithMedia(viewerIsGuest)
         is PostViewEmbedUnion.Unknown -> EmbedUi.Unsupported(typeUri = type)
         // PostViewEmbedUnion is an open union (not sealed) — Kotlin can't prove
         // exhaustiveness across the known + Unknown variants alone. The
@@ -374,10 +396,20 @@ fun RecordViewRecord.toEmbedUiRecord(): EmbedUi.Record? {
  * marker extends `EmbedUi`. Callers that need to feed a
  * `RecordWithMedia.record` slot — which is `RecordOrUnavailable`-typed —
  * use it directly without an `as` cast.
+ *
+ * For a guest ([viewerIsGuest]), a quoted post whose author asks to be shown
+ * only to signed-in people maps to
+ * [EmbedUi.RecordUnavailable.Reason.SignedInOnly]: the quoting post stays, the
+ * quoted one is withheld.
  */
-fun RecordView.toRecordOrUnavailable(): EmbedUi.RecordOrUnavailable =
+fun RecordView.toRecordOrUnavailable(viewerIsGuest: Boolean = false): EmbedUi.RecordOrUnavailable =
     when (val r = record) {
-        is RecordViewRecord -> r.toEmbedUiRecord() ?: EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Unknown)
+        is RecordViewRecord ->
+            if (viewerIsGuest && r.author.labels.asksForSignedInViewers()) {
+                EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.SignedInOnly)
+            } else {
+                r.toEmbedUiRecord() ?: EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Unknown)
+            }
         is RecordViewNotFound -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.NotFound)
         is RecordViewBlocked -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Blocked)
         is RecordViewDetached -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Detached)
@@ -395,11 +427,11 @@ fun RecordView.toRecordOrUnavailable(): EmbedUi.RecordOrUnavailable =
  * communicative intent, but the record's lexicon-defined unavailable
  * shapes carry author intent.
  */
-private fun RecordWithMediaView.toEmbedUiRecordWithMedia(): EmbedUi {
+private fun RecordWithMediaView.toEmbedUiRecordWithMedia(viewerIsGuest: Boolean): EmbedUi {
     val mediaPart =
         media.toMediaEmbed()
             ?: return EmbedUi.Unsupported(typeUri = "app.bsky.embed.recordWithMedia")
-    val recordPart = record.toRecordOrUnavailable()
+    val recordPart = record.toRecordOrUnavailable(viewerIsGuest)
     return EmbedUi.RecordWithMedia(record = recordPart, media = mediaPart)
 }
 

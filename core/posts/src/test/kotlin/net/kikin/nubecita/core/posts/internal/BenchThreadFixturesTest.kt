@@ -46,6 +46,7 @@ class BenchThreadFixturesTest {
             ThreadItem.OtherReplies -> "other"
             is ThreadItem.Blocked -> "blocked"
             is ThreadItem.NotFound -> "notfound"
+            is ThreadItem.SignedInOnly -> "signedinonly"
         }
 
     private val List<ThreadItem>.replies get() = filterIsInstance<ThreadItem.Reply>()

@@ -125,6 +125,20 @@ public sealed interface ThreadItem {
     }
 
     /**
+     * The focused post's author asks to be shown only to signed-in people and
+     * the reader is signed out. Not a wire shape: the public AppView returns
+     * the thread, and it is withheld here. Like a focus-position [Blocked] or
+     * [NotFound] it is the only item in its list — the ancestors and replies
+     * are withheld with it, since they are the conversation around that post.
+     */
+    @Immutable
+    public data class SignedInOnly(
+        val uri: String,
+    ) : ThreadItem {
+        override val key: String get() = "signedinonly:$uri"
+    }
+
+    /**
      * `app.bsky.feed.defs#notFoundPost` — the post was deleted or
      * never existed. URI preserved for the same reasons as [Blocked].
      */

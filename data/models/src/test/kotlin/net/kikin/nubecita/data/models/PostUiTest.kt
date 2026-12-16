@@ -42,17 +42,23 @@ internal class PostUiTest {
     }
 
     @Test
-    fun `RecordUnavailable Reason enumerates exactly the four expected variants in stable order`() {
-        // The render layer collapses all four to a single chip ("Quoted
-        // post unavailable") per the YAGNI design — but the wire-side
-        // distinction is preserved for telemetry / future per-variant
-        // copy upgrades. Adding a 5th Reason should break this test and
-        // force a deliberate decision about copy + UI implications.
+    fun `RecordUnavailable Reason enumerates exactly the five expected variants in stable order`() {
+        // The render layer collapses all of them to a single chip ("Quoted
+        // post unavailable") per the YAGNI design — but the distinction is
+        // preserved for telemetry / future per-variant copy upgrades. Adding
+        // another Reason should break this test and force a deliberate
+        // decision about copy + UI implications.
+        //
+        // SignedInOnly was that decision once (nubecita-pxvc.2): it is the
+        // only variant the client decides rather than the server, and it
+        // shares the chip because a guest is told why on the author's
+        // profile and thread, not inside somebody else's post.
         assertEquals(
             listOf(
                 EmbedUi.RecordUnavailable.Reason.NotFound,
                 EmbedUi.RecordUnavailable.Reason.Blocked,
                 EmbedUi.RecordUnavailable.Reason.Detached,
+                EmbedUi.RecordUnavailable.Reason.SignedInOnly,
                 EmbedUi.RecordUnavailable.Reason.Unknown,
             ),
             EmbedUi.RecordUnavailable.Reason

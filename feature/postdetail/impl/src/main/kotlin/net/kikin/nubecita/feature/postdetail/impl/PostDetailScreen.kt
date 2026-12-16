@@ -717,6 +717,11 @@ private fun LoadedThread(
                             // path, so [NotFoundPostCard] never carries a CTA.
                             BlockedPostCard(onUnblock = null)
                         is ThreadItem.NotFound -> NotFoundPostCard()
+                        // A guest opened a thread whose author asks for
+                        // signed-in viewers. The sign-in prompt takes this
+                        // row over (nubecita-pxvc.7); until then it reads as
+                        // an unavailable post, which is true as far as it goes.
+                        is ThreadItem.SignedInOnly -> NotFoundPostCard()
                         // The three rows that continue a thread the server
                         // returned only in part. The first two open the post
                         // they name; the last loads its replies in place.
@@ -779,6 +784,7 @@ private fun ThreadItem.rowContentType(): String =
         is ThreadItem.MoreParents, is ThreadItem.MoreReplies, ThreadItem.OtherReplies -> "read-more"
         is ThreadItem.Blocked -> "blocked"
         is ThreadItem.NotFound -> "not-found"
+        is ThreadItem.SignedInOnly -> "signed-in-only"
     }
 
 /**

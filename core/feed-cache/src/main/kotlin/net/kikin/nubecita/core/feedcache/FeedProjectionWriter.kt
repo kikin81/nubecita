@@ -4,6 +4,7 @@ import io.github.kikin81.atproto.app.bsky.feed.FeedViewPost
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.database.dao.CachedPostDao
 import net.kikin.nubecita.core.database.dao.FeedItemDao
 import net.kikin.nubecita.core.database.dao.FeedPartitionStateDao
@@ -80,6 +81,9 @@ internal class FeedProjectionWriter
          */
         private fun viewerDid(): String? = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
 
+        /** Whether the reader is signed out, read live like [viewerDid]. */
+        private fun viewerIsGuest(): Boolean = sessionStateProvider.viewerIsGuest
+
         private fun prefs(): ModerationPrefs = moderationPreferences.prefs.value
 
         private fun feedViewPrefs(): FeedViewPrefs = feedViewPreferences.prefs.value
@@ -111,13 +115,13 @@ internal class FeedProjectionWriter
         suspend fun writeRefresh(
             feedKey: FeedKey,
             page: List<FeedViewPost>,
-        ) = writeRefresh(feedKey, page, viewerDid(), prefs())
+        ) = writeRefresh(feedKey, page, viewerDid(), prefs(), viewerIsGuest())
 
         /** [writeAppend] with the current viewer and preferences. */
         suspend fun writeAppend(
             feedKey: FeedKey,
             page: List<FeedViewPost>,
-        ) = writeAppend(feedKey, page, viewerDid(), prefs())
+        ) = writeAppend(feedKey, page, viewerDid(), prefs(), viewerIsGuest())
 
         /**
          * Rebuilds [feedKey]'s projection from a REFRESH page.
@@ -131,6 +135,7 @@ internal class FeedProjectionWriter
             page: List<FeedViewPost>,
             viewerDid: String?,
             prefs: ModerationPrefs,
+            viewerIsGuest: Boolean = false,
         ): Int {
             feedItemDao.clearPartition(feedKey.accountDid, feedKey.feedType.name, feedKey.feedUri)
             // The dismissal mark is a position, and this path restarts
@@ -149,7 +154,7 @@ internal class FeedProjectionWriter
             val items =
                 page
                     .filteredForFeed(feedKey, viewerDid)
-                    .toFeedItemsUi(prefs, viewerDid)
+                    .toFeedItemsUi(prefs, viewerDid, viewerIsGuest)
                     .dedupeByThreadRoot()
                     .dedupeClusterContext()
                     // Nothing above a refresh to seed from — it rebuilt the
@@ -175,11 +180,12 @@ internal class FeedProjectionWriter
             page: List<FeedViewPost>,
             viewerDid: String?,
             prefs: ModerationPrefs,
+            viewerIsGuest: Boolean = false,
         ): Int {
-            val projected = page.filteredForFeed(feedKey, viewerDid).toFeedItemsUi(prefs, viewerDid)
+            val projected = page.filteredForFeed(feedKey, viewerDid).toFeedItemsUi(prefs, viewerDid, viewerIsGuest)
             if (projected.isEmpty()) return 0
 
-            val tail = rehydrateTail(feedKey, viewerDid, prefs)
+            val tail = rehydrateTail(feedKey, viewerDid, prefs, viewerIsGuest)
             val merged =
                 if (tail == null) {
                     projected
@@ -237,7 +243,7 @@ internal class FeedProjectionWriter
             feedKey: FeedKey,
             page: List<FeedViewPost>,
             basePosition: Int,
-        ) = writePrepend(feedKey, page, basePosition, viewerDid(), prefs())
+        ) = writePrepend(feedKey, page, basePosition, viewerDid(), prefs(), viewerIsGuest())
 
         /**
          * Writes a catch-up page's projection above what is already there, at
@@ -264,11 +270,12 @@ internal class FeedProjectionWriter
             basePosition: Int,
             viewerDid: String?,
             prefs: ModerationPrefs,
+            viewerIsGuest: Boolean = false,
         ): Int {
             val items =
                 page
                     .filteredForFeed(feedKey, viewerDid)
-                    .toFeedItemsUi(prefs, viewerDid)
+                    .toFeedItemsUi(prefs, viewerDid, viewerIsGuest)
                     .dedupeByThreadRoot()
                     .dedupeClusterContext()
                     // Seeded even here, where the thread-root pass is not.
@@ -330,6 +337,7 @@ internal class FeedProjectionWriter
             val segments = envelopes.groupBy { envelope -> markers.count { it <= envelope.position } }
 
             val viewerDid = viewerDid()
+            val viewerIsGuest = viewerIsGuest()
             val prefs = prefs()
             feedItemDao.clearProjectedItems(feedKey.accountDid, feedKey.feedType.name, feedKey.feedUri)
             segments.toSortedMap().forEach { (index, segment) ->
@@ -337,7 +345,7 @@ internal class FeedProjectionWriter
                     segment
                         .mapNotNull { it.toFeedViewPostOrNull(postsByUri[it.uri]) }
                         .filteredForFeed(feedKey, viewerDid)
-                        .toFeedItemsUi(prefs, viewerDid)
+                        .toFeedItemsUi(prefs, viewerDid, viewerIsGuest)
                         .dedupeByThreadRoot()
                         .dedupeClusterContext()
                         // Rebuilt a segment at a time, with nothing above it to
@@ -410,6 +418,7 @@ internal class FeedProjectionWriter
             feedKey: FeedKey,
             viewerDid: String?,
             prefs: ModerationPrefs,
+            viewerIsGuest: Boolean,
         ): Tail? {
             val row =
                 feedItemDao.tailItem(feedKey.accountDid, feedKey.feedType.name, feedKey.feedUri) ?: return null
@@ -422,6 +431,7 @@ internal class FeedProjectionWriter
                     postsByUri = posts.associateBy { it.uri },
                     viewerDid = viewerDid,
                     prefs = prefs,
+                    viewerIsGuest = viewerIsGuest,
                 ) ?: return null
             return Tail(item = item, position = row.position)
         }

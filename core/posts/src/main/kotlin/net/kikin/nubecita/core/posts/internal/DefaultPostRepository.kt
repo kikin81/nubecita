@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerDidOrNull
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
@@ -34,7 +35,8 @@ internal class DefaultPostRepository
                             GetPostsRequest(uris = listOf(AtUri(uri))),
                         )
                     val post = response.posts.firstOrNull() ?: throw PostNotFoundException(uri)
-                    post.toPostUiCore(sessionStateProvider.viewerDidOrNull) ?: throw PostProjectionException(uri)
+                    post.toPostUiCore(sessionStateProvider.viewerDidOrNull, sessionStateProvider.viewerIsGuest)
+                        ?: throw PostProjectionException(uri)
                 }.onFailure { throwable ->
                     // Mirrors DefaultPostThreadRepository's redaction policy:
                     // log the rkey segment only (the AtUri's DID is third-party
