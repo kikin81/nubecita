@@ -13,11 +13,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.actors.ActorRepository
 import net.kikin.nubecita.core.actors.ActorSearchPage
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.database.dao.ActorDao
 import net.kikin.nubecita.core.database.model.asExternalModel
 import net.kikin.nubecita.core.database.model.toCacheEntity
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import net.kikin.nubecita.core.profile.canViewerMessage
 import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.data.models.toVerifiedBadge
@@ -46,6 +49,7 @@ internal class DefaultActorRepository
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
         private val actorDao: ActorDao,
+        private val sessionStateProvider: SessionStateProvider,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : ActorRepository {
         override suspend fun searchTypeahead(
@@ -55,10 +59,12 @@ internal class DefaultActorRepository
             require(limit in 1..100) { "limit must be in 1..100, got $limit" }
             return withContext(dispatcher) {
                 try {
+                    val viewerIsGuest = sessionStateProvider.viewerIsGuest
                     val actors =
                         ActorService(xrpcClientProvider.authenticated())
                             .searchActorsTypeahead(SearchActorsTypeaheadRequest(q = query, limit = limit.toLong()))
                             .actors
+                            .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
                             .map { it.toActorUi() }
                     writeThrough(actors)
                     Result.success(actors)
@@ -88,7 +94,11 @@ internal class DefaultActorRepository
                                     limit = limit.toLong(),
                                 ),
                             )
-                    val items = response.actors.map { it.toActorUi() }
+                    val viewerIsGuest = sessionStateProvider.viewerIsGuest
+                    val items =
+                        response.actors
+                            .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
+                            .map { it.toActorUi() }
                     writeThrough(items)
                     Result.success(ActorSearchPage(items.toImmutableList(), response.cursor))
                 } catch (cancellation: CancellationException) {

@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.profile.impl.data
 
 import io.github.kikin81.atproto.app.bsky.actor.ActorService
 import io.github.kikin81.atproto.app.bsky.actor.GetProfilesRequest
+import io.github.kikin81.atproto.app.bsky.actor.ProfileViewDetailed
 import io.github.kikin81.atproto.app.bsky.feed.FeedService
 import io.github.kikin81.atproto.app.bsky.feed.GetActorLikesRequest
 import io.github.kikin81.atproto.com.atproto.repo.CreateRecordRequest
@@ -40,11 +41,13 @@ import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import net.kikin.nubecita.core.image.ImageEncoder
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
 import net.kikin.nubecita.core.postinteractions.FollowRepository
 import net.kikin.nubecita.core.profile.ProfileCache
 import net.kikin.nubecita.core.profile.ProfileRecordWriter
+import net.kikin.nubecita.core.profile.SignedInOnlyProfileException
 import net.kikin.nubecita.data.models.VerifierUi
 import net.kikin.nubecita.feature.profile.impl.ProfileTab
 import net.kikin.nubecita.feature.profile.impl.VerifierRef
@@ -90,6 +93,8 @@ internal class DefaultProfileRepository
                 runCatchingCancellable {
                     val client = xrpcClientProvider.authenticated()
                     val response = ActorService(client).getProfile(buildGetProfileRequest(actor))
+                    // Before the cache write: a guest never stores a profile it may not show.
+                    if (response.isHiddenFromViewer()) throw SignedInOnlyProfileException()
                     cacheSafely { profileCache.write(response) }
                     response.toProfileHeaderWithViewer(
                         viewerDid = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did,
@@ -118,11 +123,16 @@ internal class DefaultProfileRepository
                         Timber.tag(TAG).w(error, "Profile cache read failed: %s", error.javaClass.name)
                         null
                     }
-                cached?.toProfileHeaderWithViewer(
+                // The cache outlives a sign-out, so a profile stored for a signed-in
+                // reader can be on disk when a guest asks for it.
+                cached?.takeUnless { it.isHiddenFromViewer() }?.toProfileHeaderWithViewer(
                     viewerDid = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did,
                     moderationPrefs = moderationPreferences.prefs.value,
                 )
             }
+
+        /** True for a signed-out reader when the account asks for signed-in viewers only. */
+        private fun ProfileViewDetailed.isHiddenFromViewer(): Boolean = sessionStateProvider.viewerIsGuest && labels.asksForSignedInViewers()
 
         /** The header cache is a speed layer: a storage failure is logged, never surfaced. */
         private suspend fun cacheSafely(block: suspend () -> Unit) {
@@ -148,7 +158,11 @@ internal class DefaultProfileRepository
                                 addAll(ActorService(client).getProfiles(GetProfilesRequest(chunk)).profiles)
                             }
                         }
-                    val byDid = resolved.associateBy { it.did.raw }
+                    val viewerIsGuest = sessionStateProvider.viewerIsGuest
+                    val byDid =
+                        resolved
+                            .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
+                            .associateBy { it.did.raw }
                     // Preserve the verifications' order; skip DIDs the appview didn't return
                     // (deleted / unresolvable accounts) rather than showing a bare DID.
                     refs

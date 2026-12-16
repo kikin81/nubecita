@@ -15,10 +15,12 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -31,11 +33,14 @@ import net.kikin.nubecita.core.moderation.ModerationPrefs
 import net.kikin.nubecita.core.postinteractions.FollowRepository
 import net.kikin.nubecita.core.profile.DefaultProfileRecordWriter
 import net.kikin.nubecita.core.profile.ProfileCache
+import net.kikin.nubecita.core.profile.SignedInOnlyProfileException
+import net.kikin.nubecita.feature.profile.impl.VerifierRef
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 
 /**
  * `fetchHeader` writes every successful `getProfile` through to the
@@ -120,6 +125,52 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
             assertNull(newRepo { okJson(PROFILE_JSON) }.cachedHeader("alice.test"))
         }
 
+    @Test
+    fun `fetchHeader refuses a guest a signed-in-only profile and does not cache it`() =
+        runTest {
+            val repo = newRepo(SessionState.SignedOut) { okJson(SIGNED_IN_ONLY_PROFILE_JSON) }
+
+            val result = repo.fetchHeader("alice.test")
+
+            assertTrue(result.exceptionOrNull() is SignedInOnlyProfileException)
+            assertTrue(cache.stored.isEmpty(), "a guest never stores a profile it may not show")
+        }
+
+    @Test
+    fun `fetchHeader shows a signed-in-only profile while the session loads and when signed in`() =
+        runTest {
+            assertTrue(newRepo(SessionState.Loading) { okJson(SIGNED_IN_ONLY_PROFILE_JSON) }.fetchHeader("alice.test").isSuccess)
+            assertTrue(newRepo { okJson(SIGNED_IN_ONLY_PROFILE_JSON) }.fetchHeader("alice.test").isSuccess)
+        }
+
+    @Test
+    fun `cachedHeader does not give a guest a signed-in-only profile stored before sign-out`() =
+        runTest {
+            cache.stored["did:plc:alice"] = Json.decodeFromString(ProfileViewDetailed.serializer(), SIGNED_IN_ONLY_PROFILE_JSON)
+
+            assertNull(newRepo(SessionState.SignedOut) { okJson(PROFILE_JSON) }.cachedHeader("alice.test"))
+            assertNotNull(newRepo(SessionState.Loading) { okJson(PROFILE_JSON) }.cachedHeader("alice.test"))
+            assertNotNull(newRepo { okJson(PROFILE_JSON) }.cachedHeader("alice.test"))
+        }
+
+    @Test
+    fun `resolveVerifiers leaves out a signed-in-only verifier for a guest only`() =
+        runTest {
+            val refs =
+                persistentListOf(
+                    VerifierRef(did = "did:plc:bsky", verifiedAt = Instant.parse("2026-01-01T00:00:00Z")),
+                    VerifierRef(did = "did:plc:alice", verifiedAt = Instant.parse("2026-01-02T00:00:00Z")),
+                )
+            val profiles = """{"profiles":[{"did":"did:plc:bsky","handle":"bsky.app"},$SIGNED_IN_ONLY_PROFILE_JSON]}"""
+            val verifiers: suspend (SessionState) -> List<String> = { session ->
+                newRepo(session) { okJson(profiles) }.resolveVerifiers(refs).getOrThrow().map { it.did }
+            }
+
+            assertEquals(listOf("did:plc:bsky"), verifiers(SessionState.SignedOut))
+            assertEquals(listOf("did:plc:bsky", "did:plc:alice"), verifiers(SessionState.Loading))
+            assertEquals(listOf("did:plc:bsky", "did:plc:alice"), verifiers(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")))
+        }
+
     // ---------- harness ----------
 
     private val cachedAlice =
@@ -167,7 +218,10 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
             headersOf("Content-Type", ContentType.Application.Json.toString()),
         )
 
-    private fun newRepo(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): DefaultProfileRepository {
+    private fun newRepo(
+        session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): DefaultProfileRepository {
         val xrpcClient =
             XrpcClient(
                 baseUrl = "https://test.invalid",
@@ -180,8 +234,7 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
             }
         val sessionStateProvider =
             object : SessionStateProvider {
-                override val state: StateFlow<SessionState> =
-                    MutableStateFlow(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+                override val state: StateFlow<SessionState> = MutableStateFlow(session)
 
                 override suspend fun refresh() = Unit
             }
@@ -227,5 +280,8 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
     private companion object {
         const val PROFILE_JSON =
             """{"did":"did:plc:alice","handle":"alice.test","displayName":"Alice","pronouns":"he/him"}"""
+
+        const val SIGNED_IN_ONLY_PROFILE_JSON =
+            """{"did":"did:plc:alice","handle":"alice.test","displayName":"Alice","labels":[{"src":"did:plc:alice","uri":"at://did:plc:alice/app.bsky.actor.profile/self","val":"!no-unauthenticated","cts":"2026-01-01T00:00:00Z"}]}"""
     }
 }

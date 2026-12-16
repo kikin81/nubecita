@@ -28,15 +28,16 @@ internal fun ProfileErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // SignedInOnly shows the generic copy until the sign-in prompt takes it over (nubecita-pxvc.7).
     val titleRes =
         when (error) {
             ProfileError.Network -> R.string.profile_error_network_title
-            is ProfileError.Unknown -> R.string.profile_error_unknown_title
+            ProfileError.SignedInOnly, is ProfileError.Unknown -> R.string.profile_error_unknown_title
         }
     val bodyRes =
         when (error) {
             ProfileError.Network -> R.string.profile_error_network_body
-            is ProfileError.Unknown -> R.string.profile_error_unknown_body
+            ProfileError.SignedInOnly, is ProfileError.Unknown -> R.string.profile_error_unknown_body
         }
     Column(
         modifier = modifier.fillMaxWidth().padding(24.dp),

@@ -11,8 +11,10 @@ import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -57,7 +59,14 @@ internal class DefaultProfileConnectionsRepository
 
         private fun List<ProfileView>.toPage(cursor: String?): ConnectionPage {
             val viewerDid = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
-            return ConnectionPage(rows = map { it.toConnectionRowUi(viewerDid) }.toImmutableList(), cursor = cursor)
+            val viewerIsGuest = sessionStateProvider.viewerIsGuest
+            return ConnectionPage(
+                rows =
+                    filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
+                        .map { it.toConnectionRowUi(viewerDid) }
+                        .toImmutableList(),
+                cursor = cursor,
+            )
         }
 
         private companion object {

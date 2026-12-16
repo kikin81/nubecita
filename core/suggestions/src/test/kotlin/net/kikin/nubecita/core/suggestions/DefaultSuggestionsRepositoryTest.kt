@@ -91,6 +91,25 @@ internal class DefaultSuggestionsRepositoryTest {
         }
 
     @Test
+    fun `leaves out an account that asks for signed-in viewers, for a guest only`() =
+        runTest {
+            val suggested: suspend (SessionState) -> List<String> = { session ->
+                val (_, repo) =
+                    newRepo(session) {
+                        usersJson(
+                            account("did:plc:keep"),
+                            account("did:plc:carol", labels = """[{"src":"did:plc:carol","uri":"at://did:plc:carol/app.bsky.actor.profile/self","val":"!no-unauthenticated","cts":"2026-01-01T00:00:00Z"}]"""),
+                        )
+                    }
+                repo.onboardingAccounts(topics = emptyList(), limit = 8).getOrThrow().map { it.did }
+            }
+
+            assertEquals(listOf("did:plc:keep"), suggested(SessionState.SignedOut))
+            assertEquals(listOf("did:plc:keep", "did:plc:carol"), suggested(SessionState.Loading))
+            assertEquals(listOf("did:plc:keep", "did:plc:carol"), suggested(SessionState.SignedIn(handle = "viewer.test", did = viewerDid)))
+        }
+
+    @Test
     fun `suggestedFeeds maps generator views`() =
         runTest {
             val (engine, repo) =
@@ -131,15 +150,21 @@ internal class DefaultSuggestionsRepositoryTest {
 
     private fun usersJson(vararg actors: String) = """{"actors":[${actors.joinToString(",")}]}"""
 
-    private fun newRepo(body: () -> String): Pair<MockEngine, DefaultSuggestionsRepository> {
+    private fun newRepo(
+        session: SessionState = SessionState.SignedIn(handle = "viewer.test", did = viewerDid),
+        body: () -> String,
+    ): Pair<MockEngine, DefaultSuggestionsRepository> {
         val engine =
             MockEngine {
                 respond(ByteReadChannel(body()), HttpStatusCode.OK, headersOf("Content-Type", ContentType.Application.Json.toString()))
             }
-        return engine to repo(engine)
+        return engine to repo(engine, session)
     }
 
-    private fun repo(engine: MockEngine): DefaultSuggestionsRepository {
+    private fun repo(
+        engine: MockEngine,
+        session: SessionState = SessionState.SignedIn(handle = "viewer.test", did = viewerDid),
+    ): DefaultSuggestionsRepository {
         val client = XrpcClient("https://test.invalid", HttpClient(engine), authProvider = NoAuth)
         return DefaultSuggestionsRepository(
             xrpcClientProvider =
@@ -148,7 +173,7 @@ internal class DefaultSuggestionsRepositoryTest {
                 },
             sessionStateProvider =
                 object : SessionStateProvider {
-                    override val state = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "viewer.test", did = viewerDid))
+                    override val state = MutableStateFlow(session)
 
                     override suspend fun refresh() = Unit
                 },

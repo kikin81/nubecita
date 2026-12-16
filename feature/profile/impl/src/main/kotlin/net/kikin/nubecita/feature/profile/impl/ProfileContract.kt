@@ -460,6 +460,12 @@ sealed interface TabLoadStatus {
 sealed interface ProfileError {
     data object Network : ProfileError
 
+    /**
+     * The account asks to be shown only to signed-in viewers and the reader
+     * is signed out. Retrying will not help; signing in will.
+     */
+    data object SignedInOnly : ProfileError
+
     data class Unknown(
         val cause: String?,
     ) : ProfileError

@@ -453,7 +453,8 @@ private fun ProfileHeroError(
     val bodyRes =
         when (error) {
             ProfileError.Network -> R.string.profile_error_network_body
-            is ProfileError.Unknown -> R.string.profile_error_unknown_body
+            // Generic copy until the sign-in prompt takes this over (nubecita-pxvc.7).
+            ProfileError.SignedInOnly, is ProfileError.Unknown -> R.string.profile_error_unknown_body
         }
     Column(
         modifier =

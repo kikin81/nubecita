@@ -12,7 +12,9 @@ import kotlinx.serialization.Serializable
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerDidOrNull
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import net.kikin.nubecita.core.feedmapping.toModerationLabels
 import net.kikin.nubecita.core.moderation.ContentModerator
 import net.kikin.nubecita.core.moderation.MediaModerationDecision
@@ -56,6 +58,7 @@ class DefaultSuggestionsRepository
                         if (languages.isNotEmpty()) put("Accept-Language", languages.joinToString(","))
                     }
                 val viewerDid = sessionStateProvider.viewerDidOrNull
+                val viewerIsGuest = sessionStateProvider.viewerIsGuest
                 val prefs = moderationPrefs.current()
                 client
                     .query(
@@ -65,7 +68,7 @@ class DefaultSuggestionsRepository
                         responseSerializer = SuggestedUsersResponse.serializer(),
                         headers = headers,
                     ).actors
-                    .filter { it.isSuggestable(viewerDid, prefs) }
+                    .filter { it.isSuggestable(viewerDid, prefs, viewerIsGuest) }
                     .distinctBy { it.did.raw }
                     .map { it.toSuggestedAccount() }
                     .toImmutableList()
@@ -114,7 +117,9 @@ private val SYSTEM_LABELS = setOf("!hide", "!warn", "!takedown", "!suspend")
 private fun ProfileView.isSuggestable(
     viewerDid: String?,
     prefs: ModerationPrefs,
+    viewerIsGuest: Boolean,
 ): Boolean {
+    if (viewerIsGuest && labels.asksForSignedInViewers()) return false
     if (did.raw == viewerDid || did.raw == NubecitaAccount.DID) return false
     viewer?.let { v ->
         if (v.following != null || v.muted == true || v.blocking != null || v.blockedBy == true) return false
