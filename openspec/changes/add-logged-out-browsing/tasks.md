@@ -6,32 +6,32 @@ Per-branch gate before `gh stack submit`: lint of the touched modules only (flav
 
 ## 1. The `reader()` seam — `nubecita-pxvc.1`
 
-- [ ] 1.1 Move `@AnonymousXrpcClient` and `AnonymousXrpcModule` from `:core:actors` to `:core:auth` and keep `PublicActorSearch` injecting it; verify `:core:actors` and `:core:auth` compile and `DefaultPublicActorSearchTest` passes unchanged.
-- [ ] 1.2 Attach the `XrpcFailureReporter` error listener to the anonymous client; verify with a new unit test that a 429 from a `MockEngine` on the public host records an `api_error` with endpoint and status.
-- [ ] 1.3 Add `suspend fun reader(): XrpcClient` to `XrpcClientProvider` and implement it in `DefaultXrpcClientProvider`; verify with new tests in `DefaultXrpcClientProviderTest`: SignedIn returns the same instance as `authenticated()`, SignedOut returns the public client, a call during `Loading` suspends and resolves correctly when the state flips each way, and `authenticated()` still throws `NoSessionException` when signed out.
-- [ ] 1.4 Update every other implementor of `XrpcClientProvider` (find them with `git grep -n ": XrpcClientProvider"` across `src/main`, `src/bench`, `src/test`, `src/androidTest`); verify `./gradlew :app:assembleDebug :app:compileBenchDebugKotlin` succeeds and CI's androidTest Hilt compile step passes locally.
+- [x] 1.1 Move `@AnonymousXrpcClient` and `AnonymousXrpcModule` from `:core:actors` to `:core:auth` and keep `PublicActorSearch` injecting it; verify `:core:actors` and `:core:auth` compile and `DefaultPublicActorSearchTest` passes unchanged.
+- [x] 1.2 Attach the `XrpcFailureReporter` error listener to the anonymous client; verify with a new unit test that a 429 from a `MockEngine` on the public host records an `api_error` with endpoint and status.
+- [x] 1.3 Add `suspend fun reader(): XrpcClient` to `XrpcClientProvider` and implement it in `DefaultXrpcClientProvider`; verify with new tests in `DefaultXrpcClientProviderTest`: SignedIn returns the same instance as `authenticated()`, SignedOut returns the public client, a call during `Loading` suspends and resolves correctly when the state flips each way, and `authenticated()` still throws `NoSessionException` when signed out.
+- [x] 1.4 Update every other implementor of `XrpcClientProvider` (find them with `git grep -n ": XrpcClientProvider"` across `src/main`, `src/bench`, `src/test`, `src/androidTest`); verify `./gradlew :app:assembleDebug :app:compileBenchDebugKotlin` succeeds and CI's androidTest Hilt compile step passes locally.
 
 ## 2. Guest rule for posts — `nubecita-pxvc.2`
 
-- [ ] 2.1 Add the shared predicate "labels contain `!no-unauthenticated`" and a `viewerIsGuest: Boolean` parameter (default `false`) to `PostView.toPostUiCore` in `:core:feed-mapping`; verify with unit tests that a labelled author's post maps to "hidden for guest" when the flag is true, is unchanged when false, and that the label on `post.labels` alone (not `author.labels`) does not trigger it.
-- [ ] 2.2 Drop hidden posts in the list mappers (`FeedPostMappers`, `FeedProjectionMappers`, `FeedViewPostMapper`, `AuthorFeedMapper`, search posts, bookmarks, trending video, Explore previews, likes / quotes lists) and map a hidden quoted record to the existing unavailable-post embed; verify one test per mapper for guest, signed-in and loading (flag false) cases.
-- [ ] 2.3 Return a distinct "signed-in only" result for a thread's focused post in `PostThreadMapper` (and drop hidden replies); verify with `PostThreadMapperTest` cases for focus, ancestor and reply positions.
-- [ ] 2.4 Derive the flag from `SessionState.SignedOut` at each call site, never from a null viewer DID; verify with a test per repository that passes `Loading` and asserts nothing is hidden. Confirm existing mapper tests and screenshot fixtures are unchanged.
+- [x] 2.1 Add the shared predicate "labels contain `!no-unauthenticated`" and a `viewerIsGuest: Boolean` parameter (default `false`) to `PostView.toPostUiCore` in `:core:feed-mapping`; verify with unit tests that a labelled author's post maps to "hidden for guest" when the flag is true, is unchanged when false, and that the label on `post.labels` alone (not `author.labels`) does not trigger it.
+- [x] 2.2 Drop hidden posts in the list mappers (`FeedPostMappers`, `FeedProjectionMappers`, `FeedViewPostMapper`, `AuthorFeedMapper`, search posts, bookmarks, trending video, Explore previews, likes / quotes lists) and map a hidden quoted record to the existing unavailable-post embed; verify one test per mapper for guest, signed-in and loading (flag false) cases. Done: the app has no likes or quotes lists, so those two mappers do not exist (#1377).
+- [x] 2.3 Return a distinct "signed-in only" result for a thread's focused post in `PostThreadMapper` (and drop hidden replies); verify with `PostThreadMapperTest` cases for focus, ancestor and reply positions.
+- [x] 2.4 Derive the flag from `SessionState.SignedOut` at each call site, never from a null viewer DID; verify with a test per repository that passes `Loading` and asserts nothing is hidden. Confirm existing mapper tests and screenshot fixtures are unchanged.
 
 ## 3. Guest rule for accounts — `nubecita-pxvc.3`
 
-- [ ] 3.1 Apply the predicate in the account mappers for people search and typeahead (`:core:actors`), suggested accounts (`:core:suggestions`, Explore, search pane) and starter-pack members; verify a unit test per mapper for guest, signed-in and loading.
-- [ ] 3.2 Apply it to followers / following and likes lists, and return a "signed-in only" result for a labelled profile header in `:core:profile`; verify with repository tests for each list and for the header.
-- [ ] 3.3 Add a test that enumerates the account-list mapper functions touched and fails if a new one is added without the predicate (or, if that is impractical, record the `git grep` used and its empty result in the PR body); verify it fails when one call is removed.
+- [x] 3.1 Apply the predicate in the account mappers for people search and typeahead (`:core:actors`), suggested accounts (`:core:suggestions`, Explore, search pane) and starter-pack members; verify a unit test per mapper for guest, signed-in and loading.
+- [x] 3.2 Apply it to followers / following and likes lists, and return a "signed-in only" result for a labelled profile header in `:core:profile`; verify with repository tests for each list and for the header. Done: `getLikes` / `getRepostedBy` have no caller in the app, so there is no likes list to filter (#1379).
+- [x] 3.3 Add a test that enumerates the account-list mapper functions touched and fails if a new one is added without the predicate (or, if that is impractical, record the `git grep` used and its empty result in the PR body); verify it fails when one call is removed. Done with the recorded `git grep` and its mapper table in the PR body (#1379).
 
 ## 4. Guest Discover — `nubecita-pxvc.4`
 
-- [ ] 4.1 Add the guest partition constant and make `FeedViewModel.feedKey` resolve to it when signed out, with a null viewer DID for projection and the guest flag set; verify with `FeedViewModelTest`: SignedOut loads Discover from the guest partition, `Loading` emits nothing, SignedIn is unchanged.
-- [ ] 4.2 Route `getFeed` and `getFeedGenerators` through `reader()` in `FeedNetworkSource` / `FeedsDataSource`, leaving `getTimeline`, `getListFeed` and preferences on `authenticated()`; verify with source tests that a signed-out `getFeed` hits the public client and a signed-out `getTimeline` still fails.
-- [ ] 4.3 Make `FeedHostViewModel` expose Discover only when signed out and not read `saved_feeds`; verify with a test that seeds `saved_feeds` and asserts the guest pager has one page, Discover.
-- [ ] 4.4 Map a generator's 401 `AuthRequired` to `FeedError.Unauthenticated`; verify with a mapper test using the recorded `thevids` error body.
-- [ ] 4.5 Clear the guest partition at cold start and on sign-out; verify with a `:core:feed-cache` test that guest rows are gone after each and an account's rows are untouched.
-- [ ] 4.6 Compile the bench flavor (`:feature:feed:impl:compileBenchDebugKotlin`) and add or update the Feed screenshot fixture for the Discover-only pager; verify the new baseline renders one tab.
+- [x] 4.1 Add the guest partition constant and make `FeedViewModel.feedKey` resolve to it when signed out, with a null viewer DID for projection and the guest flag set; verify with `FeedViewModelTest`: SignedOut loads Discover from the guest partition, `Loading` emits nothing, SignedIn is unchanged.
+- [x] 4.2 Route `getFeed` and `getFeedGenerators` through `reader()` in `FeedNetworkSource` / `FeedsDataSource`, leaving `getTimeline`, `getListFeed` and preferences on `authenticated()`; verify with source tests that a signed-out `getFeed` hits the public client and a signed-out `getTimeline` still fails.
+- [x] 4.3 Make `FeedHostViewModel` expose Discover only when signed out and not read `saved_feeds`; verify with a test that seeds `saved_feeds` and asserts the guest pager has one page, Discover.
+- [x] 4.4 Map a generator's 401 `AuthRequired` to `FeedError.Unauthenticated`; verify with a mapper test using the recorded `thevids` error body.
+- [x] 4.5 Clear the guest partition at cold start and on sign-out; verify with a `:core:feed-cache` test that guest rows are gone after each and an account's rows are untouched.
+- [x] 4.6 Compile the bench flavor (`:feature:feed:impl:compileBenchDebugKotlin`) and add or update the Feed screenshot fixture for the Discover-only pager; verify the new baseline renders one tab. Done: baseline `ready-guest-discover-only` shows one Discover chip (#1380).
 
 ## 5. Threads, profiles and post lookups — `nubecita-pxvc.5`
 
