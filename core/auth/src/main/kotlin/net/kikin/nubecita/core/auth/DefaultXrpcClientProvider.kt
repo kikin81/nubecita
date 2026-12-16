@@ -78,16 +78,26 @@ internal class DefaultXrpcClientProvider
                 freshClient
             }
 
-        override suspend fun reader(): XrpcClient =
-            // `first` returns at once when the state is already resolved, so the
-            // steady-state cost is one StateFlow read; only a cold start waits.
-            when (sessionStateProvider.state.first { it !is SessionState.Loading }) {
+        override suspend fun reader(): XrpcClient {
+            // Read the current value first: once the session has resolved this
+            // is a plain field read. `first` subscribes even when it can return
+            // at once, so it is kept for the cold start, the only time there is
+            // anything to wait for.
+            val current = sessionStateProvider.state.value
+            val resolved =
+                if (current is SessionState.Loading) {
+                    sessionStateProvider.state.first { it !is SessionState.Loading }
+                } else {
+                    current
+                }
+            return when (resolved) {
                 is SessionState.SignedIn -> authenticated()
                 SessionState.SignedOut -> publicClient
                 // Kept separate from SignedOut on purpose: Loading must never
                 // resolve to the public client.
                 SessionState.Loading -> error("session state resolved to Loading")
             }
+        }
 
         // Volatile-write pair: a parallel authenticated() under the mutex may
         // immediately overwrite these with a freshly-created client. That's
