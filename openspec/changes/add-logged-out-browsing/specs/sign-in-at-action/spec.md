@@ -63,6 +63,20 @@ While sign-in started from an action is in progress, the screen the reader was o
 - **WHEN** a guest starts sign-in from an action and goes back without signing in
 - **THEN** the screen they were on is shown unchanged and nothing is pending
 
+### Requirement: Sign-in over browsing adapts to the window
+
+Sign-in started from within browsing SHALL fill the screen on compact-width windows and SHALL be a centred dialog over a scrim on medium and expanded windows, with the screen beneath visible behind the scrim.
+
+#### Scenario: Phone
+
+- **WHEN** a guest starts sign-in from an action on a compact-width window
+- **THEN** the login screen fills the window
+
+#### Scenario: Tablet or unfolded foldable
+
+- **WHEN** a guest starts sign-in from an action on a medium or expanded window
+- **THEN** the login screen is a centred dialog and the screen beneath is visible behind a scrim
+
 ### Requirement: Navigation is preserved across sign-in
 
 Completing sign-in from within browsing SHALL NOT reset the active tab, any tab's stack, or screens open above the shell.

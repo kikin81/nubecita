@@ -1,6 +1,6 @@
 # Logged-out browsing: design
 
-Date: 2026-12-16 · Status: draft for approval · Epic: `nubecita-pxvc`
+Date: 2026-12-16 · Status: approved by Francisco 2026-12-16 · Epic: `nubecita-pxvc`
 OpenSpec change: `openspec/changes/add-logged-out-browsing/` · Docs PR: `nubecita-ugu1`
 
 ## Intent
@@ -82,8 +82,17 @@ Why now (GA4, real devices, week of 2026-12-08):
    client; sign-in that returns to the exact state; the flip plan; an SDK check
    for post-editing fields (§14).
 
+6. **The sign-in overlay** is a centred dialog on medium and expanded windows
+   (the adaptive dialog look: scrim and card) and full screen on compact
+   phones.
+7. **Hashtag pages:** if the public AppView refuses hashtag lookup, guests see
+   the sign-in prompt in place, never an error. It does refuse (§2).
+8. **The redirect test after process death** (`am kill` while the browser is
+   open) runs on the Pixel 11 Pro; Francisco is told when child 8 is ready for
+   it. Child 8 and `nubecita-hhw9` never run at the same time.
+
 Everything else below is my call unless it says otherwise; the list at the end
-collects those calls.
+collects those calls. Francisco approved all fourteen on 2026-12-16.
 
 ## Approaches
 
@@ -194,6 +203,9 @@ Probed against `public.api.bsky.app` on 2026-12-16 with no credentials.
 
 `getStarterPack` and `getList` answered "not found" rather than "auth
 required" for a made-up URI; confirm with a real one while building.
+`api.bsky.app`, the AppView's non-CDN host, answered unauthenticated
+`searchPosts` with 200 on 2026-12-16. It is not the documented public host and
+this design does not use it.
 Responses are cached for 30 seconds (`cache-control: public, max-age=30`), so
 a guest's pull-to-refresh inside that window can return the same page. Guest
 responses carry no `viewer` object.
@@ -211,7 +223,8 @@ prompt (§5), trigger `feed_auth_required`.
 | Thread | Readable | Ordered thread and "other replies" both work. |
 | Profile (someone's) | Posts, Replies, Media, Feeds, followers / following | Likes tab is the account's own only. |
 | Search | People, Feeds, Starter packs, Trends, Explore, typeahead | **Posts tab shows the sign-in prompt** (trigger `search_posts`). Recent searches stay device-local as today. |
-| Hashtag, media viewer, starter pack | Readable | Hashtag depends on post search: if it has no public equivalent it shows the prompt. |
+| Media viewer, starter pack | Readable | |
+| Hashtag | Sign-in prompt in place | Hashtag pages are post search (`searchPosts` with the tag), which the public AppView refuses (403). Tapping a hashtag opens the page with the prompt (trigger `hashtag`), never an error. |
 | Videos (trending) | Sign-in prompt | The feed requires a viewer. |
 | Notifications, Chats, You | Sign-in prompt in place | §5 |
 | Composer, bookmarks, drafts, settings, edit profile, manage feeds, report, block, mute | Start sign-in | §6, §7 |
@@ -326,7 +339,9 @@ to the **outer** stack, where it is drawn as an overlay (§7). Callers:
   on the outer `NavDisplay` (the same `OverlayScene` mechanism the adaptive
   dialog uses on the inner one): the entry beneath stays composed, so its
   ViewModels, loaded lists and scroll positions are untouched. Full screen on
-  phones; a centred dialog on wide windows is allowed. Only `Login` reached
+  compact windows; a centred dialog (scrim and card, as the adaptive dialog
+  looks) on medium and expanded ones. Note the inner adaptive dialog switches
+  at 840dp; this one switches at 600dp, as decided. Only `Login` reached
   through the gate is an overlay; the media viewer, video player and paywall
   keep today's behaviour.
 - **Router.** `SignedIn` while `Main` is already in the outer stack removes the
@@ -414,7 +429,8 @@ in use, so reuse names.
 - `sign_in_prompt` with the existing `trigger` and `source_surface` params.
   Triggers: `like`, `repost`, `bookmark`, `follow`, `reply`, `quote`,
   `compose`, `tab_notifications`, `tab_chats`, `tab_profile`, `search_posts`,
-  `videos`, `feed_auth_required`, `author_signed_in_only`, `session_ended`,
+  `videos`, `hashtag`, `feed_auth_required`, `author_signed_in_only`,
+  `session_ended`,
   `top_bar`, `other`.
 - `login_redirect_launched` and `login` carry the same `trigger`, so the
   prompt → launched → returned → login funnel reads per trigger.
@@ -529,11 +545,8 @@ on the ones above.
 
 - Whether the router logic moves out of `MainActivity` into a testable class.
 - The exact name and home of the sign-in gate and the pending-action runner.
-- Whether the `Login` overlay is a dialog on wide windows or full screen
-  everywhere.
 - How the shell is reset on sign-out (a session counter in the entry key, or a
   `key(...)` around the shell's state), as long as the old state is gone.
-- Whether hashtag pages have a public equivalent.
 - Copy for the prompts, subject to the translation rule.
 
 ## Calls I made (check these while reading)

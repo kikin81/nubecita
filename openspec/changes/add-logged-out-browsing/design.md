@@ -13,7 +13,7 @@ What the code does today, and what constrains the approach:
 - The outer `NavDisplay` has no scene strategy. When an outer entry is pushed over `Main`, `MainShell` leaves composition and its ViewModel decorator clears every store. Saved state (tab stacks, scroll indices) survives; ViewModels are rebuilt. Signed-in screens rebuild from Room caches; a guest has none for threads or profiles.
 - `LoginViewModel` is the only consumer of `OAuthRedirectBroker`; a redirect is completed only while a `Login` entry exists. The outer back stack is not saved across process death.
 - `PostView.toPostUiCore` is the one mapper every post passes through. `applyModeration` is called from six list mappers only, and reads post labels; `!no-unauthenticated` arrives on `author.labels`.
-- The public AppView (probed 2026-12-16) serves feeds from generators that do not need a viewer, threads (v1 and v2), profiles, author feeds, followers / follows, likes / quotes, people search and typeahead, trends, suggested users / feeds / starter packs, starter-pack search. It refuses `getTimeline` (401), `searchPosts` (403), `searchPostsV2` (501), the `thevids` feed (401), `getActorLikes`, `getSuggestedOnboardingUsers` (422). Responses are cached 30 s and carry no `viewer`.
+- The public AppView (probed 2026-12-16) serves feeds from generators that do not need a viewer, threads (v1 and v2), profiles, author feeds, followers / follows, likes / quotes, people search and typeahead, trends, suggested users / feeds / starter packs, starter-pack search. It refuses `getTimeline` (401), `searchPosts` (403), `searchPostsV2` (501), the `thevids` feed (401), hashtag lookup (it is `searchPosts`), `getActorLikes`, `getSuggestedOnboardingUsers` (422). Responses are cached 30 s and carry no `viewer`.
 
 Decided with Francisco: the intro screen stays and gains "Browse first"; after sign-in the app finishes the tapped action. Everything else here is the author's call and is listed in the superpowers doc under "Calls I made".
 
@@ -90,7 +90,7 @@ Alternative: an app-wide "auth required" event stream. Rejected: it is an event 
 
 ### D6. Sign-in is an overlay on the outer `NavDisplay`
 
-`Login` reached through the gate is rendered by an `OverlayScene` strategy on the outer `NavDisplay`, the mechanism `AdaptiveDialogSceneStrategy` already uses on the inner one, so the entry beneath stays composed with its ViewModels. Media viewer, video player and paywall keep today's non-overlay behaviour. Alternatives: a plain push (rebuilds every guest screen from empty, so a thread loses its content and scroll target), and hoisting the shell's ViewModel store out of `MainShell` (changes retention for every outer screen and for sign-out).
+`Login` reached through the gate is rendered by an `OverlayScene` strategy on the outer `NavDisplay`, the mechanism `AdaptiveDialogSceneStrategy` already uses on the inner one, so the entry beneath stays composed with its ViewModels. On compact windows the overlay fills the screen; on medium and expanded windows it is a centred dialog with the adaptive dialog's scrim and card (decided by Francisco; note the inner strategy switches at 840dp and this one at 600dp). Media viewer, video player and paywall keep today's non-overlay behaviour. Alternatives: a plain push (rebuilds every guest screen from empty, so a thread loses its content and scroll target), and hoisting the shell's ViewModel store out of `MainShell` (changes retention for every outer screen and for sign-out).
 
 ### D7. Router
 
@@ -129,7 +129,7 @@ A `viewerIsGuest` flag derived from `SessionState.SignedOut` is threaded to `toP
 - Rollback: revert the stack's merge commits. A guest partition left behind is ignored by the old code (no account has that DID) and is removed by the existing per-account eviction on the next sign-out, or stays harmlessly small.
 - Release: not the priority-5 release used for the OAuth flip (`nubecita-fcpo`). Normal staged rollout; watch `api_error` for the public host and the guest funnel for two days before 100%.
 
-## Open Questions
+## Resolved after review
 
-- Whether hashtag pages have a public equivalent, or show the sign-in prompt (decided in child 6 by probing; either outcome is covered by the specs).
-- Whether the `Login` overlay is a centred dialog on wide windows or full screen everywhere.
+- Hashtag pages show the sign-in prompt for a guest: the public AppView refuses `searchPosts` for a tag (403, probed 2026-12-16).
+- The `Login` overlay is a centred dialog on medium and expanded windows and full screen on compact ones.

@@ -51,7 +51,7 @@ A guest SHALL be able to open a post thread, another account's profile with its 
 
 ### Requirement: Screens that need an account show a sign-in prompt in place
 
-For a guest, the Notifications, Chats and You tabs, the Posts tab of search results and the trending video feed SHALL show a sign-in prompt in place of their content and SHALL NOT issue their network requests. The navigation bar or rail SHALL show the same destinations in the same order as for a signed-in person. The prompt SHALL offer "Sign in" and "Create account" and SHALL name what signing in gives on that screen.
+For a guest, the Notifications, Chats and You tabs, the Posts tab of search results, hashtag pages and the trending video feed SHALL show a sign-in prompt in place of their content and SHALL NOT issue their network requests. The navigation bar or rail SHALL show the same destinations in the same order as for a signed-in person. The prompt SHALL offer "Sign in" and "Create account" and SHALL name what signing in gives on that screen.
 
 #### Scenario: Notifications tab as a guest
 
@@ -62,6 +62,11 @@ For a guest, the Notifications, Chats and You tabs, the Posts tab of search resu
 
 - **WHEN** a guest submits a search and opens the Posts tab
 - **THEN** the tab shows the sign-in prompt and no post-search request is made, while the People and Feeds tabs show results
+
+#### Scenario: Tapping a hashtag as a guest
+
+- **WHEN** a guest taps a hashtag in a post
+- **THEN** the hashtag page opens showing the sign-in prompt, no post-search request is made, and no error is shown
 
 #### Scenario: The prompt gives way after sign-in
 

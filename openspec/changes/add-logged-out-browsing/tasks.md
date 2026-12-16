@@ -44,7 +44,7 @@ Per-branch gate before `gh stack submit`: lint of the touched modules only (flav
 
 - [ ] 6.1 Switch people search, typeahead, feed search, starter-pack search and the Explore sources (trends, suggested users, suggested starter packs, feed previews, `resolveHandle`) to `reader()`; verify with a test per repository for the signed-out path.
 - [ ] 6.2 Add a "sign-in required" status to the Posts results tab and the second pane's post results that issues no request when signed out; verify with `SearchPostsViewModelTest` that no repository call is made and the status is set, and add a screenshot fixture for the tab in that status.
-- [ ] 6.3 Probe whether hashtag pages have a public equivalent; implement it if so, otherwise reuse the status from 6.2; verify with a test for whichever path is taken and note the probe result in the PR body.
+- [ ] 6.3 Do this first in the group: re-run the hashtag probe against `public.api.bsky.app` (403 on 2026-12-16) and record it in the PR body, then give `HashtagViewModel` the sign-in-required status from 6.2 so a guest's hashtag page issues no request and never shows an error; verify with a `HashtagViewModelTest` case for signed out and a screenshot fixture of the page in that status.
 - [ ] 6.4 Give the trending-videos entry points a sign-in-required state for guests; verify with a ViewModel test that no feed request is made when signed out.
 - [ ] 6.5 Make `SearchFirstPages`, the Explore token / epoch logic and `recentActors` work with no DID and reset on the guest → signed-in change; verify with unit tests for each, including that a first page fetched as a guest is not served to the signed-in account.
 - [ ] 6.6 Run the `search`, `search_filters` and `search_second_pane` journeys on the bench build; verify all three pass and record the run in the bd issue.
@@ -64,14 +64,14 @@ Per-branch gate before `gh stack submit`: lint of the touched modules only (flav
 
 ## 8. Sign in over the shell and come back — `nubecita-pxvc.8`
 
-- [ ] 8.1 On a device, prototype the overlay scene for `Login` on the outer `NavDisplay` and check predictive back, the Custom Tab hand-off and return, and the splash exit; verify the screen beneath keeps its list (no reload) and record the result in the bd issue. If it cannot be made solid, stop and raise it: the fallback changes the `sign-in-at-action` spec.
+- [ ] 8.1 On a device, prototype the overlay scene for `Login` on the outer `NavDisplay` (full screen on compact, centred dialog with the adaptive dialog's scrim and card on medium and expanded) and check predictive back, the Custom Tab hand-off and return, and the splash exit; verify the screen beneath keeps its list (no reload) and record the result in the bd issue. If it cannot be made solid, stop and raise it: the fallback changes the `sign-in-at-action` spec.
 - [ ] 8.2 Add the sign-in gate (`LocalSignInGate`, saveable, hosted in `MainNavigation`) and the `@Serializable PendingAction` type with a timestamp; verify with unit tests for store, replace (one pending at a time), expiry after 30 minutes and clear-on-dismiss, and a save / restore round trip.
 - [ ] 8.3 Install the push guards on `MainShellNavState.add` and the outer `Navigator.goTo`; verify with tests that a private key while signed out is not pushed and becomes `request(Open(key))` with the right stack, a guest-accessible key is pushed, a tab switch is never blocked, and signed-in behaviour is unchanged.
 - [ ] 8.4 Extend the router with "sign-in while browsing removes only the sign-in screens" and run a pending `Open` on `SignedIn`; verify with the remaining router table cases and a test that `Open(ComposerRoute)` lands on the stack it was headed for.
-- [ ] 8.5 Add `Login` before publishing a redirect when none is on the outer stack, and keep an existing `Login` when establishing `Main`; verify with a router test and, on a device with a real account, `am kill` the app while the browser is open, finish sign-in, and confirm the app ends signed in with the composer open.
+- [ ] 8.5 Add `Login` before publishing a redirect when none is on the outer stack, and keep an existing `Login` when establishing `Main`; verify with a router test. Then tell Francisco the branch is ready for the `am kill` redirect test on the Pixel 11 Pro (kill the app while the browser is open, finish sign-in, confirm the app ends signed in with the composer open) and record the result in the bd issue. Do not start this group while `nubecita-hhw9` is in progress, and do not start `nubecita-hhw9` until this group's PR is in the merged stack.
 - [ ] 8.6 Confirm the notification-permission prompt fires once after a sign-in started from an action; verify on a device with a fresh install and note it in the bd issue.
 - [ ] 8.7 Run sign-in once against the confidential test client on a debug build; verify it completes and record the `client_auth` value seen in logcat.
-- [ ] 8.8 Add a screenshot fixture for the overlay over a feed at phone and tablet widths; verify the baselines are produced by the CI bot, not committed from macOS.
+- [ ] 8.8 Add screenshot fixtures for the overlay over a feed: full screen at phone width, centred dialog at foldable (medium) and tablet (expanded) widths; verify the baselines are produced by the CI bot, not committed from macOS.
 
 ## 9. Finish the tapped action — `nubecita-pxvc.9`
 
