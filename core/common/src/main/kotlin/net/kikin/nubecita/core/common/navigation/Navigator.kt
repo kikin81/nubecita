@@ -22,8 +22,19 @@ interface Navigator {
      */
     val backStack: SnapshotStateList<NavKey>
 
-    /** Push [key] onto the top of the stack. */
+    /**
+     * Push [key] onto the top of the stack, unless the [PushGuard] installed
+     * with [setPushGuard] takes the push over (a guest opening a private
+     * route starts sign-in instead).
+     */
     fun goTo(key: NavKey)
+
+    /**
+     * Install the guard [goTo] asks before every push, or remove it with
+     * `null`. `:app`'s sign-in gate installs one while `MainNavigation` is
+     * composed.
+     */
+    fun setPushGuard(guard: PushGuard?)
 
     /**
      * Pop the top of the stack. No-op if the stack is empty. Callers

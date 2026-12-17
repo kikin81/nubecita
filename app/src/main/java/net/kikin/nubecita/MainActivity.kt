@@ -67,6 +67,7 @@ import net.kikin.nubecita.designsystem.AppTheme
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.resolvesToDark
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.login.api.Login
 import net.kikin.nubecita.feature.postdetail.api.PostDeepLinkKey
 import net.kikin.nubecita.feature.postdetail.api.toPostDetailRoute
 import net.kikin.nubecita.navigation.SessionChange
@@ -542,6 +543,13 @@ class MainActivity : ComponentActivity() {
         // its accompanying unit tests for the exact accepted shapes.
         if (isOAuthRedirect(scheme = uri.scheme, host = uri.host, path = uri.path)) {
             val redirectUri = uri.toString()
+            // Only the login screen's ViewModel finishes a redirect. After the app was
+            // killed while the browser was open, the stack is rebuilt without one, so
+            // add it; the router keeps it above the shell. A signed-in reader has no
+            // sign-in to finish.
+            if (Login !in navigator.backStack && sessionStateProvider.state.value !is SessionState.SignedIn) {
+                navigator.goTo(Login)
+            }
             lifecycleScope.launch { oauthRedirectBroker.publish(redirectUri) }
             // Consume so configuration changes (rotation, theme switch, dark-mode flip)
             // don't re-fire the redirect handler and double-invoke completeLogin.

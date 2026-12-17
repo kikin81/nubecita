@@ -256,6 +256,50 @@ class MainShellNavStateTest {
         assertEquals(9, state.consumeResult("b"))
     }
 
+    @Test
+    fun `add asks the push guard and pushes nothing it refuses`() {
+        val asked = mutableListOf<Pair<NavKey, TargetStack>>()
+        val state =
+            newState(start = TabFeed, top = setOf(TabFeed, TabSearch)) { key, stack ->
+                asked += key to stack
+                false
+            }
+
+        state.add(SubSettings)
+
+        assertEquals(listOf<NavKey>(TabFeed), state.backStack.toList())
+        assertEquals(listOf<Pair<NavKey, TargetStack>>(SubSettings to TargetStack.Shell), asked)
+    }
+
+    @Test
+    fun `add pushes what the push guard allows`() {
+        val state = newState(start = TabFeed, top = setOf(TabFeed, TabSearch)) { key, _ -> key != SubSettings }
+
+        state.add(SubProfile)
+
+        assertEquals(listOf<NavKey>(TabFeed, SubProfile), state.backStack.toList())
+    }
+
+    @Test
+    fun `replaceTop asks the push guard and keeps the top it refuses`() {
+        val state = newState(start = TabFeed, top = setOf(TabFeed, TabSearch)) { key, _ -> key != SubSettings }
+        state.add(SubProfile)
+
+        state.replaceTop(SubSettings)
+
+        assertEquals(listOf<NavKey>(TabFeed, SubProfile), state.backStack.toList())
+    }
+
+    @Test
+    fun `addTopLevel never asks the push guard`() {
+        val state =
+            newState(start = TabFeed, top = setOf(TabFeed, TabChats)) { _, _ -> error("a tab switch must not be guarded") }
+
+        state.addTopLevel(TabChats)
+
+        assertSame(TabChats, state.topLevelKey)
+    }
+
     /**
      * Build a fresh state holder from a start route and top-level set,
      * mirroring what `rememberMainShellNavState` does in production but
@@ -264,11 +308,13 @@ class MainShellNavStateTest {
     private fun newState(
         start: NavKey,
         top: Set<NavKey>,
+        pushGuard: PushGuard = PushGuard.AllowAll,
     ): MainShellNavState =
         MainShellNavState(
             startRoute = start,
             topLevelKeyState = mutableStateOf(start),
             backStacks = top.associateWith { key -> NavBackStack<NavKey>(key) },
+            pushGuard = pushGuard,
         )
 
     /**

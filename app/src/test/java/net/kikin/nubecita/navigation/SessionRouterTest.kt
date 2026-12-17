@@ -14,9 +14,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 
 /**
- * The `app-splash-routing` table, one row per scenario. The sign-in-over-the-shell
- * redirect case (a `Login` added before a redirect is published) belongs to
- * nubecita-pxvc.8 and is not here.
+ * The `app-splash-routing` table, one row per scenario, including the redirect
+ * that arrives after the app was killed in the browser: `MainActivity` adds a
+ * `Login` before publishing it, and the router keeps that `Login` above the
+ * shell it establishes.
  */
 internal class SessionRouterTest {
     private val signedIn = SessionState.SignedIn(handle = "alice.test", did = "did:plc:alice")
@@ -58,6 +59,27 @@ internal class SessionRouterTest {
                 before = listOf(SessionState.SignedOut),
                 state = SessionState.SignedOut,
                 expected = listOf(Main(), Login),
+            ),
+            Row(
+                "a redirect after the app was killed: Login added during Loading, kept above the new shell",
+                listOf(Splash, Login),
+                state = SessionState.SignedOut,
+                expected = listOf(Main(), Login),
+            ),
+            Row(
+                "a redirect after the app was killed, then the sign-in it finishes",
+                listOf(Main(), Login),
+                before = listOf(SessionState.SignedOut),
+                state = signedIn,
+                expected = listOf(Main()),
+                change = SessionChange.Started,
+            ),
+            Row(
+                "a redirect for a reader who turns out signed in: no login screen",
+                listOf(Splash, Login),
+                state = signedIn,
+                expected = listOf(Main()),
+                change = SessionChange.Started,
             ),
             Row(
                 "a guest sitting on the login screen",

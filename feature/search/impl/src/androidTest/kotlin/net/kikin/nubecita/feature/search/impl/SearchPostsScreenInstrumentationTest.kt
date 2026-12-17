@@ -16,6 +16,7 @@ import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShellNavState
 import net.kikin.nubecita.core.common.navigation.Navigator
+import net.kikin.nubecita.core.common.navigation.PushGuard
 import net.kikin.nubecita.core.testing.android.HiltTestActivity
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
@@ -173,6 +174,8 @@ class SearchPostsScreenInstrumentationTest {
         }
 
         override fun closeAndOpenInMainShell(key: NavKey) = goBack()
+
+        override fun setPushGuard(guard: PushGuard?) = Unit
 
         override fun replaceTo(key: NavKey) {
             backStack.clear()

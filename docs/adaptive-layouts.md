@@ -94,6 +94,7 @@ the scrim/card chrome the built-in lacks.
 | `LocalNavHostWidth` + `isNarrowerThanNavHost` (the width a full-screen route gets: the window minus the rail, and the rule against it) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/LocalNavHostWidth.kt` |
 | `NavHostWidthProvider` (measures the inner `NavDisplay`'s area and provides `LocalNavHostWidth`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/NavHostWidthProvider.kt` |
 | Reference opt-in (one metadata tag) | `:feature:profile:impl` | `.../feature/profile/impl/di/EditProfileNavigationModule.kt` |
+| `signInOverlay()` + `SignInOverlaySceneStrategy` (the outer `NavDisplay`'s overlay for `Login` over a guest's shell: full screen below 600dp, a card over a scrim from 600dp, drawn in-window by `SignInOverlayFrame` in `:designsystem`) | `:core:common` / `:app` | `core/common/.../navigation/SignInOverlayMetadata.kt`, `app/src/main/java/net/kikin/nubecita/shell/adaptive/SignInOverlaySceneStrategy.kt` |
 
 ## Dialogs and pickers inside a screen
 

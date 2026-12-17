@@ -75,6 +75,7 @@ import net.kikin.nubecita.analytics.TrackScreenViews
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
+import net.kikin.nubecita.core.common.navigation.PushGuard
 import net.kikin.nubecita.core.common.navigation.rememberIsInPipMode
 import net.kikin.nubecita.core.common.navigation.rememberMainShellNavState
 import net.kikin.nubecita.core.posting.OutgoingPost
@@ -144,16 +145,21 @@ import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorato
  * any per-tab residue is discarded. A guest signing in keeps the entry,
  * and the shell with it.
  *
- * @param isCurrent false for a shell whose `Main` entry has left the outer
- *   stack but is still on screen during the outer transition. Such a shell
- *   gives up its keyboard focus anchor: two anchored shells each pull focus
- *   back when they lose it, and hand it to each other without end.
+ * @param isCurrent false for a shell that is not on top of the outer stack
+ *   but is still composed: one whose `Main` entry has left the stack during
+ *   the outer transition, or one under the login overlay. Such a shell gives
+ *   up its keyboard shortcuts and focus anchor: two anchored shells each pull
+ *   focus back when they lose it, and hand it to each other without end, and
+ *   a shell under the overlay would pull focus out of the login screen.
+ * @param pushGuard asked before every push onto a tab's stack; the sign-in
+ *   gate turns a guest's push of a private route into sign-in.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun MainShell(
     modifier: Modifier = Modifier,
     isCurrent: Boolean = true,
+    pushGuard: PushGuard = PushGuard.AllowAll,
 ) {
     val context = LocalContext.current
     val entryPoint =
@@ -213,6 +219,7 @@ fun MainShell(
         rememberMainShellNavState(
             startRoute = Feed,
             topLevelRoutes = TopLevelDestinations.map { it.key },
+            pushGuard = pushGuard,
         )
 
     // Drain deep-link targets resolved by `MainActivity.handleIntent` onto

@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.common.navigation.Navigator
+import net.kikin.nubecita.core.common.navigation.PushGuard
 
 /**
  * Test [Navigator] that records every `replaceTo` / `goTo` / `goBack`
@@ -34,6 +35,8 @@ internal class RecordingNavigator(
     }
 
     override fun closeAndOpenInMainShell(key: NavKey) = goBack()
+
+    override fun setPushGuard(guard: PushGuard?) = Unit
 
     override fun replaceTo(key: NavKey) {
         replaceToCalls.add(key)
