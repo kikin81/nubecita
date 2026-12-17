@@ -124,10 +124,17 @@ Notes on group 10 as built:
 
 ## 11. Refresh in place and the feed keeps its place — `nubecita-pxvc.11`
 
-- [ ] 11.1 Keep a bound `FeedViewModel` on the guest partition across sign-in and re-bind on pull-to-refresh, clearing the guest partition then; verify with `FeedViewModelTest`: the key is unchanged across `SignedOut → SignedIn`, changes after a refresh event, and a newly created ViewModel binds to the account at once.
-- [ ] 11.2 Keep the Feed tab on Discover for the session after sign-in while Following and pinned feeds are added beside it; verify with a `FeedHostViewModelTest` that the selected page is still Discover and the page list grew.
-- [ ] 11.3 Re-fetch an open thread, profile, starter pack and search list on the guest → signed-in change without blanking; verify with a ViewModel test per screen that the previous content stays in state until the new result arrives.
-- [ ] 11.4 On a device: scroll Discover as a guest, like a post, sign in, confirm the same list and position with the like shown, then pull to refresh and confirm the personalised feed. Record in the bd issue.
+- [x] 11.1 Keep a bound `FeedViewModel` on the guest partition across sign-in and re-bind on pull-to-refresh, clearing the guest partition then; verify with `FeedViewModelTest`: the key is unchanged across `SignedOut → SignedIn`, changes after a refresh event, and a newly created ViewModel binds to the account at once.
+- [x] 11.2 Keep the Feed tab on Discover for the session after sign-in while Following and pinned feeds are added beside it; verify with a `FeedHostViewModelTest` that the selected page is still Discover and the page list grew.
+- [x] 11.3 Re-fetch an open thread, profile, starter pack and search list on the guest → signed-in change without blanking; verify with a ViewModel test per screen that the previous content stays in state until the new result arrives.
+- [x] 11.4 On a device: scroll Discover as a guest, like a post, sign in, confirm the same list and position with the like shown, then pull to refresh and confirm the personalised feed. Record in the bd issue.
+
+Notes on group 11 as built:
+
+- 11.1: the hold is tied to the binding it was taken for (`guestRowsHeldFor`), so binding another feed lets go without a second write; two writes made the combine open the account's partition for the old feed in between. The guest partition is emptied by `:core:feed-cache`, not by the ViewModel: an account's feed opening after a guest feed clears the guest rows once no guest `Pager` reads them, so a guest feed still open on another stack (one pushed from Search) is not emptied under its reader. A signed-in cold start has had no guest feed and deletes nothing.
+- 11.2: already true since group 8 (`signing in keeps a guest on Discover while the account's feeds appear beside it` in `FeedHostViewModelTest`); nothing changed here.
+- 11.3: `SessionStateProvider.signIns()` in `:core:auth` emits on `SignedOut → SignedIn`, never on a signed-in cold start. The thread re-uses its refresh; the profile re-reads its header and every loaded tab; the starter pack and search People re-read quietly (no loading state, and a failure keeps what was shown, with no second `search_perform`). The search pane keeps its rows when a guest signs in and still clears them on an account switch. Explore re-reads every section quietly, which replaces 6.5's "a guest's content is not shown to the account" for what is on screen; the account still gets its own read, and with nothing loaded it resets as before. Search Feeds and Packs need no re-read: pins come from the local pinned-feeds store, and packs carry no viewer state. Posts and hashtags already re-ran on sign-in (6.2, 6.3).
+- 11.4: on `Nubecita_Bench_Phone`, scrolled Discover as a guest and liked a post; after the bench sign-in the same rows were at the same place with the like shown, and the chip row grew to Following, Discover, Lists with Discover selected. A pull to refresh made one `getFeed` request and opened the personalised feed at the top, and the pulled Room cache held no guest rows afterwards.
 
 ## 12. Guest funnel analytics — `nubecita-pxvc.12`
 

@@ -22,6 +22,7 @@ import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.signIns
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.common.navigation.PendingAction
@@ -87,6 +88,8 @@ internal class SearchActorsViewModel
             val fromRecent: Boolean,
             /** The store's submission counter: an explicit re-submit of the same text is a new search. */
             val submission: Int,
+            /** A re-read after a guest signed in: what is on screen stays up until it lands. */
+            val quiet: Boolean = false,
         )
 
         private val fetchKey = MutableStateFlow(FetchKey(query = "", incarnation = 0, fromRecent = false, submission = 0))
@@ -99,6 +102,12 @@ internal class SearchActorsViewModel
                 .map { (it as? SessionState.SignedIn)?.did }
                 .distinctUntilChanged()
                 .onEach { did -> setState { copy(viewerDid = did) } }
+                .launchIn(viewModelScope)
+            // A guest who signs in with results up re-reads them as the
+            // account, so the people they already follow say so.
+            sessionStateProvider
+                .signIns()
+                .onEach { fetchKey.update { it.copy(incarnation = it.incarnation + 1, quiet = true) } }
                 .launchIn(viewModelScope)
             fetchKey
                 .onEach { key -> setState { copy(currentQuery = key.query) } }
@@ -122,14 +131,14 @@ internal class SearchActorsViewModel
             fromRecent: Boolean = false,
             submission: Int,
         ) {
-            fetchKey.update { it.copy(query = query, fromRecent = fromRecent, submission = submission) }
+            fetchKey.update { it.copy(query = query, fromRecent = fromRecent, submission = submission, quiet = false) }
         }
 
         override fun handleEvent(event: SearchActorsEvent) {
             when (event) {
                 SearchActorsEvent.LoadMore -> loadMore()
                 SearchActorsEvent.Retry ->
-                    fetchKey.update { it.copy(incarnation = it.incarnation + 1) }
+                    fetchKey.update { it.copy(incarnation = it.incarnation + 1, quiet = false) }
                 SearchActorsEvent.ClearQueryClicked ->
                     sendEffect(SearchActorsEffect.NavigateToClearQuery)
                 is SearchActorsEvent.ActorTapped ->
@@ -195,13 +204,17 @@ internal class SearchActorsViewModel
         }
 
         private suspend fun runFirstPage(key: FetchKey) {
-            setState { copy(loadStatus = SearchActorsLoadStatus.InitialLoading) }
+            val keep =
+                key.quiet &&
+                    uiState.value.loadStatus.let { it is SearchActorsLoadStatus.Loaded || it is SearchActorsLoadStatus.Empty }
+            if (!keep) setState { copy(loadStatus = SearchActorsLoadStatus.InitialLoading) }
             firstPages
                 .people(query = key.query, submission = key.submission)
                 .onSuccess { page ->
                     // search_perform fires on a completed People search (incl. empty);
-                    // the query text is never attached.
-                    analytics.log(SearchPerform(scope = SearchScope.People, fromRecent = key.fromRecent))
+                    // the query text is never attached. A re-read after sign-in
+                    // is not a search the reader made.
+                    if (!key.quiet) analytics.log(SearchPerform(scope = SearchScope.People, fromRecent = key.fromRecent))
                     val nextStatus =
                         if (page.items.isEmpty()) {
                             SearchActorsLoadStatus.Empty
@@ -214,6 +227,7 @@ internal class SearchActorsViewModel
                         }
                     setState { copy(loadStatus = nextStatus) }
                 }.onFailure { throwable ->
+                    if (keep) return@onFailure
                     setState {
                         copy(loadStatus = SearchActorsLoadStatus.InitialError(throwable.toSearchActorsError()))
                     }

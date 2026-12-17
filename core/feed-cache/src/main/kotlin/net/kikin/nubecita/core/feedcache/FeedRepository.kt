@@ -307,6 +307,13 @@ internal open class DefaultFeedRepository
          */
         private var guestRowsStale = true
 
+        /**
+         * Whether a guest feed has opened in this process since the guest
+         * partitions were last emptied, so they may hold rows. Read and
+         * written under [openMutex] only.
+         */
+        private var guestRowsWritten = false
+
         override fun pagedFeed(
             feedKey: FeedKey,
             initialPosition: Int?,
@@ -359,23 +366,36 @@ internal open class DefaultFeedRepository
          * the rows dropped here are about to be replaced anyway. What the
          * clear prevents is the last guest session's rows flashing up first.
          *
-         * A signed-in open only marks the rows stale and deletes nothing, so a
-         * signed-in cold start costs nothing. Never throws, cancellation
-         * aside: if the clear fails, the feed still opens and the next guest
-         * open tries again.
+         * A signed-in open empties the guest partitions too, once no guest
+         * `Pager` reads them, if a guest feed opened earlier in this process.
+         * That is the feed a guest was reading when they signed in, which
+         * keeps the guest partition until they pull to refresh and the screen
+         * re-binds to the account's partition. A signed-in cold start has had
+         * no guest feed, so it deletes nothing.
+         *
+         * Never throws, cancellation aside: if the clear fails, the feed still
+         * opens and a later open tries again.
          */
         private suspend fun clearStaleGuestRows(opening: FeedKey) {
             if (!opening.isGuest) {
                 guestRowsStale = true
+                if (guestRowsWritten) clearGuestRows()
                 return
             }
-            if (!guestRowsStale) return
-            // A guest Pager still reading from an earlier session would lose
-            // its rows from under it. Leave them and clear at a later open.
+            if (guestRowsStale) clearGuestRows()
+            // After the clear, which resets it: this open is about to write.
+            guestRowsWritten = true
+        }
+
+        /** Empties the guest partitions unless a guest `Pager` still reads them. */
+        private suspend fun clearGuestRows() {
+            // A guest Pager still reading would lose its rows from under it.
+            // Leave them and clear at a later open.
             if (synchronized(readers) { readers.keys.any { it.isGuest } }) return
             try {
                 clearAccount(FeedKey.GUEST_ACCOUNT)
                 guestRowsStale = false
+                guestRowsWritten = false
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (exception: Exception) {

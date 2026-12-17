@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.search.impl
 
 import app.cash.turbine.test
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +66,7 @@ class SearchActorsViewModelTest {
 
     private fun newVm(follow: FollowRepository = followRepo) = SearchActorsViewModel(repo, firstPages, FollowToggle(follow, overlay, sessionProvider, CoroutineScope(SupervisorJob() + testDispatcher)), overlay, sessionProvider, analytics)
 
-    private val firstPages = testSearchFirstPages(CoroutineScope(SupervisorJob() + testDispatcher), actors = repo)
+    private val firstPages = testSearchFirstPages(CoroutineScope(SupervisorJob() + testDispatcher), actors = repo, session = session)
 
     @BeforeEach
     fun setUp() {
@@ -101,6 +102,53 @@ class SearchActorsViewModelTest {
                 listOf(SearchPerform(scope = SearchScope.People, fromRecent = true)),
                 analytics.events,
             )
+        }
+
+    @Test
+    fun signingIn_rereadsThePeople_andKeepsThemUpUntilTheNewPageArrives() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = newVm()
+            val alice = actorFixture(did = "did:plc:alice", handle = "alice.bsky.social", displayName = "Alice")
+            repo.respond(query = "alice", cursor = null, items = listOf(alice))
+            vm.setQuery("alice", submission = 1)
+            runCurrent()
+
+            repo.clearGate("alice", null)
+            val reread = repo.gate("alice", null)
+            session.value = signedIn("did:plc:me")
+            runCurrent()
+            assertEquals(
+                listOf(alice),
+                (vm.uiState.value.loadStatus as SearchActorsLoadStatus.Loaded).items,
+            )
+
+            val followed = alice.copy(isFollowing = true, followUri = "at://did:plc:me/app.bsky.graph.follow/1")
+            reread.complete(Result.success(ActorSearchPage(items = persistentListOf(followed), nextCursor = null)))
+            runCurrent()
+
+            assertEquals(listOf(followed), (vm.uiState.value.loadStatus as SearchActorsLoadStatus.Loaded).items)
+            assertEquals(2, repo.callLog.size)
+            // The re-read is not a search the reader made.
+            assertEquals(1, analytics.events.size)
+        }
+
+    @Test
+    fun aFailedRereadAfterSignIn_keepsThePeopleUp() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = newVm()
+            val alice = actorFixture(did = "did:plc:alice", handle = "alice.bsky.social", displayName = "Alice")
+            repo.respond(query = "alice", cursor = null, items = listOf(alice))
+            vm.setQuery("alice", submission = 1)
+            runCurrent()
+
+            repo.clearGate("alice", null)
+            repo.fail("alice", null, java.io.IOException("offline"))
+            session.value = signedIn("did:plc:me")
+            runCurrent()
+
+            assertEquals(listOf(alice), (vm.uiState.value.loadStatus as SearchActorsLoadStatus.Loaded).items)
         }
 
     @Test

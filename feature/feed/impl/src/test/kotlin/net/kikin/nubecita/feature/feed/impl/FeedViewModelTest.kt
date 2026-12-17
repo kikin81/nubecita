@@ -215,6 +215,58 @@ internal class FeedViewModelTest {
         }
 
     @Test
+    fun `signing in keeps the guest partition until the reader refreshes`() =
+        feedTest {
+            session.state.value = SessionState.SignedOut
+            val repo = FakeFeedRepository()
+            val vm = viewModel(repo)
+            vm.handleEvent(FeedEvent.Bind(PinnedFeedsRepository.DISCOVER_FEED_URI, FeedKind.Generator))
+            backgroundScope.launch { vm.feed.collect { } }
+            advanceUntilIdle()
+
+            session.state.value = SessionState.SignedIn(handle = "viewer.bsky.social", did = VIEWER)
+            advanceUntilIdle()
+            assertEquals(listOf(FeedKey.GUEST_ACCOUNT), repo.keys.map { it.accountDid })
+
+            vm.handleEvent(FeedEvent.Refresh)
+            advanceUntilIdle()
+            assertEquals(listOf(FeedKey.GUEST_ACCOUNT, VIEWER), repo.keys.map { it.accountDid })
+            assertEquals(CacheFeedType.DISCOVER, repo.keys.last().feedType)
+        }
+
+    @Test
+    fun `a feed opened after sign-in reads the account's partition at once`() =
+        feedTest {
+            session.state.value = SessionState.SignedOut
+            viewModel().handleEvent(FeedEvent.Bind(PinnedFeedsRepository.DISCOVER_FEED_URI, FeedKind.Generator))
+            session.state.value = SessionState.SignedIn(handle = "viewer.bsky.social", did = VIEWER)
+            val repo = FakeFeedRepository()
+            val vm = viewModel(repo)
+
+            vm.handleEvent(FeedEvent.Bind(PinnedFeedsRepository.DISCOVER_FEED_URI, FeedKind.Generator))
+            vm.feed.first()
+
+            assertEquals(listOf(VIEWER), repo.keys.map { it.accountDid })
+        }
+
+    @Test
+    fun `binding another feed after sign-in lets go of the guest partition`() =
+        feedTest {
+            session.state.value = SessionState.SignedOut
+            val repo = FakeFeedRepository()
+            val vm = viewModel(repo)
+            vm.handleEvent(FeedEvent.Bind(PinnedFeedsRepository.DISCOVER_FEED_URI, FeedKind.Generator))
+            backgroundScope.launch { vm.feed.collect { } }
+            advanceUntilIdle()
+            session.state.value = SessionState.SignedIn(handle = "viewer.bsky.social", did = VIEWER)
+
+            vm.handleEvent(FeedEvent.Bind("at://did:plc:gen/app.bsky.feed.generator/cats", FeedKind.Generator))
+            advanceUntilIdle()
+
+            assertEquals(listOf(FeedKey.GUEST_ACCOUNT, VIEWER), repo.keys.map { it.accountDid })
+        }
+
+    @Test
     fun `a signed-out reader's custom feed reads the guest partition too`() =
         feedTest {
             // A generator opened from Search or a profile: the guest's rows go

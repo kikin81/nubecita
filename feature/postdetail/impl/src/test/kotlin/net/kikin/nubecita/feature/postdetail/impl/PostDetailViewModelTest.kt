@@ -690,6 +690,31 @@ internal class PostDetailViewModelTest {
         }
 
     @Test
+    fun `signing in re-reads the thread and keeps it on screen until the new one arrives`() =
+        runTest(mainDispatcher.dispatcher) {
+            val session = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            val reread = CompletableDeferred<Result<ImmutableList<ThreadItem>>>()
+            val asAccount = persistentListOf<ThreadItem>(ThreadItem.Focus(samplePost("at://focus")))
+            val repo = OrderedRepo(ordered = listOf(Result.success(orderedThread())))
+            val gated =
+                object : PostThreadRepository by repo {
+                    override suspend fun getOrderedThread(uri: String): Result<ImmutableList<ThreadItem>> = if (repo.orderedCalls == 0) repo.getOrderedThread(uri) else reread.await()
+                }
+            val vm = newVm(gated, sessionState = session)
+            vm.handleEvent(PostDetailEvent.Load)
+            advanceUntilIdle()
+
+            session.value = SessionState.SignedIn(handle = "me.test", did = "did:plc:me")
+            advanceUntilIdle()
+            assertEquals(orderedThread().map { it.key }, vm.rowKeys())
+
+            reread.complete(Result.success(asAccount))
+            advanceUntilIdle()
+            assertEquals(asAccount.map { it.key }, vm.rowKeys())
+            assertEquals(PostDetailLoadStatus.Idle, vm.uiState.value.loadStatus)
+        }
+
+    @Test
     fun `the current content filters at creation do not trigger a re-fetch`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = OrderedRepo(ordered = listOf(Result.success(orderedThread())))
@@ -1527,6 +1552,7 @@ internal class PostDetailViewModelTest {
         followRepository: FollowRepository = FakeFollowRepository(),
         moderationPrefs: MutableStateFlow<ModerationPrefs> = MutableStateFlow(ModerationPrefs.DEFAULT),
         session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
+        sessionState: MutableStateFlow<SessionState> = MutableStateFlow(session),
     ): PostDetailViewModel =
         PostDetailViewModel(
             route = PostDetailRoute(postUri = focusUri),
@@ -1540,7 +1566,7 @@ internal class PostDetailViewModelTest {
                 mockk<ModerationPreferencesRepository> { every { prefs } returns moderationPrefs },
             sessionStateProvider =
                 object : SessionStateProvider {
-                    override val state = MutableStateFlow(session)
+                    override val state = sessionState
 
                     override suspend fun refresh() = Unit
                 },

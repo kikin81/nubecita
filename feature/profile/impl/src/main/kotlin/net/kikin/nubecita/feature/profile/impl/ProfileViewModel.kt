@@ -25,6 +25,7 @@ import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.signIns
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.billing.EntitlementRepository
 import net.kikin.nubecita.core.common.mvi.MviViewModel
@@ -219,6 +220,13 @@ internal class ProfileViewModel
                     .onEach { resolveActor()?.let(::launchHeaderLoad) }
                     .launchIn(viewModelScope)
             }
+            // A guest who signs in with this profile open re-reads it as the
+            // account, so the follow button and the posts' likes show. Each
+            // read keeps what is on screen until its result arrives.
+            sessionStateProvider
+                .signIns()
+                .onEach { refreshAfterSignIn() }
+                .launchIn(viewModelScope)
         }
 
         override fun handleEvent(event: ProfileEvent) {
@@ -735,6 +743,15 @@ internal class ProfileViewModel
                         }
                 }
             }
+        }
+
+        /** The header and every tab already loaded; a tab not loaded yet loads as the account anyway. */
+        private fun refreshAfterSignIn() {
+            val actor = resolveActor() ?: return
+            launchHeaderLoad(actor)
+            ProfileTab.entries
+                .filter { tabStatus(it) is TabLoadStatus.Loaded }
+                .forEach { tab -> launchTabRefresh(actor, tab) }
         }
 
         private fun onRefresh() {
