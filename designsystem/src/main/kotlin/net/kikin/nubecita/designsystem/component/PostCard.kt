@@ -409,6 +409,7 @@ private fun AuthorLine(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+        if (post.editedAt != null) EditedMarker()
     }
 }
 

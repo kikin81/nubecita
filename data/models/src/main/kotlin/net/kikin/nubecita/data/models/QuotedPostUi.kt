@@ -39,4 +39,10 @@ public data class QuotedPostUi(
     val embed: QuotedEmbedUi,
     /** Where the quoted post sits in its author's thread, when the server said. */
     val threadPosition: ThreadPositionUi? = null,
+    /**
+     * When the quoted post's author edited it, or null if it was never
+     * edited (`app.bsky.embed.record#viewRecord.editedAt`). See
+     * [PostUi.editedAt].
+     */
+    val editedAt: Instant? = null,
 )

@@ -106,3 +106,19 @@ private fun FocusPostCardLongNameNarrowScreenshot() {
         )
     }
 }
+
+// Post editing (nubecita-3uc2): the focused post spells out "Edited" after
+// its date.
+@PreviewTest
+@Preview(name = "focus-edited-light", showBackground = true)
+@Preview(name = "focus-edited-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun FocusPostCardEditedScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        FocusPostCard(
+            post = focusPost().copy(editedAt = Instant.parse("2026-04-25T12:02:00Z")),
+            followState = FocusFollowState.NotFollowing,
+            zoneId = ZoneOffset.UTC,
+        )
+    }
+}

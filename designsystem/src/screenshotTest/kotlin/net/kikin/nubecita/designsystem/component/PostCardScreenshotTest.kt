@@ -488,3 +488,14 @@ private fun PostCardXrTargetsScreenshot() {
         PostCard(post = screenshotPost())
     }
 }
+
+// Post editing (nubecita-3uc2): the author edited the post, so a pencil
+// follows the timestamp. Everything else matches "typical".
+@PreviewTest
+@Preview(name = "edited-light", showBackground = true)
+@Preview(name = "edited-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@PreviewWrapper(NubecitaComponentPreview::class)
+@Composable
+private fun PostCardEditedScreenshot() {
+    PostCard(post = screenshotPost().copy(editedAt = Instant.parse("2025-10-15T12:03:00Z")))
+}

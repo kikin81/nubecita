@@ -138,6 +138,7 @@ private fun QuotedAuthorLine(quotedPost: QuotedPostUi) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+        if (quotedPost.editedAt != null) EditedMarker()
     }
 }
 
