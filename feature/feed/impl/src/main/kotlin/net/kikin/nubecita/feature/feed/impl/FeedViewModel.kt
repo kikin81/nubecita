@@ -20,10 +20,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -180,13 +182,14 @@ class FeedViewModel
          */
         private val feedKey: Flow<FeedKey> =
             combine(sessionStateProvider.state, binding, guestRowsHeldFor) { session, bound, heldFor ->
-                bound.toFeedKey(session, holdingGuestRows = heldFor == bound)
+                // The binding travels with its key, so the hold is taken for the
+                // binding the key came from.
+                bound.toFeedKey(session, holdingGuestRows = heldFor == bound)?.let { it to bound }
             }.filterNotNull()
-                .distinctUntilChanged()
-                .onEach { key ->
-                    val bound = binding.value
+                .distinctUntilChangedBy { (key, _) -> key }
+                .onEach { (key, bound) ->
                     if (key.isGuest && bound.toFeedKey(FeedKey.GUEST_ACCOUNT) == key) guestRowsHeldFor.value = bound
-                }
+                }.map { (key, _) -> key }
 
         /**
          * The paged feed, read from `:core:feed-cache` (D1).
