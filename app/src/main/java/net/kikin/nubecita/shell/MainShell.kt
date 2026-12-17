@@ -412,6 +412,8 @@ fun MainShell(
     // stack's top is the visible destination (tab home or pushed sub-route);
     // TrackScreenViews maps it to a stable AnalyticsScreen and de-dupes.
     TrackScreenViews(topRoute = activeKey, analytics = analytics)
+    val visibleScreen = remember(entryPoint) { entryPoint.visibleScreen() }
+    LaunchedEffect(visibleScreen, activeKey) { visibleScreen.onShellTop(activeKey) }
 
     val isTopLevel =
         remember(activeKey) {

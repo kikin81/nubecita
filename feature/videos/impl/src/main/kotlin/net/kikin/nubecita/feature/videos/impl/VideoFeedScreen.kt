@@ -56,6 +56,8 @@ import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
 import net.kikin.nubecita.core.common.input.mediaKeyShortcuts
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.common.screen.KeepScreenOnWhile
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEffect
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEvent
@@ -264,12 +266,13 @@ internal fun VideoFeedScreen(
 
                     VideoFeedStatus.SignInRequired -> {
                         val signIn = LocalSignInLauncher.current
+                        ReportSignInPrompt(SignInTrigger.Videos)
                         // The feed's canvas is black for video; the prompt is ordinary UI, on the surface.
                         Surface(modifier = contentModifier, color = MaterialTheme.colorScheme.surface) {
                             SignInPrompt(
                                 variant = SignInPromptVariant.Videos,
-                                onSignIn = signIn::signIn,
-                                onCreateAccount = signIn::createAccount,
+                                onSignIn = { signIn.signIn(SignInTrigger.Videos) },
+                                onCreateAccount = { signIn.createAccount(SignInTrigger.Videos) },
                             )
                         }
                     }

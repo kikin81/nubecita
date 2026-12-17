@@ -1,7 +1,10 @@
 package net.kikin.nubecita.bootstrap
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
@@ -10,7 +13,9 @@ import net.kikin.nubecita.core.analytics.HasWatch
 import net.kikin.nubecita.core.analytics.IsPro
 import net.kikin.nubecita.core.analytics.NotificationsEnabled
 import net.kikin.nubecita.core.analytics.SelfHosted
+import net.kikin.nubecita.core.analytics.SessionStateProperty
 import net.kikin.nubecita.core.analytics.Theme
+import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.billing.EntitlementRepository
 import net.kikin.nubecita.core.billing.RevenueCatInitializer
@@ -84,6 +89,14 @@ internal class ProAnalyticsCoordinator
             // of range still counts.
             wearAppPresence.isWearAppInstalled
                 .onEach { analyticsClient.setUserProperty(HasWatch(it)) }
+                .launchIn(scope)
+            // Guest or signed in, so every event splits by it. Set once the
+            // session has resolved: Loading says nothing about the reader.
+            sessionStateProvider.state
+                .filter { it !is SessionState.Loading }
+                .map { it is SessionState.SignedOut }
+                .distinctUntilChanged()
+                .onEach { analyticsClient.setUserProperty(SessionStateProperty(isGuest = it)) }
                 .launchIn(scope)
         }
     }

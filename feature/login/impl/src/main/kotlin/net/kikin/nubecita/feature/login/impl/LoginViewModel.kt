@@ -37,6 +37,7 @@ import net.kikin.nubecita.core.auth.OAuthRedirectBroker
 import net.kikin.nubecita.core.auth.SessionLifetime
 import net.kikin.nubecita.core.auth.SessionLifetimeProvider
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.logging.CrashReporter
 import net.kikin.nubecita.core.push.NotificationsPromptDecider
 import timber.log.Timber
@@ -56,6 +57,7 @@ class LoginViewModel
         private val publicActorSearch: PublicActorSearch,
         private val notificationsPromptDecider: NotificationsPromptDecider,
         private val analytics: AnalyticsClient,
+        private val signInAttribution: SignInAttribution,
         private val crashReporter: CrashReporter,
         broker: OAuthRedirectBroker,
     ) : MviViewModel<LoginState, LoginEvent, LoginEffect>(LoginState()) {
@@ -104,7 +106,7 @@ class LoginViewModel
                     // Funnel: the browser handed a redirect back to the app. Pairs
                     // with LoginRedirectLaunched to expose the silent drop between
                     // launching the auth page and a callback actually returning.
-                    analytics.log(LoginRedirectReturned(redirectKind, flow))
+                    analytics.log(LoginRedirectReturned(redirectKind, flow, trigger = signInTrigger()))
                     // Show progress during the token exchange: once the Custom Tab
                     // closes the login form is interactive again, so a spinner here
                     // both signals work-in-flight and (with the submitLogin guard)
@@ -120,7 +122,7 @@ class LoginViewModel
                             setState { copy(isLoading = false, errorMessage = null) }
                             // GA4 login event — fires once per successful OAuth
                             // completion (default method = OAuth).
-                            analytics.log(Login(clientAuth = clientRegistration(), flow = flow))
+                            analytics.log(Login(clientAuth = clientRegistration(), flow = flow, trigger = signInTrigger()))
                             if (flow == AuthFlow.SignUp) analytics.log(SignUp())
                             sendEffect(
                                 LoginEffect.LoginSucceeded(
@@ -250,7 +252,7 @@ class LoginViewModel
                         // Logged for sign-up too: its redirect returns through the same
                         // path, which logs LoginRedirectReturned, so counting only
                         // sign-in launches would skew the funnel's return rate.
-                        analytics.log(LoginRedirectLaunched(AuthFlow.SignUp))
+                        analytics.log(LoginRedirectLaunched(AuthFlow.SignUp, trigger = signInTrigger()))
                         sendEffect(LoginEffect.LaunchCustomTab(url))
                     }.onFailure { failure ->
                         // No handle exists yet for sign-up. HandleNotFound can't come
@@ -328,6 +330,9 @@ class LoginViewModel
                 ClientAuthRegime.Unknown
             }
 
+        /** What asked the guest to sign in, for the login events; null when nothing did. */
+        private fun signInTrigger(): String? = signInAttribution.trigger?.value
+
         private fun submitLogin() {
             // Ignore re-taps while a login is in flight (beginLogin, or the
             // post-redirect token exchange which also sets isLoading) — prevents
@@ -354,7 +359,7 @@ class LoginViewModel
                         setState { copy(isLoading = false) }
                         // Funnel: the OAuth authorization URL is going to the Custom
                         // Tab. Sign-up (openSignup) logs it too.
-                        analytics.log(LoginRedirectLaunched(AuthFlow.SignIn))
+                        analytics.log(LoginRedirectLaunched(AuthFlow.SignIn, trigger = signInTrigger()))
                         sendEffect(LoginEffect.LaunchCustomTab(url))
                     }.onFailure { failure ->
                         val kind = failure.classifyLoginFailure()

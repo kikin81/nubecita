@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.common.text.rememberCompactCount
 import net.kikin.nubecita.data.models.FeedItemUi
 import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
@@ -246,10 +248,11 @@ private fun LazyListScope.postsSection(
             item(key = "posts:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_top_post_title) }
             item(key = "posts:sign-in", contentType = "sign-in") {
                 val signIn = LocalSignInLauncher.current
+                ReportSignInPrompt(SignInTrigger.SearchPosts)
                 InlineSignInPrompt(
                     variant = SignInPromptVariant.PostSearch,
-                    onSignIn = signIn::signIn,
-                    onCreateAccount = signIn::createAccount,
+                    onSignIn = { signIn.signIn(SignInTrigger.SearchPosts) },
+                    onCreateAccount = { signIn.createAccount(SignInTrigger.SearchPosts) },
                 )
             }
         }

@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.common.navigation.EntryContentGate
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.common.navigation.isGuestAccessible
 import net.kikin.nubecita.designsystem.component.SignInPrompt
 import net.kikin.nubecita.designsystem.component.SignInPromptVariant
@@ -39,7 +41,7 @@ internal class GuestEntryGate(
         content: @Composable () -> Unit,
     ) {
         if (isGuest.value && !key.isGuestAccessible) {
-            GuestPrompt(variant = key.signInPromptVariant())
+            GuestPrompt(variant = key.signInPromptVariant(), trigger = key.signInPromptTrigger())
         } else {
             content()
         }
@@ -49,17 +51,19 @@ internal class GuestEntryGate(
 @Composable
 private fun GuestPrompt(
     variant: SignInPromptVariant,
+    trigger: SignInTrigger,
     modifier: Modifier = Modifier,
 ) {
     val launcher = LocalSignInLauncher.current
+    ReportSignInPrompt(trigger)
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
         SignInPrompt(
             variant = variant,
-            onSignIn = launcher::signIn,
-            onCreateAccount = launcher::createAccount,
+            onSignIn = { launcher.signIn(trigger) },
+            onCreateAccount = { launcher.createAccount(trigger) },
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         )
     }
@@ -72,4 +76,13 @@ internal fun NavKey.signInPromptVariant(): SignInPromptVariant =
         Chats, is Chat -> SignInPromptVariant.Chats
         is Profile -> SignInPromptVariant.You
         else -> SignInPromptVariant.Generic
+    }
+
+/** What the analytics `trigger` reports for the prompt in place of a private route. */
+internal fun NavKey.signInPromptTrigger(): SignInTrigger =
+    when (this) {
+        NotificationsTab -> SignInTrigger.TabNotifications
+        Chats, is Chat -> SignInTrigger.TabChats
+        is Profile -> SignInTrigger.TabProfile
+        else -> SignInTrigger.Other
     }

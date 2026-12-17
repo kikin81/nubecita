@@ -3,11 +3,16 @@ package net.kikin.nubecita.navigation
 import androidx.compose.runtime.MutableState
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.analytics.VisibleScreen
+import net.kikin.nubecita.analytics.toAnalyticsScreenOrNull
+import net.kikin.nubecita.core.analytics.AnalyticsClient
+import net.kikin.nubecita.core.analytics.SignInPromptShown
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
 import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.PushGuard
+import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.common.navigation.SignInLauncher
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.common.navigation.TargetStack
@@ -30,6 +35,10 @@ internal data class PendingSignIn(
  *
  * - [request] remembers one [PendingSignIn], replacing any other, and opens
  *   `Login` on the outer stack, where it is drawn over the screen beneath.
+ *   The login screen is the ask, so it logs `sign_in_prompt`; an in-place
+ *   prompt logs its own through [promptShown], once per screen visit, and
+ *   its button calls [signIn], which logs nothing more. Each writes the
+ *   trigger to [attribution] for the login screen's own events.
  * - As the [PushGuard] of both stacks, it turns a guest's push of a private
  *   route into `request(Open(route, stack))`, so the route is not opened.
  * - [onSessionState] runs the pending action when the reader is signed in,
@@ -48,16 +57,55 @@ internal class AppSignInGate(
     private val sessionState: () -> SessionState,
     private val pending: MutableState<PendingSignIn?>,
     private val resume: (PendingAction) -> Unit,
+    private val analytics: AnalyticsClient,
+    private val attribution: SignInAttribution,
+    private val visibleScreen: VisibleScreen,
     private val now: () -> Long = System::currentTimeMillis,
 ) : SignInLauncher,
     PushGuard {
+    /** The visit [promptedThisVisit] belongs to. */
+    private var promptVisit = -1
+
+    /** In-place prompts already logged on the current screen visit. */
+    private val promptedThisVisit = mutableSetOf<SignInTrigger>()
+
+    init {
+        // Restored after the process was killed with the browser open: the
+        // login screen that finishes the redirect still reports this trigger.
+        pending.value?.let { attribution.trigger = it.trigger }
+    }
+
     override fun request(
         action: PendingAction,
         trigger: SignInTrigger,
     ) {
+        logPrompt(trigger)
+        open(action, trigger)
+    }
+
+    override fun promptShown(trigger: SignInTrigger) {
+        if (promptVisit != visibleScreen.visit) {
+            promptVisit = visibleScreen.visit
+            promptedThisVisit.clear()
+        }
+        if (promptedThisVisit.add(trigger)) logPrompt(trigger)
+    }
+
+    override fun signIn(trigger: SignInTrigger) = open(PendingAction.None, trigger)
+
+    private fun open(
+        action: PendingAction,
+        trigger: SignInTrigger,
+    ) {
         pending.value = PendingSignIn(action = action, trigger = trigger, requestedAtMillis = now())
+        attribution.trigger = trigger
         // A double tap must not stack a second login screen.
         if (navigator.backStack.lastOrNull() != Login) navigator.goTo(Login)
+    }
+
+    private fun logPrompt(trigger: SignInTrigger) {
+        val surface = visibleScreen.current?.toAnalyticsScreenOrNull()?.screenName ?: SURFACE_UNKNOWN
+        analytics.log(SignInPromptShown(trigger = trigger.value, surface = surface))
     }
 
     override fun mayPush(
@@ -97,6 +145,9 @@ internal class AppSignInGate(
     companion object {
         /** A pending action older than this is dropped instead of run. */
         val MaxAge = 30.minutes
+
+        /** The `source_surface` of a prompt on a route with no screen name. */
+        const val SURFACE_UNKNOWN = "other"
     }
 }
 

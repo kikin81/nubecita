@@ -74,3 +74,15 @@ data class HasWatch(
     override val name: String = "has_watch"
     override val value: String = hasWatch.toString()
 }
+
+/**
+ * `session_state` — whether the reader is browsing as a guest or signed in,
+ * so every event splits by it. Set once the session has resolved; never the
+ * account itself.
+ */
+data class SessionStateProperty(
+    val isGuest: Boolean,
+) : UserProperty {
+    override val name: String = "session_state"
+    override val value: String = if (isGuest) "guest" else "signed_in"
+}

@@ -3,6 +3,7 @@ package net.kikin.nubecita.navigation
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import net.kikin.nubecita.analytics.VisibleScreen
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
@@ -11,6 +12,7 @@ import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.NavKeyDeepLinkMatcher
 import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.common.navigation.OuterShell
+import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.preferences.AutoplayPolicy
 import net.kikin.nubecita.feature.chats.impl.store.ChatsUnreadCountStore
@@ -113,6 +115,15 @@ interface NavigationEntryPoint {
      * `LocalMainShellNavState` / `LocalTabReTapSignal`). See nubecita-049f.2.
      */
     fun analyticsClient(): AnalyticsClient
+
+    /**
+     * The route on screen across both stacks, written next to each host's
+     * `TrackScreenViews` and read by the sign-in gate for its prompts.
+     */
+    fun visibleScreen(): VisibleScreen
+
+    /** What asked for the latest sign-in; the gate writes it, the login screen reads it. */
+    fun signInAttribution(): SignInAttribution
 
     /**
      * Decides when an account that follows nobody gets the new-account welcome.

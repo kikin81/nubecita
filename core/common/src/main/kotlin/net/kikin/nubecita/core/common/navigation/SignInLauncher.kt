@@ -1,5 +1,7 @@
 package net.kikin.nubecita.core.common.navigation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 
@@ -15,24 +17,46 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 interface SignInLauncher {
     /**
-     * Open the login screen over what the reader is browsing and remember
-     * [action], replacing any action already pending. [trigger] says what
-     * started it, for analytics.
+     * A tap on something that needs an account: open the login screen over
+     * what the reader is browsing and remember [action], replacing any action
+     * already pending. The login screen is the ask, so this reports a sign-in
+     * prompt for [trigger].
      */
     fun request(
         action: PendingAction,
         trigger: SignInTrigger,
     )
 
-    /** Open the login screen with nothing to finish afterwards. */
-    fun signIn() = request(PendingAction.None, SignInTrigger.Other)
+    /**
+     * An in-place prompt for [trigger] came into view. Reported once per
+     * prompt per screen visit; [ReportSignInPrompt] calls this.
+     */
+    fun promptShown(trigger: SignInTrigger)
+
+    /**
+     * "Sign in" on an in-place prompt for [trigger]: open the login screen
+     * with nothing to finish afterwards. The prompt already reported itself,
+     * so this reports nothing more.
+     */
+    fun signIn(trigger: SignInTrigger)
 
     /**
      * Start account creation. Today this opens the login screen too, whose
      * "Create account" action starts sign-up: the screen that begins an OAuth
      * flow has to be on the stack to finish it.
      */
-    fun createAccount() = signIn()
+    fun createAccount(trigger: SignInTrigger) = signIn(trigger)
+}
+
+/**
+ * Reports that the in-place sign-in prompt for [trigger] is on screen. Place
+ * it beside the prompt. The launcher logs each trigger once per screen visit,
+ * so a prompt that recomposes, or scrolls out and back in, is still one.
+ */
+@Composable
+fun ReportSignInPrompt(trigger: SignInTrigger) {
+    val launcher = LocalSignInLauncher.current
+    LaunchedEffect(launcher, trigger) { launcher.promptShown(trigger) }
 }
 
 /**
@@ -50,4 +74,8 @@ private object NoOpSignInLauncher : SignInLauncher {
         action: PendingAction,
         trigger: SignInTrigger,
     ) = Unit
+
+    override fun promptShown(trigger: SignInTrigger) = Unit
+
+    override fun signIn(trigger: SignInTrigger) = Unit
 }

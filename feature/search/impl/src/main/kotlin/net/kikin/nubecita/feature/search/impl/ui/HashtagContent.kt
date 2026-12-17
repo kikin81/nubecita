@@ -43,6 +43,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostTapMarkers
 import net.kikin.nubecita.core.posttranslation.ui.PostTranslationsHandle
 import net.kikin.nubecita.designsystem.component.NubecitaPullToRefreshBox
@@ -194,10 +196,11 @@ private fun HashtagTabBody(
         -> PostsLoadingBody()
         SearchPostsLoadStatus.SignInRequired -> {
             val signIn = LocalSignInLauncher.current
+            ReportSignInPrompt(SignInTrigger.Hashtag)
             SignInPrompt(
                 variant = SignInPromptVariant.Hashtag,
-                onSignIn = signIn::signIn,
-                onCreateAccount = signIn::createAccount,
+                onSignIn = { signIn.signIn(SignInTrigger.Hashtag) },
+                onCreateAccount = { signIn.createAccount(SignInTrigger.Hashtag) },
             )
         }
         is SearchPostsLoadStatus.InitialError ->

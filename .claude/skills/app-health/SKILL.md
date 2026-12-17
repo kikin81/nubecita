@@ -104,7 +104,8 @@ specifies for BOTH the current and prior windows. The six areas:
    session and fires none of the four auth signals, so the absence of a
    `session_cleared` is not evidence that nothing happened.
 2. **Engagement** — active users + the interaction events (feed views, post/actor
-   interactions, posting, search, video, share, PiP).
+   interactions, posting, search, video, share, PiP). Then **guests** (catalog
+   §2a): guest readers who view a feed, and the sign-in funnel per trigger.
 3. **Paywall & Pro** — the GA paywall funnel *paired with RevenueCat actuals*
    (real conversions, MRR, active subs, restore success, churn). GA shows intent;
    RevenueCat shows money.
@@ -245,6 +246,11 @@ Window: <current range> vs <prior range> (Nd WoW) · Sources: GA4 / Crashlytics 
 
 ## Engagement  🟢|🟡|🔴
 - Active users, view_feed, interact_post/actor/feed, create_post, search_perform, video_play, share, pip_attempt
+<table>
+
+## Guests  🟢|🟡
+- Guest active users, share who viewed a feed (catalog §2a)
+- Funnel by trigger: sign_in_prompt → login_redirect_launched → login_redirect_returned → login, users per step; "not shipped yet" before the guest release
 <table>
 
 ## Paywall & Pro  🟢|🟡|🔴

@@ -65,7 +65,10 @@ fun MainNavigation(modifier: Modifier = Modifier) {
     // Manual screen_view for the outer NavDisplay (Splash → Login →
     // Onboarding → Main). Splash and Main map to null — Main delegates to
     // MainShell's inner display, which tracks the real tab / sub-route.
-    TrackScreenViews(topRoute = navigator.backStack.lastOrNull(), analytics = analytics)
+    val outerTop = navigator.backStack.lastOrNull()
+    TrackScreenViews(topRoute = outerTop, analytics = analytics)
+    val visibleScreen = remember(entryPoint) { entryPoint.visibleScreen() }
+    LaunchedEffect(visibleScreen, outerTop) { visibleScreen.onOuterTop(outerTop) }
 
     SharedTransitionLayout {
         CompositionLocalProvider(
@@ -199,6 +202,9 @@ private fun rememberSignInGate(
                 sessionState = { sessionStateProvider.state.value },
                 pending = pending,
                 resume = resumedActionRunner::resume,
+                analytics = entryPoint.analyticsClient(),
+                attribution = entryPoint.signInAttribution(),
+                visibleScreen = entryPoint.visibleScreen(),
             )
         }
     DisposableEffect(navigator, gate) {

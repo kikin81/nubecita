@@ -57,14 +57,17 @@ data class Login(
      */
     val clientAuth: ClientAuthRegime = ClientAuthRegime.Unknown,
     val flow: AuthFlow,
+    /** What asked the guest to sign in, as [SignInPromptShown.trigger]; null when nothing did. */
+    val trigger: String? = null,
 ) : AnalyticsEvent {
     override val name: String = "login"
     override val params: Map<String, AnalyticsValue> =
-        mapOf(
-            "method" to Str(method.wire),
-            "client_auth" to Str(clientAuth.wire),
-            "auth_flow" to Str(flow.wire),
-        )
+        buildMap {
+            put("method", Str(method.wire))
+            put("client_auth", Str(clientAuth.wire))
+            put("auth_flow", Str(flow.wire))
+            trigger?.let { put("trigger", Str(it)) }
+        }
 }
 
 /**
@@ -158,9 +161,38 @@ enum class OAuthRedirectKind(
  */
 data class LoginRedirectLaunched(
     val flow: AuthFlow,
+    /** What asked the guest to sign in, as [SignInPromptShown.trigger]; null when nothing did. */
+    val trigger: String? = null,
 ) : AnalyticsEvent {
     override val name: String = "login_redirect_launched"
-    override val params: Map<String, AnalyticsValue> = mapOf("auth_flow" to Str(flow.wire))
+    override val params: Map<String, AnalyticsValue> =
+        buildMap {
+            put("auth_flow", Str(flow.wire))
+            trigger?.let { put("trigger", Str(it)) }
+        }
+}
+
+/**
+ * A guest was asked to sign in: an in-place prompt came into view, or a tap
+ * on something that needs an account opened the login screen. Logged once per
+ * prompt per screen visit.
+ *
+ * [trigger] is what asked, one of `SignInTrigger`'s values in `:core:common`
+ * (`like`, `tab_notifications`, …). [surface] is the screen it was on, as its
+ * [AnalyticsScreen] wire name. [LoginRedirectLaunched], [Login] and
+ * [LoginRedirectReturned] carry the same [trigger], so prompt → launched →
+ * returned → login reads per trigger.
+ */
+data class SignInPromptShown(
+    val trigger: String,
+    val surface: String,
+) : AnalyticsEvent {
+    override val name: String = "sign_in_prompt"
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "trigger" to Str(trigger),
+            "source_surface" to Str(surface),
+        )
 }
 
 /**
@@ -172,13 +204,16 @@ data class LoginRedirectLaunched(
 data class LoginRedirectReturned(
     val redirect: OAuthRedirectKind,
     val flow: AuthFlow,
+    /** What asked the guest to sign in, as [SignInPromptShown.trigger]; null when nothing did. */
+    val trigger: String? = null,
 ) : AnalyticsEvent {
     override val name: String = "login_redirect_returned"
     override val params: Map<String, AnalyticsValue> =
-        mapOf(
-            "redirect_kind" to Str(redirect.wire),
-            "auth_flow" to Str(flow.wire),
-        )
+        buildMap {
+            put("redirect_kind", Str(redirect.wire))
+            put("auth_flow", Str(flow.wire))
+            trigger?.let { put("trigger", Str(it)) }
+        }
 }
 
 /**

@@ -52,6 +52,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
@@ -727,10 +729,11 @@ private fun LoadedThread(
                         // whole thread, so the prompt fills the list.
                         is ThreadItem.SignedInOnly -> {
                             val signIn = LocalSignInLauncher.current
+                            ReportSignInPrompt(SignInTrigger.AuthorSignedInOnly)
                             SignInPrompt(
                                 variant = SignInPromptVariant.SignedInOnlyAuthor,
-                                onSignIn = signIn::signIn,
-                                onCreateAccount = signIn::createAccount,
+                                onSignIn = { signIn.signIn(SignInTrigger.AuthorSignedInOnly) },
+                                onCreateAccount = { signIn.createAccount(SignInTrigger.AuthorSignedInOnly) },
                                 modifier = Modifier.fillParentMaxSize(),
                             )
                         }

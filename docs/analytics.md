@@ -46,7 +46,7 @@ anything.
   makes the Admin API reject the call with 400, and the script's dry run does
   not catch it.
 
-**Slots in use (2026-12-09):** 39 of 50 event-scoped, 4 of 25 user-scoped.
+**Slots in use (2026-12-17):** 39 of 50 event-scoped, 5 of 25 user-scoped.
 
 ## Registered dimensions
 
@@ -72,6 +72,7 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 | `replayed` | Token Refresh Replayed | token_refresh | How often the backend's replay store saved a lost refresh response | `oauth-confidential-client.md`, catalog §1c |
 | `issuer_kind` | Token Issuer Kind | token_refresh | bsky.social versus other authorization servers | `oauth-confidential-client.md`, catalog §1c |
 | `error_detail` | Auth Error Detail | token_refresh, session_cleared | Why the server refused a refresh (`session_expired`, `refresh_token_replayed`, …) | `oauth-confidential-client.md`, catalog §1c |
+| `trigger` | Trigger | sign_in_prompt, login_redirect_launched, login_redirect_returned, login; review_requested, review_prompt_blocked, review_flow_error | What asked a guest to sign in (`like`, `tab_notifications`, … the values of `SignInTrigger`), so prompt → launched → returned → login reads per trigger; which positive moment led to the review prompt | Guest section of the catalog, catalog §6 |
 
 ### Network
 
@@ -87,7 +88,7 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 |---|---|---|---|---|
 | `feed_type` | Feed Type | view_feed, feed_catch_up_exhausted | Following versus discover versus custom feeds; where catch-up gaps occur | Catalog §2, §6 |
 | `action_type` | Action Type | interact_post, interact_actor, post_menu_select, dm_reaction, watch_action | Which interactions people use | Catalog §2 |
-| `source_surface` | Source Surface | interact_post, interact_actor, share, interact_feed, paywall_viewed, video_*, post_menu_select, post_text_tap | Where in the app it happened | Catalog §2, §3 |
+| `source_surface` | Source Surface | interact_post, interact_actor, share, interact_feed, paywall_viewed, video_*, post_menu_select, post_text_tap, sign_in_prompt | Where in the app it happened (on sign_in_prompt, the screen's `screen_name`) | Catalog §2, §3, guest section |
 | `feed_action` | Feed Action | interact_feed | Pin versus unpin | Catalog §2 |
 | `content_type` | Content Type | share | What gets shared (only `post` so far) | Catalog §2. Hard-coded to `post`, so it never varies; archive when a slot is needed. |
 | `search_scope` | Search Scope | search_perform | Which search tab people use | Catalog §2 |
@@ -106,7 +107,6 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 | `model_state` | Translation Model State | translate_post | Was the on-device model ready when asked? | Catalog §6 |
 | `plan` | Paywall Plan | paywall_plan_selected, paywall_checkout_started | Which plan is picked and carried to checkout | Catalog §3, §6 |
 | `pip_outcome` | PiP Outcome | pip_attempt | Picture-in-picture entered, paywalled or unsupported | Catalog §3 |
-| `trigger` | Review Trigger | review_requested, review_prompt_blocked, review_flow_error | Which positive moment led to the review prompt | Catalog §6 |
 | `blocking_reason` | Review Block Reason | review_prompt_blocked | Which eligibility rule keeps readers from the review prompt | Catalog §6 |
 | `active_days` | Review Active Days | review_prompt_blocked | How far a blocked reader is from the active-day threshold | Catalog §6 |
 | `likes` | Review Likes | review_prompt_blocked | How far a blocked reader is from the likes threshold | Catalog §6 |
@@ -120,6 +120,7 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 | `theme_preference` | Theme Preference | Light, dark or system | Nothing yet |
 | `is_self_hosted` | Is Self Hosted | Users on their own PDS | Nothing yet |
 | `notifications_enabled` | Notifications Enabled | Users with notifications on | Nothing yet |
+| `session_state` | Session State | Split any metric by guest versus signed in (`guest`, `signed_in`; unset until the session has resolved) | Guest section of the catalog |
 
 ## Archived (2026-12-09)
 
