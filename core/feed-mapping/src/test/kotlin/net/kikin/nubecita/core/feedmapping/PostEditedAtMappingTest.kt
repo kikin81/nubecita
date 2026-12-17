@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import net.kikin.nubecita.data.models.EmbedUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -27,42 +26,39 @@ internal class PostEditedAtMappingTest {
 
     @Test
     fun `an edited post carries its edit time`() {
-        val mapped = decode(postJson(editedAt = """"editedAt": "2026-12-17T12:03:00Z",""")).toPostUiCore()
-        assertNotNull(mapped)
-        assertEquals(Instant.parse("2026-12-17T12:03:00Z"), mapped!!.editedAt)
+        val mapped = requireNotNull(decode(postJson(editedAt = """"editedAt": "2026-12-17T12:03:00Z",""")).toPostUiCore())
+        assertEquals(Instant.parse("2026-12-17T12:03:00Z"), mapped.editedAt)
     }
 
     @Test
     fun `an edit keeps the original posting time`() {
-        val mapped = decode(postJson(editedAt = """"editedAt": "2026-12-17T12:03:00Z",""")).toPostUiCore()
-        assertEquals(Instant.parse("2026-12-17T12:00:00Z"), mapped!!.createdAt)
+        val mapped = requireNotNull(decode(postJson(editedAt = """"editedAt": "2026-12-17T12:03:00Z",""")).toPostUiCore())
+        assertEquals(Instant.parse("2026-12-17T12:00:00Z"), mapped.createdAt)
     }
 
     @Test
     fun `an unedited post has no edit time`() {
-        val mapped = decode(postJson(editedAt = "")).toPostUiCore()
-        assertNotNull(mapped)
-        assertNull(mapped!!.editedAt)
+        val mapped = requireNotNull(decode(postJson(editedAt = "")).toPostUiCore())
+        assertNull(mapped.editedAt)
     }
 
     @Test
     fun `a malformed edit time drops the marker, not the post`() {
-        val mapped = decode(postJson(editedAt = """"editedAt": "not a date",""")).toPostUiCore()
-        assertNotNull(mapped)
-        assertNull(mapped!!.editedAt)
+        val mapped = requireNotNull(decode(postJson(editedAt = """"editedAt": "not a date",""")).toPostUiCore())
+        assertNull(mapped.editedAt)
     }
 
     @Test
     fun `an edited quoted post carries its edit time`() {
-        val mapped = decode(postJson(editedAt = "", embed = quoteEmbed(""""editedAt": "2026-12-17T11:58:00Z","""))).toPostUiCore()
-        val quoted = assertInstanceOf(EmbedUi.Record::class.java, mapped!!.embed).quotedPost
+        val mapped = requireNotNull(decode(postJson(editedAt = "", embed = quoteEmbed(""""editedAt": "2026-12-17T11:58:00Z","""))).toPostUiCore())
+        val quoted = assertInstanceOf(EmbedUi.Record::class.java, mapped.embed).quotedPost
         assertEquals(Instant.parse("2026-12-17T11:58:00Z"), quoted.editedAt)
     }
 
     @Test
     fun `an unedited quoted post has no edit time`() {
-        val mapped = decode(postJson(editedAt = "", embed = quoteEmbed(""))).toPostUiCore()
-        val quoted = assertInstanceOf(EmbedUi.Record::class.java, mapped!!.embed).quotedPost
+        val mapped = requireNotNull(decode(postJson(editedAt = "", embed = quoteEmbed(""))).toPostUiCore())
+        val quoted = assertInstanceOf(EmbedUi.Record::class.java, mapped.embed).quotedPost
         assertNull(quoted.editedAt)
     }
 
