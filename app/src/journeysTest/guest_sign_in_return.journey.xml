@@ -1,0 +1,35 @@
+<journey name="Guest Sign-In Return - Finish the Tapped Action">
+  <description>
+    Verifies the round trip from a guest's tap to a signed-in app: a like tapped as a guest opens
+    sign-in over the app, and once sign-in completes the reader is back on the same feed, at the
+    same post, with the like done and the signed-in chrome shown (epic nubecita-pxvc).
+
+    Runs offline on the bench build. Start from a clean install in the guest scenario:
+      adb shell pm clear net.kikin.nubecita
+      adb shell am start -n net.kikin.nubecita/.MainActivity --es scenario guest
+    The bench sign-in opens a browser tab on an address that does not load. "Return from the
+    browser with the bench sign-in redirect" means sending the redirect the server would send:
+      adb shell am start -a android.intent.action.VIEW -d "app.nubecita:/oauth-redirect?code=bench"
+    On a fresh emulator the browser can open on its own first-run screen instead of the address;
+    that counts as the browser tab having opened, and the redirect works from it the same way.
+    A notification permission prompt can appear after the sign-in; answer Don't allow and carry on.
+    Works on any width: run it on a phone and on a foldable unfolded.
+  </description>
+  <actions>
+    <action>Verify that the app is open on the Home feed with the Discover chip selected and a Sign in button at the top</action>
+    <action>Verify that the post by Nova Reyes is shown and that its Like button is not filled, and record its like count</action>
+    <action>Tap the Like button on the post by Nova Reyes</action>
+    <action>Verify that the Sign in to Bluesky screen is shown with a handle field</action>
+    <action>Tap the handle field</action>
+    <action>Type "bench.nubecita.app" into the handle field</action>
+    <action>Tap the Sign in with Bluesky button</action>
+    <action>Verify that a browser tab has opened</action>
+    <action>Return from the browser with the bench sign-in redirect</action>
+    <action>Verify that the Home feed is shown, that the feed chips show Following, Discover and Lists with Discover selected, and that no Sign in button is shown at the top</action>
+    <action>Verify that the post by Nova Reyes is shown and that its Like button is filled</action>
+    <action>Tap the Notifications tab on the main navigation</action>
+    <action>Verify that the Notifications screen shows notifications or an empty state, and does not ask to sign in</action>
+    <action>Tap the Home tab on the main navigation</action>
+    <action>Verify that the Home feed is shown with the Discover chip selected</action>
+  </actions>
+</journey>

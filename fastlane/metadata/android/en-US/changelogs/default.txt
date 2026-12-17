@@ -1,8 +1,6 @@
 Thanks for using nubecita! What's new:
-• nubecita on your wrist: our new Wear OS app is here.
-• Read your feed on your watch, and like, repost or bookmark posts.
-• Reply to messages by voice, typing or a quick reply, or react to them.
-• Post from your watch by voice or typing.
-• Add the Unread messages complication to your watch face.
-• Swipe from your watch face to the nubecita tile: messages, home and a new post, one tap away.
+• Read Bluesky without an account: open the app and the Discover feed is right there.
+• Browse posts, threads, profiles, feeds and starter packs, and search for people.
+• Want to like, follow or reply? Sign in from that tap, and nubecita finishes it for you.
+• Signing in keeps your place in the feed.
 Thanks for being here. 💙

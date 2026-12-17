@@ -16,6 +16,8 @@ import java.io.FileNotFoundException
  * under `assets/xrpc/`, so the production client stack runs with no network.
  * A launch in the marketing scenario reads `assets/xrpc-marketing/` instead
  * (see [BenchFixtureSet]); the paths below are relative to whichever is active.
+ * A set with a fallback (the guest set) answers what it has and leaves the rest
+ * to its fallback, looked up the same way.
  *
  * A request for `/xrpc/<nsid>` is answered with the first of these that exists:
  *
@@ -46,10 +48,12 @@ internal class BenchXrpcMockHandler(
     ): HttpResponseData {
         val nsid = request.url.encodedPath.substringAfter(XRPC_PREFIX, missingDelimiterValue = "")
         val keys = variantKeys(request)
-        val dir = BenchFixtureSet.current.xrpcAssetDir
         val body =
             if (nsid.isNsid()) {
-                keys.firstNotNullOfOrNull { read("$dir/$nsid/$it.json") } ?: read("$dir/$nsid.json")
+                generateSequence(BenchFixtureSet.current) { it.fallback }.firstNotNullOfOrNull { set ->
+                    val dir = set.xrpcAssetDir
+                    keys.firstNotNullOfOrNull { read("$dir/$nsid/$it.json") } ?: read("$dir/$nsid.json")
+                }
             } else {
                 null
             }
