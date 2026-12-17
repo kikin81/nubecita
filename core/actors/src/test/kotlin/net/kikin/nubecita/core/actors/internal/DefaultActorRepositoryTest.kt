@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -822,15 +823,16 @@ class DefaultActorRepositoryTest {
         }
 
     @Test
-    fun recentActorsReadsTheWholeCacheWhenThereIsNoAccount() {
-        val actorDao = mockk<ActorDao>(relaxed = true)
-        every { actorDao.recentActors(null, 20) } returns flowOf(emptyList())
-        val (_, repo) = newRepo(actorDao, SessionState.SignedOut) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
+    fun recentActorsReadsTheWholeCacheWhenThereIsNoAccount() =
+        runTest {
+            val actorDao = mockk<ActorDao>(relaxed = true)
+            every { actorDao.recentActors(null, 20) } returns flowOf(emptyList())
+            val (_, repo) = newRepo(actorDao, SessionState.SignedOut) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
 
-        repo.recentActors(selfDid = null)
+            repo.recentActors(selfDid = null).first()
 
-        verify { actorDao.recentActors(null, 20) }
-    }
+            verify { actorDao.recentActors(null, 20) }
+        }
 
     // -------------------------------------------------------------------------
     // Harness helpers

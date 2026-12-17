@@ -57,6 +57,45 @@ class TrendingVideosViewModelTest {
         }
 
     @Test
+    fun aGuestWhoSignsIn_getsTheCarousel() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a", "poster-a")), cursor = null))
+            val vm = TrendingVideosViewModel(sourceFactory, sessions)
+            vm.load()
+            advanceUntilIdle()
+
+            session.value = SessionState.SignedIn(handle = "me.test", did = "did:plc:me")
+            advanceUntilIdle()
+
+            assertEquals(listOf("a"), vm.thumbs.value.map { it.postUri })
+        }
+
+    @Test
+    fun signingIn_beforeTheCarouselWasAskedFor_loadsNothing() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            TrendingVideosViewModel(sourceFactory, sessions)
+            advanceUntilIdle()
+
+            session.value = SessionState.SignedIn(handle = "me.test", did = "did:plc:me")
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { source.loadPage(any()) }
+        }
+
+    @Test
+    fun aSignedInStart_loadsOnce() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a", "poster-a")), cursor = null))
+            val vm = TrendingVideosViewModel(sourceFactory, sessions)
+            vm.load()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { source.loadPage(null) }
+        }
+
+    @Test
     fun load_mapsVideoPostsToThumbsKeyedByPostUri() =
         runTest(mainDispatcher.dispatcher) {
             coEvery { source.loadPage(null) } returns

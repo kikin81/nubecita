@@ -10,6 +10,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
@@ -52,8 +58,24 @@ class TrendingVideosViewModel
 
         private var loadJob: Job? = null
 
+        /** Whether the host has asked for the carousel, so signing in knows to fill it. */
+        private var loadRequested = false
+
+        init {
+            // A guest who signs in gets the carousel without a pull-to-refresh. The
+            // current value is skipped, so a signed-in start never fetches twice.
+            sessionStateProvider.state
+                .map { it is SessionState.SignedIn }
+                .distinctUntilChanged()
+                .drop(1)
+                .filter { signedIn -> signedIn && loadRequested }
+                .onEach { load() }
+                .launchIn(viewModelScope)
+        }
+
         /** (Re)load the trending page, cancelling any in-flight load first. */
         fun load() {
+            loadRequested = true
             loadJob?.cancel()
             if (sessionStateProvider.state.value is SessionState.SignedOut) {
                 _thumbs.value = persistentListOf()
