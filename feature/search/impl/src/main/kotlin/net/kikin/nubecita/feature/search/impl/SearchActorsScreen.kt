@@ -11,6 +11,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.search.impl.ui.PeopleTabContent
 
@@ -56,6 +57,7 @@ internal fun SearchActorsScreen(
 
     val followErrorMsg = stringResource(R.string.search_follow_error)
     val unfollowErrorMsg = stringResource(R.string.search_unfollow_error)
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -72,6 +74,7 @@ internal fun SearchActorsScreen(
                     }
                 SearchActorsEffect.NavigateToClearQuery ->
                     currentOnClearQuery()
+                is SearchActorsEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

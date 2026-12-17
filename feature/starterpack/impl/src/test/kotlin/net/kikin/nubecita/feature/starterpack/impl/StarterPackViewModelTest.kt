@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
 import net.kikin.nubecita.core.postinteractions.FollowOverride
 import net.kikin.nubecita.core.postinteractions.FollowToggle
@@ -218,6 +220,31 @@ class StarterPackViewModelTest {
 
             assertTrue(vm.uiState.value.status is StarterPackLoadStatus.Empty)
             assertTrue(repo.memberCalls.isEmpty())
+        }
+
+    @Test
+    fun `a guest's follow asks for sign-in and writes nothing`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            repo.respondPack(PACK_URI, detailFixture())
+            repo.respondMembers(LIST_URI, null, listOf(memberFixture("did:plc:a")))
+            val vm = newVm()
+            runCurrent()
+
+            vm.effects.test {
+                vm.handleEvent(StarterPackEvent.FollowTapped("did:plc:a"))
+                runCurrent()
+
+                assertEquals(StarterPackEffect.RequireSignIn(PendingAction.Follow("did:plc:a"), SignInTrigger.Follow), awaitItem())
+            }
+            assertFalse(
+                vm
+                    .loaded()
+                    .members
+                    .single()
+                    .isFollowing,
+            )
+            assertTrue(followRepo.followCallDids.isEmpty())
         }
 
     @Test

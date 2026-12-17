@@ -22,7 +22,10 @@ import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowOutcome
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
 import net.kikin.nubecita.core.postinteractions.FollowToggle
@@ -143,6 +146,10 @@ internal class SearchActorsViewModel
         private fun onFollowTapped(did: String) {
             if (did == uiState.value.viewerDid) return
             val actor = loadedItems().find { it.did == did } ?: return
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(SearchActorsEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow))
+                return
+            }
             followToggle.toggleActor(
                 scope = viewModelScope,
                 actor = actor,

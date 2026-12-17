@@ -35,6 +35,7 @@ import net.kikin.nubecita.core.analytics.ViewFeed
 import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.feedcache.CachedFeedRow
 import net.kikin.nubecita.core.feedcache.FeedAnchor
@@ -284,6 +285,8 @@ class FeedViewModel
             post: PostUi,
             action: PostOverflowAction,
         ) {
+            // A guest's mute goes to the handler, which asks for sign-in.
+            if (sessionStateProvider.viewerIsGuest) return handler.onOverflowAction(post, action)
             when (action) {
                 PostOverflowAction.MuteAuthor -> {
                     val authorDid = post.author.did

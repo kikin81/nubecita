@@ -11,6 +11,10 @@ import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.analytics.FeedAction
 import net.kikin.nubecita.core.analytics.InteractFeed
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.feeds.PinnedFeedsResult
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
@@ -39,6 +43,12 @@ internal class FeedPinViewModelTest {
     val mainDispatcher = MainDispatcherExtension()
 
     private val analytics = RecordingAnalyticsClient()
+    private val session =
+        object : SessionStateProvider {
+            override val state = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+
+            override suspend fun refresh() = Unit
+        }
 
     // -------------------------------------------------------------------------
     // isPinned reflects observePinnedFeeds
@@ -48,7 +58,7 @@ internal class FeedPinViewModelTest {
     fun `isPinned is false when feedUri is absent from pinned feeds`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePinnedFeedsRepositoryForPin(pinned = false)
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
 
@@ -59,7 +69,7 @@ internal class FeedPinViewModelTest {
     fun `isPinned is true when feedUri is present in pinned feeds`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePinnedFeedsRepositoryForPin(pinned = true)
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
 
@@ -70,7 +80,7 @@ internal class FeedPinViewModelTest {
     fun `isPinned updates reactively when pinned feeds change`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePinnedFeedsRepositoryForPin(pinned = false)
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
             assertFalse(vm.uiState.value.isPinned)
@@ -90,7 +100,7 @@ internal class FeedPinViewModelTest {
     fun `togglePin when unpinned calls pinFeed and logs InteractFeed Pin`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePinnedFeedsRepositoryForPin(pinned = false)
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
             vm.handleEvent(FeedPinEvent.TogglePin)
@@ -112,7 +122,7 @@ internal class FeedPinViewModelTest {
     fun `togglePin when pinned calls unpinFeed and logs InteractFeed Unpin`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePinnedFeedsRepositoryForPin(pinned = true)
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
             vm.handleEvent(FeedPinEvent.TogglePin)
@@ -131,6 +141,23 @@ internal class FeedPinViewModelTest {
     // -------------------------------------------------------------------------
 
     @Test
+    fun `a guest's pin asks for sign-in and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.state.value = SessionState.SignedOut
+            val repo = FakePinnedFeedsRepositoryForPin(pinned = false)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(FeedPinEvent.TogglePin)
+                advanceUntilIdle()
+                assertEquals(FeedPinEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other), awaitItem())
+            }
+            assertEquals(0, repo.pinCalls)
+            assertTrue(analytics.events.isEmpty())
+        }
+
+    @Test
     fun `togglePin failure emits ShowError effect and does not crash`() =
         runTest(mainDispatcher.dispatcher) {
             val repo =
@@ -138,7 +165,7 @@ internal class FeedPinViewModelTest {
                     pinned = false,
                     pinResult = Result.failure(RuntimeException("network error")),
                 )
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
 
@@ -161,7 +188,7 @@ internal class FeedPinViewModelTest {
                     pinned = true,
                     unpinResult = Result.failure(RuntimeException("network error")),
                 )
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
 
@@ -190,7 +217,7 @@ internal class FeedPinViewModelTest {
                     pinned = false,
                     pinDelayMs = 100,
                 )
-            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics)
+            val vm = FeedPinViewModel(feedUri = FEED_URI, pinnedFeedsRepository = repo, analytics = analytics, sessionStateProvider = session)
 
             advanceUntilIdle()
 

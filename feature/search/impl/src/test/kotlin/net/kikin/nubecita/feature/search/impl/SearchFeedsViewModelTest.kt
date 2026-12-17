@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -18,12 +19,17 @@ import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
 import net.kikin.nubecita.core.analytics.ViewFeed
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.feature.search.impl.data.FakeSearchFeedsRepository
 import net.kikin.nubecita.feature.search.impl.data.FeedGeneratorUi
 import net.kikin.nubecita.feature.search.impl.data.FeedPinToggle
 import net.kikin.nubecita.feature.search.impl.data.feedFixture
+import net.kikin.nubecita.feature.search.impl.data.signedIn
 import net.kikin.nubecita.feature.search.impl.data.testSearchFirstPages
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -46,6 +52,13 @@ class SearchFeedsViewModelTest {
     // Recording analytics sink so view_feed emission can be asserted.
     private val analytics = RecordingAnalyticsClient()
     private val pinnedRepo = FakePinnedFeedsRepository()
+    private val session = MutableStateFlow<SessionState>(signedIn("did:plc:me"))
+    private val sessionProvider =
+        object : SessionStateProvider {
+            override val state = session
+
+            override suspend fun refresh() = Unit
+        }
     private val firstPages = testSearchFirstPages(CoroutineScope(SupervisorJob() + testDispatcher), feeds = repo)
 
     @BeforeEach
@@ -61,7 +74,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_blank_stateStaysIdle() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             runCurrent()
 
             assertEquals(SearchFeedsLoadStatus.Idle, vm.uiState.value.loadStatus)
@@ -72,7 +85,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_nonBlank_fetchesFirstPage_emitsLoaded() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             val hit = feedFixture(uri = "at://did:plc:f1/app.bsky.feed.generator/discover", displayName = "Discover")
             repo.respond(query = "art", cursor = null, items = listOf(hit), nextCursor = "c2")
 
@@ -92,7 +105,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_nonBlank_emitsViewFeedCustom() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.respond(query = "art", cursor = null, items = listOf(feedFixture()), nextCursor = null)
 
             vm.setQuery("art", submission = 1)
@@ -107,7 +120,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_emptyResponse_emitsEmpty() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.respond(query = "no-matches", cursor = null, items = emptyList(), nextCursor = null)
 
             vm.setQuery("no-matches", submission = 1)
@@ -119,7 +132,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_failure_emitsInitialError_withMappedError() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.fail(query = "art", cursor = null, throwable = java.io.IOException("disconnected"))
 
             vm.setQuery("art", submission = 1)
@@ -136,7 +149,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun loadMore_loaded_appendsNextPage_andClearsIsAppending() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             val page1 = listOf(feedFixture(uri = "at://did:plc:a/app.bsky.feed.generator/a"))
             val page2 =
                 listOf(
@@ -171,7 +184,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun loadMore_endReached_isNoOp() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.respond(query = "x", cursor = null, items = listOf(feedFixture()), nextCursor = null)
 
             vm.setQuery("x", submission = 1)
@@ -187,7 +200,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun loadMore_alreadyAppending_isNoOp_singleFlight() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.respond(query = "x", cursor = null, items = listOf(feedFixture()), nextCursor = "c2")
             // Gate the second-page fetch so isAppending stays true.
             repo.gate(query = "x", cursor = "c2")
@@ -214,7 +227,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_rapidChange_cancelsPrior_viaMapLatest() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             val staleGate = repo.gate(query = "ar", cursor = null)
             repo.respond(
                 query = "art",
@@ -257,7 +270,7 @@ class SearchFeedsViewModelTest {
         runTest {
             // Regression test for the stale-completion guard. Mirrors the
             // analogous People VM test inherited from vrba.6's review.
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             // Page 1 "art": one item + nextCursor=c2 so loadMore is valid.
             repo.respond(
                 query = "art",
@@ -325,7 +338,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun loadMore_failure_emitsShowAppendError_keepsExistingItems() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.respond(query = "x", cursor = null, items = listOf(feedFixture()), nextCursor = "c2")
             repo.fail(query = "x", cursor = "c2", throwable = java.io.IOException("flap"))
 
@@ -350,7 +363,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun retry_initialError_retriggersFirstPage_viaIncarnationBump() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.fail(query = "x", cursor = null, throwable = java.io.IOException("network"))
 
             vm.setQuery("x", submission = 1)
@@ -369,7 +382,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun clearQueryClicked_emitsNavigateToClearQueryEffect() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             vm.effects.test {
                 vm.handleEvent(SearchFeedsEvent.ClearQueryClicked)
                 runCurrent()
@@ -382,7 +395,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun feedTapped_emitsNavigateToFeedEffect() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             vm.effects.test {
                 vm.handleEvent(
                     SearchFeedsEvent.FeedTapped(
@@ -404,7 +417,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun feedTapped_nullDisplayName_emitsNavigateToFeedWithNullDisplayName() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             vm.effects.test {
                 vm.handleEvent(
                     SearchFeedsEvent.FeedTapped(
@@ -424,7 +437,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun setQuery_becomesBlankAfterLoaded_resetsToIdle() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             repo.respond(query = "art", cursor = null, items = listOf(feedFixture()), nextCursor = null)
 
             vm.setQuery("art", submission = 1)
@@ -441,7 +454,7 @@ class SearchFeedsViewModelTest {
     @Test
     fun `resubmitting the same query refetches`() =
         runTest {
-            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
             vm.setQuery("kotlin", submission = 1)
             runCurrent()
             assertEquals(1, repo.callLog.size)
@@ -461,7 +474,7 @@ class SearchFeedsViewModelTest {
     // -------------------------------------------------------------------------
 
     private fun loadedWith(vararg feeds: FeedGeneratorUi): SearchFeedsViewModel {
-        val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics)
+        val vm = SearchFeedsViewModel(repo, firstPages, pinnedRepo, FeedPinToggle(pinnedRepo), analytics, sessionProvider)
         repo.respond(query = "art", cursor = null, items = feeds.toList(), nextCursor = null)
         vm.setQuery("art", submission = 1)
         return vm
@@ -519,7 +532,7 @@ class SearchFeedsViewModelTest {
                         return gate.await()
                     }
                 }
-            val vm = SearchFeedsViewModel(repo, firstPages, gatedPins, FeedPinToggle(gatedPins), analytics)
+            val vm = SearchFeedsViewModel(repo, firstPages, gatedPins, FeedPinToggle(gatedPins), analytics, sessionProvider)
             repo.respond(query = "art", cursor = null, items = listOf(feedFixture(uri = "at://f/a")), nextCursor = null)
             vm.setQuery("art", submission = 1)
             runCurrent()
@@ -531,6 +544,23 @@ class SearchFeedsViewModelTest {
             assertTrue(vm.items().single().isPinned, "flipped before the server answered")
             assertEquals(1, gatedPins.calls, "the concurrent tap is dropped")
             gate.complete(Result.success(Unit))
+        }
+
+    @Test
+    fun `a guest's pin asks for sign-in and writes nothing`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = loadedWith(feedFixture(uri = "at://f/a"))
+            runCurrent()
+
+            vm.effects.test {
+                vm.handleEvent(SearchFeedsEvent.PinTapped("at://f/a"))
+                runCurrent()
+
+                assertEquals(SearchFeedsEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other), awaitItem())
+            }
+            assertFalse(vm.items().single().isPinned)
+            assertTrue(pinnedRepo.pinCallUris.isEmpty())
         }
 
     @Test

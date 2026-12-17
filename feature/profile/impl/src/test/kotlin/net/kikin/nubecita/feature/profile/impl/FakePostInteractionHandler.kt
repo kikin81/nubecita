@@ -101,10 +101,17 @@ internal class FakePostInteractionHandler(
         confirmedDeletes = confirmedDeletes + post
     }
 
+    /** Set by a guest test: the VM then hands MuteAuthor / UnmuteAuthor on to the handler. */
+    var guest = false
+
+    /** Every overflow action that reached this handler, in order. */
+    val overflowActions = mutableListOf<PostOverflowAction>()
+
     override fun onOverflowAction(
         post: PostUi,
         action: PostOverflowAction,
     ) {
+        overflowActions += action
         when (action) {
             PostOverflowAction.ReportPost ->
                 emit(InteractionEffect.NavigateToReport(post))
@@ -124,11 +131,12 @@ internal class FakePostInteractionHandler(
             ->
                 // The VM's onOverflowAction override intercepts these before
                 // delegation can reach this handler — reaching here is a test
-                // wiring bug.
-                error(
+                // wiring bug, unless the reader is a guest: then the VM hands
+                // them on so the real handler can ask for sign-in.
+                check(guest) {
                     "FakePostInteractionHandler: $action must be intercepted by " +
-                        "ProfileViewModel.onOverflowAction before delegation",
-                )
+                        "ProfileViewModel.onOverflowAction before delegation"
+                }
             else ->
                 emit(InteractionEffect.ShowComingSoon(action))
         }

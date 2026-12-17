@@ -16,6 +16,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.actors.MuteRepository
 import net.kikin.nubecita.core.auth.NoSessionException
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
 import net.kikin.nubecita.core.moderation.ModerationPrefs
 import net.kikin.nubecita.core.posting.OutgoingPost
@@ -35,6 +39,7 @@ import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ThreadItem
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.component.FocusFollowState
+import net.kikin.nubecita.designsystem.component.PostOverflowAction
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.search.api.Hashtag
 import net.kikin.nubecita.feature.settings.api.ContentFilters
@@ -102,6 +107,41 @@ internal class PostDetailViewModelTest {
             assertEquals(listOf("did:plc:author"), follows.followed)
             assertEquals("at://did:plc:me/app.bsky.graph.follow/new", vm.uiState.value.focusFollow.followUri)
             assertEquals(false, vm.uiState.value.focusFollow.isPending)
+        }
+
+    @Test
+    fun `a guest's Follow asks for sign-in for the author and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            val follows = FakeFollowRepository()
+            val vm = newVm(FakeRepo(results = listOf(Result.success(focusBy()))), followRepository = follows, session = SessionState.SignedOut)
+            vm.handleEvent(PostDetailEvent.Load)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(PostDetailEvent.FocusFollowTapped)
+                advanceUntilIdle()
+                assertEquals(PostDetailEffect.RequireSignIn(PendingAction.Follow("did:plc:author"), SignInTrigger.Follow), awaitItem())
+            }
+            assertTrue(follows.followed.isEmpty())
+            assertEquals(FocusFollowState.NotFollowing, vm.uiState.value.focusFollow.state)
+        }
+
+    @Test
+    fun `a guest's mute from a post menu goes to the handler, not the mute repository`() =
+        runTest(mainDispatcher.dispatcher) {
+            val muteRepo = FakeMuteRepository()
+            val handler = FakePostInteractionHandler().apply { guest = true }
+            val focusPost = samplePost("at://focus", authorDid = "did:plc:alice")
+            val repo = FakeRepo(results = listOf(Result.success(persistentListOf<ThreadItem>(ThreadItem.Focus(focusPost)))))
+            val vm = newVm(repo, handler = handler, muteRepository = muteRepo, session = SessionState.SignedOut)
+            vm.handleEvent(PostDetailEvent.Load)
+            advanceUntilIdle()
+
+            vm.handleEvent(PostDetailEvent.OnOverflowAction(post = focusPost, action = PostOverflowAction.MuteAuthor))
+            advanceUntilIdle()
+
+            assertEquals(listOf(PostOverflowAction.MuteAuthor), handler.overflowActions)
+            assertTrue(muteRepo.muteActorCalls.isEmpty())
         }
 
     @Test
@@ -1486,6 +1526,7 @@ internal class PostDetailViewModelTest {
         outgoingPostStore: OutgoingPostStore = FakeOutgoingPostStore(),
         followRepository: FollowRepository = FakeFollowRepository(),
         moderationPrefs: MutableStateFlow<ModerationPrefs> = MutableStateFlow(ModerationPrefs.DEFAULT),
+        session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
     ): PostDetailViewModel =
         PostDetailViewModel(
             route = PostDetailRoute(postUri = focusUri),
@@ -1497,6 +1538,12 @@ internal class PostDetailViewModelTest {
             followRepository = followRepository,
             moderationPreferences =
                 mockk<ModerationPreferencesRepository> { every { prefs } returns moderationPrefs },
+            sessionStateProvider =
+                object : SessionStateProvider {
+                    override val state = MutableStateFlow(session)
+
+                    override suspend fun refresh() = Unit
+                },
             // The ViewModel only exposes the store to the screen; nothing here
             // reads it, so a relaxed mock is the whole contract.
             translations = mockk(relaxed = true),

@@ -94,6 +94,7 @@ import net.kikin.nubecita.core.common.input.isChromeActivityKey
 import net.kikin.nubecita.core.common.input.tabFocusDirection
 import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
 import net.kikin.nubecita.core.common.navigation.LocalGalleryStateSync
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.SharedImageCorners
 import net.kikin.nubecita.core.common.navigation.SharedImageSurfaces
 import net.kikin.nubecita.core.common.navigation.postImageMemoryCacheKey
@@ -197,11 +198,18 @@ internal fun MediaViewerScreen(
         )
     }
 
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(commentsViewModel) {
         commentsViewModel.effects.collect { effect ->
             when (effect) {
-                is PostCommentsEffect.NavigateToComposer ->
+                is PostCommentsEffect.NavigateToComposer -> {
+                    if (effect.closeSheet) viewModel.handleEvent(MediaViewerEvent.OnCommentsDismiss)
                     currentOnNavigate(ComposerRoute(replyToUri = effect.parentPostUri))
+                }
+                is PostCommentsEffect.RequireSignIn -> {
+                    viewModel.handleEvent(MediaViewerEvent.OnCommentsDismiss)
+                    signIn.request(effect.action, effect.trigger)
+                }
                 is PostCommentsEffect.ShowError -> launch { snackbarHostState.showSnackbar(effect.message) }
             }
         }

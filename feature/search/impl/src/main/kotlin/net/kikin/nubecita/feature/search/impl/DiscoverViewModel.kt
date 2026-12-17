@@ -14,7 +14,11 @@ import net.kikin.nubecita.core.analytics.FeedAction
 import net.kikin.nubecita.core.analytics.InteractActor
 import net.kikin.nubecita.core.analytics.InteractFeed
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.postinteractions.FollowOutcome
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
@@ -76,6 +80,7 @@ internal class DiscoverViewModel
         private val followOverlay: FollowOverlay,
         private val pinnedFeedsRepository: PinnedFeedsRepository,
         private val analytics: AnalyticsClient,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<DiscoverState, DiscoverEvent, DiscoverEffect>(DiscoverState()) {
         /** Latest pinned feed URIs from [PinnedFeedsRepository.observePinnedFeeds]. */
         private var currentPinnedUris: Set<String> = emptySet()
@@ -211,6 +216,10 @@ internal class DiscoverViewModel
 
         private fun onFollowTapped(did: String) {
             val account = uiState.value.accounts.find { it.did == did } ?: return
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(DiscoverEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow))
+                return
+            }
             val started =
                 followToggle.toggle(
                     scope = viewModelScope,
@@ -238,6 +247,11 @@ internal class DiscoverViewModel
 
         private fun onPinTapped(uri: String) {
             if (activePinJobs[uri]?.isActive == true) return
+            // Pinning needs an account; the reader taps again once signed in.
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(DiscoverEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other))
+                return
+            }
 
             val feedUi = uiState.value.feeds.find { it.feed.uri == uri } ?: return
             val wasPinned = feedUi.feed.isPinned

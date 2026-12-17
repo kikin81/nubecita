@@ -21,6 +21,7 @@ import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
@@ -262,6 +263,7 @@ internal fun ProfileScreen(
     val currentComingSoonBlock by rememberUpdatedState(comingSoonBlock)
 
     val reviewActivity = LocalActivity.current
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -304,6 +306,7 @@ internal fun ProfileScreen(
                     currentOnNavigateToVideoPlayer(effect.postUri)
                 is ProfileEffect.NavigateTo -> currentOnNavigateTo(effect.key)
                 ProfileEffect.RevealPinnedPost -> pinnedRevealSignal++
+                is ProfileEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

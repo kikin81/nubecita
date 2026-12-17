@@ -335,6 +335,7 @@ internal fun PostDetailScreen(
     val currentUnknownErrorMessage by rememberUpdatedState(unknownErrorMessage)
 
     LaunchedEffect(Unit) { viewModel.handleEvent(PostDetailEvent.Load) }
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -371,6 +372,7 @@ internal fun PostDetailScreen(
                 is PostDetailEffect.NavigateToVideoPlayer ->
                     currentOnNavigateToVideoPlayer(effect.postUri)
                 is PostDetailEffect.NavigateTo -> currentOnNavigateTo(effect.key)
+                is PostDetailEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

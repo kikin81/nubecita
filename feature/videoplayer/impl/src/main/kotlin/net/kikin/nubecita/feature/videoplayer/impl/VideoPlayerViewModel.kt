@@ -16,8 +16,12 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PipAttempt
 import net.kikin.nubecita.core.analytics.PipOutcome
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
@@ -78,6 +82,7 @@ internal class VideoPlayerViewModel
         private val postRepository: PostRepository,
         private val analytics: AnalyticsClient,
         private val postInteractionsCache: PostInteractionsCache,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<VideoPlayerState, VideoPlayerEvent, VideoPlayerEffect>(VideoPlayerState()) {
         @AssistedFactory
         interface Factory {
@@ -283,6 +288,10 @@ internal class VideoPlayerViewModel
                 }
                 VideoPlayerEvent.LikeClicked -> {
                     val current = resolvedPost ?: return
+                    if (sessionStateProvider.viewerIsGuest) {
+                        sendEffect(VideoPlayerEffect.RequireSignIn(PendingAction.Like(current.id, current.cid), SignInTrigger.Like))
+                        return
+                    }
                     viewModelScope.launch {
                         postInteractionsCache.toggleLike(
                             postUri = current.id,
@@ -293,6 +302,10 @@ internal class VideoPlayerViewModel
                 }
                 VideoPlayerEvent.RepostClicked -> {
                     val current = resolvedPost ?: return
+                    if (sessionStateProvider.viewerIsGuest) {
+                        sendEffect(VideoPlayerEffect.RequireSignIn(PendingAction.Repost(current.id, current.cid), SignInTrigger.Repost))
+                        return
+                    }
                     viewModelScope.launch {
                         postInteractionsCache.toggleRepost(
                             postUri = current.id,

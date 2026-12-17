@@ -12,10 +12,14 @@ import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.FeedAction
 import net.kikin.nubecita.core.analytics.InteractFeed
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.feature.feed.api.FeedView
 
@@ -40,6 +44,7 @@ internal class FeedPinViewModel
         @Assisted private val feedUri: String,
         private val pinnedFeedsRepository: PinnedFeedsRepository,
         private val analytics: AnalyticsClient,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<FeedPinState, FeedPinEvent, FeedPinEffect>(FeedPinState()) {
         @AssistedFactory
         interface Factory {
@@ -69,6 +74,11 @@ internal class FeedPinViewModel
 
         private fun togglePin() {
             if (toggleJob?.isActive == true) return
+            // Pinning needs an account; the reader taps again once signed in.
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(FeedPinEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other))
+                return
+            }
             val wasPinned = uiState.value.isPinned
             toggleJob =
                 viewModelScope.launch {
@@ -104,4 +114,13 @@ sealed interface FeedPinEvent : UiEvent {
 sealed interface FeedPinEffect : UiEffect {
     /** Non-sticky pin/unpin failure — surface as a transient snackbar. */
     data object ShowError : FeedPinEffect
+
+    /**
+     * A guest tapped something that needs an account. The screen hands [action] and
+     * [trigger] to the sign-in launcher; nothing was written.
+     */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
+    ) : FeedPinEffect
 }

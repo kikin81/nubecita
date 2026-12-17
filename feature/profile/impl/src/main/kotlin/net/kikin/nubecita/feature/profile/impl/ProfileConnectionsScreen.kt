@@ -47,6 +47,7 @@ import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.ReviewTrigger
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.text.rememberCompactCount
 import net.kikin.nubecita.core.review.requestReviewIfEligible
 import net.kikin.nubecita.designsystem.component.NubecitaActorRow
@@ -74,6 +75,7 @@ internal fun ProfileConnectionsScreen(
     val errorMessage = stringResource(R.string.profile_connections_follow_error)
     val currentOnNavigateToProfile by rememberUpdatedState(onNavigateToProfile)
     val reviewActivity = LocalActivity.current
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(viewModel) {
         // showSnackbar suspends until dismissed, so awaiting it here would hold
         // a row tap queued behind the error for the snackbar's full duration.
@@ -87,6 +89,7 @@ internal fun ProfileConnectionsScreen(
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(errorMessage)
                     }
+                is ProfileConnectionsEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

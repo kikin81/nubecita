@@ -19,7 +19,11 @@ import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
 import net.kikin.nubecita.core.analytics.ViewFeed
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.feature.search.impl.data.FeedGeneratorUi
 import net.kikin.nubecita.feature.search.impl.data.FeedPinToggle
@@ -56,6 +60,7 @@ internal class SearchFeedsViewModel
         private val pinnedFeedsRepository: PinnedFeedsRepository,
         private val pinToggle: FeedPinToggle,
         private val analytics: AnalyticsClient,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<SearchFeedsState, SearchFeedsEvent, SearchFeedsEffect>(SearchFeedsState()) {
         private data class FetchKey(
             val query: String,
@@ -125,6 +130,11 @@ internal class SearchFeedsViewModel
          */
         private fun onPinTapped(uri: String) {
             val feed = (uiState.value.loadStatus as? SearchFeedsLoadStatus.Loaded)?.items?.find { it.uri == uri } ?: return
+            // Pinning needs an account; the reader taps again once signed in.
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(SearchFeedsEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other))
+                return
+            }
             val wasPinned = feed.isPinned
 
             pinToggle.toggle(

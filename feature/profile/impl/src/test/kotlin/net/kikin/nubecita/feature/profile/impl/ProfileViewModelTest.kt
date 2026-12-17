@@ -24,6 +24,8 @@ import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.billing.EntitlementRepository
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStatus
 import net.kikin.nubecita.core.posting.OutgoingPostStore
@@ -619,6 +621,75 @@ internal class ProfileViewModelTest {
 
                 expectNoEvents()
             }
+        }
+
+    @Test
+    fun `a guest's follow asks for sign-in for that account and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            val repo =
+                FakeProfileRepository(
+                    headerWithViewerResult = Result.success(ProfileHeaderWithViewer(SAMPLE_HEADER, ViewerRelationship.None)),
+                    tabResults = ProfileTab.entries.associateWith { Result.success(EMPTY_PAGE) },
+                )
+            val vm = newVm(repo = repo, route = Profile(handle = "alice.bsky.social"), sessionState = SessionState.SignedOut)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(ProfileEvent.FollowTapped)
+                advanceUntilIdle()
+
+                assertEquals(ProfileEffect.RequireSignIn(PendingAction.Follow("did:plc:alice"), SignInTrigger.Follow), awaitItem())
+            }
+            assertEquals(0, repo.followCalls.get())
+            assertEquals(ViewerRelationship.None, vm.uiState.value.viewerRelationship)
+        }
+
+    @Test
+    fun `a guest's hero mute asks for sign-in and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            val fakeMuteRepo = FakeMuteRepository()
+            val repo =
+                FakeProfileRepository(
+                    headerWithViewerResult = Result.success(ProfileHeaderWithViewer(SAMPLE_HEADER, ViewerRelationship.None)),
+                    tabResults = ProfileTab.entries.associateWith { Result.success(EMPTY_PAGE) },
+                )
+            val vm =
+                newVm(repo = repo, route = Profile(handle = "alice.bsky.social"), sessionState = SessionState.SignedOut, muteRepository = fakeMuteRepo)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(ProfileEvent.HeroMuteTapped)
+                advanceUntilIdle()
+
+                assertEquals(ProfileEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other), awaitItem())
+            }
+            assertEquals(0, fakeMuteRepo.muteCalls.get())
+            assertFalse(
+                vm.uiState.value.header!!
+                    .viewerModeration.isMutedByViewer,
+            )
+        }
+
+    @Test
+    fun `a guest's mute from a post menu goes to the handler, not the mute repository`() =
+        runTest(mainDispatcher.dispatcher) {
+            val fakeMuteRepo = FakeMuteRepository()
+            val handler = FakePostInteractionHandler().apply { guest = true }
+            val vm =
+                newVm(
+                    repo = FakeProfileRepository(),
+                    route = Profile(handle = "alice.bsky.social"),
+                    sessionState = SessionState.SignedOut,
+                    muteRepository = fakeMuteRepo,
+                    handler = handler,
+                )
+            advanceUntilIdle()
+
+            vm.handleEvent(ProfileEvent.OnPostOverflowAction(samplePostUi(id = "at://did:plc:t/app.bsky.feed.post/p1"), PostOverflowAction.MuteAuthor))
+            advanceUntilIdle()
+
+            assertEquals(listOf(PostOverflowAction.MuteAuthor), handler.overflowActions)
+            assertEquals(0, fakeMuteRepo.muteCalls.get())
         }
 
     @Test

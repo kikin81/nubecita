@@ -11,6 +11,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.search.impl.ui.FeedsTabContent
 
@@ -49,6 +50,7 @@ internal fun SearchFeedsScreen(
 
     val pinErrorMsg = stringResource(R.string.search_pin_error)
     val unpinErrorMsg = stringResource(R.string.search_unpin_error)
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -65,6 +67,7 @@ internal fun SearchFeedsScreen(
                     currentOnClearQuery()
                 is SearchFeedsEffect.NavigateToFeed ->
                     navState.add(FeedView(feedUri = effect.uri, displayName = effect.displayName))
+                is SearchFeedsEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

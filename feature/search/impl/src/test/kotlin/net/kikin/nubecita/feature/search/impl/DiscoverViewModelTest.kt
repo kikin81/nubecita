@@ -17,6 +17,8 @@ import net.kikin.nubecita.core.analytics.InteractFeed
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
 import net.kikin.nubecita.core.postinteractions.FollowToggle
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
@@ -63,15 +65,16 @@ internal class DiscoverViewModelTest {
         suggestionsRepo: FakeExploreRepository = FakeExploreRepository(),
         followRepo: FakeFollowRepository = FakeFollowRepository(),
         pinnedRepo: FakePinnedFeedsRepository = FakePinnedFeedsRepository(),
+        session: SessionState = signedIn("did:plc:me"),
     ): DiscoverViewModel {
         val sessions =
             object : SessionStateProvider {
-                override val state = MutableStateFlow<SessionState>(signedIn("did:plc:me"))
+                override val state = MutableStateFlow(session)
 
                 override suspend fun refresh() = Unit
             }
         val overlay = FollowOverlay(CoroutineScope(SupervisorJob() + mainDispatcher.dispatcher), sessions)
-        return DiscoverViewModel(suggestionsRepo, FollowToggle(followRepo, overlay, sessions, CoroutineScope(SupervisorJob() + mainDispatcher.dispatcher)), overlay, pinnedRepo, analytics)
+        return DiscoverViewModel(suggestionsRepo, FollowToggle(followRepo, overlay, sessions, CoroutineScope(SupervisorJob() + mainDispatcher.dispatcher)), overlay, pinnedRepo, analytics, sessions)
     }
 
     // -------------------------------------------------------------------------
@@ -251,6 +254,64 @@ internal class DiscoverViewModelTest {
                 analytics.events,
             )
             assertEquals(listOf(did), followRepo.followCallDids)
+        }
+
+    @Test
+    fun `a guest's follow asks for sign-in and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            val did = "did:plc:alice"
+            val suggestionsRepo =
+                FakeExploreRepository(
+                    accountsResult = Result.success(listOf(accountFixture(did = did, isFollowing = false))),
+                    feedsResult = Result.success(emptyList()),
+                )
+            val followRepo = FakeFollowRepository()
+            val vm = buildVm(suggestionsRepo = suggestionsRepo, followRepo = followRepo, session = SessionState.SignedOut)
+            vm.handleEvent(DiscoverEvent.OnAppear)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(DiscoverEvent.OnFollowTapped(did))
+                advanceUntilIdle()
+
+                assertEquals(DiscoverEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(followRepo.followCallDids.isEmpty())
+            assertFalse(
+                vm.uiState.value.accounts
+                    .single()
+                    .isFollowing,
+            )
+        }
+
+    @Test
+    fun `a guest's pin asks for sign-in and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            val uri = "at://did:plc:f1/app.bsky.feed.generator/test"
+            val suggestionsRepo =
+                FakeExploreRepository(
+                    accountsResult = Result.success(emptyList()),
+                    feedsResult = Result.success(listOf(feedFixture(uri = uri, isPinned = false))),
+                )
+            val pinnedRepo = FakePinnedFeedsRepository()
+            val vm = buildVm(suggestionsRepo = suggestionsRepo, pinnedRepo = pinnedRepo, session = SessionState.SignedOut)
+            vm.handleEvent(DiscoverEvent.OnAppear)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(DiscoverEvent.OnPinTapped(uri))
+                advanceUntilIdle()
+
+                assertEquals(DiscoverEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(pinnedRepo.pinCallUris.isEmpty())
+            assertFalse(
+                vm.uiState.value.feeds
+                    .single()
+                    .feed.isPinned,
+            )
         }
 
     @Test

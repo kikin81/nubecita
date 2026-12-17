@@ -22,7 +22,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.kikin.nubecita.core.analytics.NoOpAnalyticsClient
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.input.MediaKeyAction
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.posts.PostRepository
@@ -47,6 +51,12 @@ internal class VideoPlayerViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val postRepository = mockk<PostRepository>()
     private val postInteractionsCache = FakePostInteractionsCache()
+    private val session =
+        object : SessionStateProvider {
+            override val state = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+
+            override suspend fun refresh() = Unit
+        }
 
     private lateinit var isPlayingFlow: MutableStateFlow<Boolean>
     private lateinit var positionMsFlow: MutableStateFlow<Long>
@@ -877,6 +887,7 @@ internal class VideoPlayerViewModelTest {
             postRepository = postRepository,
             analytics = NoOpAnalyticsClient(),
             postInteractionsCache = postInteractionsCache,
+            sessionStateProvider = session,
         )
 
     @Test
@@ -940,6 +951,26 @@ internal class VideoPlayerViewModelTest {
 
             assertEquals(1, postInteractionsCache.toggleRepostCalls.size)
             assertEquals(AT_URI to CID, postInteractionsCache.toggleRepostCalls.first())
+        }
+
+    @Test
+    fun aGuestsLikeAndRepost_askForSignIn_andWriteNothing() =
+        runTest {
+            session.state.value = SessionState.SignedOut
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+
+            vm.effects.test {
+                vm.handleEvent(VideoPlayerEvent.LikeClicked)
+                runCurrent()
+                assertEquals(VideoPlayerEffect.RequireSignIn(PendingAction.Like(AT_URI, CID), SignInTrigger.Like), awaitItem())
+                vm.handleEvent(VideoPlayerEvent.RepostClicked)
+                runCurrent()
+                assertEquals(VideoPlayerEffect.RequireSignIn(PendingAction.Repost(AT_URI, CID), SignInTrigger.Repost), awaitItem())
+            }
+            assertEquals(0, postInteractionsCache.toggleLikeCalls.size)
+            assertEquals(0, postInteractionsCache.toggleRepostCalls.size)
         }
 
     private companion object {

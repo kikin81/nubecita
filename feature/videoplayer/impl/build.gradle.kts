@@ -10,6 +10,7 @@ dependencies {
     api(project(":feature:videoplayer:api"))
 
     implementation(project(":core:analytics"))
+    implementation(project(":core:auth"))
     implementation(project(":core:common"))
     implementation(project(":core:post-interactions"))
     implementation(project(":core:post-interactions-ui"))

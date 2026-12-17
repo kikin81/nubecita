@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
+    implementation(project(":core:auth"))
     implementation(project(":core:common"))
     implementation(project(":core:post-interactions"))
     implementation(project(":core:posting"))

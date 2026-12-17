@@ -25,8 +25,11 @@ import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.billing.EntitlementRepository
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.toUi
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
@@ -364,6 +367,8 @@ internal class ProfileViewModel
             post: PostUi,
             action: PostOverflowAction,
         ) {
+            // A guest's mute goes to the handler, which asks for sign-in.
+            if (sessionStateProvider.viewerIsGuest) return handler.onOverflowAction(post, action)
             when (action) {
                 PostOverflowAction.MuteAuthor -> {
                     val authorDid = post.author.did
@@ -685,6 +690,11 @@ internal class ProfileViewModel
          */
         private fun onHeroMuteTapped() {
             val header = uiState.value.header ?: return
+            // Muting needs an account; the reader taps again once signed in.
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(ProfileEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other))
+                return
+            }
             val isMuted = header.viewerModeration.isMutedByViewer
             setState {
                 copy(
@@ -894,6 +904,13 @@ internal class ProfileViewModel
             // A cached relationship may be stale: following could duplicate a
             // record, unfollowing could delete the wrong one.
             if (uiState.value.isShowingCachedHeader) return
+            // A guest's relationship is None, which has nothing to toggle: ask
+            // for sign-in, and the follow is made once the reader is signed in.
+            if (sessionStateProvider.viewerIsGuest) {
+                val did = uiState.value.header?.did ?: return
+                sendEffect(ProfileEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow))
+                return
+            }
             val current = uiState.value.viewerRelationship
             if (current.isPending) return
             when (current) {

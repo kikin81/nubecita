@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStatus
 import net.kikin.nubecita.core.posting.PostDraft
@@ -36,6 +40,12 @@ import kotlin.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostCommentsViewModelTest {
     private val outgoingStore = FakeOutgoingPostStore()
+    private val session =
+        object : SessionStateProvider {
+            override val state = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+
+            override suspend fun refresh() = Unit
+        }
 
     @RegisterExtension
     val mainDispatcher = MainDispatcherExtension()
@@ -45,7 +55,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val state = viewModel.uiState.value
             assertNull(state.postUri)
@@ -60,7 +70,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val focusPost = samplePost("at://focus", text = "Video Post")
             val reply1 = samplePost("at://reply1", text = "First reply!", likeCount = 5)
@@ -111,7 +121,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val focusPost = samplePost("at://focus", text = "Video with no replies")
             repo.nextResult = Result.success(persistentListOf(ThreadItem.Focus(focusPost)))
@@ -130,7 +140,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             repo.nextResult = Result.failure(IOException("Server error"))
 
@@ -149,7 +159,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val reply1 = samplePost("at://reply1", text = "Initial comment", likeCount = 1)
             repo.nextResult =
@@ -202,7 +212,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val reply = samplePost("at://reply1", text = "Existing comment")
             repo.nextResult =
@@ -238,7 +248,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             viewModel.handleEvent(
                 PostCommentsEvent.OpenComments(
@@ -261,7 +271,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val reply = samplePost("at://reply1", cid = "cid1", text = "Like me")
             repo.nextResult =
@@ -293,7 +303,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val reply = samplePost("at://reply1", cid = "cid1", text = "Check like")
             repo.nextResult =
@@ -335,7 +345,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val reply = samplePost("at://reply1", cid = "cid1", text = "Toggle and undo like", likeCount = 3, isLiked = false)
             repo.nextResult =
@@ -404,7 +414,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             repo.nextResult = Result.failure(IOException("Initial failure"))
             viewModel.handleEvent(PostCommentsEvent.OpenComments("at://focus"))
@@ -426,11 +436,51 @@ class PostCommentsViewModelTest {
         }
 
     @Test
+    fun `a guest's comment like asks for sign-in and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.state.value = SessionState.SignedOut
+            val repo = FakePostThreadRepository()
+            val cache = FakePostInteractionsCache()
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
+            repo.nextResult =
+                Result.success(
+                    persistentListOf(
+                        ThreadItem.Focus(samplePost("at://focus")),
+                        ThreadItem.Reply(post = samplePost("at://reply1", cid = "cid1"), depth = 1),
+                    ),
+                )
+            viewModel.handleEvent(PostCommentsEvent.OpenComments("at://focus"))
+            advanceUntilIdle()
+
+            viewModel.effects.test {
+                viewModel.handleEvent(PostCommentsEvent.LikeComment("at://reply1"))
+                advanceUntilIdle()
+                assertEquals(PostCommentsEffect.RequireSignIn(PendingAction.Like("at://reply1", "cid1"), SignInTrigger.Like), awaitItem())
+            }
+            assertTrue(cache.toggleLikeCalls.isEmpty())
+        }
+
+    @Test
+    fun `a guest's composer tap closes the sheet before the push`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.state.value = SessionState.SignedOut
+            val viewModel = PostCommentsViewModel(FakePostThreadRepository(), FakePostInteractionsCache(), outgoingStore, session)
+            viewModel.handleEvent(PostCommentsEvent.OpenComments("at://focus"))
+            advanceUntilIdle()
+
+            viewModel.effects.test {
+                viewModel.handleEvent(PostCommentsEvent.OpenComposer)
+                advanceUntilIdle()
+                assertEquals(PostCommentsEffect.NavigateToComposer("at://focus", closeSheet = true), awaitItem())
+            }
+        }
+
+    @Test
     fun `OpenComposer emits NavigateToComposer effect with current postUri`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             viewModel.handleEvent(PostCommentsEvent.OpenComments("at://focus"))
             advanceUntilIdle()
@@ -450,7 +500,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val initialReply = samplePost("at://reply1", text = "First comment")
             repo.nextResult =
@@ -492,7 +542,7 @@ class PostCommentsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakePostThreadRepository()
             val cache = FakePostInteractionsCache()
-            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore)
+            val viewModel = PostCommentsViewModel(repo, cache, outgoingStore, session)
 
             val initialReply = samplePost("at://reply1", text = "First comment")
             repo.nextResult =
