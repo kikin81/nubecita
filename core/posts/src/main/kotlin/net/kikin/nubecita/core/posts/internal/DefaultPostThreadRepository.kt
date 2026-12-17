@@ -38,7 +38,7 @@ internal class DefaultPostThreadRepository
         override suspend fun getPostThread(uri: String): Result<ImmutableList<ThreadItem>> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     val response =
                         FeedService(client).getPostThread(
                             GetPostThreadRequest(uri = AtUri(uri)),
@@ -86,7 +86,7 @@ internal class DefaultPostThreadRepository
             withContext(dispatcher) {
                 val ordered =
                     runCatchingCancellable {
-                        val client = xrpcClientProvider.authenticated()
+                        val client = xrpcClientProvider.reader()
                         val response =
                             UnspeccedService(client).getPostThreadV2(
                                 GetPostThreadV2Request(
@@ -143,7 +143,7 @@ internal class DefaultPostThreadRepository
         override suspend fun getOtherReplies(uri: String): Result<ImmutableList<ThreadItem>> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     UnspeccedService(client)
                         .getPostThreadOtherV2(GetPostThreadOtherV2Request(anchor = AtUri(uri)))
                         .toRawThreadEntries()

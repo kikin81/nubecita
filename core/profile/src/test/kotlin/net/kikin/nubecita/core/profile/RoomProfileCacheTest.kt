@@ -81,6 +81,21 @@ internal class RoomProfileCacheTest {
         }
 
     @Test
+    fun `a guest's profile reads are never written to the cache`() =
+        runTest {
+            // A guest reads profiles from the public AppView; none of them
+            // may land in an account's cache.
+            session.value = SessionState.SignedOut
+
+            cache().write(profile)
+            cache().remove("alice.test")
+
+            coVerify(exactly = 0) { dao.upsert(any()) }
+            coVerify(exactly = 0) { dao.trimToCap(any(), any(), any()) }
+            coVerify(exactly = 0) { dao.deleteByActor(any(), any()) }
+        }
+
+    @Test
     fun `read when signed out returns null without touching the database`() =
         runTest {
             session.value = SessionState.SignedOut

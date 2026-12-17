@@ -35,10 +35,10 @@ Per-branch gate before `gh stack submit`: lint of the touched modules only (flav
 
 ## 5. Threads, profiles and post lookups — `nubecita-pxvc.5`
 
-- [ ] 5.1 Switch `DefaultPostThreadRepository` (thread v1, v2, other replies) and `DefaultPostRepository.getPosts` to `reader()`, passing the guest flag to the mappers; verify with repository tests that a signed-out fetch succeeds against a response with no `viewer` and that `ThreadSnapshotStore` is not written.
-- [ ] 5.2 Switch profile header, `getProfiles`, author feed and followers / following to `reader()`, keeping `getActorLikes` authenticated, and hide the Likes tab when the viewer is not the profile's owner or is a guest; verify with `ProfileViewModelTest` that a guest sees Posts, Replies, Media and Feeds and no Likes tab.
-- [ ] 5.3 Switch `DefaultStarterPackRepository` and the likes / quotes lists to `reader()`; first confirm `getStarterPack` and `getList` answer 200 on the public host for a real URI (record the curl result in the PR body). Verify with repository tests.
-- [ ] 5.4 Verify on a bench or debug build with no session that opening a thread and a profile through a deep link shows content (screenshot in the PR), once group 7 is stacked above; until then verify by unit test only.
+- [x] 5.1 Switch `DefaultPostThreadRepository` (thread v1, v2, other replies) and `DefaultPostRepository.getPosts` to `reader()`, passing the guest flag to the mappers; verify with repository tests that a signed-out fetch succeeds against a response with no `viewer` and that `ThreadSnapshotStore` is not written.
+- [x] 5.2 Switch profile header, `getProfiles`, author feed and followers / following to `reader()`, keeping `getActorLikes` authenticated, and hide the Likes tab when the viewer is not the profile's owner or is a guest; verify with `ProfileViewModelTest` that a guest sees Posts, Replies, Media and Feeds and no Likes tab. Done: the Likes tab was already own-profile only (`ownProfile = route.handle == null`), and a guest only reaches `Profile(handle != null)`; a test pins it.
+- [x] 5.3 Switch `DefaultStarterPackRepository` and the likes / quotes lists to `reader()`; first confirm `getStarterPack` and `getList` answer 200 on the public host for a real URI (record the curl result in the PR body). Verify with repository tests. Done: the app has no likes or quotes lists on a post, so only the starter pack reads changed. Probe: `getStarterPack` and `getList` answered 200 with no credentials for three real packs (PR body).
+- [x] 5.4 Verify on a bench or debug build with no session that opening a thread and a profile through a deep link shows content (screenshot in the PR), once group 7 is stacked above; until then verify by unit test only. Done by unit test; the deep-link screenshot comes with `pxvc.7`, the first child where a guest can reach these screens.
 
 ## 6. Search and Explore — `nubecita-pxvc.6`
 

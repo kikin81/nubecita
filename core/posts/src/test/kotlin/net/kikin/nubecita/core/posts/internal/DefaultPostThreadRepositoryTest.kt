@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -61,6 +62,47 @@ internal class DefaultPostThreadRepositoryTest {
             assertEquals(listOf(ThreadItem.SignedInOnly(uri = FOCUS)), fetch(SessionState.SignedOut))
             assertTrue(fetch(SessionState.Loading).single() is ThreadItem.Focus)
             assertTrue(fetch(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")).single() is ThreadItem.Focus)
+        }
+
+    @Test
+    fun `a guest reads a thread from the public AppView`() =
+        runTest {
+            val hosts = mutableListOf<String>()
+            val repo =
+                repo(
+                    MockEngine { request ->
+                        hosts += request.url.host
+                        ok(THREAD_JSON)
+                    },
+                    session = SessionState.SignedOut,
+                )
+
+            val items = repo.getPostThread(FOCUS).getOrThrow()
+
+            assertTrue(items.single() is ThreadItem.Focus)
+            assertEquals(listOf("public.test"), hosts)
+        }
+
+    @Test
+    fun `a guest reads the ordered thread and the other replies from the public AppView`() =
+        runTest {
+            val hosts = mutableListOf<String>()
+            val repo =
+                repo(
+                    MockEngine { request ->
+                        hosts += request.url.host
+                        if (request.url.encodedPath.endsWith("/app.bsky.unspecced.getPostThreadOtherV2")) {
+                            ok("""{"thread":[]}""")
+                        } else {
+                            ok(v2Json(v2Post(0, FOCUS, index = 1, count = 2), v2Post(1, REPLY, index = 2, count = 2)))
+                        }
+                    },
+                    session = SessionState.SignedOut,
+                )
+
+            assertTrue(repo.getOrderedThread(FOCUS).getOrThrow().any { it is ThreadItem.Focus })
+            assertTrue(repo.getOtherReplies(FOCUS).isSuccess)
+            assertEquals(listOf("public.test", "public.test"), hosts)
         }
 
     @Test
@@ -412,8 +454,17 @@ internal class DefaultPostThreadRepositoryTest {
     ) = DefaultPostThreadRepository(
         orderedReadHealth = health,
         xrpcClientProvider =
-            object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(engine))
+            if (session == SessionState.SignedOut) {
+                // A guest: no session, only the public AppView.
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                    override suspend fun reader(): XrpcClient = XrpcClient(baseUrl = PUBLIC_HOST, httpClient = HttpClient(engine))
+                }
+            } else {
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(engine))
+                }
             },
         moderationPreferences =
             object : ModerationPreferencesRepository {
@@ -441,6 +492,7 @@ internal class DefaultPostThreadRepositoryTest {
     )
 
     private companion object {
+        const val PUBLIC_HOST = "https://public.test"
         const val FOCUS = "at://did:plc:author/app.bsky.feed.post/focus"
         const val REPLY = "at://did:plc:author/app.bsky.feed.post/reply"
         val THREAD_JSON =

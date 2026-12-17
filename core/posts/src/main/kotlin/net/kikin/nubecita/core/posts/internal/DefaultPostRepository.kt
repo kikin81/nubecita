@@ -29,7 +29,7 @@ internal class DefaultPostRepository
         override suspend fun getPost(uri: String): Result<PostUi> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     val response =
                         FeedService(client).getPosts(
                             GetPostsRequest(uris = listOf(AtUri(uri))),

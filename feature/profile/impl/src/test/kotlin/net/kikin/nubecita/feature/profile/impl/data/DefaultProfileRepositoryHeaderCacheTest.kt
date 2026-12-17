@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -34,6 +35,7 @@ import net.kikin.nubecita.core.postinteractions.FollowRepository
 import net.kikin.nubecita.core.profile.DefaultProfileRecordWriter
 import net.kikin.nubecita.core.profile.ProfileCache
 import net.kikin.nubecita.core.profile.SignedInOnlyProfileException
+import net.kikin.nubecita.feature.profile.impl.ProfileTab
 import net.kikin.nubecita.feature.profile.impl.VerifierRef
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -171,6 +173,56 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
             assertEquals(listOf("did:plc:bsky", "did:plc:alice"), verifiers(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")))
         }
 
+    @Test
+    fun `a guest reads the profile header from the public AppView`() =
+        runTest {
+            val hosts = mutableListOf<String>()
+            val repo =
+                newRepo(SessionState.SignedOut) { request ->
+                    hosts += request.url.host
+                    okJson(PROFILE_JSON)
+                }
+
+            assertEquals(
+                "Alice",
+                repo
+                    .fetchHeader("alice.test")
+                    .getOrThrow()
+                    .header.displayName,
+            )
+            assertEquals(listOf("public.test"), hosts)
+        }
+
+    @Test
+    fun `a guest reads the Posts, Replies and Media tabs from the public AppView`() =
+        runTest {
+            val paths = mutableListOf<String>()
+            val repo =
+                newRepo(SessionState.SignedOut) { request ->
+                    paths += request.url.host + request.url.encodedPath
+                    okJson("""{"feed":[]}""")
+                }
+
+            for (tab in listOf(ProfileTab.Posts, ProfileTab.Replies, ProfileTab.Media)) {
+                assertTrue(repo.fetchTab("alice.test", tab, cursor = null, limit = 30).isSuccess, "$tab")
+            }
+            assertEquals(List(3) { "public.test/xrpc/app.bsky.feed.getAuthorFeed" }, paths)
+        }
+
+    @Test
+    fun `the Likes tab still needs the session, so a guest gets no request for it`() =
+        runTest {
+            var requests = 0
+            val repo =
+                newRepo(SessionState.SignedOut) {
+                    requests++
+                    okJson("""{"feed":[]}""")
+                }
+
+            assertTrue(repo.fetchTab("alice.test", ProfileTab.Likes, cursor = null, limit = 30).exceptionOrNull() is NoSessionException)
+            assertEquals(0, requests)
+        }
+
     // ---------- harness ----------
 
     private val cachedAlice =
@@ -222,15 +274,25 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
         session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): DefaultProfileRepository {
-        val xrpcClient =
-            XrpcClient(
-                baseUrl = "https://test.invalid",
-                httpClient = HttpClient(MockEngine(handler)),
-                authProvider = NoAuth,
-            )
         val xrpcClientProvider =
-            object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = xrpcClient
+            if (session == SessionState.SignedOut) {
+                // A guest: no session, only the public AppView.
+                val publicClient = XrpcClient(baseUrl = PUBLIC_HOST, httpClient = HttpClient(MockEngine(handler)), authProvider = NoAuth)
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                    override suspend fun reader(): XrpcClient = publicClient
+                }
+            } else {
+                val xrpcClient =
+                    XrpcClient(
+                        baseUrl = "https://test.invalid",
+                        httpClient = HttpClient(MockEngine(handler)),
+                        authProvider = NoAuth,
+                    )
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = xrpcClient
+                }
             }
         val sessionStateProvider =
             object : SessionStateProvider {
@@ -278,6 +340,8 @@ internal class DefaultProfileRepositoryHeaderCacheTest {
     }
 
     private companion object {
+        const val PUBLIC_HOST = "https://public.test"
+
         const val PROFILE_JSON =
             """{"did":"did:plc:alice","handle":"alice.test","displayName":"Alice","pronouns":"he/him"}"""
 

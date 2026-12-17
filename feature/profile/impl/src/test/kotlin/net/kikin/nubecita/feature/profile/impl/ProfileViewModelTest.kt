@@ -255,6 +255,23 @@ internal class ProfileViewModelTest {
         }
 
     @Test
+    fun `a guest on someone's profile gets Posts, Replies and Media and no Likes tab`() =
+        runTest(mainDispatcher.dispatcher) {
+            val repo = FakeProfileRepository()
+            val vm = newVm(repo = repo, route = Profile(handle = "alice.bsky.social"), sessionState = SessionState.SignedOut)
+            advanceUntilIdle()
+
+            // ownProfile drives the pill row (rememberProfilePillTabs): false
+            // leaves Likes out, and getActorLikes, which needs a session, is
+            // never asked for.
+            assertFalse(vm.uiState.value.ownProfile)
+            assertEquals(1, repo.tabCalls[ProfileTab.Posts]?.get())
+            assertEquals(1, repo.tabCalls[ProfileTab.Replies]?.get())
+            assertEquals(1, repo.tabCalls[ProfileTab.Media]?.get())
+            assertEquals(0, repo.tabCalls[ProfileTab.Likes]?.get())
+        }
+
+    @Test
     fun `own-profile save signal refetches the header`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakeProfileRepository()
