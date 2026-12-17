@@ -11,11 +11,16 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.VideoFeedSeek
 import net.kikin.nubecita.core.analytics.VideoSeekOutcome
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
@@ -61,6 +66,7 @@ class VideoFeedViewModel
         private val handler: PostInteractionHandler,
         private val postInteractionsCache: PostInteractionsCache,
         private val analytics: AnalyticsClient,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<VideoFeedState, VideoFeedEvent, VideoFeedEffect>(
             VideoFeedState(),
         ),
@@ -120,6 +126,11 @@ class VideoFeedViewModel
             // Under Data Saver, don't prefetch the next clip (the active one still plays).
             pool.setPrewarmEnabled(!dataSaver.isActive())
             loadFirstPage()
+            // A guest who signs in on the trending feed gets it without a retry.
+            sessionStateProvider.state
+                .filterIsInstance<SessionState.SignedIn>()
+                .onEach { if (uiState.value.status == VideoFeedStatus.SignInRequired) loadFirstPage() }
+                .launchIn(viewModelScope)
         }
 
         private fun ImmutableList<VideoFeedItem>.applyInteractions(
@@ -186,6 +197,11 @@ class VideoFeedViewModel
             loadJob?.cancel()
             loadMoreJob?.cancel()
             loadingMore = false
+            if (route.authorDid == null && sessionStateProvider.state.value is SessionState.SignedOut) {
+                // The trending feed needs a viewer (401 for a guest): ask for nothing.
+                setState { copy(status = VideoFeedStatus.SignInRequired) }
+                return
+            }
             setState { copy(status = VideoFeedStatus.Loading) }
             loadJob =
                 viewModelScope.launch {

@@ -238,6 +238,8 @@ private fun LazyListScope.postsSection(
     onEvent: (SearchPaneEvent) -> Unit,
 ) {
     when (summary.postsStatus) {
+        // A guest: post search needs a session. Draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
+        SummarySectionStatus.SignInRequired -> Unit
         SummarySectionStatus.Loading -> {
             item(key = "posts:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_top_post_title) }
             item(key = "posts:placeholder", contentType = "post-placeholder") {
@@ -270,6 +272,8 @@ private fun LazyListScope.peopleSection(
     onEvent: (SearchPaneEvent) -> Unit,
 ) {
     when (summary.peopleStatus) {
+        // Only the posts section is ever SignInRequired.
+        SummarySectionStatus.SignInRequired -> Unit
         SummarySectionStatus.Loading -> {
             item(key = "people:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_people_title) }
             placeholderRows("people")
@@ -312,6 +316,8 @@ private fun LazyListScope.feedsSection(
     onEvent: (SearchPaneEvent) -> Unit,
 ) {
     when (summary.feedsStatus) {
+        // Only the posts section is ever SignInRequired.
+        SummarySectionStatus.SignInRequired -> Unit
         SummarySectionStatus.Loading -> {
             item(key = "feeds:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_feeds_title) }
             placeholderRows("feeds")
@@ -352,6 +358,8 @@ private fun LazyListScope.packsSection(
     onEvent: (SearchPaneEvent) -> Unit,
 ) {
     when (summary.packsStatus) {
+        // Only the posts section is ever SignInRequired.
+        SummarySectionStatus.SignInRequired -> Unit
         SummarySectionStatus.Loading -> {
             item(key = "packs:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_packs_title) }
             placeholderRows("packs", count = SUMMARY_PACK_ROWS)

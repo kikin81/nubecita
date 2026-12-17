@@ -59,6 +59,29 @@ private fun PostsTabContentEmptyScreenshot() {
     }
 }
 
+/**
+ * A guest's Posts tab: post search needs a session, so there is no filter header
+ * and no body yet. nubecita-pxvc.7 puts the sign-in prompt here.
+ */
+@PreviewTest
+@Preview(name = "posts-tab-sign-in-required-light", showBackground = true)
+@Preview(name = "posts-tab-sign-in-required-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PostsTabContentSignInRequiredScreenshot() {
+    NubecitaTheme(dynamicColor = false) {
+        Surface {
+            PostsTabContent(
+                state =
+                    SearchPostsState(
+                        loadStatus = SearchPostsLoadStatus.SignInRequired,
+                        currentQuery = "kotlin",
+                    ),
+                onEvent = {},
+            )
+        }
+    }
+}
+
 @PreviewTest
 @Preview(name = "posts-tab-loaded-highlight-light", showBackground = true)
 @Preview(name = "posts-tab-loaded-highlight-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)

@@ -139,12 +139,29 @@ class DefaultSearchStarterPacksRepositoryTest {
             assertEquals("c1", url.parameters["cursor"])
         }
 
-    private fun newRepo(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): Pair<MockEngine, DefaultSearchStarterPacksRepository> {
+    @Test
+    fun `a guest searches starter packs on the public AppView`() =
+        runTest {
+            val (engine, repo) = newRepo(guest = true) { okJson("""{"starterPacks":[]}""") }
+
+            assertTrue(repo.searchStarterPacks("android", cursor = null).isSuccess)
+
+            assertEquals(listOf(PUBLIC_HOST), engine.requestHistory.map { it.url.host })
+        }
+
+    private fun newRepo(
+        guest: Boolean = false,
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): Pair<MockEngine, DefaultSearchStarterPacksRepository> {
         val engine = MockEngine(handler)
         val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
         val provider =
-            object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = client
+            if (guest) {
+                guestClientProvider(engine)
+            } else {
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = client
+                }
             }
         return engine to DefaultSearchStarterPacksRepository(provider, Dispatchers.Unconfined)
     }

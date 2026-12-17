@@ -18,6 +18,8 @@ import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
@@ -68,6 +70,7 @@ internal class SearchPostsViewModel
         private val repository: SearchPostsRepository,
         private val firstPages: SearchFirstPages,
         private val submittedSearch: SubmittedSearchStore,
+        private val sessionStateProvider: SessionStateProvider,
         private val analytics: AnalyticsClient,
         private val cache: PostInteractionsCache,
         private val handler: PostInteractionHandler,
@@ -89,6 +92,11 @@ internal class SearchPostsViewModel
             val fromRecent: Boolean,
             /** Bumps on [SearchPostsEvent.Retry] to force a re-emit when the search didn't change. */
             val incarnation: Int,
+            /**
+             * The reader is signed out: post search needs a session, so nothing is
+             * requested. Part of the key so signing in runs the search.
+             */
+            val guest: Boolean,
         )
 
         /** Bumps on [SearchPostsEvent.Retry]. */
@@ -97,12 +105,14 @@ internal class SearchPostsViewModel
         private fun keyFor(
             submitted: SubmittedSearch?,
             incarnation: Int,
+            session: SessionState,
         ) = FetchKey(
             query = submitted?.query.orEmpty(),
             filters = submitted?.filters ?: PostSearchFilters(),
             submission = submitted?.submission ?: 0,
             fromRecent = submitted?.fromRecent ?: false,
             incarnation = incarnation,
+            guest = session is SessionState.SignedOut,
         )
 
         /**
@@ -113,7 +123,7 @@ internal class SearchPostsViewModel
         private var activeKey: FetchKey? = null
 
         /** The store's key as of right now. [loadMore] consults it only to see whether a reload is pending. */
-        private fun storeKey() = keyFor(submittedSearch.submitted.value, incarnation.value)
+        private fun storeKey() = keyFor(submittedSearch.submitted.value, incarnation.value, sessionStateProvider.state.value)
 
         init {
             // Bind the handler to the Search surface and this VM's scope.
@@ -136,7 +146,7 @@ internal class SearchPostsViewModel
                 }
             }
 
-            combine(submittedSearch.submitted, incarnation, ::keyFor)
+            combine(submittedSearch.submitted, incarnation, sessionStateProvider.state, ::keyFor)
                 .distinctUntilChanged()
                 .onEach { key ->
                     activeKey = key
@@ -150,7 +160,11 @@ internal class SearchPostsViewModel
                             // The old results belong to the previous key; drop them now so
                             // no pagination can run against them before the reload starts.
                             loadStatus =
-                                if (key.query.isBlank()) SearchPostsLoadStatus.Idle else SearchPostsLoadStatus.InitialLoading,
+                                when {
+                                    key.query.isBlank() -> SearchPostsLoadStatus.Idle
+                                    key.guest -> SearchPostsLoadStatus.SignInRequired
+                                    else -> SearchPostsLoadStatus.InitialLoading
+                                },
                         )
                     }
                 }.mapLatest { key ->
@@ -161,6 +175,9 @@ internal class SearchPostsViewModel
                         // cancels any in-flight `runFirstPage`, preventing
                         // a stale `Loaded` from landing after the reset.
                         setState { copy(loadStatus = SearchPostsLoadStatus.Idle) }
+                    } else if (key.guest) {
+                        // The public AppView refuses post search (403): ask for nothing.
+                        setState { copy(loadStatus = SearchPostsLoadStatus.SignInRequired, hitsTotal = null) }
                     } else {
                         runFirstPage(key)
                     }

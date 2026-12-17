@@ -4,16 +4,20 @@ import app.cash.turbine.test
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.feature.search.api.Hashtag
 import net.kikin.nubecita.feature.search.impl.data.FakeSearchPostsRepository
 import net.kikin.nubecita.feature.search.impl.data.SearchPostsSort
 import net.kikin.nubecita.feature.search.impl.data.hashtagKey
 import net.kikin.nubecita.feature.search.impl.data.searchPostFixture
+import net.kikin.nubecita.feature.search.impl.data.signedIn
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -34,6 +38,13 @@ class HashtagViewModelTest {
     private val repo = FakeSearchPostsRepository()
     private val cache = FakePostInteractionsCache()
     private val handler = FakePostInteractionHandler(cache)
+    private val session = MutableStateFlow<SessionState>(signedIn("did:plc:me"))
+    private val sessions =
+        object : SessionStateProvider {
+            override val state = session
+
+            override suspend fun refresh() = Unit
+        }
 
     @BeforeEach
     fun setUp() {
@@ -48,7 +59,50 @@ class HashtagViewModelTest {
     private fun buildVm(
         tag: String = "Kotlin",
         author: String? = null,
-    ) = HashtagViewModel(Hashtag(tag, author), repo, cache, handler, mockk(relaxed = true))
+    ) = HashtagViewModel(Hashtag(tag, author), repo, sessions, cache, handler, mockk(relaxed = true))
+
+    @Test
+    fun aGuest_getsSignInRequired_andNoRequestOrError() =
+        runTest {
+            // The public AppView refuses every hashtag search form with a 403 (probed 2026-12-17).
+            session.value = SessionState.SignedOut
+            val vm = buildVm(author = "alice.bsky.social")
+            runCurrent()
+
+            // The author filter resets both tabs (the unselected one to Idle, loaded when
+            // selected), so it goes first; each path that would load asks for nothing.
+            vm.handleEvent(HashtagEvent.AuthorFilterToggled)
+            vm.handleEvent(HashtagEvent.Retry)
+            vm.handleEvent(HashtagEvent.Refresh)
+            vm.handleEvent(HashtagEvent.TabSelected(SearchPostsSort.LATEST))
+            runCurrent()
+
+            assertEquals(SearchPostsLoadStatus.SignInRequired, vm.uiState.value.top.status)
+            assertEquals(SearchPostsLoadStatus.SignInRequired, vm.uiState.value.latest.status)
+            assertTrue(repo.callLog.isEmpty(), "a guest's hashtag page must not search")
+            vm.effects.test { expectNoEvents() }
+        }
+
+    @Test
+    fun signingIn_loadsTheOpenTab_andLeavesTheOtherToLoadWhenSelected() =
+        runTest {
+            session.value = SessionState.SignedOut
+            repo.respond(hashtagKey("Kotlin", null), cursor = null, sort = SearchPostsSort.LATEST, items = hits("x"))
+            val vm = buildVm()
+            runCurrent()
+            vm.handleEvent(HashtagEvent.TabSelected(SearchPostsSort.LATEST))
+            vm.handleEvent(HashtagEvent.TabSelected(SearchPostsSort.TOP))
+            vm.handleEvent(HashtagEvent.TabSelected(SearchPostsSort.LATEST))
+            runCurrent()
+
+            session.value = signedIn("did:plc:me")
+            runCurrent()
+
+            val latest = vm.uiState.value.latest.status as SearchPostsLoadStatus.Loaded
+            assertEquals(listOf("x"), latest.items.map { it.post.id })
+            assertEquals(SearchPostsLoadStatus.Idle, vm.uiState.value.top.status)
+            assertEquals(listOf(SearchPostsSort.LATEST), repo.callLog.map { it.sort })
+        }
 
     private fun hits(vararg ids: String) = ids.map { searchPostFixture(uri = it, text = "post $it") }
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -423,6 +424,64 @@ class DefaultExploreRepositoryTest {
         }
 
     @Test
+    fun `a guest reads every Explore source from the public AppView`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val (engine, repo) = newRepo { route(it) }
+
+            repo.load()
+            val uri =
+                repo.content.value.feeds
+                    .single()
+                    .feed.uri
+            repo.loadFeedPreview(uri)
+            val resolved = repo.resolveDid("bsky.app")
+
+            val content = repo.content.value
+            assertEquals(DiscoverSectionStatus.Loaded, content.trendsStatus)
+            assertEquals(DiscoverSectionStatus.Loaded, content.feedsStatus)
+            assertEquals(DiscoverSectionStatus.Loaded, content.accountsStatus)
+            assertEquals(DiscoverSectionStatus.Loaded, content.starterPacksStatus)
+            assertEquals(FeedPreviewStatusLoaded, content.feeds.single().previewStatus)
+            assertEquals("did:plc:resolved", resolved.getOrThrow())
+            // Four sections, a preview and a handle: all six requests on the public host.
+            assertEquals(List(6) { PUBLIC_HOST }, engine.requestHistory.map { it.url.host })
+        }
+
+    @Test
+    fun `what a guest loaded is not shown to the account that signs in`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val (_, repo) = newRepo { route(it) }
+            repo.load()
+            assertEquals(DiscoverSectionStatus.Loaded, repo.content.value.trendsStatus)
+
+            session.value = signedIn("did:plc:me")
+
+            assertEquals(ExploreContent(), repo.content.value)
+        }
+
+    @Test
+    fun `a load a guest started does not write after signing in`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val gate = CompletableDeferred<Unit>()
+            val (_, repo) =
+                newRepo {
+                    gate.await()
+                    route(it)
+                }
+            val stale = async { repo.load() }
+            testScheduler.runCurrent()
+
+            session.value = signedIn("did:plc:me")
+            gate.complete(Unit)
+            stale.await()
+
+            assertEquals(ExploreContent(), repo.content.value, "the guest's result must not land")
+        }
+
+    @Test
     fun `a load started for the old account does not write after the reset`() =
         runTest {
             val gate = CompletableDeferred<Unit>()
@@ -754,9 +813,13 @@ class DefaultExploreRepositoryTest {
                 httpClient = HttpClient(engine),
                 authProvider = NoAuth,
             )
+        val publicClient = XrpcClient(baseUrl = "https://$PUBLIC_HOST", httpClient = HttpClient(engine), authProvider = NoAuth)
+        // As in production: a guest has no session, and the reader client is the public AppView.
         val provider =
             object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = xrpcClient
+                override suspend fun authenticated(): XrpcClient = if (session.value is SessionState.SignedOut) throw NoSessionException() else xrpcClient
+
+                override suspend fun reader(): XrpcClient = if (session.value is SessionState.SignedOut) publicClient else xrpcClient
             }
         val sessions =
             object : SessionStateProvider {

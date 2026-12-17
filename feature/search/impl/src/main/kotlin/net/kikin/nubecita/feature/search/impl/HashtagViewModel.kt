@@ -7,8 +7,13 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
@@ -38,6 +43,7 @@ internal class HashtagViewModel
     constructor(
         @Assisted route: Hashtag,
         private val repository: SearchPostsRepository,
+        private val sessionStateProvider: SessionStateProvider,
         private val cache: PostInteractionsCache,
         private val handler: PostInteractionHandler,
         /**
@@ -73,6 +79,12 @@ internal class HashtagViewModel
             }
 
             loadFirstPage(SearchPostsSort.TOP)
+
+            // A guest who signs in on this page gets the posts without a retry.
+            sessionStateProvider.state
+                .filterIsInstance<SessionState.SignedIn>()
+                .onEach { onSignedIn() }
+                .launchIn(viewModelScope)
         }
 
         override fun handleEvent(event: HashtagEvent) {
@@ -103,8 +115,32 @@ internal class HashtagViewModel
             loadFirstPage(uiState.value.selectedSort)
         }
 
+        /**
+         * The open tab reloads; a tab a guest never opened goes back to Idle, so
+         * it loads when it is selected.
+         */
+        private fun onSignedIn() {
+            val selected = uiState.value.selectedSort
+            setState {
+                SearchPostsSort.entries.fold(this) { state, sort ->
+                    if (sort == selected || state.tab(sort).status != SearchPostsLoadStatus.SignInRequired) {
+                        state
+                    } else {
+                        state.withTab(sort, HashtagTabState())
+                    }
+                }
+            }
+            if (uiState.value.tab(selected).status == SearchPostsLoadStatus.SignInRequired) loadFirstPage(selected)
+        }
+
         private fun loadFirstPage(sort: SearchPostsSort) {
             firstPageJobs.remove(sort)?.cancel()
+            if (sessionStateProvider.state.value is SessionState.SignedOut) {
+                // A hashtag page is post search, which the public AppView refuses (403):
+                // a guest's tab asks for nothing and shows no error.
+                setState { withTab(sort, HashtagTabState(status = SearchPostsLoadStatus.SignInRequired)) }
+                return
+            }
             setState { withTab(sort, HashtagTabState(status = SearchPostsLoadStatus.InitialLoading)) }
             val requestEpoch = epoch
             firstPageJobs[sort] =

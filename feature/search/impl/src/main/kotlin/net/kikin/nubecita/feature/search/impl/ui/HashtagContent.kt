@@ -189,6 +189,8 @@ private fun HashtagTabBody(
         SearchPostsLoadStatus.Idle,
         SearchPostsLoadStatus.InitialLoading,
         -> PostsLoadingBody()
+        // Draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
+        SearchPostsLoadStatus.SignInRequired -> Box(modifier = Modifier.fillMaxSize())
         is SearchPostsLoadStatus.InitialError ->
             PostsInitialErrorBody(error = status.error, onRetry = { onEvent(HashtagEvent.Retry) })
         SearchPostsLoadStatus.Empty ->

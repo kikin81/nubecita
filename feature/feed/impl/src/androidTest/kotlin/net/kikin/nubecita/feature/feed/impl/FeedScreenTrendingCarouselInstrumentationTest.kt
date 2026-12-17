@@ -18,6 +18,10 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShellNavState
 import net.kikin.nubecita.core.feedcache.FeedRepository
@@ -84,7 +88,7 @@ class FeedScreenTrendingCarouselInstrumentationTest {
         // The order that hides it: the posts are laid out first, and the
         // thumbnails land afterwards.
         val page = CompletableDeferred<Result<VideoFeedPage>>()
-        val trending = TrendingVideosViewModel(sourceReturning { page.await() })
+        val trending = TrendingVideosViewModel(sourceReturning { page.await() }, signedInSession())
         setDiscoverContent(trending)
         awaitPost(0)
         val firstPostTopBefore = firstPostTop()
@@ -117,7 +121,7 @@ class FeedScreenTrendingCarouselInstrumentationTest {
         // kept at the top. A reader who has scrolled is looking at something,
         // and a header arriving above them is not a reason to take it away.
         val page = CompletableDeferred<Result<VideoFeedPage>>()
-        val trending = TrendingVideosViewModel(sourceReturning { page.await() })
+        val trending = TrendingVideosViewModel(sourceReturning { page.await() }, signedInSession())
         setDiscoverContent(trending)
         awaitPost(0)
         composeTestRule.onNodeWithTag(FeedTestTags.LIST).performScrollToIndex(SCROLL_TARGET)
@@ -177,6 +181,13 @@ class FeedScreenTrendingCarouselInstrumentationTest {
         const val DISCOVER_FEED_URI = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot"
 
         val TRENDING_PAGE = VideoFeedPage(items = listOf(videoPost("a"), videoPost("b"), videoPost("c")), cursor = null)
+
+        fun signedInSession(): SessionStateProvider =
+            object : SessionStateProvider {
+                override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+
+                override suspend fun refresh() = Unit
+            }
 
         fun sourceReturning(load: suspend () -> Result<VideoFeedPage>): VideoFeedSourceFactory =
             object : VideoFeedSourceFactory {

@@ -35,7 +35,9 @@ import kotlin.time.Clock
  * write-through cache into [net.kikin.nubecita.core.database.dao.ActorDao].
  *
  * Every successful search (typeahead or full) upserts its actors into the
- * cache with `Clock.System.now()` as `lastSeenAt`. Cache writes are
+ * cache with `Clock.System.now()` as `lastSeenAt`, except a guest's: searches
+ * read the public AppView through [XrpcClientProvider.reader] and nothing
+ * they return is cached. Cache writes are
  * best-effort: a DAO exception is logged at WARN and swallowed so a Room
  * failure never becomes a [Result.failure] to callers. Empty results skip
  * the write entirely. [kotlinx.coroutines.CancellationException] is
@@ -61,7 +63,7 @@ internal class DefaultActorRepository
                 try {
                     val viewerIsGuest = sessionStateProvider.viewerIsGuest
                     val actors =
-                        ActorService(xrpcClientProvider.authenticated())
+                        ActorService(xrpcClientProvider.reader())
                             .searchActorsTypeahead(SearchActorsTypeaheadRequest(q = query, limit = limit.toLong()))
                             .actors
                             .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
@@ -86,7 +88,7 @@ internal class DefaultActorRepository
             return withContext(dispatcher) {
                 try {
                     val response =
-                        ActorService(xrpcClientProvider.authenticated())
+                        ActorService(xrpcClientProvider.reader())
                             .searchActors(
                                 SearchActorsRequest(
                                     q = query,
@@ -127,6 +129,9 @@ internal class DefaultActorRepository
         /** Best-effort cache population. A cache write failure must never fail the search. */
         private suspend fun writeThrough(actors: List<ActorUi>) {
             if (actors.isEmpty()) return
+            // A guest's results are never cached: the table is the account's recent
+            // actors, and `canMessage` here was computed with no viewer.
+            if (sessionStateProvider.viewerIsGuest) return
             try {
                 val now = Clock.System.now()
                 actorDao.upsert(actors.map { it.toCacheEntity(lastSeenAt = now) })

@@ -17,6 +17,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -798,15 +800,37 @@ class DefaultActorRepositoryTest {
         }
 
     @Test
-    fun searchActors_doesNotStoreAnAccountItLeftOutForAGuest() =
+    fun aGuestSearchesFromThePublicAppViewAndCachesNothing() =
         runTest {
+            // The actors table is the account's recent actors, and a guest's
+            // `canMessage` was computed with no viewer: nothing a guest finds is stored.
             val actorDao = mockk<ActorDao>(relaxed = true)
-            val (_, repo) = newRepo(actorDao, SessionState.SignedOut) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
+            val (engine, repo) = newRepo(actorDao, SessionState.SignedOut) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
 
-            repo.searchActors(query = "a", cursor = null, limit = 25).getOrThrow()
+            assertEquals(
+                listOf("did:plc:aaa"),
+                repo
+                    .searchActors(query = "a", cursor = null, limit = 25)
+                    .getOrThrow()
+                    .items
+                    .map { it.did },
+            )
+            assertEquals(listOf("did:plc:aaa"), repo.searchTypeahead(query = "a", limit = 8).getOrThrow().map { it.did })
 
-            coVerify { actorDao.upsert(match { rows -> rows.map { it.did } == listOf("did:plc:aaa") }) }
+            assertEquals(listOf("public.test", "public.test"), engine.requestHistory.map { it.url.host })
+            coVerify(exactly = 0) { actorDao.upsert(any<List<ActorEntity>>()) }
         }
+
+    @Test
+    fun recentActorsReadsTheWholeCacheWhenThereIsNoAccount() {
+        val actorDao = mockk<ActorDao>(relaxed = true)
+        every { actorDao.recentActors(null, 20) } returns flowOf(emptyList())
+        val (_, repo) = newRepo(actorDao, SessionState.SignedOut) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
+
+        repo.recentActors(selfDid = null)
+
+        verify { actorDao.recentActors(null, 20) }
+    }
 
     // -------------------------------------------------------------------------
     // Harness helpers
@@ -818,15 +842,20 @@ class DefaultActorRepositoryTest {
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): Pair<MockEngine, DefaultActorRepository> {
         val engine = MockEngine(handler)
-        val xrpcClient =
-            XrpcClient(
-                baseUrl = "https://test.invalid",
-                httpClient = HttpClient(engine),
-                authProvider = NoAuth,
-            )
         val provider =
-            object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = xrpcClient
+            if (session == SessionState.SignedOut) {
+                // A guest: no session, only the public AppView.
+                val publicClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine), authProvider = NoAuth)
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                    override suspend fun reader(): XrpcClient = publicClient
+                }
+            } else {
+                val xrpcClient = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = xrpcClient
+                }
             }
         val repo =
             DefaultActorRepository(

@@ -16,6 +16,8 @@ import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.analytics.VideoFeedSeek
 import net.kikin.nubecita.core.analytics.VideoSeekOutcome
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
@@ -64,6 +66,13 @@ class VideoFeedViewModelTest {
 
     private val postRepository = mockk<PostRepository>()
     private val analytics = mockk<AnalyticsClient>(relaxed = true)
+    private val session = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+    private val sessions =
+        object : SessionStateProvider {
+            override val state = session
+
+            override suspend fun refresh() = Unit
+        }
 
     init {
         // Default: the tapped post cannot be hydrated, so tests that don't care about
@@ -85,7 +94,50 @@ class VideoFeedViewModelTest {
         handler,
         interactionsCache,
         analytics,
+        sessions,
     )
+
+    @Test
+    fun aGuestOnTheTrendingFeed_isSignInRequired_andAsksForNothing() =
+        runTest(mainDispatcher.dispatcher) {
+            // `thevids` answers a guest with 401 `AuthRequired`.
+            session.value = SessionState.SignedOut
+
+            val viewModel = vm()
+            advanceUntilIdle()
+            viewModel.handleEvent(VideoFeedEvent.Retry)
+            advanceUntilIdle()
+
+            assertEquals(VideoFeedStatus.SignInRequired, viewModel.uiState.value.status)
+            coVerify(exactly = 0) { source.loadPage(any()) }
+        }
+
+    @Test
+    fun signingInOnTheTrendingFeed_loadsIt() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            session.value = SessionState.SignedIn(handle = "me.test", did = "did:plc:me")
+            advanceUntilIdle()
+
+            assertInstanceOf(VideoFeedStatus.Content::class.java, viewModel.uiState.value.status)
+        }
+
+    @Test
+    fun aGuestOnAnAuthorsVideos_isNotGatedHere() =
+        runTest(mainDispatcher.dispatcher) {
+            // Only the trending feed needs a viewer; an author's feed is up to its source.
+            session.value = SessionState.SignedOut
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+
+            val viewModel = vm(authorDid = "did:plc:author")
+            advanceUntilIdle()
+
+            assertInstanceOf(VideoFeedStatus.Content::class.java, viewModel.uiState.value.status)
+        }
 
     @Test
     fun init_releasesSharedPlayer_loadsFirstPage_bindsPool() =

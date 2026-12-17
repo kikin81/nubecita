@@ -108,6 +108,44 @@ internal class SearchPaneViewModelTest {
     ) = posts.respond(query, null, sort, uris.map { searchPostFixture(it, "text of $it") }, hitsTotal = hitsTotal)
 
     @Test
+    fun `a guest's posts section is sign-in required and never searched, the rest load`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            actors.respond("kotlin", null, listOf(actorFixture("did:plc:a")))
+            val vm = buildVm()
+            store.submit("kotlin", fromRecent = false)
+            advanceUntilIdle()
+            // A sort change is a new posts key: still nothing asked for.
+            store.updateFilters { it.copy(sort = SearchPostsSort.LATEST) }
+            advanceUntilIdle()
+
+            val mode = summary(vm)
+            assertEquals(SummarySectionStatus.SignInRequired, mode.postsStatus)
+            assertEquals(null, mode.topPost)
+            assertEquals(SummarySectionStatus.Loaded, mode.peopleStatus)
+            assertEquals(listOf("did:plc:a"), mode.people.map { it.did })
+            assertTrue(posts.callLog.isEmpty(), "post search needs a session: a guest's pane must not search")
+        }
+
+    @Test
+    fun `signing in searches the guest's posts`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            respondPosts("kotlin", "at://p/1")
+            val vm = buildVm()
+            store.submit("kotlin", fromRecent = false)
+            advanceUntilIdle()
+
+            session.value = signedIn("did:plc:me")
+            advanceUntilIdle()
+
+            val mode = summary(vm)
+            assertEquals(SummarySectionStatus.Loaded, mode.postsStatus)
+            assertEquals("at://p/1", mode.topPost?.post?.id)
+            assertEquals(1, posts.callLog.size)
+        }
+
+    @Test
     fun `mode is Explore with no search`() =
         runTest {
             val vm = buildVm()

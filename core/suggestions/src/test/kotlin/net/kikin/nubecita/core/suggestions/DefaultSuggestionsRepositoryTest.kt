@@ -12,6 +12,7 @@ import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -22,6 +23,7 @@ import net.kikin.nubecita.core.profile.NubecitaAccount
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 internal class DefaultSuggestionsRepositoryTest {
@@ -134,6 +136,23 @@ internal class DefaultSuggestionsRepositoryTest {
         }
 
     @Test
+    fun `a guest gets suggested feeds from the public AppView and no onboarding suggestions`() =
+        runTest {
+            val engine =
+                MockEngine {
+                    respond(ByteReadChannel("""{"feeds":[]}"""), HttpStatusCode.OK, headersOf("Content-Type", ContentType.Application.Json.toString()))
+                }
+            val repo = repo(engine, SessionState.SignedOut, guest = true)
+
+            assertTrue(repo.suggestedFeeds(limit = 6).isSuccess)
+            // getSuggestedOnboardingUsers needs the session (the public AppView answers 422).
+            val onboarding = repo.onboardingAccounts(emptyList(), 8)
+
+            assertTrue(onboarding.exceptionOrNull() is NoSessionException)
+            assertEquals(listOf("public.test"), engine.requestHistory.map { it.url.host })
+        }
+
+    @Test
     fun `a failed request is a failure result`() =
         runTest {
             val engine = MockEngine { respond("nope", HttpStatusCode.InternalServerError) }
@@ -164,12 +183,23 @@ internal class DefaultSuggestionsRepositoryTest {
     private fun repo(
         engine: MockEngine,
         session: SessionState = SessionState.SignedIn(handle = "viewer.test", did = viewerDid),
+        guest: Boolean = false,
     ): DefaultSuggestionsRepository {
         val client = XrpcClient("https://test.invalid", HttpClient(engine), authProvider = NoAuth)
+        val publicClient = XrpcClient("https://public.test", HttpClient(engine), authProvider = NoAuth)
         return DefaultSuggestionsRepository(
             xrpcClientProvider =
-                object : XrpcClientProvider {
-                    override suspend fun authenticated(): XrpcClient = client
+                if (guest) {
+                    // A guest: no session, only the public AppView.
+                    object : XrpcClientProvider {
+                        override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                        override suspend fun reader(): XrpcClient = publicClient
+                    }
+                } else {
+                    object : XrpcClientProvider {
+                        override suspend fun authenticated(): XrpcClient = client
+                    }
                 },
             sessionStateProvider =
                 object : SessionStateProvider {

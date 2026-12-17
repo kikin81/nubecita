@@ -17,6 +17,7 @@ internal fun testSearchFirstPages(
     actors: ActorRepository = FakeSearchActorsRepository(),
     feeds: SearchFeedsRepository = FakeSearchFeedsRepository(),
     packs: SearchStarterPacksRepository = FakeSearchStarterPacksRepository(),
+    session: MutableStateFlow<SessionState> = MutableStateFlow(SessionState.SignedOut),
 ): SearchFirstPages =
     SearchFirstPages(
         postsRepository = posts,
@@ -26,7 +27,7 @@ internal fun testSearchFirstPages(
         scope = scope,
         sessionStateProvider =
             object : SessionStateProvider {
-                override val state = MutableStateFlow<SessionState>(SessionState.SignedOut)
+                override val state = session
 
                 override suspend fun refresh() = Unit
             },

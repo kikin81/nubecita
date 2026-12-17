@@ -35,6 +35,12 @@ class SummaryPaneLogicTest {
     }
 
     @Test
+    fun `a guest's posts section is not no results`() {
+        // A guest's posts were never searched: they may exist, so the pane does not say there are none.
+        assertEquals(false, summary(posts = SummarySectionStatus.SignInRequired).hasNoResults())
+    }
+
+    @Test
     fun `any one section with content is not no results`() {
         assertEquals(false, summary().copy(topPost = searchPostFixture("at://p/1", "x")).hasNoResults())
         assertEquals(false, summary().copy(people = persistentListOf(actorFixture())).hasNoResults())
