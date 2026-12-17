@@ -189,6 +189,18 @@ internal class ResumedActionRunnerTest {
         }
 
     @Test
+    fun `a write that throws is reported, not thrown`() =
+        runTest {
+            coEvery { postRepository.getPost(uri) } throws IllegalStateException("boom")
+            val runner = runner()
+
+            runner.resume(PendingAction.Like(uri, cid))
+            advanceUntilIdle()
+
+            assertEquals(Unit, runner.failures.first())
+        }
+
+    @Test
     fun `a post that cannot be read is a failure and nothing is written`() =
         runTest {
             coEvery { postRepository.getPost(uri) } returns Result.failure(IllegalStateException("gone"))

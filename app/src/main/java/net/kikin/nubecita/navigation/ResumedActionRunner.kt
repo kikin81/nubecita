@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
+import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.postinteractions.FollowOutcome
 import net.kikin.nubecita.core.postinteractions.FollowToggle
@@ -59,7 +60,11 @@ internal class DefaultResumedActionRunner
 
         override fun resume(action: PendingAction) {
             newAccountOnboardingGate.skipThisSession()
-            scope.launch { if (run(action).isFailure) failureChannel.send(Unit) }
+            scope.launch {
+                // A throw here would crash the app from the application scope.
+                val result = runCatchingCancellable { run(action) }.getOrElse { Result.failure(it) }
+                if (result.isFailure) failureChannel.send(Unit)
+            }
         }
 
         /**
