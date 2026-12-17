@@ -135,19 +135,21 @@ class PostCommentsViewModel
 
                 is PostCommentsEvent.LikeComment -> {
                     val comment = uiState.value.comments.find { it.id == event.commentId }
-                    if (comment != null && sessionStateProvider.viewerIsGuest) {
-                        sendEffect(PostCommentsEffect.RequireSignIn(PendingAction.Like(comment.id, comment.cid), SignInTrigger.Like))
-                    } else if (comment != null) {
-                        viewModelScope.launch {
-                            postInteractionsCache
-                                .toggleLike(comment.id, comment.cid)
-                                .onFailure { error ->
-                                    sendEffect(
-                                        PostCommentsEffect.ShowError(
-                                            error.message ?: "Failed to like comment",
-                                        ),
-                                    )
-                                }
+                    if (comment != null) {
+                        if (sessionStateProvider.viewerIsGuest) {
+                            sendEffect(PostCommentsEffect.RequireSignIn(PendingAction.Like(comment.id, comment.cid), SignInTrigger.Like))
+                        } else {
+                            viewModelScope.launch {
+                                postInteractionsCache
+                                    .toggleLike(comment.id, comment.cid)
+                                    .onFailure { error ->
+                                        sendEffect(
+                                            PostCommentsEffect.ShowError(
+                                                error.message ?: "Failed to like comment",
+                                            ),
+                                        )
+                                    }
+                            }
                         }
                     }
                 }
