@@ -81,6 +81,8 @@ internal object BenchProfileMapper {
             cid = cid,
             author = author.toAuthorUi(),
             createdAt = parseInstantOrNow(createdAt),
+            // Fixtures are indexed when they are posted, as the wire fixtures say.
+            indexedAt = parseInstantOrNow(createdAt),
             text = text,
             facets = persistentListOf(),
             embed = embed.toEmbedUi(),
