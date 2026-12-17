@@ -167,4 +167,5 @@
     <string name="composer_edit_error_changed">Este post mudou desde que você o abriu. Feche e tente de novo.</string>
     <string name="composer_edit_error_not_confirmed">Sua edição foi enviada, mas o Bluesky ainda não a mostra. Confira o post daqui a pouco.</string>
     <string name="composer_edit_error_generic">Não foi possível salvar a edição. Tente de novo.</string>
+    <string name="composer_edit_loading">Carregando o post…</string>
 </resources>

@@ -840,9 +840,15 @@ internal fun ComposerScreenContent(
     // once per screen entry; on configuration change Compose's
     // saveable state preserves the focus, so this doesn't fire
     // again unwanted.
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
+    //
+    // Edit mode keys on the load instead: the field stays disabled (and can't
+    // take focus) until the post being edited has loaded.
+    val fieldReady = !state.isEditing || state.editLoad is EditLoadStatus.Ready
+    LaunchedEffect(fieldReady) {
+        if (fieldReady) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
     }
 
     Scaffold(
@@ -859,7 +865,13 @@ internal fun ComposerScreenContent(
             Box {
                 TopAppBar(
                     title = {
-                        if (state.isEditing) Text(text = stringResource(R.string.composer_edit_title))
+                        if (state.isEditing) {
+                            Text(
+                                text = stringResource(R.string.composer_edit_title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     },
                     navigationIcon = {
                         // Gate close while a submit is in flight. The screen

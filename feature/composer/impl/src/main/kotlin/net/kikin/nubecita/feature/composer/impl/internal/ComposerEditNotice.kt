@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.posting.EditBlockReason
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
@@ -38,10 +40,13 @@ internal fun ComposerEditNotice(
 ) {
     when (status) {
         null -> Unit
-        EditLoadStatus.Loading ->
+        EditLoadStatus.Loading -> {
+            // Labelled so TalkBack says what is loading, as the composer's saving line does.
+            val loadingLabel = stringResource(R.string.composer_edit_loading)
             Box(modifier = modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                NubecitaWavyProgressIndicator()
+                NubecitaWavyProgressIndicator(modifier = Modifier.semantics { contentDescription = loadingLabel })
             }
+        }
         is EditLoadStatus.Ready ->
             if (status.post.hasEmbed) {
                 Text(
