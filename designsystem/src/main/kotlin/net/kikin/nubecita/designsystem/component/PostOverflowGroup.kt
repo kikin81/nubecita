@@ -4,6 +4,9 @@ import androidx.compose.runtime.Immutable
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.data.models.isEditableAt
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** One rounded card of rows in the post overflow sheet. */
 @Immutable
@@ -17,24 +20,31 @@ data class PostOverflowGroup(
  * can never drift apart; pure so the rules are unit-tested without Compose.
  *
  * Order follows the official client's post menu (social-app `PostMenuItems.tsx`):
- * - Own post: Pin / Unpin → utility → thread → Delete. Report / Mute / Block aimed at
- *   yourself are omitted.
+ * - Own post: Edit (while editable) and Pin / Unpin → utility → thread → Delete.
+ *   Report / Mute / Block aimed at yourself are omitted.
  * - Others' post: utility → thread → moderation (Mute, Block, Report last).
  *
  * Translate is omitted on a post with no text. Each toggle pair renders exactly
  * one row, keyed on its viewer flag. Empty groups are dropped.
  */
-fun postOverflowGroups(post: PostUi): ImmutableList<PostOverflowGroup> {
+fun postOverflowGroups(
+    post: PostUi,
+    now: Instant = Clock.System.now(),
+): ImmutableList<PostOverflowGroup> {
     val viewer = post.viewer
-    // Own posts lead with Pin / Unpin. Eligibility is authorship alone —
-    // replies and quotes included — matching social-app's PostMenuItems.
+    // Own posts lead with Edit (while the edit window is open) and Pin /
+    // Unpin. Pin eligibility is authorship alone — replies and quotes
+    // included — matching social-app's PostMenuItems.
     val pin =
-        // …once it has a CID: a just-sent post becomes interactive before its
-        // server copy arrives, and a pin needs a real strong ref.
-        if (viewer.isOwnPost && post.cid.isNotBlank()) {
-            listOf(if (viewer.isPinned) PostOverflowAction.UnpinPost else PostOverflowAction.PinPost)
-        } else {
-            emptyList()
+        buildList {
+            // Read once, when the sheet opens: a window that closes while the
+            // sheet is up is caught by the editor, which checks again.
+            if (post.isEditableAt(now)) add(PostOverflowAction.EditPost)
+            // …once it has a CID: a just-sent post becomes interactive before its
+            // server copy arrives, and a pin needs a real strong ref.
+            if (viewer.isOwnPost && post.cid.isNotBlank()) {
+                add(if (viewer.isPinned) PostOverflowAction.UnpinPost else PostOverflowAction.PinPost)
+            }
         }
     val utility =
         buildList {

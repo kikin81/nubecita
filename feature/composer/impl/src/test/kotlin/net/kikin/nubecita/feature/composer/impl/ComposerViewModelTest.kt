@@ -1697,6 +1697,7 @@ class ComposerViewModelTest {
             applicationScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
             currentAccountRepository = currentAccountRepository,
             draftRepository = mockk(relaxed = true),
+            postEditor = mockk(relaxed = true),
         )
 
     private fun fixedLocaleProvider(tag: String): LocaleProvider =

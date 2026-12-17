@@ -4,6 +4,7 @@ import io.github.kikin81.atproto.com.atproto.repo.StrongRef
 import io.github.kikin81.atproto.runtime.AtUri
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerVideoEmbed
+import net.kikin.nubecita.core.posting.EditedPostRecord
 import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.PostingRepository
@@ -40,4 +41,16 @@ internal class BenchFakePostingRepository
             external: LinkPreview?,
             video: ComposerVideoEmbed?,
         ): Result<AtUri> = Result.success(AtUri("at://did:plc:bench/app.bsky.feed.post/${UUID.randomUUID()}"))
+
+        // Keeps the CID: the bench post repository serves fixed fixtures, so a
+        // changed CID would never show up and the editor's confirmation wait
+        // would time out. Unchanged, it confirms on the first read and the edit
+        // shows through the interaction-cache overlay. Facets are left empty:
+        // the bench never resolves mention handles.
+        override suspend fun editPost(
+            postUri: AtUri,
+            expectedCid: String,
+            text: String,
+            langs: List<String>,
+        ): Result<EditedPostRecord> = Result.success(EditedPostRecord(cid = expectedCid, text = text, facets = emptyList(), langs = langs))
     }

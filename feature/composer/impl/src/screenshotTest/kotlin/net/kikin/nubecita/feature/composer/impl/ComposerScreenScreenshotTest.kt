@@ -20,6 +20,8 @@ import io.github.kikin81.atproto.runtime.Cid
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.posting.ComposerAttachment
+import net.kikin.nubecita.core.posting.EditBlockReason
+import net.kikin.nubecita.core.posting.EditablePost
 import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.data.models.AuthorUi
@@ -28,12 +30,14 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerDialogAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialogContent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
+import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ParentPostUi
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
+import kotlin.time.Instant
 
 /**
  * Screenshot baselines for [ComposerScreenContent]'s V1 visual
@@ -127,6 +131,66 @@ private fun ComposerScreenNearLimitScreenshot() {
         )
     }
 }
+
+/** Edit mode: titled, no drafts / media / audience, a note that the embed stays, and a Save FAB. */
+@PreviewTest
+@Preview(name = "edit-light", showBackground = true)
+@Preview(name = "edit-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComposerScreenEditScreenshot() {
+    ComposerEditFixture(editLoad = EditLoadStatus.Ready(PREVIEW_EDITABLE.copy(hasEmbed = true)), text = PREVIEW_EDITABLE.text)
+}
+
+/** Edit mode for a post that can no longer be edited: the text field is off and the reason shows. */
+@PreviewTest
+@Preview(name = "edit-unavailable-light", showBackground = true)
+@Preview(name = "edit-unavailable-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComposerScreenEditUnavailableScreenshot() {
+    ComposerEditFixture(editLoad = EditLoadStatus.Unavailable(EditBlockReason.WindowClosed), text = "")
+}
+
+@Composable
+private fun ComposerEditFixture(
+    editLoad: EditLoadStatus,
+    text: String,
+) {
+    NubecitaCanvasPreviewTheme {
+        ComposerScreenContent(
+            state =
+                ComposerState(
+                    author = PREVIEW_AUTHOR,
+                    graphemeCount = text.length,
+                    selectedLangs = persistentListOf("en"),
+                    editPostUri = PREVIEW_EDITABLE.uri,
+                    editLoad = editLoad,
+                ),
+            textFieldState = remember { TextFieldState(initialText = text) },
+            snackbarHostState = remember { SnackbarHostState() },
+            onSubmit = {},
+            onCloseClick = {},
+            onAddImageClick = {},
+            onRemoveAttachment = {},
+            onSuggestionClick = {},
+            deviceLocaleTag = "en-US",
+            onRetryParentLoad = {},
+            onRetryQuoteLoad = {},
+            onRemoveQuote = {},
+            onLanguageChipClick = {},
+            onAudienceChipClick = {},
+        )
+    }
+}
+
+private val PREVIEW_EDITABLE =
+    EditablePost(
+        uri = "at://did:plc:preview/app.bsky.feed.post/3edit",
+        cid = "bafypreview",
+        text = "Fixing the typo in my last post, which is now spelled right.",
+        langs = listOf("en"),
+        indexedAt = Instant.parse("2026-12-17T12:00:00Z"),
+        hasEmbed = false,
+    )
 
 @PreviewTest
 @Preview(name = "submitting-light", showBackground = true)

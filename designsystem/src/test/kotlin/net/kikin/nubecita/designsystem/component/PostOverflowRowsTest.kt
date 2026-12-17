@@ -9,6 +9,7 @@ import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.BlockAuthor
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.CopyPostText
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.DeletePost
+import net.kikin.nubecita.designsystem.component.PostOverflowAction.EditPost
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.MuteAuthor
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.MuteThread
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.PinPost
@@ -22,6 +23,8 @@ import net.kikin.nubecita.designsystem.component.PostOverflowAction.UnpinPost
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -114,6 +117,24 @@ class PostOverflowRowsTest {
     }
 
     private fun List<PostOverflowGroup>.asLists(): List<List<PostOverflowAction>> = map { it.actions.toList() }
+
+    @Test
+    fun `own post inside the edit window leads with edit`() {
+        val indexed = Instant.parse("2026-01-01T12:00:00Z")
+        val post = post(ViewerStateUi(isOwnPost = true)).copy(indexedAt = indexed)
+        assertEquals(listOf(EditPost, PinPost), postOverflowGroups(post, now = indexed + 4.minutes).asLists().first())
+    }
+
+    @Test
+    fun `edit is gone once the window closes, the post was edited, or it is someone else's`() {
+        val indexed = Instant.parse("2026-01-01T12:00:00Z")
+        val own = post(ViewerStateUi(isOwnPost = true)).copy(indexedAt = indexed)
+        val inWindow = indexed + 1.minutes
+        for (post in listOf(own, own.copy(editedAt = indexed + 30.seconds), own.copy(viewer = ViewerStateUi()))) {
+            val now = if (post === own) indexed + 5.minutes else inWindow
+            assertTrue(postOverflowGroups(post, now = now).asLists().none { EditPost in it }, "$post")
+        }
+    }
 
     private fun post(
         viewer: ViewerStateUi,

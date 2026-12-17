@@ -65,6 +65,13 @@ sealed interface PostOverflowAction {
     data object DeletePost : PostOverflowAction
 
     /**
+     * Edit the viewer's own post (Bluesky post editing). Offered only while
+     * the post can still be edited — own, never edited, inside the window
+     * after posting (see `PostUi.isEditableAt`); omitted otherwise.
+     */
+    data object EditPost : PostOverflowAction
+
+    /**
      * Pin the viewer's own post to their profile. Offered only when
      * `PostUi.viewer.isOwnPost` and the post is not already pinned; any post the
      * viewer authored is eligible, replies and quotes included (matches the

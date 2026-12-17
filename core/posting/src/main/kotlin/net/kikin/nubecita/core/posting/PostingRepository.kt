@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.posting
 
+import io.github.kikin81.atproto.app.bsky.richtext.Facet
 import io.github.kikin81.atproto.runtime.AtUri
 
 /**
@@ -88,4 +89,37 @@ interface PostingRepository {
         external: LinkPreview? = null,
         video: ComposerVideoEmbed? = null,
     ): Result<AtUri>
+
+    /**
+     * Rewrite the viewer's own post [postUri] in place (Bluesky post editing).
+     *
+     * Reads the record from the account's repository (not the AppView's
+     * copy), refuses with [ComposerError.PostChanged] unless its CID is still
+     * [expectedCid], replaces the text with [text] (facets re-extracted from
+     * it) and the languages with [langs] (empty removes them), and writes it
+     * back with `putRecord` swapped on [expectedCid]. Every other field —
+     * embed, reply, labels, `createdAt`, fields this client doesn't model —
+     * is carried over byte for byte.
+     *
+     * Success means the repository took the write, not that Bluesky accepted
+     * the edit: the AppView applies its own rules afterwards, and confirming
+     * that is the caller's job.
+     */
+    suspend fun editPost(
+        postUri: AtUri,
+        expectedCid: String,
+        text: String,
+        langs: List<String>,
+    ): Result<EditedPostRecord>
 }
+
+/**
+ * What [PostingRepository.editPost] wrote: the new record's [cid] and its
+ * content fields, so callers can show the edit before the AppView catches up.
+ */
+data class EditedPostRecord(
+    val cid: String,
+    val text: String,
+    val facets: List<Facet>,
+    val langs: List<String>,
+)

@@ -4,9 +4,11 @@ import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
+import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.hasGif
+import net.kikin.nubecita.feature.composer.impl.state.isEditing
 
 /**
  * What saving this composer as a draft would store. [text] comes from the
@@ -58,4 +60,12 @@ internal fun ComposerState.isUnchangedDraft(text: String): Boolean =
  * video. A quote or a link card on its own doesn't count; that rule is older
  * than drafts and unchanged.
  */
-internal fun ComposerState.hasContentToLose(text: String): Boolean = text.isNotBlank() || attachments.isNotEmpty() || hasGif || video != null
+internal fun ComposerState.hasContentToLose(text: String): Boolean =
+    if (isEditing) {
+        // An edit loses only what changed since the post was opened.
+        (editLoad as? EditLoadStatus.Ready)?.post?.let { post ->
+            text != post.text || (selectedLangs ?: post.langs) != post.langs
+        } ?: false
+    } else {
+        text.isNotBlank() || attachments.isNotEmpty() || hasGif || video != null
+    }

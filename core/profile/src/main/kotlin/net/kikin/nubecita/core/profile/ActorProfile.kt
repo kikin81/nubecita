@@ -1,6 +1,7 @@
 package net.kikin.nubecita.core.profile
 
 import io.github.kikin81.atproto.app.bsky.actor.ProfileViewDetailed
+import kotlin.time.Instant
 
 /**
  * Slim, surface-agnostic projection of an `app.bsky.actor.getProfile`
@@ -27,6 +28,12 @@ data class ActorProfile(
     val avatarUrl: String?,
     val followsCount: Long? = null,
     val viewerFollowingUri: String? = null,
+    /**
+     * When the account was created, or null when the AppView did not say (or
+     * said something unparseable). Post editing needs an account at least a
+     * week old; an unknown age is treated as old enough.
+     */
+    val createdAt: Instant? = null,
 )
 
 /**
@@ -42,4 +49,5 @@ internal fun ProfileViewDetailed.toActorProfile(): ActorProfile =
         avatarUrl = avatar?.raw,
         followsCount = followsCount,
         viewerFollowingUri = viewer?.following?.raw,
+        createdAt = createdAt?.let { runCatching { Instant.parse(it.raw) }.getOrNull() },
     )

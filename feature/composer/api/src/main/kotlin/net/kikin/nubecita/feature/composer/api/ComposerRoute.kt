@@ -80,4 +80,14 @@ data class ComposerRoute(
      * serialized route.
      */
     val sharedImageUri: String? = null,
+    /**
+     * AT URI of the viewer's own post to **edit** in place, or `null` for any
+     * other mode. Exclusive: set alone, with every other field left null. The
+     * composer loads the post, re-checks that it can still be edited (Bluesky
+     * allows one edit within minutes of posting) and offers only what an edit
+     * may change: the text and its languages. The post menu's "Edit post" row
+     * pushes `ComposerRoute(editPostUri = …)`. A `String?` for the same
+     * api-purity reason as [replyToUri].
+     */
+    val editPostUri: String? = null,
 ) : NavKey

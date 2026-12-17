@@ -157,4 +157,14 @@
     </plurals>
     <string name="composer_draft_media_remove_one">Remover</string>
     <string name="composer_draft_media_remove_many">Remover tudo</string>
+    <string name="composer_edit_title">Editar post</string>
+    <string name="composer_edit_save_action">Salvar edição</string>
+    <string name="composer_edit_media_note">Imagens, vídeos, links e citações ficam como foram publicados. Só o texto e os idiomas mudam.</string>
+    <string name="composer_edit_unavailable">Este post não pode ser editado.</string>
+    <string name="composer_edit_window_closed">Posts só podem ser editados nos primeiros 5 minutos após a publicação.</string>
+    <string name="composer_edit_already_edited">Este post já foi editado. Um post pode ser editado uma vez.</string>
+    <string name="composer_edit_account_too_new">Contas podem editar posts depois de uma semana.</string>
+    <string name="composer_edit_error_changed">Este post mudou desde que você o abriu. Feche e tente de novo.</string>
+    <string name="composer_edit_error_not_confirmed">Sua edição foi enviada, mas o Bluesky ainda não a mostra. Confira o post daqui a pouco.</string>
+    <string name="composer_edit_error_generic">Não foi possível salvar a edição. Tente de novo.</string>
 </resources>

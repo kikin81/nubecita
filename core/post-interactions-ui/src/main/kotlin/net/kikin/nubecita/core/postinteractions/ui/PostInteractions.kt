@@ -300,8 +300,11 @@ fun rememberPostInteractions(
                             PostOverflowAction.DeletePost -> currentStrings.deleteTitle
                             // Pin / unpin report through ShowNotice, never as a
                             // coming-soon; present only to keep this when exhaustive.
+                            // Pin / unpin report through ShowNotice and Edit opens the
+                            // composer; none is a coming-soon.
                             PostOverflowAction.PinPost,
                             PostOverflowAction.UnpinPost,
+                            PostOverflowAction.EditPost,
                             -> currentStrings.errorUnknown
                         }
                     snackbarHostState.currentSnackbarData?.dismiss()
@@ -318,6 +321,7 @@ fun rememberPostInteractions(
                         ComposerRoute(
                             replyToUri = effect.replyToUri,
                             quotePostUri = effect.quoteUri,
+                            editPostUri = effect.editPostUri,
                         ),
                     )
 
