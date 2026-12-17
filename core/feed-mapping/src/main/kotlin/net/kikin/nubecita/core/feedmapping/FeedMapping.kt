@@ -20,6 +20,7 @@ import io.github.kikin81.atproto.app.bsky.feed.PostView
 import io.github.kikin81.atproto.app.bsky.feed.PostViewEmbedUnion
 import io.github.kikin81.atproto.app.bsky.feed.ViewerState
 import io.github.kikin81.atproto.runtime.AtField
+import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.UnknownOpenUnionMember
 import kotlinx.collections.immutable.ImmutableList
@@ -105,8 +106,16 @@ fun PostView.toPostUiCore(viewerDid: String? = null): PostUi? {
                 ?.uri
                 ?.raw,
         langs = postRecord.langs.toLanguageTags(),
+        editedAt = editedAt.toInstantOrNull(),
     )
 }
+
+/**
+ * The edit timestamp as an [Instant], or null when the post was never edited
+ * or the AppView sent a malformed value. A bad edit timestamp only loses the
+ * Edited marker; unlike `createdAt` it never drops the post.
+ */
+private fun Datetime?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it.raw) }.getOrNull() }
 
 /**
  * The record's declared language tags, or empty when the field was absent.
@@ -344,6 +353,7 @@ fun RecordViewRecord.toEmbedUiRecord(): EmbedUi.Record? {
                 facets = rec.facets.valueOrEmpty().toImmutableList(),
                 embed = embeds?.firstOrNull().toQuotedEmbedUi(),
                 threadPosition = ThreadPositionUi.of(index = opThreadPostIndex, count = opThreadPostCount),
+                editedAt = editedAt.toInstantOrNull(),
             ),
     )
 }

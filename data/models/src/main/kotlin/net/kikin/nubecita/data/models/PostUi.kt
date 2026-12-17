@@ -79,4 +79,13 @@ public data class PostUi(
      * the numbering, so a post read from search or notifications has none.
      */
     val threadPosition: ThreadPositionUi? = null,
+    /**
+     * When the author edited this post, or null for a post that was never
+     * edited. Bluesky allows one edit within minutes of posting; the AppView
+     * reports the time it indexed the edited version
+     * (`app.bsky.feed.defs#postView.editedAt`). [createdAt] is unchanged by an
+     * edit, so cards keep showing the original posting time and mark the
+     * post as edited next to it.
+     */
+    val editedAt: Instant? = null,
 )

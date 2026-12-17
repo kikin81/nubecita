@@ -258,12 +258,15 @@ private fun FocusTimestamp(
     zoneId: ZoneId,
 ) {
     val locale = LocalLocale.current.platformLocale
+    // The focused post spells the marker out: there is room, and the full
+    // timestamp row is where a reader looks for when the post was written.
+    val edited = if (post.editedAt != null) stringResource(R.string.postcard_edited) else null
     val text =
-        remember(post.createdAt, locale, zoneId) {
+        remember(post.createdAt, locale, zoneId, edited) {
             val dateTime = post.createdAt.toJavaInstant().atZone(zoneId)
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(dateTime)
             val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(dateTime)
-            "$time · $date"
+            if (edited == null) "$time · $date" else "$time · $date · $edited"
         }
     Text(text = text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

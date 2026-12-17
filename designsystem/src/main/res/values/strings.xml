@@ -19,6 +19,8 @@
     <string name="postcard_reposted_by">%1$s reposted</string>
     <string name="postcard_handle">\@%1$s</string>
     <string name="postcard_relative_time">%1$s</string>
+    <!-- Marks a post its author edited after posting: TalkBack label of the pencil after the timestamp, and the text after the focused post's date. -->
+    <string name="postcard_edited">Edited</string>
 
     <!-- PostCard unsupported-embed chip + friendly type labels.
          Format: "Unsupported embed: <type>" where <type> is the matching

@@ -193,3 +193,15 @@ private fun PostCardQuotedPostRecordWithMediaExternalScreenshot() {
         )
     }
 }
+
+@PreviewTest
+@Preview(name = "edited-light", showBackground = true)
+@Preview(name = "edited-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PostCardQuotedPostEditedScreenshot() {
+    NubecitaTheme(dynamicColor = false) {
+        PostCardQuotedPost(
+            quotedPost = fixedQuoted(QuotedEmbedUi.Empty).copy(editedAt = Instant.parse("2026-04-25T12:02:00Z")),
+        )
+    }
+}
