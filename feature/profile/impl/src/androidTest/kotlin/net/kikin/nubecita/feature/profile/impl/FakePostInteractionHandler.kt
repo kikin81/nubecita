@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
 import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostTapMarkers
@@ -36,7 +38,16 @@ internal class FakePostInteractionHandler : PostInteractionHandler {
         scope: CoroutineScope,
     ) = Unit
 
-    override fun onLike(post: PostUi) = Unit
+    /** When true, a like asks for sign-in, as the real handler does for a guest. */
+    var guest: Boolean = false
+
+    override fun onLike(post: PostUi) {
+        if (guest) {
+            _interactionEffects.trySend(
+                InteractionEffect.RequireSignIn(PendingAction.Like(uri = post.id, cid = post.cid), SignInTrigger.Like),
+            )
+        }
+    }
 
     override fun onBookmark(post: PostUi) = Unit
 

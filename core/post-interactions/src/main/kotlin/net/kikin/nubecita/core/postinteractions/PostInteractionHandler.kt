@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.sharing.PostShareIntent
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.data.models.PostUi
@@ -119,6 +121,17 @@ sealed interface InteractionEffect {
         val quoteUri: String?,
         /** AT URI of the viewer's own post to edit; set alone, never with the other two. */
         val editPostUri: String? = null,
+    ) : InteractionEffect
+
+    /**
+     * A guest tapped something that needs an account. The surface hands
+     * [action] and [trigger] to `LocalSignInLauncher`, which opens sign-in and
+     * finishes [action] once the reader is signed in. Nothing was written and
+     * the cache is untouched.
+     */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
     ) : InteractionEffect
 
     /**

@@ -31,6 +31,7 @@
     </plurals>
     <string name="main_shell_send_failed">Couldn\'t send your post</string>
     <string name="main_shell_send_retry">Retry</string>
+    <string name="main_shell_resume_failed">Couldn\'t finish that. Try tapping it again.</string>
 
     <!-- Hardware keyboard shortcuts, as listed in the system Keyboard Shortcut Helper (nubecita-h6kf.7). -->
     <string name="keyboard_shortcuts_group_posts">Posts</string>

@@ -120,6 +120,35 @@ interface PostInteractionsCache {
     ): Result<Unit>
 
     /**
+     * Make [postUri] liked ([liked] = true) or not, from whatever the cache
+     * holds now: a call that would change nothing sends nothing and succeeds.
+     * Otherwise it is [toggleLike], with its single-flight, optimistic flip and
+     * rollback. Used to finish a like a guest tapped before signing in, where
+     * toggling could undo a like the account already had.
+     *
+     * Seed the post first: an unseeded post counts as not liked.
+     */
+    suspend fun setLiked(
+        postUri: String,
+        postCid: String,
+        liked: Boolean,
+    ): Result<Unit> = if ((state.value[postUri]?.viewerLikeUri != null) == liked) Result.success(Unit) else toggleLike(postUri, postCid)
+
+    /** [setLiked] for repost. */
+    suspend fun setReposted(
+        postUri: String,
+        postCid: String,
+        reposted: Boolean,
+    ): Result<Unit> = if ((state.value[postUri]?.viewerRepostUri != null) == reposted) Result.success(Unit) else toggleRepost(postUri, postCid)
+
+    /** [setLiked] for bookmark. */
+    suspend fun setBookmarked(
+        postUri: String,
+        postCid: String,
+        bookmarked: Boolean,
+    ): Result<Unit> = if ((state.value[postUri]?.isBookmarked ?: false) == bookmarked) Result.success(Unit) else toggleBookmark(postUri, postCid)
+
+    /**
      * Record that the post at [postUri] was deleted, so every surface holding
      * it drops it on the next emission — not only the one it was deleted from.
      *

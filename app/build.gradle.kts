@@ -351,6 +351,8 @@ dependencies {
     // start() into the AppInitializer set so content-filter prefs refresh once
     // the session is signed in.
     implementation(project(":core:moderation"))
+    // A like, repost, bookmark or follow a guest tapped is finished after sign-in.
+    implementation(project(":core:post-interactions"))
     // :core:posting types (ComposerError, ComposerAttachment) surface in
     // :feature:composer:impl's public ComposerScreenContent signature —
     // :app needs them on its compile classpath to construct overlay
@@ -361,6 +363,8 @@ dependencies {
     // AppFunctions resolve a post link to the post's strong ref for bookmarking.
     implementation(project(":core:posts"))
     implementation(project(":core:preferences"))
+    // A follow a guest tapped is checked against the account's profile first.
+    implementation(project(":core:profile"))
     implementation(project(":core:push"))
     implementation(project(":core:review"))
     implementation(project(":core:translation"))

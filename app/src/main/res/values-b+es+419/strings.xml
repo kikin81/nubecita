@@ -24,6 +24,7 @@
     </plurals>
     <string name="main_shell_send_failed">No se pudo enviar tu publicación</string>
     <string name="main_shell_send_retry">Reintentar</string>
+    <string name="main_shell_resume_failed">No se pudo completar. Intenta tocarlo de nuevo.</string>
 
     <!-- Hardware keyboard shortcuts, as listed in the system Keyboard Shortcut Helper (nubecita-h6kf.7). -->
     <string name="keyboard_shortcuts_group_posts">Publicaciones</string>

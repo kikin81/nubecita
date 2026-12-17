@@ -35,12 +35,14 @@ internal class AppSignInGateTest {
     private val navigator = FakeNavigator()
     private val router = RecordingDeepLinkRouter()
     private val pending = mutableStateOf<PendingSignIn?>(null)
+    private val resumed = mutableListOf<PendingAction>()
     private val gate =
         AppSignInGate(
             navigator = navigator,
             deepLinkRouter = router,
             sessionState = { session },
             pending = pending,
+            resume = resumed::add,
             now = { clock },
         ).also(navigator::setPushGuard)
 
@@ -137,6 +139,51 @@ internal class AppSignInGateTest {
         gate.onSessionState(signedIn)
 
         assertEquals(listOf<NavKey>(reply), router.published)
+    }
+
+    @Test
+    fun `signing in hands a pending like to the runner, once`() {
+        val like = PendingAction.Like(uri = "at://did:plc:x/app.bsky.feed.post/1", cid = "bafy1")
+        gate.request(like, SignInTrigger.Like)
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<PendingAction>(like), resumed)
+        assertEquals(emptyList<NavKey>(), router.published)
+    }
+
+    @Test
+    fun `an opened route is resumed too, so the welcome stays away`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<PendingAction>(PendingAction.Open(reply, TargetStack.Shell)), resumed)
+    }
+
+    @Test
+    fun `a menu action that only asked for an account resumes nothing`() {
+        gate.request(PendingAction.None, SignInTrigger.Other)
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(emptyList<PendingAction>(), resumed)
+        assertNull(pending.value)
+    }
+
+    @Test
+    fun `an expired like is not handed to the runner`() {
+        gate.request(PendingAction.Like(uri = "at://did:plc:x/app.bsky.feed.post/1", cid = "bafy1"), SignInTrigger.Like)
+        clock += AppSignInGate.MaxAge.inWholeMilliseconds + 1
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(emptyList<PendingAction>(), resumed)
     }
 
     @Test

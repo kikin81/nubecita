@@ -60,6 +60,9 @@ interface NavigationEntryPoint {
 
     fun deepLinkRouter(): DeepLinkRouter
 
+    /** Finishes what a guest tapped once they sign in. */
+    fun resumedActionRunner(): ResumedActionRunner
+
     /**
      * The app-scoped store the composer hands posts to. `MainShell` reports
      * failed sends from it in a shell snackbar with Retry.

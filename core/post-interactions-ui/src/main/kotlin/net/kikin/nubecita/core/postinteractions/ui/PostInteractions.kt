@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
 import net.kikin.nubecita.core.postinteractions.InteractionError
 import net.kikin.nubecita.core.postinteractions.InteractionNotice
@@ -126,6 +127,8 @@ data class PostInteractions(
  *   replace-not-stack snackbar with [InteractionStrings.linkCopied].
  * - [InteractionEffect.ShowComingSoon] → replace-not-stack snackbar with the
  *   per-action copy from [strings].
+ * - [InteractionEffect.RequireSignIn] → hand the action to
+ *   `LocalSignInLauncher`, which signs the guest in and finishes it.
  * - [InteractionEffect.NavigateToComposer] → push [ComposerRoute] onto
  *   [LocalMainShellNavState].
  * - [InteractionEffect.NavigateToReport] → push [Report.forPost] onto
@@ -202,6 +205,7 @@ fun rememberPostInteractions(
     // config/context change (or a re-provided nav state) is reflected without
     // restarting the collector — same rationale as currentStrings above.
     val currentOnNavigate by rememberUpdatedState(onNavigate)
+    val currentSignInLauncher by rememberUpdatedState(LocalSignInLauncher.current)
     val currentContext by rememberUpdatedState(context)
 
     // Sharing is the strongest positive signal we have. Ask on the way back
@@ -315,6 +319,9 @@ fun rememberPostInteractions(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(message = currentNoticeText.getValue(effect.notice))
                 }
+
+                is InteractionEffect.RequireSignIn ->
+                    currentSignInLauncher.request(effect.action, effect.trigger)
 
                 is InteractionEffect.NavigateToComposer ->
                     currentOnNavigate(

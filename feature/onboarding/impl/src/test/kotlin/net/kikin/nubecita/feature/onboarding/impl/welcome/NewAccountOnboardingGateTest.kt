@@ -64,6 +64,41 @@ internal class NewAccountOnboardingGateTest {
         }
 
     @Test
+    fun `a sign-in that resumes an action skips the welcome this process and leaves it for the next`() =
+        runTest {
+            val resumed = gate()
+            resumed.skipThisSession()
+            resumed.pushRequests.test {
+                account.value = account(alice, follows = 0)
+                runCurrent()
+                expectNoEvents()
+            }
+            assertFalse(store.done.contains(alice), "nothing marked done, so the next cold start can welcome")
+            assertTrue(analytics.events.isEmpty())
+            coVerify(exactly = 0) { pinnedFeeds.seedDefaultFeedsIfEmpty() }
+
+            // The next cold start: a new process, a new gate, the same store.
+            account.value = null
+            gate().pushRequests.test {
+                account.value = account(alice, follows = 0)
+                assertEquals(NewAccountWelcome, awaitItem())
+            }
+        }
+
+    @Test
+    fun `a resumed follow still marks the welcome done`() =
+        runTest {
+            val resumed = gate()
+            resumed.skipThisSession()
+            resumed.pushRequests.test {
+                account.value = account(alice, follows = 1)
+                runCurrent()
+                expectNoEvents()
+            }
+            assertTrue(store.done.contains(alice))
+        }
+
+    @Test
     fun `a guest has no account and is never welcomed`() =
         runTest {
             // Signed out, the current account stays null: nothing to welcome,
