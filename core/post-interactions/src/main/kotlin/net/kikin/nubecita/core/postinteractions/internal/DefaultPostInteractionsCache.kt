@@ -17,6 +17,7 @@ import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.common.session.SessionClearable
 import net.kikin.nubecita.core.postinteractions.LikeRepostRepository
 import net.kikin.nubecita.core.postinteractions.PendingState
+import net.kikin.nubecita.core.postinteractions.PostEditOverlay
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.ThreadMuteRepository
@@ -101,6 +102,7 @@ internal class DefaultPostInteractionsCache
                                     replyCountFloor = existing?.replyCountFloor?.liveAbove(post),
                                     threadMuteOverride = existing?.threadMuteOverride,
                                     pinOverride = existing?.pinOverride,
+                                    edit = existing?.edit,
                                 ).withWireOverlays(post)
                         }
                     acc.putting(post.id, merged)
@@ -416,6 +418,19 @@ internal class DefaultPostInteractionsCache
             _state.update { current ->
                 val existing = current[postUri] ?: PostInteractionState()
                 current.putting(postUri, existing.copy(isDeleted = true))
+            }
+        }
+
+        override fun markEdited(
+            postUri: String,
+            edit: PostEditOverlay,
+        ) {
+            _state.update { current ->
+                // Only a post some surface seeded: a fresh entry would carry zero
+                // counts, and merging it would blank the post's stats. A post not
+                // on screen loads the edited version from the wire anyway.
+                val existing = current[postUri] ?: return@update current
+                current.putting(postUri, existing.copy(edit = edit))
             }
         }
 

@@ -43,6 +43,7 @@ import net.kikin.nubecita.core.image.ImageEncoder
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.ComposerVideoEmbed
+import net.kikin.nubecita.core.posting.EditBlockReason
 import net.kikin.nubecita.core.posting.ExternalLinkMetadataRepository
 import net.kikin.nubecita.core.posting.FacetExtractor
 import net.kikin.nubecita.core.posting.LinkPreview
@@ -1170,6 +1171,143 @@ class DefaultPostingRepositoryTest {
                 "postgate must still be attempted despite the threadgate failure",
             )
         }
+
+    // ---------- editPost ----------
+
+    private val editUri = AtUri("at://$testDid/app.bsky.feed.post/edit1")
+
+    /** A stored post record with an embed, a reply ref and a key this client doesn't model. */
+    private val storedRecord =
+        """{"${'$'}type":"app.bsky.feed.post","text":"helo","createdAt":"2026-12-17T10:00:00.000Z",""" +
+            """"langs":["en"],"futureField":{"shape":["not","modeled"]},"topic":"not-the-modeled-shape",""" +
+            """"reply":{"root":{"uri":"at://did:plc:x/app.bsky.feed.post/r","cid":"bafroot"},"parent":{"uri":"at://did:plc:x/app.bsky.feed.post/r","cid":"bafroot"}},""" +
+            """"embed":{"${'$'}type":"app.bsky.embed.external","external":{"uri":"https://example.com","title":"t","description":"d"}}}"""
+
+    @Test
+    fun editPost_rewritesOnlyTextFacetsAndLangs_andSwapsOnTheExpectedCid() =
+        runTest {
+            val putBody = CompletableDeferred<String>()
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    when {
+                        request.url.encodedPath.endsWith("getRecord") ->
+                            okJson("""{"uri":"$editUri","cid":"bafold","value":$storedRecord}""")
+                        request.url.encodedPath.endsWith("putRecord") -> {
+                            putBody.complete(request.body.toBodyString())
+                            okJson("""{"uri":"$editUri","cid":"bafnew"}""")
+                        }
+                        else -> error("Unexpected request: ${request.url}")
+                    }
+                }
+
+            val result = repo.editPost(editUri, expectedCid = "bafold", text = "hello", langs = listOf("es"))
+
+            assertEquals("bafnew", result.getOrThrow().cid)
+            val body =
+                kotlinx.serialization.json.Json
+                    .parseToJsonElement(putBody.await())
+                    .jsonObjectOrFail()
+            assertEquals("bafold", body.string("swapRecord"))
+            assertEquals("edit1", body.string("rkey"))
+            val record = body.getValue("record").jsonObjectOrFail()
+            assertEquals("hello", record.string("text"))
+            assertEquals("""["es"]""", record.getValue("langs").toString())
+            // Everything else survives untouched — including the field this client doesn't model.
+            assertEquals("not-the-modeled-shape", record.string("topic"))
+            assertEquals("""{"shape":["not","modeled"]}""", record.getValue("futureField").toString())
+            assertEquals("2026-12-17T10:00:00.000Z", record.string("createdAt"))
+            assertTrue(record.containsKey("reply"))
+            assertTrue(record.getValue("embed").toString().contains("https://example.com"))
+            // No facets extracted, so none are written.
+            assertFalse(record.containsKey("facets"))
+        }
+
+    @Test
+    fun editPost_emptyLangs_removesTheKey() =
+        runTest {
+            val putBody = CompletableDeferred<String>()
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    when {
+                        request.url.encodedPath.endsWith("getRecord") ->
+                            okJson("""{"uri":"$editUri","cid":"bafold","value":$storedRecord}""")
+                        else -> {
+                            putBody.complete(request.body.toBodyString())
+                            okJson("""{"uri":"$editUri","cid":"bafnew"}""")
+                        }
+                    }
+                }
+
+            repo.editPost(editUri, expectedCid = "bafold", text = "hello", langs = emptyList()).getOrThrow()
+
+            val record =
+                kotlinx.serialization.json.Json
+                    .parseToJsonElement(putBody.await())
+                    .jsonObjectOrFail()
+                    .getValue("record")
+                    .jsonObjectOrFail()
+            assertFalse(record.containsKey("langs"))
+        }
+
+    @Test
+    fun editPost_repositoryCopyMovedOn_failsWithPostChanged_withoutWriting() =
+        runTest {
+            val (engine, repo) =
+                newRepo(signedIn = true) { request ->
+                    if (request.url.encodedPath.endsWith("getRecord")) {
+                        okJson("""{"uri":"$editUri","cid":"bafsomeoneelse","value":$storedRecord}""")
+                    } else {
+                        error("must not write: ${request.url}")
+                    }
+                }
+
+            val result = repo.editPost(editUri, expectedCid = "bafold", text = "hello", langs = emptyList())
+
+            assertEquals(ComposerError.PostChanged, result.exceptionOrNull())
+            assertEquals(1, engine.requestHistory.size)
+        }
+
+    @Test
+    fun editPost_invalidSwap_mapsToPostChanged() =
+        runTest {
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    if (request.url.encodedPath.endsWith("getRecord")) {
+                        okJson("""{"uri":"$editUri","cid":"bafold","value":$storedRecord}""")
+                    } else {
+                        respond(
+                            ByteReadChannel("""{"error":"InvalidSwap","message":"Record was at bafother"}"""),
+                            HttpStatusCode.BadRequest,
+                            headersOf("Content-Type", ContentType.Application.Json.toString()),
+                        )
+                    }
+                }
+
+            val result = repo.editPost(editUri, expectedCid = "bafold", text = "hello", langs = emptyList())
+
+            assertEquals(ComposerError.PostChanged, result.exceptionOrNull())
+        }
+
+    @Test
+    fun editPost_someoneElsesPost_isRefusedWithoutTouchingTheNetwork() =
+        runTest {
+            val (engine, repo) = newRepo(signedIn = true) { error("network must not be touched") }
+
+            val result =
+                repo.editPost(
+                    AtUri("at://did:plc:someoneelse/app.bsky.feed.post/x"),
+                    expectedCid = "bafold",
+                    text = "hello",
+                    langs = emptyList(),
+                )
+
+            assertEquals(ComposerError.EditNotAllowed(EditBlockReason.NotOwnPost), result.exceptionOrNull())
+            assertEquals(0, engine.requestHistory.size)
+        }
+
+    private fun kotlinx.serialization.json.JsonElement.jsonObjectOrFail() = this as kotlinx.serialization.json.JsonObject
+
+    private fun kotlinx.serialization.json.JsonObject.string(key: String): String = (getValue(key) as kotlinx.serialization.json.JsonPrimitive).content
 
     private fun MockRequestHandleScope.okJson(json: String): HttpResponseData =
         respond(

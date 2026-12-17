@@ -85,6 +85,7 @@ import net.kikin.nubecita.core.image.rememberImagePicker
 import net.kikin.nubecita.core.posting.BLUESKY_LANGUAGE_TAGS
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
+import net.kikin.nubecita.core.posting.EditBlockReason
 import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
 import net.kikin.nubecita.designsystem.component.avatarFallbackFor
@@ -97,6 +98,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerCharacterCounte
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerCloseAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDialogAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialog
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerEditNotice
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerFloatingToolbar
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerGifCard
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerLinkCard
@@ -114,12 +116,14 @@ import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
 import net.kikin.nubecita.feature.composer.impl.internal.composerInContainer
 import net.kikin.nubecita.feature.composer.impl.internal.draftsOpenAsPage
+import net.kikin.nubecita.feature.composer.impl.internal.editBlockedMessage
 import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
 import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
+import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
@@ -127,6 +131,7 @@ import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
 import net.kikin.nubecita.feature.composer.impl.state.hasGif
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
+import net.kikin.nubecita.feature.composer.impl.state.isEditing
 import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -193,6 +198,10 @@ internal fun ComposerScreen(
     val replyNotAllowedErrorMessage = stringResource(R.string.composer_error_reply_not_allowed)
     val quoteNotAllowedErrorMessage = stringResource(R.string.composer_error_quote_not_allowed)
     val genericErrorMessage = stringResource(R.string.composer_error_generic)
+    val editChangedMessage = stringResource(R.string.composer_edit_error_changed)
+    val editNotConfirmedMessage = stringResource(R.string.composer_edit_error_not_confirmed)
+    val editGenericMessage = stringResource(R.string.composer_edit_error_generic)
+    val editBlockedMessages = EditBlockReason.entries.associateWith { stringResource(editBlockedMessage(it)) }
     val uploadFailedTemplate = stringResource(R.string.composer_error_upload_failed)
     val audienceSaveErrorMessage = stringResource(R.string.composer_audience_save_error)
     val videoReplacedMediaMessage = stringResource(R.string.composer_video_replaces_other_media)
@@ -363,7 +372,10 @@ internal fun ComposerScreen(
         state.quotePostLoad,
     ) {
         derivedStateOf {
+            // Neither a reply nor an edit has a draft: a draft can't hold the post
+            // it replies to, or stand in for one that already exists.
             state.replyToUri == null &&
+                !state.isEditing &&
                 (
                     viewModel.textFieldState.text.isNotBlank() ||
                         state.attachments.isNotEmpty() ||
@@ -445,7 +457,11 @@ internal fun ComposerScreen(
                             ComposerError.ParentNotFound -> parentNotFoundErrorMessage
                             ComposerError.ReplyNotAllowed -> replyNotAllowedErrorMessage
                             ComposerError.QuoteNotAllowed -> quoteNotAllowedErrorMessage
-                            is ComposerError.RecordCreationFailed -> genericErrorMessage
+                            is ComposerError.RecordCreationFailed ->
+                                if (state.isEditing) editGenericMessage else genericErrorMessage
+                            is ComposerError.EditNotAllowed -> editBlockedMessages.getValue(cause.reason)
+                            ComposerError.PostChanged -> editChangedMessage
+                            ComposerError.EditNotConfirmed -> editNotConfirmedMessage
                             // attachmentIndex is 0-based internally; users
                             // expect 1-based ordinals ("Image 1 failed",
                             // not "Image 0 failed").
@@ -824,9 +840,15 @@ internal fun ComposerScreenContent(
     // once per screen entry; on configuration change Compose's
     // saveable state preserves the focus, so this doesn't fire
     // again unwanted.
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboard?.show()
+    //
+    // Edit mode keys on the load instead: the field stays disabled (and can't
+    // take focus) until the post being edited has loaded.
+    val fieldReady = !state.isEditing || state.editLoad is EditLoadStatus.Ready
+    LaunchedEffect(fieldReady) {
+        if (fieldReady) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
     }
 
     Scaffold(
@@ -842,7 +864,15 @@ internal fun ComposerScreenContent(
             // it appears, and it can't sit on top of the post.
             Box {
                 TopAppBar(
-                    title = {},
+                    title = {
+                        if (state.isEditing) {
+                            Text(
+                                text = stringResource(R.string.composer_edit_title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
                     navigationIcon = {
                         // Gate close while a submit is in flight. The screen
                         // is hosted in a Nav3 entry with a per-entry
@@ -867,7 +897,7 @@ internal fun ComposerScreenContent(
                         // Drafts sit beside the counter; Post lives in the floating
                         // toolbar. A reply has no drafts: a draft can't hold the
                         // post it replies to.
-                        if (state.replyToUri == null) {
+                        if (state.replyToUri == null && !state.isEditing) {
                             IconButton(onClick = onDraftsClick, enabled = !state.submitStatus.isBusy) {
                                 NubecitaIcon(
                                     name = NubecitaIconName.Article,
@@ -952,7 +982,8 @@ internal fun ComposerScreenContent(
                         }
                         ComposerTextField(
                             textFieldState = textFieldState,
-                            enabled = !state.submitStatus.isBusy,
+                            // In edit mode, only once the post is loaded and editable.
+                            enabled = !state.submitStatus.isBusy && (!state.isEditing || state.editLoad is EditLoadStatus.Ready),
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -969,7 +1000,12 @@ internal fun ComposerScreenContent(
                         ComposerSummaryLine(
                             selectedLangs = state.selectedLangs,
                             deviceLocaleTag = deviceLocaleTag,
-                            audience = state.audience.takeIf { state.replyToUri == null },
+                            // An edit can't change who may reply.
+                            audience = state.audience.takeIf { state.replyToUri == null && !state.isEditing },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        ComposerEditNotice(
+                            status = state.editLoad,
                             modifier = Modifier.padding(top = 8.dp),
                         )
                         // `@`-mention typeahead surface — renders only on
@@ -1075,7 +1111,8 @@ internal fun ComposerScreenContent(
                 }
             }
             val isSubmitting = state.submitStatus.isBusy
-            val mediaLocked = state.draftMedia is DraftMedia.OnOtherDevice
+            // An edit adds no media: the embed stays as posted.
+            val mediaLocked = state.draftMedia is DraftMedia.OnOtherDevice || state.isEditing
             ComposerFloatingToolbar(
                 canPost = canPost(state, textFieldState),
                 isSubmitting = isSubmitting,
@@ -1089,7 +1126,7 @@ internal fun ComposerScreenContent(
                         !state.hasGif &&
                         state.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
                 canAddGif = !isSubmitting && !mediaLocked && state.attachments.isEmpty(),
-                showAudience = state.replyToUri == null,
+                showAudience = state.replyToUri == null && !state.isEditing,
                 onPostClick = onSubmit,
                 onAddImageClick = onAddImageClick,
                 onGifClick = onGifChipClick,
@@ -1100,6 +1137,7 @@ internal fun ComposerScreenContent(
                         .align(Alignment.BottomCenter)
                         .imePadding()
                         .padding(bottom = 16.dp),
+                isEdit = state.isEditing,
             )
         }
     }
@@ -1196,6 +1234,15 @@ internal fun canPost(
     state: ComposerState,
     textFieldState: TextFieldState,
 ): Boolean {
+    if (state.isEditing) {
+        val post = (state.editLoad as? EditLoadStatus.Ready)?.post ?: return false
+        // A post with media, a link card or a quote may have no text — mirrors
+        // the VM's save gate.
+        return (textFieldState.text.isNotBlank() || post.hasEmbed) &&
+            !state.isOverLimit &&
+            !state.submitStatus.isBusy &&
+            state.submitStatus !is ComposerSubmitStatus.Success
+    }
     // A loaded quote counts as content — an empty-text quote post is valid
     // (the embed is the content), mirroring the VM's canSubmit.
     val hasQuote = state.quotePostLoad is QuoteLoadStatus.Loaded

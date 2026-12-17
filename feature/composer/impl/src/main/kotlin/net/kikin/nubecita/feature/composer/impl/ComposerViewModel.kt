@@ -40,12 +40,14 @@ import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.core.feedmapping.isGifExternalUri
 import net.kikin.nubecita.core.moderation.PostAudienceDefaultRepository
 import net.kikin.nubecita.core.posting.ComposerError
+import net.kikin.nubecita.core.posting.EditBlockReason
 import net.kikin.nubecita.core.posting.ExternalLinkMetadataRepository
 import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.LocaleProvider
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.PostDraft
+import net.kikin.nubecita.core.posting.PostEditor
 import net.kikin.nubecita.core.posting.ReplyRefs
 import net.kikin.nubecita.core.posting.SharedMediaStore
 import net.kikin.nubecita.core.profile.CurrentAccount
@@ -71,6 +73,7 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideoStage
+import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
@@ -79,6 +82,7 @@ import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
 import net.kikin.nubecita.feature.composer.impl.state.hasGif
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
+import net.kikin.nubecita.feature.composer.impl.state.isEditing
 import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import net.kikin.nubecita.feature.composer.impl.state.readyEmbed
 import net.kikin.nubecita.feature.composer.impl.state.stageProgress
@@ -184,6 +188,9 @@ internal class ComposerViewModel
         // Saves the composer as a draft on the account. Deleting a draft once
         // its post is sent is the outgoing-post store's job, not the composer's.
         private val draftRepository: DraftRepository,
+        // Edit mode (route.editPostUri): loads the viewer's own post and saves
+        // the edit in place.
+        private val postEditor: PostEditor,
     ) : MviViewModel<ComposerState, ComposerEvent, ComposerEffect>(
             // Pre-fill the audience from the synced default — a point-in-time read
             // of the repo's seeded/refreshed StateFlow at open, mirroring
@@ -198,6 +205,8 @@ internal class ComposerViewModel
                     quotePostUri = route.quotePostUri,
                     audience = postAudienceDefaultRepository.default.value,
                     author = currentAccountRepository.account.value?.toAuthorUi(),
+                    editPostUri = route.editPostUri,
+                    editLoad = route.editPostUri?.let { EditLoadStatus.Loading },
                 ),
         ) {
         @AssistedFactory
@@ -276,8 +285,9 @@ internal class ComposerViewModel
                 detect = { text, exclude ->
                     QuoteLinkDetector.detect(text, exclude)?.let { TextLinkScanner.Match(it.matchedText, it.atUri) }
                 },
-                // One quote max — skip while a quote is already attached.
-                alreadyHandled = { uiState.value.quotePostUri != null },
+                // One quote max — skip while a quote is already attached. An edit
+                // can't add one: the embed stays as posted.
+                alreadyHandled = { uiState.value.quotePostUri != null || uiState.value.isEditing },
                 onDetected = { matchedText, atUri ->
                     setState { copy(quotePostUri = atUri) }
                     launchQuoteFetch(atUri, pasteLinkText = matchedText)
@@ -294,7 +304,9 @@ internal class ComposerViewModel
                     ExternalLinkDetector.detect(text, exclude)?.let { TextLinkScanner.Match(it.matchedText, it.matchedText) }
                 },
                 alreadyHandled = {
-                    uiState.value.attachments.isNotEmpty() ||
+                    // An edit can't add a card: the embed stays as posted.
+                    uiState.value.isEditing ||
+                        uiState.value.attachments.isNotEmpty() ||
                         uiState.value.externalLink != ExternalLinkStatus.Idle ||
                         uiState.value.pickedGif != null ||
                         // A link that came with a draft holds the one card slot.
@@ -356,6 +368,7 @@ internal class ComposerViewModel
             uiState.value.quotePostUri?.let { uri ->
                 launchQuoteFetch(uri)
             }
+            route.editPostUri?.let(::launchEditLoad)
 
             // Shared image (Android share target): resolve the app-owned copy into
             // an attachment. A gone/unreadable copy resolves to null → the composer
@@ -463,7 +476,10 @@ internal class ComposerViewModel
             // A draft whose images are on another device can't take media from
             // this one until that media is removed: the draft would name files
             // from two devices, and no device could post it.
-            val mediaLocked = uiState.value.draftMedia is DraftMedia.OnOtherDevice
+            // An edit changes only text and languages: no media goes in, and a
+            // draft can't stand in for a post that already exists.
+            val editing = uiState.value.isEditing
+            val mediaLocked = uiState.value.draftMedia is DraftMedia.OnOtherDevice || editing
             when (event) {
                 is ComposerEvent.AddAttachments -> if (!submitInFlight && !mediaLocked) handleAddAttachments(event.attachments)
                 is ComposerEvent.PasteImages -> if (!submitInFlight && !mediaLocked) handlePasteImages(event)
@@ -490,9 +506,9 @@ internal class ComposerViewModel
                     if (!submitInFlight) handleLanguageSelectionConfirmed(event.tags)
                 is ComposerEvent.AudienceSelectionConfirmed ->
                     if (!submitInFlight) handleAudienceSelectionConfirmed(event.audience, event.saveAsDefault)
-                ComposerEvent.SaveDraft -> if (!submitInFlight) handleSaveDraft(thenOpen = null)
-                is ComposerEvent.DraftPicked -> if (!submitInFlight) handleDraftPicked(event.draft)
-                is ComposerEvent.SaveDraftThenOpen -> if (!submitInFlight) handleSaveDraft(thenOpen = event.draft)
+                ComposerEvent.SaveDraft -> if (!submitInFlight && !editing) handleSaveDraft(thenOpen = null)
+                is ComposerEvent.DraftPicked -> if (!submitInFlight && !editing) handleDraftPicked(event.draft)
+                is ComposerEvent.SaveDraftThenOpen -> if (!submitInFlight && !editing) handleSaveDraft(thenOpen = event.draft)
                 is ComposerEvent.DraftDeleted -> handleDraftDeleted(event.draftId)
                 ComposerEvent.RemoveDraftMedia -> if (!submitInFlight) handleRemoveDraftMedia()
             }
@@ -770,6 +786,10 @@ internal class ComposerViewModel
         }
 
         private fun handleSubmit() {
+            if (uiState.value.isEditing) {
+                handleSaveEdit()
+                return
+            }
             val current = uiState.value
             val text = textFieldState.text.toString()
             // `replyToUri` is a full parent AT-URI carrying a third-
@@ -835,6 +855,59 @@ internal class ComposerViewModel
             )
             setState { copy(submitStatus = ComposerSubmitStatus.Success) }
             sendEffect(ComposerEffect.Submitted)
+        }
+
+        /**
+         * Open the post at [uri] for editing: the editor checks it can still be
+         * edited, then the text field and languages take the post's own.
+         */
+        private fun launchEditLoad(uri: String) {
+            viewModelScope.launch {
+                postEditor
+                    .load(uri)
+                    .onSuccess { post ->
+                        textFieldState.setTextAndPlaceCursorAtEnd(post.text)
+                        setState {
+                            copy(
+                                editLoad = EditLoadStatus.Ready(post),
+                                // Empty stays null rather than an empty pick, so the
+                                // language line reads as for any post with none chosen.
+                                selectedLangs = post.langs.takeIf { it.isNotEmpty() }?.toImmutableList(),
+                            )
+                        }
+                    }.onFailure { throwable ->
+                        val reason = (throwable as? ComposerError.EditNotAllowed)?.reason ?: EditBlockReason.NotFound
+                        setState { copy(editLoad = EditLoadStatus.Unavailable(reason)) }
+                    }
+            }
+        }
+
+        /**
+         * Save the edit. Unlike a new post, the composer waits: the edit is only
+         * done once Bluesky serves it, and a rejected edit has to say so here,
+         * where the text can still be changed or the edit given up.
+         */
+        private fun handleSaveEdit() {
+            val current = uiState.value
+            val post = (current.editLoad as? EditLoadStatus.Ready)?.post ?: return
+            val text = textFieldState.text.toString()
+            val inFlight = current.submitStatus.isBusy || current.submitStatus is ComposerSubmitStatus.Success
+            if (inFlight || current.isOverLimit) return
+            // A post with media, a link card or a quote may have no text.
+            if (text.isBlank() && !post.hasEmbed) return
+            setState { copy(submitStatus = ComposerSubmitStatus.Submitting) }
+            viewModelScope.launch {
+                postEditor
+                    .save(post, text, current.selectedLangs ?: emptyList())
+                    .onSuccess {
+                        setState { copy(submitStatus = ComposerSubmitStatus.Success) }
+                        sendEffect(ComposerEffect.NavigateBack)
+                    }.onFailure { throwable ->
+                        val error = throwable as? ComposerError ?: ComposerError.RecordCreationFailed(throwable)
+                        setState { copy(submitStatus = ComposerSubmitStatus.Error(error)) }
+                        sendEffect(ComposerEffect.ShowError(error))
+                    }
+            }
         }
 
         private fun handleRetryParentLoad() {

@@ -130,6 +130,17 @@ interface PostInteractionsCache {
     fun markDeleted(postUri: String)
 
     /**
+     * Record the viewer's confirmed edit of [postUri], so every surface holding
+     * the post shows [edit] on its next emission. Called only once Bluesky's
+     * AppView serves the edited version: an unconfirmed edit may have been
+     * rejected, and showing it would claim a change that didn't happen.
+     */
+    fun markEdited(
+        postUri: String,
+        edit: PostEditOverlay,
+    ) = Unit
+
+    /**
      * Pin [postUri] to the viewer's profile, or unpin it if it is pinned.
      * Pinning optimistically clears the pin from any other cached post (one
      * profile record holds one pin) and rolls everything back on failure.

@@ -59,6 +59,8 @@ internal fun ComposerFloatingToolbar(
     onLanguageClick: () -> Unit,
     onAudienceClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Edit mode: the FAB saves the edit instead of posting.
+    isEdit: Boolean = false,
 ) {
     HorizontalFloatingToolbar(
         expanded = true,
@@ -69,6 +71,7 @@ internal fun ComposerFloatingToolbar(
                 enabled = canPost && !isSubmitting,
                 isSubmitting = isSubmitting,
                 onClick = onPostClick,
+                isEdit = isEdit,
             )
         },
     ) {
@@ -165,6 +168,7 @@ private fun ComposerPostFab(
     enabled: Boolean,
     isSubmitting: Boolean,
     onClick: () -> Unit,
+    isEdit: Boolean,
 ) {
     // M3's disabled colors, composited opaque over the canvas: an alpha layer
     // would clip the FAB's shadow to its bounds.
@@ -197,8 +201,8 @@ private fun ComposerPostFab(
                 )
             } else {
                 NubecitaIcon(
-                    name = NubecitaIconName.Send,
-                    contentDescription = stringResource(R.string.composer_post_action),
+                    name = if (isEdit) NubecitaIconName.Check else NubecitaIconName.Send,
+                    contentDescription = stringResource(if (isEdit) R.string.composer_edit_save_action else R.string.composer_post_action),
                 )
             }
         }

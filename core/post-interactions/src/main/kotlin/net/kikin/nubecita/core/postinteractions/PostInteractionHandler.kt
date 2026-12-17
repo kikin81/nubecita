@@ -110,12 +110,15 @@ sealed interface InteractionEffect {
 
     /**
      * Open the composer pre-filled for a reply (when [replyToUri] is
-     * non-null) or a quote-post (when [quoteUri] is non-null). Exactly one
-     * of the two is non-null per emission.
+     * non-null), a quote-post (when [quoteUri] is non-null), or an edit of
+     * the viewer's own post (when [editPostUri] is non-null). Exactly one
+     * of the three is non-null per emission.
      */
     data class NavigateToComposer(
         val replyToUri: String?,
         val quoteUri: String?,
+        /** AT URI of the viewer's own post to edit; set alone, never with the other two. */
+        val editPostUri: String? = null,
     ) : InteractionEffect
 
     /**

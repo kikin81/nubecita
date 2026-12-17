@@ -172,7 +172,19 @@ internal data class ComposerState(
      * The next save drops it; until then the draft on the account still has it.
      */
     val dropOtherDeviceMedia: Boolean = false,
+    /**
+     * The viewer's own post being edited, or `null` outside edit mode. Edit
+     * mode changes only the text and languages: media, drafts and the
+     * audience are off.
+     */
+    val editPostUri: String? = null,
+    /** Edit mode's load lifecycle; `null` outside edit mode. */
+    val editLoad: EditLoadStatus? = null,
 ) : UiState
+
+/** True while editing an existing post rather than writing a new one. */
+internal val ComposerState.isEditing: Boolean
+    get() = editPostUri != null
 
 /**
  * True when this is a gallery post (more than 4 images, emitted as

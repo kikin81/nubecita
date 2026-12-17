@@ -22,18 +22,25 @@ import io.github.kikin81.atproto.app.bsky.feed.ThreadgateAllowUnion
 import io.github.kikin81.atproto.app.bsky.feed.ThreadgateFollowerRule
 import io.github.kikin81.atproto.app.bsky.feed.ThreadgateFollowingRule
 import io.github.kikin81.atproto.app.bsky.feed.ThreadgateMentionRule
+import io.github.kikin81.atproto.app.bsky.richtext.Facet
 import io.github.kikin81.atproto.com.atproto.repo.CreateRecordRequest
+import io.github.kikin81.atproto.com.atproto.repo.GetRecordRequest
+import io.github.kikin81.atproto.com.atproto.repo.PutRecordRequest
 import io.github.kikin81.atproto.com.atproto.repo.RepoService
 import io.github.kikin81.atproto.runtime.AtField
 import io.github.kikin81.atproto.runtime.AtIdentifier
 import io.github.kikin81.atproto.runtime.AtUri
 import io.github.kikin81.atproto.runtime.Blob
+import io.github.kikin81.atproto.runtime.Cid
 import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.Nsid
 import io.github.kikin81.atproto.runtime.RecordKey
 import io.github.kikin81.atproto.runtime.Uri
+import io.github.kikin81.atproto.runtime.XrpcError
 import io.github.kikin81.atproto.runtime.encodeRecord
+import io.github.kikin81.atproto.runtime.parseOrNull
+import io.github.kikin81.atproto.runtime.present
 import io.ktor.http.ContentType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -41,6 +48,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.CreatePost
 import net.kikin.nubecita.core.auth.NoSessionException
@@ -48,6 +56,7 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
+import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.image.ImageByteSource
 import net.kikin.nubecita.core.image.ImageDimensionDecoder
 import net.kikin.nubecita.core.image.ImageDimensions
@@ -55,6 +64,8 @@ import net.kikin.nubecita.core.image.ImageEncoder
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.ComposerVideoEmbed
+import net.kikin.nubecita.core.posting.EditBlockReason
+import net.kikin.nubecita.core.posting.EditedPostRecord
 import net.kikin.nubecita.core.posting.ExternalLinkMetadataRepository
 import net.kikin.nubecita.core.posting.FacetExtractor
 import net.kikin.nubecita.core.posting.LinkPreview
@@ -654,6 +665,107 @@ internal class DefaultPostingRepository
          * surfaces "parent deleted between fetch and submit" as a
          * specific XRPC error code, this mapper grows a clause for it.
          */
+        override suspend fun editPost(
+            postUri: AtUri,
+            expectedCid: String,
+            text: String,
+            langs: List<String>,
+        ): Result<EditedPostRecord> =
+            withContext(dispatcher) {
+                runCatchingCancellable {
+                    val did =
+                        (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
+                            ?: throw NoSessionException()
+                    // parseOrNull, not parse: parse's message quotes the URI, which
+                    // carries the viewer's DID, and failures reach the logs.
+                    val parts = postUri.parseOrNull() ?: throw ComposerError.EditNotAllowed(EditBlockReason.NotFound)
+                    val rkey = parts.rkey?.raw ?: throw ComposerError.EditNotAllowed(EditBlockReason.NotFound)
+                    if (parts.repo.raw != did) throw ComposerError.EditNotAllowed(EditBlockReason.NotOwnPost)
+                    val repo = RepoService(xrpcClientProvider.authenticated())
+                    val current =
+                        try {
+                            repo.getRecord(
+                                GetRecordRequest(
+                                    repo = AtIdentifier(did),
+                                    collection = Nsid(POST_NSID),
+                                    rkey = RecordKey(rkey),
+                                ),
+                            )
+                        } catch (error: XrpcError) {
+                            if (error.errorName == ERROR_RECORD_NOT_FOUND) {
+                                throw ComposerError.EditNotAllowed(EditBlockReason.NotFound)
+                            }
+                            throw error
+                        }
+                    // The AppView's copy is what the editor showed; the repository's
+                    // copy is what gets rewritten. If they differ, someone edited the
+                    // post elsewhere and this edit would silently overwrite theirs.
+                    if (current.cid?.raw != expectedCid) throw ComposerError.PostChanged
+                    val facets = facetExtractor.extract(text)
+                    val validLangs = langs.filter(::isValidBcp47Tag)
+                    val record = current.value.withEditedContent(text, facets, validLangs)
+                    val response =
+                        try {
+                            repo.putRecord(
+                                PutRecordRequest(
+                                    repo = AtIdentifier(did),
+                                    collection = Nsid(POST_NSID),
+                                    rkey = RecordKey(rkey),
+                                    record = record,
+                                    swapRecord = present(Cid(expectedCid)),
+                                ),
+                            )
+                        } catch (error: XrpcError) {
+                            if (error.errorName == ERROR_INVALID_SWAP) throw ComposerError.PostChanged
+                            throw error
+                        }
+                    Timber.tag(TAG).d("editPost() — putRecord ok, rkey=%s", rkey)
+                    EditedPostRecord(cid = response.cid.raw, text = text, facets = facets, langs = validLangs)
+                }.recoverCatching { throwable ->
+                    Timber.tag(TAG).w(throwable, "editPost() failed: %s", throwable.javaClass.name)
+                    throw mapToComposerError(throwable)
+                }
+            }
+
+        /**
+         * This record with its text, facets and languages replaced, and every
+         * other key — including ones this client doesn't model — left as it was.
+         *
+         * The original is never decoded: a field whose shape this client's model
+         * doesn't match (a newer lexicon, another client's quirk) must not stop
+         * the edit. The new fields are encoded through the generated `Post`
+         * serializer, the same path `createPost` takes, on a throwaway record
+         * that carries only them, then copied over the original keys.
+         */
+        private fun JsonObject.withEditedContent(
+            text: String,
+            facets: List<Facet>,
+            langs: List<String>,
+        ): JsonObject {
+            val edited =
+                encodeRecord(
+                    Post.serializer(),
+                    Post(
+                        text = text,
+                        // Not copied: only text, facets and langs are taken from this record.
+                        createdAt = Datetime(PLACEHOLDER_CREATED_AT),
+                        facets = if (facets.isEmpty()) AtField.Missing else AtField.Defined(facets),
+                        langs = if (langs.isEmpty()) AtField.Missing else AtField.Defined(langs.map(::Language)),
+                    ),
+                    POST_NSID,
+                )
+            return JsonObject(
+                buildMap {
+                    putAll(this@withEditedContent)
+                    put(KEY_TEXT, edited.getValue(KEY_TEXT))
+                    for (key in listOf(KEY_FACETS, KEY_LANGS)) {
+                        val value = edited[key]
+                        if (value == null) remove(key) else put(key, value)
+                    }
+                },
+            )
+        }
+
         private fun mapToComposerError(throwable: Throwable): ComposerError =
             when (throwable) {
                 is ComposerError -> throwable
@@ -686,6 +798,13 @@ internal class DefaultPostingRepository
 
         companion object {
             private const val TAG = "PostingRepo"
+            private const val POST_NSID = "app.bsky.feed.post"
+            private const val KEY_TEXT = "text"
+            private const val PLACEHOLDER_CREATED_AT = "1970-01-01T00:00:00.000Z"
+            private const val KEY_FACETS = "facets"
+            private const val KEY_LANGS = "langs"
+            private const val ERROR_RECORD_NOT_FOUND = "RecordNotFound"
+            private const val ERROR_INVALID_SWAP = "InvalidSwap"
 
             /**
              * Largest image count still emitted as `app.bsky.embed.images`. At

@@ -1,5 +1,9 @@
 package net.kikin.nubecita.core.postinteractions
 
+import io.github.kikin81.atproto.app.bsky.richtext.Facet
+import kotlinx.collections.immutable.ImmutableList
+import kotlin.time.Instant
+
 /**
  * Per-post interaction state held by [PostInteractionsCache]. Subscribers
  * project this onto their own [net.kikin.nubecita.data.models.PostUi] list at
@@ -73,6 +77,26 @@ data class PostInteractionState(
     val isPinned: Boolean = false,
     /** A local pin/unpin write's value, held two-way until the wire agrees (as [threadMuteOverride]). */
     val pinOverride: Boolean? = null,
+    /**
+     * The viewer's own edit of this post, once Bluesky confirmed it. Applied
+     * over every copy of the post, so a list that loaded the old version
+     * shows the edit without a refresh. Like [isDeleted] it outlives re-seeds:
+     * an edit is one-way, and a stale page can't carry the newer version.
+     */
+    val edit: PostEditOverlay? = null,
+)
+
+/**
+ * The content an edit replaced: the new version's [cid] (likes and reposts
+ * must reference the version they saw), its text, facets and languages, and
+ * when it was edited.
+ */
+data class PostEditOverlay(
+    val cid: String,
+    val text: String,
+    val facets: ImmutableList<Facet>,
+    val langs: ImmutableList<String>,
+    val editedAt: Instant,
 )
 
 /**

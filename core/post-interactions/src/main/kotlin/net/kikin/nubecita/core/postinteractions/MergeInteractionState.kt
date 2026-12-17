@@ -34,7 +34,7 @@ import net.kikin.nubecita.data.models.PostUi
  * ```
  */
 fun PostUi.mergeInteractionState(state: PostInteractionState): PostUi =
-    copy(
+    withEdit(state.edit).copy(
         viewer =
             viewer.copy(
                 isLikedByViewer = state.viewerLikeUri != null,
@@ -56,3 +56,15 @@ fun PostUi.mergeInteractionState(state: PostInteractionState): PostUi =
                         ?: stats.replyCount,
             ),
     )
+
+/**
+ * This post with the viewer's confirmed [edit] applied, or unchanged when
+ * there is none. Only the edited fields move; counts and viewer state stay
+ * with the merge above.
+ */
+private fun PostUi.withEdit(edit: PostEditOverlay?): PostUi =
+    if (edit == null) {
+        this
+    } else {
+        copy(cid = edit.cid, text = edit.text, facets = edit.facets, langs = edit.langs, editedAt = edit.editedAt)
+    }

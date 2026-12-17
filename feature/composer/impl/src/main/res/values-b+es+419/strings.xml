@@ -157,4 +157,15 @@
     </plurals>
     <string name="composer_draft_media_remove_one">Quitar</string>
     <string name="composer_draft_media_remove_many">Quitar todo</string>
+    <string name="composer_edit_title">Editar publicación</string>
+    <string name="composer_edit_save_action">Guardar edición</string>
+    <string name="composer_edit_media_note">Las imágenes, los videos, los enlaces y las citas quedan como se publicaron. Solo cambian el texto y los idiomas.</string>
+    <string name="composer_edit_unavailable">No se puede editar esta publicación.</string>
+    <string name="composer_edit_window_closed">Las publicaciones solo se pueden editar durante los primeros 5 minutos.</string>
+    <string name="composer_edit_already_edited">Esta publicación ya se editó. Una publicación se puede editar una sola vez.</string>
+    <string name="composer_edit_account_too_new">Las cuentas pueden editar publicaciones a partir de su primera semana.</string>
+    <string name="composer_edit_error_changed">Esta publicación cambió desde que la abriste. Ciérrala y vuelve a intentarlo.</string>
+    <string name="composer_edit_error_not_confirmed">Tu edición se envió, pero Bluesky aún no la muestra. Revisa la publicación en un momento.</string>
+    <string name="composer_edit_error_generic">No se pudo guardar la edición. Vuelve a intentarlo.</string>
+    <string name="composer_edit_loading">Cargando la publicación…</string>
 </resources>

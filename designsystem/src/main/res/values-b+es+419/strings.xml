@@ -38,6 +38,7 @@
     <string name="post_notice_mute_thread_failed">No se pudo silenciar el hilo</string>
     <string name="post_notice_unmute_thread_failed">No se pudo dejar de silenciar el hilo</string>
     <string name="post_overflow_pin">Fijar en tu perfil</string>
+    <string name="post_overflow_edit">Editar publicación</string>
     <string name="post_overflow_unpin">Dejar de fijar en el perfil</string>
     <string name="post_notice_post_pinned">Publicación fijada</string>
     <string name="post_notice_post_unpinned">Publicación desfijada</string>

@@ -38,6 +38,7 @@
     <string name="post_notice_mute_thread_failed">Não foi possível silenciar o thread</string>
     <string name="post_notice_unmute_thread_failed">Não foi possível reativar o som do thread</string>
     <string name="post_overflow_pin">Fixar no seu perfil</string>
+    <string name="post_overflow_edit">Editar post</string>
     <string name="post_overflow_unpin">Desafixar do perfil</string>
     <string name="post_notice_post_pinned">Post fixado</string>
     <string name="post_notice_post_unpinned">Post desafixado</string>

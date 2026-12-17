@@ -107,6 +107,7 @@ fun PostView.toPostUiCore(viewerDid: String? = null): PostUi? {
                 ?.raw,
         langs = postRecord.langs.toLanguageTags(),
         editedAt = editedAt.toInstantOrNull(),
+        indexedAt = indexedAt.toInstantOrNull(),
     )
 }
 

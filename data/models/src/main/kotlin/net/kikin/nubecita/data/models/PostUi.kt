@@ -88,4 +88,12 @@ public data class PostUi(
      * post as edited next to it.
      */
     val editedAt: Instant? = null,
+    /**
+     * When the AppView first indexed the post (`postView.indexedAt`), or null
+     * for a copy that never came from the AppView (a locally projected
+     * outgoing post, a bench fixture). Unchanged by an edit. Bluesky's edit
+     * window is measured from this, not from [createdAt], which the author's
+     * client sets and could backdate; see [isEditableAt].
+     */
+    val indexedAt: Instant? = null,
 )

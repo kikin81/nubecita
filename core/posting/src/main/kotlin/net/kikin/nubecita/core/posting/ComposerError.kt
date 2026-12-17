@@ -76,4 +76,45 @@ sealed class ComposerError(
      * is futile.
      */
     data object Unauthorized : ComposerError("No authenticated session for posting")
+
+    /**
+     * An edit can't be made: the post is gone, isn't the viewer's, was already
+     * edited, its edit window has closed, or the account is too new. Checked
+     * when the editor opens and again before saving; [reason] says which.
+     */
+    data class EditNotAllowed(
+        val reason: EditBlockReason,
+    ) : ComposerError("This post can't be edited: $reason")
+
+    /**
+     * The post changed on the server after the editor opened (an edit from
+     * another client), so saving would overwrite it. The edit is not made.
+     */
+    data object PostChanged : ComposerError("The post changed since editing started")
+
+    /**
+     * The edit was saved to the account's repository, but Bluesky's AppView
+     * didn't show it in time. It may only be slow, or it may have rejected the
+     * edit (the AppView accepts one edit, inside the window, that changes only
+     * the text, facets, languages and alt text).
+     */
+    data object EditNotConfirmed : ComposerError("Bluesky did not confirm the edit in time")
+}
+
+/** Why [ComposerError.EditNotAllowed] refused an edit. */
+enum class EditBlockReason {
+    /** The post no longer exists, or could not be loaded. */
+    NotFound,
+
+    /** Someone else's post. */
+    NotOwnPost,
+
+    /** The post has already been edited once. */
+    AlreadyEdited,
+
+    /** The edit window (five minutes after posting) has closed. */
+    WindowClosed,
+
+    /** The account is younger than Bluesky's minimum for editing. */
+    AccountTooNew,
 }

@@ -523,6 +523,54 @@ internal class DefaultPostInteractionsCacheTest {
         }
 
     @Test
+    fun `markEdited survives a stale re-seed and shows through the merge`() =
+        runTest {
+            val cache = newCache(FakeLikeRepostRepository())
+            val post = samplePost(id = "at://post-edit-1", likeCount = 2)
+            cache.seed(listOf(post))
+            val edit =
+                PostEditOverlay(
+                    cid = "bafyedited",
+                    text = "fixed typo",
+                    facets = kotlinx.collections.immutable.persistentListOf(),
+                    langs = kotlinx.collections.immutable.persistentListOf("es"),
+                    editedAt = kotlin.time.Instant.parse("2026-12-17T10:02:00Z"),
+                )
+
+            cache.markEdited("at://post-edit-1", edit)
+            // A page loaded before the edit re-seeds the old version.
+            cache.seed(listOf(samplePost(id = "at://post-edit-1", likeCount = 3)))
+
+            val state = requireNotNull(cache.state.value["at://post-edit-1"])
+            val merged = post.mergeInteractionState(state)
+            assertEquals("fixed typo", merged.text)
+            assertEquals("bafyedited", merged.cid)
+            assertEquals(listOf("es"), merged.langs)
+            assertEquals(edit.editedAt, merged.editedAt)
+            assertEquals(3, merged.stats.likeCount, "counts still follow the wire")
+        }
+
+    /** An entry made up for an unseen post would merge zero counts over it. */
+    @Test
+    fun `markEdited ignores a post no surface has seeded`() =
+        runTest {
+            val cache = newCache(FakeLikeRepostRepository())
+
+            cache.markEdited(
+                "at://post-edit-2",
+                PostEditOverlay(
+                    cid = "bafy",
+                    text = "x",
+                    facets = kotlinx.collections.immutable.persistentListOf(),
+                    langs = kotlinx.collections.immutable.persistentListOf(),
+                    editedAt = kotlin.time.Instant.parse("2026-12-17T10:02:00Z"),
+                ),
+            )
+
+            assertEquals(null, cache.state.value["at://post-edit-2"])
+        }
+
+    @Test
     fun `toggleRepost rolls back state and returns failure on network error`() =
         runTest {
             val networkFailure = IllegalStateException("net down")

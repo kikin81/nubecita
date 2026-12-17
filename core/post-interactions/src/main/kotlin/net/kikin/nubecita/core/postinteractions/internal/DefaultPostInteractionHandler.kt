@@ -278,6 +278,11 @@ internal class DefaultPostInteractionHandler
                 PostOverflowAction.DeletePost ->
                     emit(InteractionEffect.ConfirmDeletePost(post))
 
+                // The editor loads the post itself and re-checks that it can
+                // still be edited, so only the URI travels.
+                PostOverflowAction.EditPost ->
+                    emit(InteractionEffect.NavigateToComposer(replyToUri = null, quoteUri = null, editPostUri = post.id))
+
                 PostOverflowAction.ReportPost ->
                     emit(InteractionEffect.NavigateToReport(post))
 
@@ -447,4 +452,5 @@ internal fun PostOverflowAction.toMenuAction(): PostMenuAction =
         PostOverflowAction.DeletePost -> PostMenuAction.Delete
         PostOverflowAction.PinPost -> PostMenuAction.PinPost
         PostOverflowAction.UnpinPost -> PostMenuAction.UnpinPost
+        PostOverflowAction.EditPost -> PostMenuAction.EditPost
     }

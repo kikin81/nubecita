@@ -891,6 +891,7 @@ class ComposerViewModelDraftTest {
                         )
                 },
             draftRepository = draftRepository,
+            postEditor = mockk(relaxed = true),
         )
 
     private object NoActors : ActorRepository {
