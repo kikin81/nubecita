@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -390,13 +391,18 @@ fun rememberMainShellNavState(
 
     val results = rememberSaveable(saver = ResultsSaver) { mutableStateMapOf() }
 
-    return remember(startRoute, topLevelRoutes, pushGuard) {
+    // The holder must outlive a new guard instance: rebuilding it would drop
+    // every tab's stack. It keeps one guard that asks whichever was passed last.
+    val currentPushGuard by rememberUpdatedState(pushGuard)
+    val forwardingGuard = remember { PushGuard { key, stack -> currentPushGuard.mayPush(key, stack) } }
+
+    return remember(startRoute, topLevelRoutes) {
         MainShellNavState(
             startRoute = startRoute,
             topLevelKeyState = topLevelKeyState,
             backStacks = backStacks,
             results = results,
-            pushGuard = pushGuard,
+            pushGuard = forwardingGuard,
         )
     }
 }
