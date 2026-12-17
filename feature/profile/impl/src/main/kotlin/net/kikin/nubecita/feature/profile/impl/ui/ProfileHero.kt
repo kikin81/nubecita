@@ -37,8 +37,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.data.models.VerifiedBadge
+import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
+import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.component.SupporterBadge
 import net.kikin.nubecita.designsystem.component.VerificationBadge
 import net.kikin.nubecita.designsystem.extendedTypography
@@ -86,6 +89,16 @@ internal fun ProfileHero(
                 modifier = modifier,
                 topInset = topInset,
             )
+        // The author shows their profile to signed-in readers only.
+        headerError == ProfileError.SignedInOnly -> {
+            val signIn = LocalSignInLauncher.current
+            InlineSignInPrompt(
+                variant = SignInPromptVariant.SignedInOnlyAuthor,
+                onSignIn = signIn::signIn,
+                onCreateAccount = signIn::createAccount,
+                modifier = modifier.padding(top = topInset),
+            )
+        }
         headerError != null ->
             ProfileHeroError(
                 error = headerError,
@@ -453,7 +466,7 @@ private fun ProfileHeroError(
     val bodyRes =
         when (error) {
             ProfileError.Network -> R.string.profile_error_network_body
-            // Generic copy until the sign-in prompt takes this over (nubecita-pxvc.7).
+            // SignedInOnly is drawn by ProfileHero as the sign-in prompt and never reaches here.
             ProfileError.SignedInOnly, is ProfileError.Unknown -> R.string.profile_error_unknown_body
         }
     Column(

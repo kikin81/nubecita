@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.starterpack.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the starter-pack screen: a pack's header,
@@ -16,4 +17,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class StarterPack(
     val uri: String,
-) : NavKey
+) : NavKey,
+    GuestAccessible

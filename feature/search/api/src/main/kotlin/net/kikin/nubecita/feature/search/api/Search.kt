@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.search.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the Search top-level tab.
@@ -15,4 +16,4 @@ import kotlinx.serialization.Serializable
  * to assisted injection.
  */
 @Serializable
-data object Search : NavKey
+data object Search : NavKey, GuestAccessible

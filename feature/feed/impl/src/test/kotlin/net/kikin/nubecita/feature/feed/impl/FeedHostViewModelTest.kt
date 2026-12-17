@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionEndNotice
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
@@ -29,6 +30,7 @@ import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -100,6 +102,7 @@ internal class FeedHostViewModelTest {
         account: MutableStateFlow<CurrentAccount?> = MutableStateFlow(null),
         nubecitaProfile: Result<ActorProfile> = Result.failure(IOException("not stubbed")),
         session: MutableStateFlow<SessionState> = MutableStateFlow(SIGNED_IN),
+        notice: SessionEndNotice = SessionEndNotice(),
     ): Triple<FeedHostViewModel, PinnedFeedsRepository, UserPreferencesRepository> {
         val pinnedRepo = mockk<PinnedFeedsRepository>()
         every { pinnedRepo.observePinnedFeeds() } returns
@@ -116,7 +119,7 @@ internal class FeedHostViewModelTest {
         every { accounts.account } returns account
         val profiles = mockk<ActorProfileRepository>()
         coEvery { profiles.fetchProfile(NubecitaAccount.DID) } returns nubecitaProfile
-        val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, profiles, sessionOf(session))
+        val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, profiles, sessionOf(session), notice)
         return Triple(vm, pinnedRepo, prefs)
     }
 
@@ -203,7 +206,15 @@ internal class FeedHostViewModelTest {
             every { prefs.lastSelectedFeedUri } returns flowOf(null)
             val accounts = mockk<CurrentAccountRepository>()
             every { accounts.account } returns MutableStateFlow(null)
-            val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, mockk<ActorProfileRepository>(), sessionOf(MutableStateFlow(SIGNED_IN)))
+            val vm =
+                FeedHostViewModel(
+                    pinnedRepo,
+                    prefs,
+                    accounts,
+                    mockk<ActorProfileRepository>(),
+                    sessionOf(MutableStateFlow(SIGNED_IN)),
+                    SessionEndNotice(),
+                )
             advanceUntilIdle()
             assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
 
@@ -501,6 +512,59 @@ internal class FeedHostViewModelTest {
                     .map { it.uri },
             )
             assertEquals(DISCOVER_FEED_URI, vm.uiState.value.selectedFeedUri)
+        }
+
+    @Test
+    fun `a guest is flagged for the chip row's sign-in action, and not once signed in`() =
+        runTest(mainDispatcher.dispatcher) {
+            val session = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            val (vm, _, _) = buildVm(listOf(following), session = session)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isGuest)
+
+            session.value = SIGNED_IN
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.isGuest)
+        }
+
+    @Test
+    fun `a signed-in reader is never flagged as a guest`() =
+        runTest(mainDispatcher.dispatcher) {
+            val (vm, _, _) = buildVm(listOf(following))
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.isGuest)
+        }
+
+    // ---------- the session-ended notice ----------
+
+    @Test
+    fun `a session that ended on its own shows the notice until it is dismissed`() =
+        runTest(mainDispatcher.dispatcher) {
+            val notice = SessionEndNotice()
+            notice.onSessionEnded()
+            val (vm, _, _) = buildVm(listOf(following), session = MutableStateFlow(SessionState.SignedOut), notice = notice)
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.showSessionEnded)
+
+            vm.handleEvent(FeedHostEvent.DismissSessionEnded)
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.showSessionEnded)
+            assertFalse(notice.pending.value)
+        }
+
+    @Test
+    fun `a deliberate sign-out shows no notice`() =
+        runTest(mainDispatcher.dispatcher) {
+            val notice = SessionEndNotice()
+            notice.onSignOutRequested()
+            notice.onSessionEnded()
+            val (vm, _, _) = buildVm(listOf(following), session = MutableStateFlow(SessionState.SignedOut), notice = notice)
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.showSessionEnded)
         }
 
     private fun sessionOf(state: MutableStateFlow<SessionState>): SessionStateProvider =

@@ -79,4 +79,7 @@
     <string name="feed_seam_capped">No se cargaron publicaciones anteriores</string>
     <string name="feed_seam_capped_supporting">Mostrando las publicaciones más recientes desde tu última visita</string>
     <string name="feed_seam_jump_to_newest">Ir a lo más reciente</string>
+    <string name="feed_session_ended_title">Tu sesión terminó</string>
+    <string name="feed_session_ended_body">Vuelve a iniciar sesión para ver tu cronología, notificaciones y mensajes. Mientras tanto, puedes seguir explorando.</string>
+    <string name="feed_session_ended_not_now">Ahora no</string>
 </resources>

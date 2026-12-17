@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.videoplayer.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the fullscreen video player screen.
@@ -26,4 +27,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class VideoPlayerRoute(
     val postUri: String,
-) : NavKey
+) : NavKey,
+    GuestAccessible

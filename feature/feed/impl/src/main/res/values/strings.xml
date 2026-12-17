@@ -115,4 +115,7 @@
     <string name="feed_seam_capped_supporting">Showing newest posts since your last visit</string>
     <!-- Button on the seam row: discard the stored timeline and start again at the newest post. -->
     <string name="feed_seam_jump_to_newest">Jump to newest</string>
+    <string name="feed_session_ended_title">Your session ended</string>
+    <string name="feed_session_ended_body">Sign in again to see your timeline, notifications and messages. You can keep browsing in the meantime.</string>
+    <string name="feed_session_ended_not_now">Not now</string>
 </resources>

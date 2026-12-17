@@ -9,10 +9,12 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.auth.SessionEndNotice
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.mvi.MviViewModel
@@ -53,6 +55,7 @@ class FeedHostViewModel
         private val currentAccountRepository: CurrentAccountRepository,
         private val actorProfileRepository: ActorProfileRepository,
         private val sessionStateProvider: SessionStateProvider,
+        private val sessionEndNotice: SessionEndNotice,
     ) : MviViewModel<FeedHostState, FeedHostEvent, FeedHostEffect>(FeedHostState()) {
         // Declared before init: Kotlin runs initializers and init blocks in order,
         // and observeAndRefresh() reads them.
@@ -78,6 +81,9 @@ class FeedHostViewModel
         private var guest = false
 
         init {
+            sessionEndNotice.pending
+                .onEach { pending -> setState { copy(showSessionEnded = pending) } }
+                .launchIn(viewModelScope)
             viewModelScope.launch {
                 // Wait for the session first: a signed-in reader at cold start
                 // is Loading before it is SignedIn, and reading the account's
@@ -90,6 +96,7 @@ class FeedHostViewModel
                     // it, rather than jumping to a choice persisted earlier.
                     guest = false
                     userSelected = true
+                    setState { copy(isGuest = false) }
                 }
                 observeAndRefresh()
                 observeDiscoverFallback()
@@ -103,6 +110,7 @@ class FeedHostViewModel
                 FeedHostEvent.Load, FeedHostEvent.Retry -> if (!guest) triggerRefresh()
                 is FeedHostEvent.SelectFeed -> select(event.uri)
                 is FeedHostEvent.SelectList -> select(event.uri)
+                FeedHostEvent.DismissSessionEnded -> sessionEndNotice.dismiss()
             }
         }
 
@@ -115,6 +123,7 @@ class FeedHostViewModel
                     feedChips = persistentListOf(GUEST_DISCOVER_CHIP),
                     pinnedLists = persistentListOf(),
                     selectedFeedUri = PinnedFeedsRepository.DISCOVER_FEED_URI,
+                    isGuest = true,
                 )
             }
         }

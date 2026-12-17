@@ -7,6 +7,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.feature.profile.impl.ProfileError
 import net.kikin.nubecita.feature.profile.impl.ProfileHeaderUi
 import net.kikin.nubecita.feature.profile.impl.ViewerModerationState
 import kotlin.time.Instant
@@ -57,6 +58,25 @@ private fun ProfileHeroWithSupporterBadgeScreenshot() {
                 header = SAMPLE_HEADER,
                 headerError = null,
                 showSupporterBadge = true,
+                onRetryHeader = {},
+                onVerificationBadgeClick = {},
+            )
+        }
+    }
+}
+
+/** A guest on a profile its author shows to signed-in readers only: the sign-in prompt replaces the header. */
+@PreviewTest
+@Preview(name = "hero-signed-in-only-light", showBackground = true)
+@Preview(name = "hero-signed-in-only-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ProfileHeroSignedInOnlyScreenshot() {
+    NubecitaTheme(dynamicColor = false) {
+        Surface {
+            ProfileHero(
+                header = null,
+                headerError = ProfileError.SignedInOnly,
+                showSupporterBadge = false,
                 onRetryHeader = {},
                 onVerificationBadgeClick = {},
             )

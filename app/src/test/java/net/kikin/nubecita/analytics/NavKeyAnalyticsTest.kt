@@ -52,12 +52,10 @@ import net.kikin.nubecita.feature.settings.api.WatchSettings
 import net.kikin.nubecita.feature.starterpack.api.StarterPack
 import net.kikin.nubecita.feature.videoplayer.api.VideoPlayerRoute
 import net.kikin.nubecita.feature.videos.api.VideoFeed
+import net.kikin.nubecita.testing.navKeyClassNamesOnClasspath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.File
-import java.lang.reflect.Modifier
-import java.util.jar.JarFile
 
 /**
  * Pins [toAnalyticsScreenOrNull] for every route in the app, and fails when a
@@ -76,7 +74,7 @@ class NavKeyAnalyticsTest {
         mapOf(
             // Outer shell. Splash/Main are containers; MainShell tracks the real screen.
             Splash to null,
-            Main to null,
+            Main() to null,
             Login to AnalyticsScreen.Login,
             Onboarding to AnalyticsScreen.Onboarding,
             // Top-level tabs.
@@ -163,51 +161,5 @@ class NavKeyAnalyticsTest {
             "Route(s) with no screen_view decision: $undecided. Map each in " +
                 "NavKeyAnalytics.toAnalyticsScreenOrNull (or return null on purpose) and add it to `expected` here."
         }
-    }
-
-    /** Every concrete `NavKey` under `net.kikin.nubecita` in the app's runtime (non-test) classpath. */
-    private fun navKeyClassNamesOnClasspath(): Set<String> {
-        val loader = javaClass.classLoader
-        return System
-            .getProperty("java.class.path")
-            .split(File.pathSeparator)
-            .filterNot { TEST_OUTPUT.containsMatchIn(it) }
-            .flatMap { classNames(File(it)) }
-            .mapNotNull { name -> runCatching { Class.forName(name, false, loader) }.getOrNull() }
-            .filter { NavKey::class.java.isAssignableFrom(it) && !it.isInterface && !Modifier.isAbstract(it.modifiers) }
-            .map { it.name }
-            .toSet()
-    }
-
-    private fun classNames(entry: File): List<String> =
-        when {
-            entry.isDirectory ->
-                File(entry, PACKAGE_PATH)
-                    .takeIf { it.isDirectory }
-                    ?.walkTopDown()
-                    ?.filter { it.isFile && it.name.endsWith(".class") }
-                    ?.map { it.relativeTo(entry).invariantSeparatorsPath }
-                    ?.toList()
-                    .orEmpty()
-            entry.isFile && entry.name.endsWith(".jar") ->
-                JarFile(entry).use { jar ->
-                    jar
-                        .entries()
-                        .asSequence()
-                        .map { it.name }
-                        .filter { it.startsWith(PACKAGE_PATH) && it.endsWith(".class") }
-                        .toList()
-                }
-            else -> emptyList()
-        }.map { it.removeSuffix(".class").replace('/', '.') }
-            // Keep nested routes (Outer$Route) so they can't escape the check; drop only
-            // anonymous / lambda / synthetic classes, whose last segment starts with a digit.
-            .filterNot { name -> name.substringAfterLast('$').let { it.isEmpty() || it.first().isDigit() } }
-
-    private companion object {
-        const val PACKAGE_PATH = "net/kikin/nubecita/"
-
-        // Test output dirs/jars hold test-only fake routes; production routes only.
-        val TEST_OUTPUT = Regex("(?i)unittest|/test/|test-classes")
     }
 }

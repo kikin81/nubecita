@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.mediaviewer.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the fullscreen image viewer.
@@ -37,4 +38,5 @@ data class MediaViewerRoute(
     val postUri: String,
     val imageIndex: Int,
     val contextKey: String = "",
-) : NavKey
+) : NavKey,
+    GuestAccessible

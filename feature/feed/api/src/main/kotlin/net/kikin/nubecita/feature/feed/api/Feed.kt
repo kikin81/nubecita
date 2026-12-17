@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.feed.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the Following timeline screen.
@@ -14,7 +15,7 @@ import kotlinx.serialization.Serializable
  * assisted injection.
  */
 @Serializable
-data object Feed : NavKey
+data object Feed : NavKey, GuestAccessible
 
 /**
  * Navigation 3 destination key for a single custom/generator feed screen.
@@ -33,4 +34,5 @@ data object Feed : NavKey
 data class FeedView(
     val feedUri: String,
     val displayName: String? = null,
-) : NavKey
+) : NavKey,
+    GuestAccessible

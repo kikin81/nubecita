@@ -207,4 +207,23 @@
     <string name="thread_position_label" translatable="false">%1$d/%2$d</string>
     <!-- Screen-reader text for the thread pill. %1$d = this post's position, %2$d = posts in the thread. -->
     <string name="thread_position_a11y">Post %1$d of %2$d</string>
+    <!-- SignInPrompt: shown to a guest (browsing without an account) in place of a screen that needs one. -->
+    <string name="sign_in_prompt_sign_in">Sign in</string>
+    <string name="sign_in_prompt_create_account">Create account</string>
+    <string name="sign_in_prompt_notifications_title">Sign in to see your notifications</string>
+    <string name="sign_in_prompt_notifications_body">Replies, mentions, likes and new followers show up here.</string>
+    <string name="sign_in_prompt_chats_title">Sign in to chat</string>
+    <string name="sign_in_prompt_chats_body">Send and receive direct messages.</string>
+    <string name="sign_in_prompt_you_title">Sign in to see your profile</string>
+    <string name="sign_in_prompt_you_body">Your posts, replies and media live here.</string>
+    <string name="sign_in_prompt_post_search_title">Sign in to search posts</string>
+    <string name="sign_in_prompt_post_search_body">Searching posts needs an account. People, feeds and starter packs work without one.</string>
+    <string name="sign_in_prompt_hashtag_title">Sign in to see this hashtag</string>
+    <string name="sign_in_prompt_hashtag_body">Hashtag pages come from post search, which needs an account.</string>
+    <string name="sign_in_prompt_videos_title">Sign in to watch videos</string>
+    <string name="sign_in_prompt_videos_body">The video feed is picked for each account.</string>
+    <string name="sign_in_prompt_signed_in_only_author_title">Only for signed-in people</string>
+    <string name="sign_in_prompt_signed_in_only_author_body">This account asked to be shown only to people who are signed in.</string>
+    <string name="sign_in_prompt_generic_title">Sign in to continue</string>
+    <string name="sign_in_prompt_generic_body">This part of Bluesky needs an account.</string>
 </resources>

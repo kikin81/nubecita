@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.postdetail.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Intermediate transport key emitted by the post deep-link matchers
@@ -43,7 +44,8 @@ import kotlinx.serialization.Serializable
 data class PostDeepLinkKey(
     val handle: String,
     val rkey: String,
-) : NavKey
+) : NavKey,
+    GuestAccessible
 
 /**
  * Translates the intermediate deep-link key into the canonical

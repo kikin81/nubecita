@@ -16,6 +16,7 @@ internal class DefaultAuthRepository
         private val sessionClearables: Set<@JvmSuppressWildcards SessionClearable>,
         private val loginTimestamps: LoginTimestampStore,
         private val clock: Clock,
+        private val sessionEndNotice: SessionEndNotice,
     ) : AuthRepository {
         override suspend fun beginLogin(handle: String): Result<String> =
             runCatchingCancellable { atOAuth.beginLogin(handle) }
@@ -54,6 +55,9 @@ internal class DefaultAuthRepository
 
         override suspend fun signOut(): Result<Unit> =
             runCatchingCancellable {
+                // Said before anything clears the session: the store's observer can
+                // publish SignedOut as soon as logout() runs, before refresh() below.
+                sessionEndNotice.onSignOutRequested()
                 // Drop session-scoped in-memory state before revocation.
                 // Even if the network logout fails below, each clearable stays
                 // cleared — there's no value in retaining optimistic state
@@ -63,6 +67,8 @@ internal class DefaultAuthRepository
                 sessionStateProvider.refresh()
             }.onFailure {
                 Timber.tag(TAG).w(it, "signOut() failed")
+                // Still signed in, so the next ending is not this sign-out's.
+                if (sessionStateProvider.state.value is SessionState.SignedIn) sessionEndNotice.onSignOutAbandoned()
             }
 
         /**

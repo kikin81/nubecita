@@ -50,6 +50,7 @@ private fun FeedChipRowReadyGuestDiscoverOnlyScreenshot() {
             onRetry = {},
             onManageFeedsClick = {},
             onOpenListsSheet = {},
+            onSignInClick = {},
         )
     }
 }

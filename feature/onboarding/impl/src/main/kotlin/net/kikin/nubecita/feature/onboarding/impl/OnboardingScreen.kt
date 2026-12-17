@@ -1,9 +1,7 @@
 package net.kikin.nubecita.feature.onboarding.impl
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +32,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,29 +55,14 @@ import net.kikin.nubecita.feature.login.api.Login
 
 /**
  * Root composable for the onboarding flow. Wires the Hilt-injected
- * [OnboardingViewModel] to the stateless [OnboardingScreen] overload
- * and collects [OnboardingEffect.NavigateToLogin] onto the outer
- * navigator.
+ * [OnboardingViewModel] to the stateless [OnboardingScreen] overload.
  *
- * Two layers drive the post-onboarding navigation, on purpose:
- *
- * 1. **Screen-side (failsafe)** — when the VM emits `NavigateToLogin`
- *    (always, regardless of whether the persist succeeded), this
- *    `LaunchedEffect` calls `navigator.replaceTo(Login)`. Critical when
- *    `markOnboardingSeen()` throws and the flag stays `false`: the
- *    `MainActivity` collector would never see a change and the user
- *    would be stranded on Onboarding without this fallback.
- * 2. **MainActivity collector (normal path)** — after a successful
- *    persist the flag flips, the `combine(sessionState,
- *    hasSeenOnboarding)` collector observes it and also calls
- *    `replaceTo(Login)`. This is the canonical "react to state" path
- *    that handles future signOut → Login routing too.
- *
- * Both layers calling `replaceTo(Login)` would race and drop any
- * `rememberSaveable` state on the Login entry if `replaceTo` were
- * unconditional clear+add. `DefaultNavigator.replaceTo` is idempotent
- * when the back stack is already a single entry on the target key —
- * whichever layer lands first does real work, the second is a no-op.
+ * Every exit marks the intro seen and `SessionRouter` (in `:app`) moves the
+ * outer stack when the flag flips: Skip and "Browse first" land on the shell
+ * as a guest. "Sign in" first pushes `Login` above the intro, here and
+ * synchronously, so the router keeps it and lands on `[Main, Login]`. Pushing
+ * it from an effect after the write would race the router, which removes this
+ * screen, and its effect collector, as soon as the flag flips.
  */
 @Composable
 fun OnboardingScreen(
@@ -94,16 +76,14 @@ fun OnboardingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navigator = LocalAppNavigator.current
 
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                OnboardingEffect.NavigateToLogin -> navigator.replaceTo(Login)
-            }
-        }
-    }
-
     OnboardingScreen(
-        onEvent = viewModel::handleEvent,
+        onEvent = { event ->
+            // A double tap must not stack a second Login.
+            if (event == OnboardingEvent.SignIn && navigator.backStack.lastOrNull() != Login) {
+                navigator.goTo(Login)
+            }
+            viewModel.handleEvent(event)
+        },
         modifier = modifier,
     )
 }
@@ -135,8 +115,9 @@ internal fun OnboardingScreen(
                 ),
     ) {
         OnboardingTopBar(
-            showSkip = !isOnLastPage,
+            isOnLastPage = isOnLastPage,
             onSkip = { onEvent(OnboardingEvent.Skip) },
+            onBrowseFirst = { onEvent(OnboardingEvent.BrowseFirst) },
         )
         // Adaptive width-cap: on tablets / unfolded foldables the pager
         // and bottom bar would otherwise stretch edge-to-edge and the
@@ -164,7 +145,7 @@ internal fun OnboardingScreen(
                 pagerState = pagerState,
                 pageCount = pages.size,
                 isOnLastPage = isOnLastPage,
-                onComplete = { onEvent(OnboardingEvent.CompleteOnboarding) },
+                onSignIn = { onEvent(OnboardingEvent.SignIn) },
             )
         }
     }
@@ -173,8 +154,9 @@ internal fun OnboardingScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OnboardingTopBar(
-    showSkip: Boolean,
+    isOnLastPage: Boolean,
     onSkip: () -> Unit,
+    onBrowseFirst: () -> Unit,
 ) {
     TopAppBar(
         title = {},
@@ -185,16 +167,22 @@ private fun OnboardingTopBar(
         // the only inset bucket the outer Column doesn't already handle.
         windowInsets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top),
         actions = {
-            // AnimatedVisibility keeps the slot stable while Skip fades
-            // out on the last page — the content under the bar doesn't
-            // reflow when the user reaches the end.
-            AnimatedVisibility(
-                visible = showSkip,
-                enter = fadeIn(animationSpec = tween(durationMillis = 200)),
-                exit = fadeOut(animationSpec = tween(durationMillis = 200)),
-            ) {
-                TextButton(onClick = onSkip) {
-                    Text(stringResource(R.string.onboarding_skip))
+            // One slot, two labels: Skip on the earlier pages, "Browse first" on the
+            // last. Both go to the shell as a guest; the last page names it plainly
+            // because "Sign in" sits beside it. Crossfaded so the bar doesn't reflow.
+            Crossfade(
+                targetState = isOnLastPage,
+                animationSpec = tween(durationMillis = 200),
+                label = "onboarding-exit",
+            ) { last ->
+                if (last) {
+                    TextButton(onClick = onBrowseFirst) {
+                        Text(stringResource(R.string.onboarding_browse_first))
+                    }
+                } else {
+                    TextButton(onClick = onSkip) {
+                        Text(stringResource(R.string.onboarding_skip))
+                    }
                 }
             }
         },
@@ -206,7 +194,7 @@ private fun OnboardingBottomBar(
     pagerState: PagerState,
     pageCount: Int,
     isOnLastPage: Boolean,
-    onComplete: () -> Unit,
+    onSignIn: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val currentPage = pagerState.currentPage
@@ -260,7 +248,7 @@ private fun OnboardingBottomBar(
 
         if (isOnLastPage) {
             ExtendedFloatingActionButton(
-                onClick = onComplete,
+                onClick = onSignIn,
                 icon = {
                     NubecitaIcon(
                         name = NubecitaIconName.ArrowForward,
@@ -268,7 +256,7 @@ private fun OnboardingBottomBar(
                         modifier = Modifier.mirror(),
                     )
                 },
-                text = { Text(stringResource(R.string.onboarding_get_started)) },
+                text = { Text(stringResource(R.string.onboarding_sign_in)) },
             )
         } else {
             FloatingActionButton(

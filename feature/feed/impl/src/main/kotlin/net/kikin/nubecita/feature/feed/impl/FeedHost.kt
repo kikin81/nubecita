@@ -18,11 +18,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
@@ -42,6 +45,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -54,6 +58,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.data.models.FeedKind
@@ -64,6 +69,7 @@ import net.kikin.nubecita.feature.feed.impl.ui.selectedFeedChipIndex
 import net.kikin.nubecita.feature.feeds.api.Feeds
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import net.kikin.nubecita.designsystem.R as DesignR
 
 /**
  * Host for the main Feed's per-feed switcher. Renders pinned feeds in a
@@ -107,6 +113,17 @@ internal fun FeedHost(
                 FeedHostEffect.ShowError -> snackbarHostState.showSnackbar(feedsFallbackMessage)
             }
         }
+    }
+
+    val signIn = LocalSignInLauncher.current
+    if (state.showSessionEnded) {
+        SessionEndedDialog(
+            onSignIn = {
+                hostViewModel.handleEvent(FeedHostEvent.DismissSessionEnded)
+                signIn.signIn()
+            },
+            onDismiss = { hostViewModel.handleEvent(FeedHostEvent.DismissSessionEnded) },
+        )
     }
 
     val activeList =
@@ -300,6 +317,7 @@ internal fun FeedHost(
                                 onOpenListsSheet = { showPinnedListsSheet = true },
                                 pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                                 highlightedIndex = pagerState.currentPage,
+                                onSignInClick = if (state.isGuest) signIn::signIn else null,
                             )
                         }
                         Spacer(
@@ -399,5 +417,29 @@ private fun FeedPane(
         onQuoteClick = onQuoteClick,
         snackbarHostState = snackbarHostState,
         viewModel = feedViewModel,
+    )
+}
+
+/**
+ * Shown once in the fresh shell after the session ended without the reader
+ * signing out: an expired or revoked session would otherwise drop them into
+ * guest browsing with no word of why.
+ */
+@Composable
+private fun SessionEndedDialog(
+    onSignIn: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.feed_session_ended_title)) },
+        text = { Text(stringResource(R.string.feed_session_ended_body)) },
+        confirmButton = {
+            TextButton(onClick = onSignIn) { Text(stringResource(DesignR.string.sign_in_prompt_sign_in)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.feed_session_ended_not_now)) }
+        },
+        modifier = Modifier.testTag(FeedTestTags.SESSION_ENDED_DIALOG),
     )
 }

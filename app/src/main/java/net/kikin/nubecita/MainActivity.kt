@@ -44,6 +44,7 @@ import net.kikin.nubecita.core.analytics.NotificationSource
 import net.kikin.nubecita.core.analytics.NotificationTap
 import net.kikin.nubecita.core.analytics.NotificationTapExtras
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
+import net.kikin.nubecita.core.auth.SessionEndNotice
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
@@ -66,10 +67,10 @@ import net.kikin.nubecita.designsystem.AppTheme
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.resolvesToDark
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
-import net.kikin.nubecita.feature.login.api.Login
-import net.kikin.nubecita.feature.onboarding.api.Onboarding
 import net.kikin.nubecita.feature.postdetail.api.PostDeepLinkKey
 import net.kikin.nubecita.feature.postdetail.api.toPostDetailRoute
+import net.kikin.nubecita.navigation.SessionChange
+import net.kikin.nubecita.navigation.SessionRouter
 import net.kikin.nubecita.pip.ActivityPipBridge
 import net.kikin.nubecita.shell.nubecitaKeyboardShortcutGroups
 import net.kikin.nubecita.theme.AppThemeState
@@ -117,6 +118,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var appThemeState: AppThemeState
+
+    @Inject
+    lateinit var sessionEndNotice: SessionEndNotice
 
     /**
      * Activity-scoped launcher for the in-app-update confirmation flow (Play's
@@ -280,15 +284,14 @@ class MainActivity : ComponentActivity() {
         // state transitions to SignedIn or SignedOut; the collector below reacts.
         lifecycleScope.launch { sessionStateProvider.refresh() }
 
-        // Reactive routing — every state transition (cold-start resolution, future signOut)
-        // calls navigator.replaceTo(...). Idempotent: re-emitting the same state with the
-        // same destination already on top of the stack is a Compose no-op.
+        // Reactive routing: SessionRouter turns each (session, intro seen) pair into the
+        // outer stack — browsing for a guest, the shell for a session, and a fresh shell
+        // when a session ends (see its table). Its stack edits are idempotent, so a
+        // repeated emission changes nothing.
         //
-        // First-launch detection: a returning user (signed-in, or signed-out with the
-        // flag persisted) goes to Main or Login as before. A fresh install sees Onboarding
-        // first. Signed-in users implicitly count as "already onboarded" — if a session
-        // exists but the flag was never set (e.g. upgrading from a pre-onboarding build),
-        // we set it opportunistically so a future sign-out lands on Login, not Onboarding.
+        // A signed-in person counts as having seen the intro: if the flag was never set
+        // (upgrading from a pre-onboarding build) it is set here, so a later sign-out
+        // lands on the shell instead of the intro.
         //
         // Side-effects live in `onEach`, not `collect`, so a throw inside the
         // routing logic is observed by the downstream `.catch` rather than
@@ -299,6 +302,7 @@ class MainActivity : ComponentActivity() {
         // catch ever lands, the activity loses reactive routing for the rest
         // of its lifecycle, which is the correct degraded behavior: the user
         // is on *some* screen and we'd rather they see "stuck" than crash.
+        val sessionRouter = SessionRouter(navigator.backStack)
         combine(
             sessionStateProvider.state,
             userPreferences.hasSeenOnboarding,
@@ -306,20 +310,13 @@ class MainActivity : ComponentActivity() {
             .distinctUntilChanged()
             .onEach { (session, seen) ->
                 try {
-                    when (session) {
-                        SessionState.Loading -> Unit
-                        SessionState.SignedOut ->
-                            navigator.replaceTo(if (seen) Login else Onboarding)
-                        // Signed-in users land on the adaptive `Main` shell (nubecita-8m4),
-                        // which hosts NavigationSuiteScaffold + the inner NavDisplay. Feed
-                        // is the start tab inside the shell, not a top-level destination on
-                        // the outer back stack — Feed is now @MainShell-qualified and isn't
-                        // installed in the outer NavDisplay's entry provider.
-                        is SessionState.SignedIn -> {
+                    when (sessionRouter.onState(session, seen)) {
+                        SessionChange.Ended -> sessionEndNotice.onSessionEnded()
+                        SessionChange.Started -> {
+                            sessionEndNotice.onSignedIn()
                             // Don't let a transient preferences write failure cancel the
                             // routing of THIS emission — the user can re-see onboarding
-                            // once on the next launch in the worst case; that's strictly
-                            // better than failing to route to Main right now.
+                            // once on the next launch in the worst case.
                             if (!seen) {
                                 try {
                                     userPreferences.markOnboardingSeen()
@@ -327,8 +324,8 @@ class MainActivity : ComponentActivity() {
                                     Timber.w(error, "Failed to persist hasSeenOnboarding=true for signed-in user")
                                 }
                             }
-                            navigator.replaceTo(Main)
                         }
+                        SessionChange.None -> Unit
                     }
                 } catch (error: Exception) {
                     Timber.e(error, "Routing side-effect threw for ($session, seen=$seen)")

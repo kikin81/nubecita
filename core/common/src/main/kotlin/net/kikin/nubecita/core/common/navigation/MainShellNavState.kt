@@ -245,17 +245,27 @@ class MainShellNavState(
      * [entryDecorators] is invoked once per tab, inside a `key(tab)` group, so
      * each tab gets its own decorator instances. Return freshly `remember`ed
      * decorators from it.
+     *
+     * [contentGate] wraps every entry's content, tab roots included, inside the
+     * decorators: it decides per key whether the real content is composed at all.
+     * `MainShell` uses it to show a guest the sign-in prompt in place of a private
+     * screen, so that screen's ViewModel is never created. It is not a
+     * `NavEntryDecorator` because a decorator cannot see the entry's key
+     * (`NavEntry.key` is private). Pass a remembered instance: a new one rebuilds
+     * every entry.
      */
     @Composable
     fun rememberDecoratedEntries(
         entryProvider: (NavKey) -> NavEntry<NavKey>,
         entryDecorators: @Composable () -> List<NavEntryDecorator<NavKey>>,
+        contentGate: EntryContentGate = EntryContentGate.PassThrough,
     ): List<NavEntry<NavKey>> {
         val decoratedByTab =
             backStacks.mapValues { (tab, stack) ->
                 key(tab) {
                     val keys = stack.toList()
-                    val scoped = remember(keys, entryProvider) { scopedEntries(keys, entryProvider) }
+                    val scoped =
+                        remember(keys, entryProvider, contentGate) { scopedEntries(keys, entryProvider, contentGate) }
                     rememberDecoratedNavEntries(
                         entries = scoped,
                         entryDecorators = entryDecorators(),
@@ -411,13 +421,20 @@ private val ResultsSaver: Saver<SnapshotStateMap<String, Any?>, HashMap<String, 
 internal fun scopedEntries(
     keys: List<NavKey>,
     entryProvider: (NavKey) -> NavEntry<NavKey>,
+    contentGate: EntryContentGate = EntryContentGate.PassThrough,
 ): List<NavEntry<NavKey>> {
     if (keys.isEmpty()) return emptyList()
     val root = entryProvider(keys.first())
     val seen = HashMap<NavKey, Int>()
     return keys.mapIndexed { index, key ->
         if (index == 0) {
-            root
+            if (contentGate === EntryContentGate.PassThrough) {
+                root
+            } else {
+                NavEntry(key = key, contentKey = root.contentKey, metadata = root.metadata) {
+                    contentGate.Content(key) { root.Content() }
+                }
+            }
         } else {
             val entry = entryProvider(key)
             val occurrence = seen.getOrElse(key) { 0 }
@@ -427,8 +444,26 @@ internal fun scopedEntries(
                 contentKey = "${entry.contentKey}|tab=${root.contentKey}|n=$occurrence",
                 metadata = entry.metadata,
             ) {
-                entry.Content()
+                contentGate.Content(key) { entry.Content() }
             }
         }
+    }
+}
+
+/**
+ * Decides, per route, what an entry of `MainShell`'s inner `NavDisplay` shows:
+ * its real content, by calling `content`, or something in its place. See
+ * [MainShellNavState.rememberDecoratedEntries].
+ */
+fun interface EntryContentGate {
+    @Composable
+    fun Content(
+        key: NavKey,
+        content: @Composable () -> Unit,
+    )
+
+    companion object {
+        /** Always the real content. */
+        val PassThrough: EntryContentGate = EntryContentGate { _, content -> content() }
     }
 }

@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.videos.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the full-screen vertical video feed
@@ -48,4 +49,5 @@ data class VideoFeed(
      * cutting to black. `null` keeps the plain black loading state.
      */
     val startPosterUrl: String? = null,
-) : NavKey
+) : NavKey,
+    GuestAccessible

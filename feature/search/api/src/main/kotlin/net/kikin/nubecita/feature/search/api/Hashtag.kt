@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.search.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the Hashtag screen: Top / Latest posts
@@ -21,4 +22,5 @@ import kotlinx.serialization.Serializable
 data class Hashtag(
     val tag: String,
     val author: String? = null,
-) : NavKey
+) : NavKey,
+    GuestAccessible

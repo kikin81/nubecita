@@ -6,7 +6,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import timber.log.Timber
 
 /**
@@ -19,12 +22,16 @@ import timber.log.Timber
  * a burst of `ON_START` deliveries during quick app-switch flicker — only
  * the first cross-window refresh actually hits the network.
  *
+ * Mutes belong to an account, so nothing is fetched while the reader browses
+ * signed out; a guest signing in forces a refresh for the new account.
+ *
  * Lifecycle dependency is injectable for tests (default
  * `ProcessLifecycleOwner.get().lifecycle`); instrumented coverage in
  * `:core:push/src/androidTest/...` exercises the real ProcessLifecycleOwner.
  */
 class AppLifecycleObserver(
     private val mutedActorRepository: MutedActorRepository,
+    private val sessionStateProvider: SessionStateProvider,
     private val scope: CoroutineScope,
     // Null in production; resolved on the main thread inside [start]. Kept out of
     // the constructor so the observer can be CONSTRUCTED off the main thread during
@@ -50,6 +57,24 @@ class AppLifecycleObserver(
     fun start() {
         val lifecycle = lifecycle ?: ProcessLifecycleOwner.get().lifecycle
         hydrationJob = scope.launch { mutedActorRepository.loadFromDisk() }
+        scope.launch {
+            // A guest signing in: the 12-hour debounce knows nothing of the new
+            // account, so force its first fetch. A cold start that resolves
+            // straight to SignedIn is left to onStart.
+            var wasSignedOut = false
+            sessionStateProvider.state.collect { state ->
+                when (state) {
+                    SessionState.SignedOut -> wasSignedOut = true
+                    is SessionState.SignedIn ->
+                        if (wasSignedOut) {
+                            wasSignedOut = false
+                            hydrationJob?.join()
+                            refresh(force = true)
+                        }
+                    SessionState.Loading -> Unit
+                }
+            }
+        }
         lifecycle.addObserver(this)
     }
 
@@ -64,15 +89,23 @@ class AppLifecycleObserver(
             // could write the fresh network snapshot first and then
             // `loadFromDisk` could overwrite it with stale disk data.
             hydrationJob?.join()
-            mutedActorRepository
-                .refresh()
-                .onFailure {
-                    Timber.tag(TAG).w(
-                        it,
-                        "MutedActorRepository.refresh() failed on ON_START — will retry on the next foreground event",
-                    )
-                }
+            // A cold start reaches ON_START while the session is still Loading;
+            // wait for it, then fetch only for a signed-in account.
+            if (sessionStateProvider.state.first { it !is SessionState.Loading } is SessionState.SignedIn) {
+                refresh(force = false)
+            }
         }
+    }
+
+    private suspend fun refresh(force: Boolean) {
+        mutedActorRepository
+            .refresh(force = force)
+            .onFailure {
+                Timber.tag(TAG).w(
+                    it,
+                    "MutedActorRepository.refresh() failed — will retry on the next foreground event",
+                )
+            }
     }
 
     private companion object {

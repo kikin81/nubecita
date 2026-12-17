@@ -3,7 +3,8 @@
     <string name="onboarding_skip">Pular</string>
     <string name="onboarding_back_content_description">Voltar</string>
     <string name="onboarding_next_content_description">Avançar</string>
-    <string name="onboarding_get_started">Começar</string>
+    <string name="onboarding_sign_in">Entrar</string>
+    <string name="onboarding_browse_first">Explorar primeiro</string>
 
     <string name="onboarding_page_welcome_eyebrow">Boas-vindas</string>
     <string name="onboarding_page_welcome_title">Boas-vindas ao\nNubecita</string>

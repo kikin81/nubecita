@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class DefaultUserPreferencesRepositoryTest {
@@ -47,6 +48,21 @@ internal class DefaultUserPreferencesRepositoryTest {
 
             repo.markOnboardingSeen()
             repo.markOnboardingSeen()
+
+            assertTrue(repo.hasSeenOnboarding.first())
+        }
+
+    @Test
+    fun `a failed markOnboardingSeen write still counts the intro as seen for this process`() =
+        runTest {
+            val store = newDataStore(this)
+            val failing =
+                object : DataStore<Preferences> by store {
+                    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences = throw IOException("disk full")
+                }
+            val repo = DefaultUserPreferencesRepository(failing)
+
+            runCatching { repo.markOnboardingSeen() }
 
             assertTrue(repo.hasSeenOnboarding.first())
         }

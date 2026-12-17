@@ -21,6 +21,10 @@ import net.kikin.nubecita.data.models.PinnedFeedUi
  *   disclosure chip by the chip row (built in a580.8).
  * @property selectedFeedUri the URI of the active feed/list, or null
  *   before the first load resolves.
+ * @property isGuest the reader is signed out: the chip row offers "Sign in"
+ *   in place of managing feeds, which needs an account.
+ * @property showSessionEnded the session ended without the reader signing
+ *   out (it expired or was revoked): the host explains and offers sign-in.
  */
 @Immutable
 data class FeedHostState(
@@ -28,6 +32,8 @@ data class FeedHostState(
     val feedChips: ImmutableList<PinnedFeedUi> = persistentListOf(),
     val pinnedLists: ImmutableList<PinnedFeedUi> = persistentListOf(),
     val selectedFeedUri: String? = null,
+    val isGuest: Boolean = false,
+    val showSessionEnded: Boolean = false,
 ) : UiState
 
 /**
@@ -55,6 +61,9 @@ sealed interface FeedHostEvent : UiEvent {
     data class SelectList(
         val uri: String,
     ) : FeedHostEvent
+
+    /** The reader closed the session-ended notice, by either of its buttons. */
+    data object DismissSessionEnded : FeedHostEvent
 }
 
 sealed interface FeedHostEffect : UiEffect {

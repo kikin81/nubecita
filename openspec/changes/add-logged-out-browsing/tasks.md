@@ -51,16 +51,25 @@ Per-branch gate before `gh stack submit`: lint of the touched modules only (flav
 
 ## 7. Guests land in the shell — `nubecita-pxvc.7`
 
-- [ ] 7.1 Add `GuestAccessible` to `:core:common:navigation` and implement it on the public route keys (`Profile` returns `handle != null`); verify with a unit test listing every `NavKey` registered under `@MainShell` and `@OuterShell` and asserting the expected classification, so a new key fails the test until classified.
-- [ ] 7.2 Add `SignInPrompt` to `:designsystem` with its variants (notifications, chats, you, post search, videos, signed-in-only author) and strings in en, es-419 and pt-BR; verify with screenshot tests for each variant in light and dark, and check the two buttons do not truncate in es-419 and pt-BR.
-- [ ] 7.3 Wrap private entries where `MainShellNavState` builds them so a guest sees `SignInPrompt` and the real content is not composed; verify with a Compose test that a private tab root's ViewModel factory is never invoked while signed out and is invoked after the state becomes `SignedIn`.
-- [ ] 7.4 Wire the "signed-in only" results from groups 2, 3 and 6 (focused post, profile header, post search, videos, `FeedError.Unauthenticated`) to `SignInPrompt`; verify with screenshot fixtures for thread and profile in that state.
-- [ ] 7.5 Extract the session router from `MainActivity` into a unit-testable class and implement the new table (`app-splash-routing` delta), without the sign-in-over-shell cases that group 8 adds; verify with a table-driven test covering every scenario in the delta except the redirect one.
-- [ ] 7.6 Reset the shell when a session ends (a session epoch on the `Main` entry or the shell's saved state, not a `key(...)` around the inner `NavDisplay`); verify with a test that the nav state is default after `SignedIn → SignedOut` and unchanged after `SignedOut → SignedIn`, and on a device that signing out from a chat thread leaves no way back to it.
-- [ ] 7.7 Add "Browse first" to the intro screen and make "Skip" behave the same; "Sign in" lands on `[Main, Login]`; verify with `OnboardingViewModelTest` for the three exits and an updated intro screenshot baseline for the last page.
-- [ ] 7.8 Add the guest "Sign in" action to the Feed top bar and the one-time "session ended" prompt after an expiry; verify with a screenshot fixture for the top bar and a ViewModel test that the prompt shows after a cleared session and not after a deliberate sign-out.
-- [ ] 7.9 Gate `NotificationsPollingObserver`, the muted-actors refresh in `AppLifecycleObserver`, the shell's unread-count collection and `NewAccountOnboardingGate` on `SignedIn`; verify with a test per observer that no call is made while signed out.
+- [x] 7.1 Add `GuestAccessible` to `:core:common:navigation` and implement it on the public route keys (`Profile` returns `handle != null`); verify with a unit test listing every `NavKey` registered under `@MainShell` and `@OuterShell` and asserting the expected classification, so a new key fails the test until classified.
+- [x] 7.2 Add `SignInPrompt` to `:designsystem` with its variants (notifications, chats, you, post search, videos, signed-in-only author) and strings in en, es-419 and pt-BR; verify with screenshot tests for each variant in light and dark, and check the two buttons do not truncate in es-419 and pt-BR.
+- [x] 7.3 Wrap private entries where `MainShellNavState` builds them so a guest sees `SignInPrompt` and the real content is not composed; verify with a Compose test that a private tab root's ViewModel factory is never invoked while signed out and is invoked after the state becomes `SignedIn`.
+- [x] 7.4 Wire the "signed-in only" results from groups 2, 3 and 6 (focused post, profile header, post search, videos, `FeedError.Unauthenticated`) to `SignInPrompt`; verify with screenshot fixtures for thread and profile in that state.
+- [x] 7.5 Extract the session router from `MainActivity` into a unit-testable class and implement the new table (`app-splash-routing` delta), without the sign-in-over-shell cases that group 8 adds; verify with a table-driven test covering every scenario in the delta except the redirect one.
+- [x] 7.6 Reset the shell when a session ends (a session epoch on the `Main` entry or the shell's saved state, not a `key(...)` around the inner `NavDisplay`); verify with a test that the nav state is default after `SignedIn → SignedOut` and unchanged after `SignedOut → SignedIn`, and on a device that signing out from a chat thread leaves no way back to it.
+- [x] 7.7 Add "Browse first" to the intro screen and make "Skip" behave the same; "Sign in" lands on `[Main, Login]`; verify with `OnboardingViewModelTest` for the three exits and an updated intro screenshot baseline for the last page.
+- [x] 7.8 Add the guest "Sign in" action to the Feed top bar and the one-time "session ended" prompt after an expiry; verify with a screenshot fixture for the top bar and a ViewModel test that the prompt shows after a cleared session and not after a deliberate sign-out.
+- [x] 7.9 Gate `NotificationsPollingObserver`, the muted-actors refresh in `AppLifecycleObserver`, the shell's unread-count collection and `NewAccountOnboardingGate` on `SignedIn`; verify with a test per observer that no call is made while signed out.
 - [ ] 7.10 Run `tab_state_retention` and `pane_boundary_state_retention` on a bench foldable AVD; verify both pass.
+
+Notes on group 7 as built:
+
+- 7.3: the gate is an `EntryContentGate` applied inside the entry decorators, to tab roots and sub-routes alike, not a `NavEntryDecorator` (a decorator cannot read the entry's key). `GuestEntryGateTest` covers it, including that signing in composes the entry in place.
+- 7.4: list sections that cannot hold a full-height prompt (the search Summary pane, the profile header) use a new `InlineSignInPrompt`. `FeedError.Unauthenticated` is left as it is: a guest's Discover is public, and a lost session is covered by the 7.8 prompt.
+- 7.5: the `SignedIn` row that removes only the sign-in screens (keeping the shell) landed here, ahead of 8.4, because 7.7's "Sign in" exit needs it.
+- 7.6: the session epoch is `Main(session)`. While the old and new shells overlap during the outer transition, only the shell still on the stack keeps its keyboard focus anchor; two anchored shells passed focus back and forth and froze the app (ANR found on the bench foldable).
+- 7.8: a sign-out is reported to `SessionEndNotice` by the bench `FakeAuthRepository` too, and bench now binds the production `OAuthRedirectBroker`, so a bench sign-in completes from `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'`.
+- 7.9: the Chats poller was already gated on `SignedIn`; it needed no change.
 
 ## 8. Sign in over the shell and come back — `nubecita-pxvc.8`
 

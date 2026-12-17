@@ -42,12 +42,15 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.postinteractions.PostTapMarkers
 import net.kikin.nubecita.core.posttranslation.ui.PostTranslationsHandle
 import net.kikin.nubecita.designsystem.component.NubecitaPullToRefreshBox
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostCard
+import net.kikin.nubecita.designsystem.component.SignInPrompt
+import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.spacing
@@ -189,8 +192,14 @@ private fun HashtagTabBody(
         SearchPostsLoadStatus.Idle,
         SearchPostsLoadStatus.InitialLoading,
         -> PostsLoadingBody()
-        // Draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
-        SearchPostsLoadStatus.SignInRequired -> Box(modifier = Modifier.fillMaxSize())
+        SearchPostsLoadStatus.SignInRequired -> {
+            val signIn = LocalSignInLauncher.current
+            SignInPrompt(
+                variant = SignInPromptVariant.Hashtag,
+                onSignIn = signIn::signIn,
+                onCreateAccount = signIn::createAccount,
+            )
+        }
         is SearchPostsLoadStatus.InitialError ->
             PostsInitialErrorBody(error = status.error, onRetry = { onEvent(HashtagEvent.Retry) })
         SearchPostsLoadStatus.Empty ->

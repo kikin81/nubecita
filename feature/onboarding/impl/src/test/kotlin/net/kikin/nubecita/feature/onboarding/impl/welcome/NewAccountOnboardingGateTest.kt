@@ -64,6 +64,20 @@ internal class NewAccountOnboardingGateTest {
         }
 
     @Test
+    fun `a guest has no account and is never welcomed`() =
+        runTest {
+            // Signed out, the current account stays null: nothing to welcome,
+            // nothing written, nothing seeded or logged.
+            gate().pushRequests.test {
+                runCurrent()
+                expectNoEvents()
+            }
+            assertTrue(store.done.isEmpty())
+            assertTrue(analytics.events.isEmpty())
+            coVerify(exactly = 0) { pinnedFeeds.seedDefaultFeedsIfEmpty() }
+        }
+
+    @Test
     fun `waits while followsCount is null`() =
         runTest {
             gate().pushRequests.test {

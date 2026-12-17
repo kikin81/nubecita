@@ -29,6 +29,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +61,7 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.feed.impl.FeedHostStatus
 import net.kikin.nubecita.feature.feed.impl.R
+import net.kikin.nubecita.designsystem.R as DesignR
 
 /**
  * Horizontally scrollable chip row switcher for the main Feed.
@@ -97,6 +99,9 @@ internal fun FeedChipRow(
     // pager.
     pagerPosition: (() -> Float)? = null,
     highlightedIndex: Int = -1,
+    // Set for a guest: managing feeds needs an account, so the row's trailing
+    // action is "Sign in" instead of the add-feeds button.
+    onSignInClick: (() -> Unit)? = null,
 ) {
     val followsPager = pagerPosition != null
     val chipColors =
@@ -303,16 +308,24 @@ internal fun FeedChipRow(
                 }
             }
 
-            item(key = "add-feeds-button") {
-                IconButton(
-                    onClick = onManageFeedsClick,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    NubecitaIcon(
-                        name = NubecitaIconName.Add,
-                        contentDescription = stringResource(R.string.feed_add_feeds_button_content_description),
-                        filled = true,
-                    )
+            if (onSignInClick != null) {
+                item(key = "sign-in-button") {
+                    TextButton(onClick = onSignInClick) {
+                        Text(stringResource(DesignR.string.sign_in_prompt_sign_in))
+                    }
+                }
+            } else {
+                item(key = "add-feeds-button") {
+                    IconButton(
+                        onClick = onManageFeedsClick,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        NubecitaIcon(
+                            name = NubecitaIconName.Add,
+                            contentDescription = stringResource(R.string.feed_add_feeds_button_content_description),
+                            filled = true,
+                        )
+                    }
                 }
             }
         }

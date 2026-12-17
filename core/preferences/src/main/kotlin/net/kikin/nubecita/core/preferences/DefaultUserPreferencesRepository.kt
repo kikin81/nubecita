@@ -7,7 +7,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import timber.log.Timber
 import java.io.IOException
@@ -18,6 +21,14 @@ internal class DefaultUserPreferencesRepository
     constructor(
         private val dataStore: DataStore<Preferences>,
     ) : UserPreferencesRepository {
+        /**
+         * Set by [markOnboardingSeen] before it writes, so the intro counts as seen for
+         * the rest of the process even if the write fails. The router moves on from the
+         * intro only when this flow turns true; without it a failed write would leave
+         * the person on the intro with buttons that do nothing.
+         */
+        private val seenThisProcess = MutableStateFlow(false)
+
         // `DataStore.data` cancels its downstream on read failure. `MainActivity`'s
         // bootstrap collector depends on this flow, so a transient IOException
         // (disk full, corruption, etc.) would otherwise leave the app stuck on
@@ -33,8 +44,11 @@ internal class DefaultUserPreferencesRepository
                         throw error
                     }
                 }.map { prefs -> prefs[Keys.HAS_SEEN_ONBOARDING] == true }
+                .combine(seenThisProcess) { stored, inMemory -> stored || inMemory }
+                .distinctUntilChanged()
 
         override suspend fun markOnboardingSeen() {
+            seenThisProcess.value = true
             dataStore.edit { prefs -> prefs[Keys.HAS_SEEN_ONBOARDING] = true }
         }
 

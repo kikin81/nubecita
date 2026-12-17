@@ -1,11 +1,12 @@
 package net.kikin.nubecita.feature.onboarding.impl
 
-import app.cash.turbine.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.preferences.AutoplayPreference
 import net.kikin.nubecita.core.preferences.ThemePreference
@@ -22,56 +23,37 @@ internal class OnboardingViewModelTest {
     val mainDispatcher = MainDispatcherExtension()
 
     @Test
-    fun `Skip persists flag then emits NavigateToLogin`() =
+    fun `Skip marks the intro seen`() = assertExitMarksSeen(OnboardingEvent.Skip)
+
+    @Test
+    fun `Browse first marks the intro seen`() = assertExitMarksSeen(OnboardingEvent.BrowseFirst)
+
+    @Test
+    fun `Sign in marks the intro seen`() = assertExitMarksSeen(OnboardingEvent.SignIn)
+
+    private fun assertExitMarksSeen(exit: OnboardingEvent) =
         runTest(mainDispatcher.dispatcher) {
             val prefs = RecordingPreferences()
             val vm = OnboardingViewModel(prefs)
 
-            vm.effects.test {
-                vm.handleEvent(OnboardingEvent.Skip)
+            vm.handleEvent(exit)
+            advanceUntilIdle()
 
-                assertEquals(OnboardingEffect.NavigateToLogin, awaitItem())
-            }
-
+            // The router leaves the intro on this flag; the VM navigates nowhere itself.
             assertEquals(1, prefs.markCalls)
+            assertTrue(prefs.hasSeenOnboarding.first())
         }
 
     @Test
-    fun `CompleteOnboarding persists flag then emits NavigateToLogin`() =
-        runTest(mainDispatcher.dispatcher) {
-            val prefs = RecordingPreferences()
-            val vm = OnboardingViewModel(prefs)
-
-            vm.effects.test {
-                vm.handleEvent(OnboardingEvent.CompleteOnboarding)
-
-                assertEquals(OnboardingEffect.NavigateToLogin, awaitItem())
-            }
-
-            assertEquals(1, prefs.markCalls)
-        }
-
-    @Test
-    fun `persistence failure still emits NavigateToLogin so the screen failsafe path can fire`() =
+    fun `a failed write is swallowed, not thrown out of the ViewModel`() =
         runTest(mainDispatcher.dispatcher) {
             val prefs = FailingPreferences()
             val vm = OnboardingViewModel(prefs)
 
-            // The "isn't stranded" guarantee is split across two layers:
-            // (1) the VM emits NavigateToLogin even when the persist throws
-            //     — verified here; and
-            // (2) the screen Composable's LaunchedEffect translates that
-            //     effect into `navigator.replaceTo(Login)` so the user is
-            //     actually moved off Onboarding — verified by the screen-
-            //     side instrumentation tests in nubecita-lo3f.5.
-            // Without step 1 the failsafe in step 2 would never fire, so
-            // this test pins the contract.
-            vm.effects.test {
-                vm.handleEvent(OnboardingEvent.Skip)
+            vm.handleEvent(OnboardingEvent.BrowseFirst)
+            advanceUntilIdle()
 
-                assertEquals(OnboardingEffect.NavigateToLogin, awaitItem())
-            }
-            assertTrue(prefs.markAttempts > 0)
+            assertEquals(1, prefs.markAttempts)
         }
 
     private class RecordingPreferences : UserPreferencesRepository {
