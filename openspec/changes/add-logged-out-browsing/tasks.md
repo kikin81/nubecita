@@ -60,7 +60,7 @@ Per-branch gate before `gh stack submit`: lint of the touched modules only (flav
 - [x] 7.7 Add "Browse first" to the intro screen and make "Skip" behave the same; "Sign in" lands on `[Main, Login]`; verify with `OnboardingViewModelTest` for the three exits and an updated intro screenshot baseline for the last page.
 - [x] 7.8 Add the guest "Sign in" action to the Feed top bar and the one-time "session ended" prompt after an expiry; verify with a screenshot fixture for the top bar and a ViewModel test that the prompt shows after a cleared session and not after a deliberate sign-out.
 - [x] 7.9 Gate `NotificationsPollingObserver`, the muted-actors refresh in `AppLifecycleObserver`, the shell's unread-count collection and `NewAccountOnboardingGate` on `SignedIn`; verify with a test per observer that no call is made while signed out.
-- [ ] 7.10 Run `tab_state_retention` and `pane_boundary_state_retention` on a bench foldable AVD; verify both pass.
+- [x] 7.10 Run `tab_state_retention` and `pane_boundary_state_retention` on a bench foldable AVD; verify both pass.
 
 Notes on group 7 as built:
 
@@ -70,6 +70,7 @@ Notes on group 7 as built:
 - 7.6: the session epoch is `Main(session)`. While the old and new shells overlap during the outer transition, only the shell still on the stack keeps its keyboard focus anchor; two anchored shells passed focus back and forth and froze the app (ANR found on the bench foldable).
 - 7.8: a sign-out is reported to `SessionEndNotice` by the bench `FakeAuthRepository` too, and bench now binds the production `OAuthRedirectBroker`, so a bench sign-in completes from `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'`.
 - 7.9: the Chats poller was already gated on `SignedIn`; it needed no change.
+- 7.10: on `Nubecita_Bench_Fold_1x1`, `tab_state_retention` passed unfolded and folded, and `pane_boundary_state_retention` passed, with no crash or ANR. Folded, steps 20 to 22 of `tab_state_retention` cannot be done: a post detail at compact width has no bottom bar to switch tabs from. As in earlier runs, the infinite-scroll check needs a production build, because the bench timeline is one page.
 
 ## 8. Sign in over the shell and come back — `nubecita-pxvc.8`
 
