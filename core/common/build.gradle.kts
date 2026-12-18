@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.nubecita.android.library.compose)
     alias(libs.plugins.nubecita.android.hilt)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -18,6 +19,7 @@ dependencies {
     api(libs.androidx.savedstate.compose)
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.datetime)
+    api(libs.kotlinx.serialization.json)
 
     // For rememberIsInPipMode: LocalActivity + ComponentActivity's
     // addOnPictureInPictureModeChangedListener. Activity types stay an

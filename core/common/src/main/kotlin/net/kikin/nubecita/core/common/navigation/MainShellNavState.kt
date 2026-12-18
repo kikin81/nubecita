@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -76,6 +77,13 @@ import androidx.savedstate.compose.serialization.serializers.MutableStateSeriali
  * [backStacks]. Production code SHOULD always go through
  * [rememberMainShellNavState].
  *
+ * # Push guard
+ *
+ * [add] and [replaceTop] ask [pushGuard] before pushing, so a guest's push of
+ * a private route starts sign-in instead of opening it. [addTopLevel] never
+ * asks: switching tabs is never blocked, and a private tab root shows its
+ * sign-in prompt in place.
+ *
  * @property startRoute The top-level route the user always exits through.
  *   Must appear as a key in [backStacks].
  * @property topLevelKey The active tab. Mutating switches tabs.
@@ -86,6 +94,7 @@ class MainShellNavState(
     topLevelKeyState: MutableState<NavKey>,
     private val backStacks: Map<NavKey, NavBackStack<NavKey>>,
     private val results: SnapshotStateMap<String, Any?> = mutableStateMapOf(),
+    private val pushGuard: PushGuard = PushGuard.AllowAll,
 ) {
     init {
         require(startRoute in backStacks.keys) {
@@ -162,6 +171,7 @@ class MainShellNavState(
     fun add(key: NavKey) {
         val stack = backStacks.getValue(topLevelKey)
         if (stack.lastOrNull() == key) return
+        if (!pushGuard.mayPush(key, TargetStack.Shell)) return
         stack.add(key)
         _backStack.rebuild()
     }
@@ -183,6 +193,7 @@ class MainShellNavState(
     fun replaceTop(key: NavKey) {
         val stack = backStacks.getValue(topLevelKey)
         if (stack.lastOrNull() == key) return
+        if (!pushGuard.mayPush(key, TargetStack.Shell)) return
         stack.add(key)
         // Drop the entry beneath the just-pushed top, but never the tab root (index 0).
         // Picker case: [root, picker] → add → [root, picker, key] (size 3)
@@ -348,11 +359,14 @@ class MainShellNavState(
  *   wrong keys. List was chosen over `Set` so the contract is enforced
  *   by the type system. Must contain unique keys (enforced via require)
  *   and must include [startRoute].
+ * @param pushGuard Asked before [MainShellNavState.add] and
+ *   [MainShellNavState.replaceTop] push. Pass a remembered instance.
  */
 @Composable
 fun rememberMainShellNavState(
     startRoute: NavKey,
     topLevelRoutes: List<NavKey>,
+    pushGuard: PushGuard = PushGuard.AllowAll,
 ): MainShellNavState {
     require(startRoute in topLevelRoutes) {
         "startRoute=$startRoute must be in topLevelRoutes=$topLevelRoutes."
@@ -377,12 +391,18 @@ fun rememberMainShellNavState(
 
     val results = rememberSaveable(saver = ResultsSaver) { mutableStateMapOf() }
 
+    // The holder must outlive a new guard instance: rebuilding it would drop
+    // every tab's stack. It keeps one guard that asks whichever was passed last.
+    val currentPushGuard by rememberUpdatedState(pushGuard)
+    val forwardingGuard = remember { PushGuard { key, stack -> currentPushGuard.mayPush(key, stack) } }
+
     return remember(startRoute, topLevelRoutes) {
         MainShellNavState(
             startRoute = startRoute,
             topLevelKeyState = topLevelKeyState,
             backStacks = backStacks,
             results = results,
+            pushGuard = forwardingGuard,
         )
     }
 }

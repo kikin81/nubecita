@@ -46,6 +46,32 @@ class DefaultNavigatorTest {
         }
 
     @Test
+    fun `goTo pushes nothing the push guard refuses`() {
+        val navigator = DefaultNavigator(start = TestStart, deepLinkRouter = router)
+        val asked = mutableListOf<Pair<NavKey, TargetStack>>()
+        navigator.setPushGuard { key, stack ->
+            asked += key to stack
+            false
+        }
+
+        navigator.goTo(TestProfile)
+
+        assertEquals(listOf<NavKey>(TestStart), navigator.backStack.toList())
+        assertEquals(listOf<Pair<NavKey, TargetStack>>(TestProfile to TargetStack.Outer), asked)
+    }
+
+    @Test
+    fun `goTo pushes again once the push guard is removed`() {
+        val navigator = DefaultNavigator(start = TestStart, deepLinkRouter = router)
+        navigator.setPushGuard { _, _ -> false }
+
+        navigator.setPushGuard(null)
+        navigator.goTo(TestProfile)
+
+        assertEquals(listOf<NavKey>(TestStart, TestProfile), navigator.backStack.toList())
+    }
+
+    @Test
     fun `back stack starts with the injected start destination`() {
         val navigator = DefaultNavigator(start = TestStart, deepLinkRouter = router)
 

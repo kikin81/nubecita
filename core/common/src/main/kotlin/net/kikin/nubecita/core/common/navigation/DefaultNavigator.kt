@@ -13,8 +13,15 @@ internal class DefaultNavigator
     ) : Navigator {
         override val backStack: SnapshotStateList<NavKey> = mutableStateListOf(start)
 
+        private var pushGuard: PushGuard? = null
+
         override fun goTo(key: NavKey) {
+            if (pushGuard?.mayPush(key, TargetStack.Outer) == false) return
             backStack.add(key)
+        }
+
+        override fun setPushGuard(guard: PushGuard?) {
+            pushGuard = guard
         }
 
         override fun goBack() {

@@ -1,0 +1,253 @@
+package net.kikin.nubecita.navigation
+
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.navigation3.runtime.NavKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.serialization.json.Json
+import net.kikin.nubecita.Main
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
+import net.kikin.nubecita.core.common.navigation.Navigator
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.PushGuard
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
+import net.kikin.nubecita.core.common.navigation.TargetStack
+import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.login.api.Login
+import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
+import net.kikin.nubecita.feature.settings.api.Settings
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+internal class AppSignInGateTest {
+    private val signedIn = SessionState.SignedIn(handle = "alice.test", did = "did:plc:alice")
+    private val reply = ComposerRoute(replyToUri = "at://did:plc:x/app.bsky.feed.post/1")
+    private val viewer = MediaViewerRoute(postUri = "at://did:plc:x/app.bsky.feed.post/1", imageIndex = 0)
+
+    private var session: SessionState = SessionState.SignedOut
+    private var clock = 1_000_000L
+    private val navigator = FakeNavigator()
+    private val router = RecordingDeepLinkRouter()
+    private val pending = mutableStateOf<PendingSignIn?>(null)
+    private val gate =
+        AppSignInGate(
+            navigator = navigator,
+            deepLinkRouter = router,
+            sessionState = { session },
+            pending = pending,
+            now = { clock },
+        ).also(navigator::setPushGuard)
+
+    @Test
+    fun `request stores the action and opens login above the stack`() {
+        gate.request(PendingAction.Follow(did = "did:plc:b"), SignInTrigger.Follow)
+
+        assertEquals(PendingSignIn(PendingAction.Follow("did:plc:b"), SignInTrigger.Follow, clock), pending.value)
+        assertEquals(listOf<NavKey>(Main(), Login), navigator.backStack.toList())
+    }
+
+    @Test
+    fun `a second request replaces the first and opens no second login`() {
+        gate.request(PendingAction.Follow(did = "did:plc:b"), SignInTrigger.Follow)
+
+        gate.request(PendingAction.None, SignInTrigger.Other)
+
+        assertEquals(PendingAction.None, pending.value?.action)
+        assertEquals(listOf<NavKey>(Main(), Login), navigator.backStack.toList())
+    }
+
+    @Test
+    fun `a guest's outer push of a private route starts sign-in instead`() {
+        navigator.goTo(reply)
+
+        assertEquals(listOf<NavKey>(Main(), Login), navigator.backStack.toList())
+        assertEquals(PendingAction.Open(reply, TargetStack.Outer), pending.value?.action)
+        assertEquals(SignInTrigger.Reply, pending.value?.trigger)
+    }
+
+    @Test
+    fun `a guest's shell push of a private route starts sign-in with the shell as its stack`() {
+        assertFalse(gate.mayPush(Settings, TargetStack.Shell))
+
+        assertEquals(PendingAction.Open(Settings, TargetStack.Shell), pending.value?.action)
+        assertEquals(listOf<NavKey>(Main(), Login), navigator.backStack.toList())
+    }
+
+    @Test
+    fun `a guest's push of a guest-accessible route goes through`() {
+        navigator.goTo(viewer)
+
+        assertEquals(listOf<NavKey>(Main(), viewer), navigator.backStack.toList())
+        assertNull(pending.value)
+    }
+
+    @Test
+    fun `a signed-in push is never guarded`() {
+        session = signedIn
+
+        assertTrue(gate.mayPush(Settings, TargetStack.Shell))
+        navigator.goTo(reply)
+
+        assertEquals(listOf<NavKey>(Main(), reply), navigator.backStack.toList())
+        assertNull(pending.value)
+    }
+
+    @Test
+    fun `a push before the session is known is not guarded`() {
+        session = SessionState.Loading
+
+        assertTrue(gate.mayPush(Settings, TargetStack.Shell))
+        assertNull(pending.value)
+    }
+
+    @Test
+    fun `signing in opens a pending outer route on the outer stack`() {
+        navigator.goTo(reply)
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<NavKey>(Main(), Login, reply), navigator.backStack.toList())
+        assertNull(pending.value)
+    }
+
+    @Test
+    fun `signing in opens a pending shell route on the shell's stack`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<NavKey>(reply), router.published)
+        assertEquals(listOf<NavKey>(Main(), Login), navigator.backStack.toList())
+    }
+
+    @Test
+    fun `a pending action runs once`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<NavKey>(reply), router.published)
+    }
+
+    @Test
+    fun `an action older than thirty minutes is dropped, not run`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        clock += AppSignInGate.MaxAge.inWholeMilliseconds + 1
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(emptyList<NavKey>(), router.published)
+        assertNull(pending.value)
+    }
+
+    @Test
+    fun `an action exactly thirty minutes old still runs`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        clock += AppSignInGate.MaxAge.inWholeMilliseconds
+        session = signedIn
+
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<NavKey>(reply), router.published)
+    }
+
+    @Test
+    fun `closing login while signed out drops the action`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        navigator.goBack()
+
+        gate.onLoginClosed()
+        session = signedIn
+        gate.onSessionState(signedIn)
+
+        assertNull(pending.value)
+        assertEquals(emptyList<NavKey>(), router.published)
+    }
+
+    @Test
+    fun `login leaving because sign-in finished keeps the action`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        session = signedIn
+
+        gate.onLoginClosed()
+        gate.onSessionState(signedIn)
+
+        assertEquals(listOf<NavKey>(reply), router.published)
+    }
+
+    @Test
+    fun `states other than signed in leave the action pending`() {
+        gate.mayPush(reply, TargetStack.Shell)
+
+        gate.onSessionState(SessionState.Loading)
+        gate.onSessionState(SessionState.SignedOut)
+
+        assertEquals(PendingAction.Open(reply, TargetStack.Shell), pending.value?.action)
+    }
+
+    @Test
+    fun `the pending sign-in survives a save and restore`() {
+        gate.mayPush(reply, TargetStack.Shell)
+        val saved = Json.encodeToString(PendingSignIn.serializer(), checkNotNull(pending.value))
+
+        assertEquals(pending.value, Json.decodeFromString(PendingSignIn.serializer(), saved))
+    }
+
+    @Test
+    fun `composer routes report reply, quote or compose`() {
+        assertEquals(SignInTrigger.Reply, reply.signInTrigger())
+        assertEquals(SignInTrigger.Quote, ComposerRoute(quotePostUri = "at://q").signInTrigger())
+        assertEquals(SignInTrigger.Compose, ComposerRoute().signInTrigger())
+        assertEquals(SignInTrigger.Other, Settings.signInTrigger())
+    }
+
+    /** The outer stack, honouring the installed guard the way `DefaultNavigator` does. */
+    private class FakeNavigator : Navigator {
+        private var guard: PushGuard? = null
+        override val backStack: SnapshotStateList<NavKey> = mutableStateListOf(Main())
+
+        override fun goTo(key: NavKey) {
+            if (guard?.mayPush(key, TargetStack.Outer) == false) return
+            backStack.add(key)
+        }
+
+        override fun setPushGuard(guard: PushGuard?) {
+            this.guard = guard
+        }
+
+        override fun goBack() {
+            if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        }
+
+        override fun closeAndOpenInMainShell(key: NavKey) = goBack()
+
+        override fun replaceTo(key: NavKey) {
+            backStack.clear()
+            backStack.add(key)
+        }
+    }
+
+    private class RecordingDeepLinkRouter : DeepLinkRouter {
+        val published = mutableListOf<NavKey>()
+        override val pendingDeepLinks: Flow<NavKey> = emptyFlow()
+
+        override suspend fun publish(target: NavKey) {
+            published += target
+        }
+
+        override fun tryPublish(target: NavKey) {
+            published += target
+        }
+    }
+}
