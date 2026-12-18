@@ -18,7 +18,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.postinteractions.FollowOutcome
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
@@ -372,6 +375,10 @@ internal class SearchPaneViewModel
         private fun onFollowTapped(did: String) {
             if (did == uiState.value.viewerDid) return
             val actor = (uiState.value.mode as? SearchPaneMode.Summary)?.people?.find { it.did == did } ?: return
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(SearchPaneEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow))
+                return
+            }
             followToggle.toggleActor(
                 scope = viewModelScope,
                 actor = actor,
@@ -395,6 +402,11 @@ internal class SearchPaneViewModel
         /** Optimistic pin / unpin through the shared [FeedPinToggle], as the Feeds tab does. */
         private fun onPinTapped(uri: String) {
             val feed = (uiState.value.mode as? SearchPaneMode.Summary)?.feeds?.find { it.uri == uri } ?: return
+            // Pinning needs an account; the reader taps again once signed in.
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(SearchPaneEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other))
+                return
+            }
             val wasPinned = feed.isPinned
             pinToggle.toggle(
                 scope = viewModelScope,

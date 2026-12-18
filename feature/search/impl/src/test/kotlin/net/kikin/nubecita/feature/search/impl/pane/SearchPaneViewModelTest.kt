@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.search.impl.pane
 
+import app.cash.turbine.test
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,8 @@ import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.actors.ActorSearchPage
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
 import net.kikin.nubecita.core.postinteractions.FollowOverride
 import net.kikin.nubecita.core.postinteractions.FollowToggle
@@ -1001,6 +1004,31 @@ internal class SearchPaneViewModelTest {
             pinned.setPinnedUris(setOf("at://f/1", "at://f/2"))
             advanceUntilIdle()
             assertEquals(listOf(true, true), summary(vm).feeds.map { it.isPinned })
+        }
+
+    @Test
+    fun `a guest's follow and pin ask for sign-in and write nothing`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            actors.respond("kotlin", null, listOf(actorFixture("did:plc:a")))
+            feeds.respond("kotlin", null, listOf(feedFixture(uri = "at://f/1")))
+            val vm = buildVm()
+            store.submit("kotlin", fromRecent = false)
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(SearchPaneEvent.FollowTapped("did:plc:a"))
+                advanceUntilIdle()
+                assertEquals(SearchPaneEffect.RequireSignIn(PendingAction.Follow("did:plc:a"), SignInTrigger.Follow), awaitItem())
+
+                vm.handleEvent(SearchPaneEvent.PinTapped("at://f/1"))
+                advanceUntilIdle()
+                assertEquals(SearchPaneEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other), awaitItem())
+            }
+            assertTrue(followRepo.followCallDids.isEmpty())
+            assertTrue(pinned.pinCallUris.isEmpty())
+            assertFalse(summary(vm).people.single().isFollowing)
+            assertFalse(summary(vm).feeds.single().isPinned)
         }
 
     @Test

@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowOutcome
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
 import net.kikin.nubecita.core.postinteractions.FollowToggle
@@ -43,7 +46,7 @@ internal class StarterPackViewModel
         private val repository: StarterPackRepository,
         private val followToggle: FollowToggle,
         private val followOverlay: FollowOverlay,
-        sessionStateProvider: SessionStateProvider,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<StarterPackState, StarterPackEvent, StarterPackEffect>(StarterPackState()) {
         @AssistedFactory
         interface Factory {
@@ -151,6 +154,10 @@ internal class StarterPackViewModel
             // The account's own row has no Follow action.
             if (did == uiState.value.viewerDid) return
             val actor = loadedMembers().find { it.did == did } ?: return
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(StarterPackEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow))
+                return
+            }
             followToggle.toggleActor(
                 scope = viewModelScope,
                 actor = actor,

@@ -42,6 +42,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.designsystem.component.NubecitaPullToRefreshBox
 import net.kikin.nubecita.feature.feed.api.FeedView
@@ -129,6 +130,8 @@ internal fun SearchScreen(
     val pinErrorMsg = stringResource(R.string.search_pin_error)
     val unpinErrorMsg = stringResource(R.string.search_unpin_error)
 
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
+
     // Collect Discover VM effects: nav → MainShellNavState, error → snackbar.
     LaunchedEffect(Unit) {
         discoverViewModel.effects.collect { effect ->
@@ -154,6 +157,7 @@ internal fun SearchScreen(
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(if (effect.wasUnpin) unpinErrorMsg else pinErrorMsg)
                     }
+                is DiscoverEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

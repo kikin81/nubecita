@@ -112,9 +112,15 @@ Notes on group 9 as built:
 
 ## 10. Follow and the remaining writes — `nubecita-pxvc.10`
 
-- [ ] 10.1 Make the `FollowToggle` users (StarterPack, SearchActors, Discover, SearchPane, PostDetail) and the direct follow paths (`ProfileViewModel`, `ProfileConnectionsViewModel`, `PostDetailViewModel`) emit a `RequireSignIn` effect carrying `PendingAction.Follow(did)` when signed out; verify with a test per ViewModel and that `FollowToggle` no longer silently returns false for a guest.
-- [ ] 10.2 Do the same with `PendingAction.None` for feed pin / save and profile mute / block; verify with a test per ViewModel.
-- [ ] 10.3 Walk every write affordance on feed, thread, profile, search, starter pack, media viewer and video player as a guest on the bench build; verify each starts sign-in or is absent, and list the walked affordances in the PR body.
+- [x] 10.1 Make the `FollowToggle` users (StarterPack, SearchActors, Discover, SearchPane, PostDetail) and the direct follow paths (`ProfileViewModel`, `ProfileConnectionsViewModel`, `PostDetailViewModel`) emit a `RequireSignIn` effect carrying `PendingAction.Follow(did)` when signed out; verify with a test per ViewModel and that `FollowToggle` no longer silently returns false for a guest.
+- [x] 10.2 Do the same with `PendingAction.None` for feed pin / save and profile mute / block; verify with a test per ViewModel.
+- [x] 10.3 Walk every write affordance on feed, thread, profile, search, starter pack, media viewer and video player as a guest on the bench build; verify each starts sign-in or is absent, and list the walked affordances in the PR body.
+
+Notes on group 10 as built:
+
+- 10.1: the ViewModels check `viewerIsGuest` before they call `FollowToggle`, so `FollowToggle` itself is unchanged; its silent `false` for a guest is no longer reachable from any caller. Each screen forwards its `RequireSignIn` effect to `LocalSignInLauncher`.
+- 10.2: pin asks with `PendingAction.None` in Discover, search Feeds, the search pane and the feed view. A post-menu mute in Feed, Profile and PostDetail goes to the handler for a guest, which asks through `needsAccount`; the profile hero mute asks directly. The hero Block is still a "coming soon" stub for everyone, so it writes nothing.
+- 10.3: the walk found two writes that skipped the handler. The comments sheet (`PostCommentsViewModel`, shared by the media viewer, the video player and the video feed) called the cache's `toggleLike` directly, and its composer push turned into sign-in under the open sheet. The fullscreen video player liked and reposted through the cache directly. A guest's comment like now asks with `PendingAction.Like`, the composer push closes the sheet first, and the player asks with `PendingAction.Like` / `PendingAction.Repost`. Discover's account dismissal is session-local, so it stays open to guests. The watch's like and repost (`core:wear-sync`) are outside this group.
 
 ## 11. Refresh in place and the feed keeps its place — `nubecita-pxvc.11`
 

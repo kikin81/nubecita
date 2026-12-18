@@ -6,6 +6,8 @@ import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.StarterPackUi
 import net.kikin.nubecita.feature.search.impl.data.FeedPreviewPostUi
 import net.kikin.nubecita.feature.search.impl.data.SuggestedAccountUi
@@ -249,5 +251,14 @@ internal sealed interface DiscoverEffect : UiEffect {
      */
     data class PinFailed(
         val wasUnpin: Boolean,
+    ) : DiscoverEffect
+
+    /**
+     * A guest tapped something that needs an account. The screen hands [action] and
+     * [trigger] to the sign-in launcher; nothing was written.
+     */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
     ) : DiscoverEffect
 }

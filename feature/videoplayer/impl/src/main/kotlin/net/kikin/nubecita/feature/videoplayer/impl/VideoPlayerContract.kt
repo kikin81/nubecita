@@ -5,6 +5,8 @@ import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.ViewerStateUi
@@ -142,4 +144,10 @@ internal sealed interface VideoPlayerEvent : UiEvent {
 internal sealed interface VideoPlayerEffect : UiEffect {
     /** Pop the fullscreen route off the back stack. */
     data object NavigateBack : VideoPlayerEffect
+
+    /** A guest tapped like or repost: ask for sign-in instead of writing. */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
+    ) : VideoPlayerEffect
 }

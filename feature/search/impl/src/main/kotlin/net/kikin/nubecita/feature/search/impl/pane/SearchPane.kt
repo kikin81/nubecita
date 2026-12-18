@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -23,6 +24,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
@@ -68,6 +70,7 @@ internal fun SearchPane(
     val unfollowErrorMsg = stringResource(R.string.search_unfollow_error)
     val pinErrorMsg = stringResource(R.string.search_pin_error)
     val unpinErrorMsg = stringResource(R.string.search_unpin_error)
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(viewModel, navState, snackbarHostState) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -90,6 +93,7 @@ internal fun SearchPane(
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(if (effect.wasUnpin) unpinErrorMsg else pinErrorMsg)
                     }
+                is SearchPaneEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }
@@ -112,6 +116,7 @@ internal fun SearchPane(
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(if (effect.wasUnpin) unpinErrorMsg else pinErrorMsg)
                     }
+                is DiscoverEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

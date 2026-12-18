@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
 import net.kikin.nubecita.core.common.navigation.LocalPipController
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.rememberIsInPipMode
 import net.kikin.nubecita.core.common.screen.KeepScreenOnWhile
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEffect
@@ -193,6 +194,7 @@ internal fun VideoPlayerScreen(
         )
     }
 
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -201,6 +203,8 @@ internal fun VideoPlayerScreen(
                     reviewActivity?.requestReviewIfEligible(ReviewTrigger.MediaExit)
                     currentNavigator.goBack()
                 }
+
+                is VideoPlayerEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }
@@ -209,7 +213,17 @@ internal fun VideoPlayerScreen(
         commentsViewModel.effects.collect { effect ->
             when (effect) {
                 is PostCommentsEffect.NavigateToComposer -> {
+                    if (effect.closeSheet) {
+                        viewModel.handleEvent(VideoPlayerEvent.DismissComments)
+                        commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
+                    }
                     currentNavigator.goTo(ComposerRoute(replyToUri = effect.parentPostUri))
+                }
+
+                is PostCommentsEffect.RequireSignIn -> {
+                    viewModel.handleEvent(VideoPlayerEvent.DismissComments)
+                    commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
+                    signIn.request(effect.action, effect.trigger)
                 }
 
                 is PostCommentsEffect.ShowError -> {

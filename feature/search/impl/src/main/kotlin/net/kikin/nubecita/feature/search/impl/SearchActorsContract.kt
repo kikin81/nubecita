@@ -5,6 +5,8 @@ import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.ActorUi
 
 /**
@@ -115,4 +117,13 @@ internal sealed interface SearchActorsEffect : UiEffect {
      * directly (MVI rule: no Hilt ViewModel-into-ViewModel injection).
      */
     data object NavigateToClearQuery : SearchActorsEffect
+
+    /**
+     * A guest tapped something that needs an account. The screen hands [action] and
+     * [trigger] to the sign-in launcher; nothing was written.
+     */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
+    ) : SearchActorsEffect
 }

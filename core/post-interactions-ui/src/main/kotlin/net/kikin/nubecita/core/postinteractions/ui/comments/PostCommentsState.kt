@@ -6,6 +6,8 @@ import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ThreadItem
@@ -127,7 +129,18 @@ sealed interface PostCommentsEffect : UiEffect {
         val message: String,
     ) : PostCommentsEffect
 
+    /**
+     * [closeSheet] is true for a guest: the push becomes sign-in, which opens
+     * over the screen, so the host closes the sheet before it navigates.
+     */
     data class NavigateToComposer(
         val parentPostUri: String,
+        val closeSheet: Boolean = false,
+    ) : PostCommentsEffect
+
+    /** A guest tapped a write. The host closes the sheet and asks for sign-in. */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
     ) : PostCommentsEffect
 }

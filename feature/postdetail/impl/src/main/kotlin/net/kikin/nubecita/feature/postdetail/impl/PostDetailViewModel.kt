@@ -20,7 +20,11 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.actors.MuteRepository
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.auth.NoSessionException
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
 import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStore
@@ -72,6 +76,7 @@ internal class PostDetailViewModel
         private val outgoingPostStore: OutgoingPostStore,
         private val followRepository: FollowRepository,
         private val moderationPreferences: ModerationPreferencesRepository,
+        private val sessionStateProvider: SessionStateProvider,
         /**
          * The app-wide translation store, for the screen's Compose layer.
          *
@@ -224,6 +229,8 @@ internal class PostDetailViewModel
             post: PostUi,
             action: PostOverflowAction,
         ) {
+            // A guest's mute goes to the handler, which asks for sign-in.
+            if (sessionStateProvider.viewerIsGuest) return handler.onOverflowAction(post, action)
             when (action) {
                 PostOverflowAction.MuteAuthor -> {
                     val authorDid = post.author.did
@@ -492,6 +499,10 @@ internal class PostDetailViewModel
                 uiState.value.focusPost
                     ?.author
                     ?.did ?: return
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(PostDetailEffect.RequireSignIn(PendingAction.Follow(authorDid), SignInTrigger.Follow))
+                return
+            }
             when (prior.state) {
                 FocusFollowState.NotFollowing -> {
                     setState {

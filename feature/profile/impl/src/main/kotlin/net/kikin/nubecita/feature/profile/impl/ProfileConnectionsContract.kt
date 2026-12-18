@@ -6,6 +6,8 @@ import kotlinx.collections.immutable.persistentMapOf
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.feature.profile.api.ProfileConnectionsTab
 import net.kikin.nubecita.feature.profile.impl.data.ConnectionRowUi
 
@@ -77,4 +79,13 @@ internal sealed interface ProfileConnectionsEffect : UiEffect {
     ) : ProfileConnectionsEffect
 
     data object ShowError : ProfileConnectionsEffect
+
+    /**
+     * A guest tapped something that needs an account. The screen hands [action] and
+     * [trigger] to the sign-in launcher; nothing was written.
+     */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
+    ) : ProfileConnectionsEffect
 }

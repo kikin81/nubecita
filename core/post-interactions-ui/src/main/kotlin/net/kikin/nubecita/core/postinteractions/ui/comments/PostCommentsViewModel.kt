@@ -7,7 +7,11 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStatus
 import net.kikin.nubecita.core.posting.OutgoingPostStore
@@ -33,6 +37,7 @@ class PostCommentsViewModel
         private val postThreadRepository: PostThreadRepository,
         private val postInteractionsCache: PostInteractionsCache,
         private val outgoingPostStore: OutgoingPostStore,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<PostCommentsState, PostCommentsEvent, PostCommentsEffect>(PostCommentsState()) {
         private var loadJob: Job? = null
 
@@ -131,16 +136,20 @@ class PostCommentsViewModel
                 is PostCommentsEvent.LikeComment -> {
                     val comment = uiState.value.comments.find { it.id == event.commentId }
                     if (comment != null) {
-                        viewModelScope.launch {
-                            postInteractionsCache
-                                .toggleLike(comment.id, comment.cid)
-                                .onFailure { error ->
-                                    sendEffect(
-                                        PostCommentsEffect.ShowError(
-                                            error.message ?: "Failed to like comment",
-                                        ),
-                                    )
-                                }
+                        if (sessionStateProvider.viewerIsGuest) {
+                            sendEffect(PostCommentsEffect.RequireSignIn(PendingAction.Like(comment.id, comment.cid), SignInTrigger.Like))
+                        } else {
+                            viewModelScope.launch {
+                                postInteractionsCache
+                                    .toggleLike(comment.id, comment.cid)
+                                    .onFailure { error ->
+                                        sendEffect(
+                                            PostCommentsEffect.ShowError(
+                                                error.message ?: "Failed to like comment",
+                                            ),
+                                        )
+                                    }
+                            }
                         }
                     }
                 }
@@ -169,7 +178,9 @@ class PostCommentsViewModel
                 PostCommentsEvent.OpenComposer -> {
                     val uri = uiState.value.postUri
                     if (uri != null) {
-                        sendEffect(PostCommentsEffect.NavigateToComposer(uri))
+                        // A guest's push is turned into sign-in by the push guard, which
+                        // opens over the screen, so the sheet must close first.
+                        sendEffect(PostCommentsEffect.NavigateToComposer(uri, closeSheet = sessionStateProvider.viewerIsGuest))
                     }
                 }
             }

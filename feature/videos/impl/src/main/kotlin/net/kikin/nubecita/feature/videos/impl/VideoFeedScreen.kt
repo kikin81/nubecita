@@ -170,11 +170,22 @@ internal fun VideoFeedScreen(
         }
     }
 
+    val commentsSignIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(commentsViewModel) {
         commentsViewModel.effects.collect { effect ->
             when (effect) {
                 is PostCommentsEffect.NavigateToComposer -> {
+                    if (effect.closeSheet) {
+                        viewModel.handleEvent(VideoFeedEvent.DismissComments)
+                        commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
+                    }
                     navState.add(ComposerRoute(replyToUri = effect.parentPostUri))
+                }
+
+                is PostCommentsEffect.RequireSignIn -> {
+                    viewModel.handleEvent(VideoFeedEvent.DismissComments)
+                    commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
+                    commentsSignIn.request(effect.action, effect.trigger)
                 }
 
                 is PostCommentsEffect.ShowError -> {

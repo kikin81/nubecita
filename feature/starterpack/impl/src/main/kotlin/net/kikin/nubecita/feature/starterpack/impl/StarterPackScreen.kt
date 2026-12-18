@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.starterpack.impl.ui.StarterPackContent
@@ -37,6 +38,7 @@ internal fun StarterPackScreen(
     val appendUnknown = stringResource(R.string.starterpack_append_error_unknown)
     val followError = stringResource(R.string.starterpack_follow_error)
     val unfollowError = stringResource(R.string.starterpack_unfollow_error)
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
 
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
@@ -54,6 +56,7 @@ internal fun StarterPackScreen(
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(if (effect.wasUnfollow) unfollowError else followError)
                     }
+                is StarterPackEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

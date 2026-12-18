@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -40,6 +41,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.core.feedcache.CachedFeedRow
 import net.kikin.nubecita.data.models.AuthorUi
@@ -143,6 +145,7 @@ internal fun FeedViewScreen(
         )
 
     val pinErrorMessage = stringResource(R.string.feed_view_snackbar_pin_error)
+    val signIn by rememberUpdatedState(LocalSignInLauncher.current)
 
     // FeedPinViewModel effects — show error snackbar on pin/unpin failure.
     LaunchedEffect(pinViewModel, snackbarHostState) {
@@ -152,6 +155,7 @@ internal fun FeedViewScreen(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(message = pinErrorMessage)
                 }
+                is FeedPinEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }
         }
     }

@@ -466,6 +466,21 @@ internal class FeedViewModelTest {
         }
 
     @Test
+    fun `a guest's mute goes to the handler, not the mute repository`() =
+        feedTest {
+            session.state.value = SessionState.SignedOut
+            val mute = FakeMuteRepository()
+            val handler = FakePostInteractionHandler().apply { guest = true }
+            val vm = viewModel(muteRepository = mute, handler = handler)
+
+            vm.onOverflowAction(samplePost("at://mine", authorDid = MUTED), PostOverflowAction.MuteAuthor)
+            advanceUntilIdle()
+
+            assertEquals(listOf(PostOverflowAction.MuteAuthor), handler.overflowActions)
+            assertTrue(mute.muteActorCalls.isEmpty())
+        }
+
+    @Test
     fun `a failed mute reports it, and the rollback is removing the DID`() =
         feedTest {
             // Rollback is removing the DID from the set, not restoring a saved

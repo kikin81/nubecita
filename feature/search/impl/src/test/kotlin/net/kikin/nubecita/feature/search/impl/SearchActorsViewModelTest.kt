@@ -20,6 +20,8 @@ import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowOverlay
 import net.kikin.nubecita.core.postinteractions.FollowOverride
 import net.kikin.nubecita.core.postinteractions.FollowRepository
@@ -595,6 +597,23 @@ class SearchActorsViewModelTest {
             gate.complete(Result.success("at://follow/1"))
             runCurrent()
             assertEquals("at://follow/1", vm.items().single().followUri)
+        }
+
+    @Test
+    fun `a guest's follow asks for sign-in and writes nothing`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = loadedWith(actorFixture(did = "did:plc:sci"))
+            runCurrent()
+
+            vm.effects.test {
+                vm.handleEvent(SearchActorsEvent.FollowTapped("did:plc:sci"))
+                runCurrent()
+
+                assertEquals(SearchActorsEffect.RequireSignIn(PendingAction.Follow("did:plc:sci"), SignInTrigger.Follow), awaitItem())
+            }
+            assertFalse(vm.items().single().isFollowing)
+            assertTrue(followRepo.followCallDids.isEmpty())
         }
 
     @Test

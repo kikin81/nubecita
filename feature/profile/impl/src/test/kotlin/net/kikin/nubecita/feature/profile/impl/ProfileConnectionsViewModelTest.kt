@@ -4,12 +4,17 @@ import app.cash.turbine.test
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.analytics.ActorAction
 import net.kikin.nubecita.core.analytics.InteractActor
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowRepository
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
@@ -35,6 +40,8 @@ internal class ProfileConnectionsViewModelTest {
     private val analytics = RecordingAnalyticsClient()
     private val followStore = ConnectionFollowStore()
 
+    private val session = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+
     private fun vm(initialTab: ProfileConnectionsTab = ProfileConnectionsTab.Followers) =
         ProfileConnectionsViewModel(
             route =
@@ -49,6 +56,12 @@ internal class ProfileConnectionsViewModelTest {
             followRepository = follows,
             analytics = analytics,
             followStore = followStore,
+            sessionStateProvider =
+                object : SessionStateProvider {
+                    override val state = session
+
+                    override suspend fun refresh() = Unit
+                },
         )
 
     private fun row(
@@ -76,6 +89,23 @@ internal class ProfileConnectionsViewModelTest {
 
         assertEquals(ProfileConnectionsTab.Following, vm.uiState.value.selectedTab)
     }
+
+    @Test
+    fun `a guest's follow asks for sign-in for that account and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            val vm = vm()
+            val row = row()
+
+            vm.effects.test {
+                vm.handleEvent(ProfileConnectionsEvent.FollowTapped(row))
+                runCurrent()
+
+                assertEquals(ProfileConnectionsEffect.RequireSignIn(PendingAction.Follow("did:plc:alice"), SignInTrigger.Follow), awaitItem())
+            }
+            assertTrue(follows.followed.isEmpty())
+            assertEquals(ConnectionFollowDisplay(following = false, pending = false), vm.display(row))
+        }
 
     @Test
     fun `following a row updates it immediately and commits the uri`() =

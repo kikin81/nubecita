@@ -17,7 +17,11 @@ import net.kikin.nubecita.core.analytics.ActorAction
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.InteractActor
 import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.FollowRepository
 import net.kikin.nubecita.feature.profile.api.ProfileConnections
 import net.kikin.nubecita.feature.profile.impl.data.ConnectionFollowStore
@@ -36,6 +40,7 @@ internal class ProfileConnectionsViewModel
         private val followRepository: FollowRepository,
         private val analytics: AnalyticsClient,
         private val followStore: ConnectionFollowStore,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<ProfileConnectionsState, ProfileConnectionsEvent, ProfileConnectionsEffect>(
             ProfileConnectionsState(
                 selectedTab = route.initialTab,
@@ -92,6 +97,10 @@ internal class ProfileConnectionsViewModel
 
         private fun onFollowTapped(row: ConnectionRowUi) {
             val did = row.actor.did
+            if (sessionStateProvider.viewerIsGuest) {
+                sendEffect(ProfileConnectionsEffect.RequireSignIn(PendingAction.Follow(did), SignInTrigger.Follow))
+                return
+            }
             val previous = uiState.value.overlay[did]
             // Also what keeps an unfollow from firing before the follow it
             // would undo has returned a URI.

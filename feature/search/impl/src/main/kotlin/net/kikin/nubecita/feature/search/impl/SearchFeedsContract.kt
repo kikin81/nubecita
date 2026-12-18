@@ -5,6 +5,8 @@ import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.feature.search.impl.data.FeedGeneratorUi
 
 /**
@@ -108,5 +110,14 @@ internal sealed interface SearchFeedsEffect : UiEffect {
     data class NavigateToFeed(
         val uri: String,
         val displayName: String?,
+    ) : SearchFeedsEffect
+
+    /**
+     * A guest tapped something that needs an account. The screen hands [action] and
+     * [trigger] to the sign-in launcher; nothing was written.
+     */
+    data class RequireSignIn(
+        val action: PendingAction,
+        val trigger: SignInTrigger,
     ) : SearchFeedsEffect
 }
