@@ -1,7 +1,7 @@
 # Logged-out browsing: design
 
 Date: 2026-12-16 · Status: approved by Francisco 2026-12-16 · Epic: `nubecita-pxvc`
-OpenSpec change: `openspec/changes/add-logged-out-browsing/` · Docs PR: `nubecita-ugu1`
+OpenSpec change: `openspec/changes/archive/2026-12-17-add-logged-out-browsing/` (archived; requirements now in `openspec/specs/guest-browsing/` and `openspec/specs/sign-in-at-action/`) · Docs PR: `nubecita-ugu1`
 
 ## Intent
 
