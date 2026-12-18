@@ -8,6 +8,7 @@ import dagger.multibindings.IntoSet
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.postinteractions.PostDeletionListener
 import net.kikin.nubecita.core.posts.internal.DefaultOutgoingPostStore
+import net.kikin.nubecita.core.posts.internal.SentPostEdits
 import javax.inject.Singleton
 
 /**
@@ -25,4 +26,7 @@ internal abstract class OutgoingPostStoreModule {
     @Binds
     @IntoSet
     abstract fun bindOutgoingPostStoreAsDeletionListener(impl: DefaultOutgoingPostStore): PostDeletionListener
+
+    @Binds
+    abstract fun bindOutgoingPostStoreAsSentPostEdits(impl: DefaultOutgoingPostStore): SentPostEdits
 }

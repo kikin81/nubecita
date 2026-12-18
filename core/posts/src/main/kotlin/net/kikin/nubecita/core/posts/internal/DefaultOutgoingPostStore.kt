@@ -53,7 +53,8 @@ internal class DefaultOutgoingPostStore
         @param:ApplicationScope private val scope: CoroutineScope,
         private val clock: Clock,
     ) : OutgoingPostStore,
-        PostDeletionListener {
+        PostDeletionListener,
+        SentPostEdits {
         private val _posts = MutableStateFlow<ImmutableList<OutgoingPost>>(persistentListOf())
         override val posts: StateFlow<ImmutableList<OutgoingPost>> = _posts.asStateFlow()
 
@@ -100,6 +101,17 @@ internal class DefaultOutgoingPostStore
         override suspend fun onPostDeleted(postUri: String) {
             val before = _posts.getAndUpdate { list -> list.filterNot { it.post.id == postUri }.toImmutableList() }
             before.firstOrNull { it.post.id == postUri }?.replyToUri?.let(postInteractionsCache::noteReplyDiscarded)
+        }
+
+        /**
+         * Shows the edited version of a sent post. The entry keeps its local id
+         * and status, so list keys don't change; a post the store doesn't hold
+         * is left alone.
+         */
+        override fun onPostEdited(post: PostUi) {
+            _posts.update { list ->
+                list.map { if (it.post.id == post.id) it.copy(post = post) else it }.toImmutableList()
+            }
         }
 
         private fun send(localId: String) {

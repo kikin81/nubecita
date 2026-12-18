@@ -43,7 +43,8 @@ import kotlin.time.Duration.Companion.seconds
  * PDS accepts any update, so success is only reported once the AppView serves
  * the new CID. Then the edit is applied to every cached copy — the in-memory
  * interaction cache, which every post surface merges, and the stored post the
- * feed and thread caches render from.
+ * feed and thread caches render from — and to the posts sent from this
+ * process, which render from the outgoing store until their screen reloads.
  */
 internal class DefaultPostEditor
     @Inject
@@ -54,6 +55,7 @@ internal class DefaultPostEditor
         private val sessionStateProvider: SessionStateProvider,
         private val postInteractionsCache: PostInteractionsCache,
         private val cachedPostDao: CachedPostDao,
+        private val sentPostEdits: SentPostEdits,
         private val clock: Clock,
     ) : PostEditor {
         override suspend fun load(postUri: String): Result<EditablePost> =
@@ -101,6 +103,9 @@ internal class DefaultPostEditor
                         editedAt = served.editedAt ?: clock.now(),
                     )
                 postInteractionsCache.markEdited(post.uri, overlay)
+                // A post sent from this process renders from the outgoing store
+                // until its screen reloads, out of the cache's reach.
+                sentPostEdits.onPostEdited(served)
                 updateStoredPost(post.uri, record, overlay)
             }.onFailure { throwable ->
                 Timber.tag(TAG).w(throwable, "save(rkey=%s) failed: %s", post.uri.substringAfterLast('/'), throwable.javaClass.name)
