@@ -60,6 +60,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
@@ -117,10 +120,11 @@ internal fun FeedHost(
 
     val signIn = LocalSignInLauncher.current
     if (state.showSessionEnded) {
+        ReportSignInPrompt(SignInTrigger.SessionEnded)
         SessionEndedDialog(
             onSignIn = {
                 hostViewModel.handleEvent(FeedHostEvent.DismissSessionEnded)
-                signIn.signIn()
+                signIn.signIn(SignInTrigger.SessionEnded)
             },
             onDismiss = { hostViewModel.handleEvent(FeedHostEvent.DismissSessionEnded) },
         )
@@ -317,7 +321,7 @@ internal fun FeedHost(
                                 onOpenListsSheet = { showPinnedListsSheet = true },
                                 pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                                 highlightedIndex = pagerState.currentPage,
-                                onSignInClick = if (state.isGuest) signIn::signIn else null,
+                                onSignInClick = if (state.isGuest) ({ signIn.request(PendingAction.None, SignInTrigger.TopBar) }) else null,
                             )
                         }
                         Spacer(

@@ -31,6 +31,8 @@ import net.kikin.nubecita.core.auth.DeviceVerificationRequiredException
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
 import net.kikin.nubecita.core.auth.SessionLifetime
 import net.kikin.nubecita.core.auth.SessionLifetimeProvider
+import net.kikin.nubecita.core.common.navigation.SignInAttribution
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.logging.CrashReporter
 import net.kikin.nubecita.core.push.NotificationsPromptDecider
 import net.kikin.nubecita.core.push.NotificationsPromptShownStore
@@ -850,6 +852,40 @@ internal class LoginViewModelTest {
         }
 
     @Test
+    fun `the login funnel events carry what asked the guest to sign in`() =
+        runTest(mainDispatcher.dispatcher) {
+            val broker = FakeOAuthRedirectBroker()
+            val auth =
+                FakeAuthRepository(
+                    beginLoginResult = Result.success("https://pds.example/authorize"),
+                    completeLoginResult = Result.success(Unit),
+                )
+            val analytics = RecordingAnalyticsClient()
+            val attribution = SignInAttribution().apply { trigger = SignInTrigger.TabNotifications }
+            val vm = newViewModel(authRepository = auth, broker = broker, analytics = analytics, signInAttribution = attribution)
+            advanceUntilIdle()
+
+            vm.handleEvent(LoginEvent.HandleChanged("alice.bsky.social"))
+            vm.handleEvent(LoginEvent.SubmitLogin)
+            advanceUntilIdle()
+            broker.emit("net.kikin.nubecita:/oauth-redirect?code=abc")
+            advanceUntilIdle()
+
+            assertEquals(LoginRedirectLaunched(AuthFlow.SignIn, trigger = "tab_notifications"), analytics.events.first())
+            assertEquals(
+                LoginRedirectReturned(OAuthRedirectKind.CustomScheme, AuthFlow.SignIn, trigger = "tab_notifications"),
+                analytics.events.filterIsInstance<LoginRedirectReturned>().single(),
+            )
+            assertEquals(
+                "tab_notifications",
+                analytics.events
+                    .filterIsInstance<Login>()
+                    .single()
+                    .trigger,
+            )
+        }
+
+    @Test
     fun `successful beginLogin emits login_redirect_launched`() =
         runTest(mainDispatcher.dispatcher) {
             val auth = FakeAuthRepository(beginLoginResult = Result.success("https://pds.example/authorize"))
@@ -1059,6 +1095,7 @@ internal fun newViewModel(
     publicActorSearch: PublicActorSearch = FakePublicActorSearch(),
     sessionLifetime: SessionLifetimeProvider = FakeSessionLifetimeProvider(),
     savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    signInAttribution: SignInAttribution = SignInAttribution(),
 ): LoginViewModel =
     LoginViewModel(
         savedStateHandle = savedStateHandle,
@@ -1069,6 +1106,7 @@ internal fun newViewModel(
         crashReporter = crashReporter,
         broker = broker,
         publicActorSearch = publicActorSearch,
+        signInAttribution = signInAttribution,
     )
 
 /** A session the backend has never reported on, unless told otherwise: what the direct path gives. */

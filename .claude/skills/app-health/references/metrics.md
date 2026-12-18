@@ -12,6 +12,7 @@ them here.
 - [1b. Refresh-POST rate](#1b-refresh-post-rate--the-exposure-metric)
 - [1c. Token path and refusal reasons](#1c-token-path-and-refusal-reasons)
 - [2. Engagement](#2-engagement)
+- [2a. Guests](#2a-guests)
 - [3. Paywall & Pro](#3-paywall--pro)
 - [4. Stability](#4-stability)
 - [4a. Enriching an issue with the `android` CLI](#4a-enriching-an-issue-with-the-android-cli)
@@ -421,6 +422,57 @@ Answers: are people using the app, and how deeply?
 
 A broad, correlated drop across these (not just one) usually means a
 traffic/acquisition issue, not a feature bug — call that out.
+
+---
+
+## 2a. Guests
+
+Answers: do readers who have not signed in read, and what brings them to sign
+in? Logged-out browsing (epic `nubecita-pxvc`) ships in the first release after
+1.396.8; before it there is no guest data — "not shipped yet", not 0.
+
+**Dimensions:** `customUser:session_state` (`guest` / `signed_in`, user-scoped,
+unset until the session resolves) and `customEvent:trigger` (shared with the
+review prompt, so always filter by `eventName`). `customEvent:source_surface` on
+`sign_in_prompt` is the screen's `screen_name`.
+
+**Events:**
+| event | breakdown dim | meaning |
+|---|---|---|
+| `sign_in_prompt` | `customEvent:trigger`, `customEvent:source_surface` | a guest was asked to sign in: an in-place prompt came into view (once per screen visit), or a tap on something that needs an account opened the login screen |
+| `login_redirect_launched` | `customEvent:trigger` | the browser opened for sign-in |
+| `login_redirect_returned` | `customEvent:trigger` | the redirect came back |
+| `login` | `customEvent:trigger` | the sign-in finished |
+
+Triggers: `like`, `repost`, `bookmark`, `follow`, `reply`, `quote`, `compose`,
+`tab_notifications`, `tab_chats`, `tab_profile`, `search_posts`, `videos`,
+`hashtag`, `author_signed_in_only`, `session_ended`, `top_bar`, `other`.
+`feed_auth_required` is defined but nothing sends it yet. A login with no
+trigger came from no guest prompt (one started before this release).
+
+**Queries** (both date ranges, metrics `activeUsers` and `eventCount`):
+1. **Guests who viewed a feed.** `activeUsers` with `customUser:session_state`
+   as the dimension, unfiltered, then again filtered to `view_feed`. The
+   headline is guest `view_feed` users ÷ guest active users; add
+   `customEvent:feed_type` to see what they read (expect `discover`).
+2. **The funnel by trigger.** One `run_report`, dimensions `eventName` ×
+   `customEvent:trigger`, `inList` filter on the four events above. Read the
+   user counts in order per trigger: prompt → launched → returned → login. The
+   conversion per trigger is `login` users ÷ `sign_in_prompt` users. A trigger
+   whose prompt → launched step is far below the rest is the prompt to look at;
+   a launched → returned drop is the browser round trip (§1), not the prompt.
+3. **Where the asks happen.** `sign_in_prompt` by `customEvent:source_surface`.
+
+Reading it: report counts below ~20 users, not rates. Verdict 🟢/🟡 only. 🟡
+when guests show up (rows for `session_state = guest`) but none views a feed, or
+when prompts are seen but no `login` follows for a whole window.
+
+Success is read **four weeks after the release** on real devices (filter the
+test devices first, see Conventions): the share of weekly actives who open a
+feed (34% on 2026-12-08); installs that open a feed the same day (`first_open`
+users against `view_feed` users on the same date, by `date`); and guest →
+sign-in conversion by trigger from query 2. Write the result into
+`nubecita-pxvc`.
 
 ---
 

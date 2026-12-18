@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
@@ -92,10 +94,11 @@ internal fun ProfileHero(
         // The author shows their profile to signed-in readers only.
         headerError == ProfileError.SignedInOnly -> {
             val signIn = LocalSignInLauncher.current
+            ReportSignInPrompt(SignInTrigger.AuthorSignedInOnly)
             InlineSignInPrompt(
                 variant = SignInPromptVariant.SignedInOnlyAuthor,
-                onSignIn = signIn::signIn,
-                onCreateAccount = signIn::createAccount,
+                onSignIn = { signIn.signIn(SignInTrigger.AuthorSignedInOnly) },
+                onCreateAccount = { signIn.createAccount(SignInTrigger.AuthorSignedInOnly) },
                 modifier = modifier.padding(top = topInset),
             )
         }

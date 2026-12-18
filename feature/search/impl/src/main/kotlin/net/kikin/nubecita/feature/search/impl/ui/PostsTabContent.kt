@@ -27,6 +27,8 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostTapMarkers
 import net.kikin.nubecita.core.posttranslation.ui.PostTranslationsHandle
 import net.kikin.nubecita.data.models.FeedItemUi
@@ -91,10 +93,11 @@ internal fun PostsTabContent(
             SearchPostsLoadStatus.Idle -> Box(modifier = Modifier.weight(1f).fillMaxWidth())
             SearchPostsLoadStatus.SignInRequired -> {
                 val signIn = LocalSignInLauncher.current
+                ReportSignInPrompt(SignInTrigger.SearchPosts)
                 SignInPrompt(
                     variant = SignInPromptVariant.PostSearch,
-                    onSignIn = signIn::signIn,
-                    onCreateAccount = signIn::createAccount,
+                    onSignIn = { signIn.signIn(SignInTrigger.SearchPosts) },
+                    onCreateAccount = { signIn.createAccount(SignInTrigger.SearchPosts) },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }

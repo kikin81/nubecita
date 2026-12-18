@@ -138,10 +138,21 @@ Notes on group 11 as built:
 
 ## 12. Guest funnel analytics — `nubecita-pxvc.12`
 
-- [ ] 12.1 Read `docs/analytics.md`, then add the session-state user property and the `sign_in_prompt` event (params `trigger`, `source_surface`) to `:core:analytics`, and carry `trigger` on `login_redirect_launched` and `login`; verify with `AnalyticsEvent` unit tests for names and param buckets.
-- [ ] 12.2 Log `sign_in_prompt` from the gate and from each in-place prompt's first display; verify with tests that each trigger in the design's list is emitted from its source and that a prompt shown twice on one screen visit logs once.
+- [x] 12.1 Read `docs/analytics.md`, then add the session-state user property and the `sign_in_prompt` event (params `trigger`, `source_surface`) to `:core:analytics`, and carry `trigger` on `login_redirect_launched` and `login`; verify with `AnalyticsEvent` unit tests for names and param buckets.
+- [x] 12.2 Log `sign_in_prompt` from the gate and from each in-place prompt's first display; verify with tests that each trigger in the design's list is emitted from its source and that a prompt shown twice on one screen visit logs once.
 - [ ] 12.3 Update `docs/analytics.md` and register the dimensions with the local Admin-API script; verify the registry count in the doc matches the property and the events appear in GA4 DebugView from a debug build.
-- [ ] 12.4 Add a guest section to the `app-health` skill (guests who viewed a feed; prompt → launched → returned → login by trigger); verify by running the skill's GA4 queries once and checking they return rows or an explicit zero.
+- [x] 12.4 Add a guest section to the `app-health` skill (guests who viewed a feed; prompt → launched → returned → login by trigger); verify by running the skill's GA4 queries once and checking they return rows or an explicit zero.
+
+Notes on group 12 as built:
+
+- The trigger reaches the login events through `SignInAttribution`, a `@Singleton` in `:core:common` that the gate writes on every request and when it restores a pending sign-in after a process kill. Nothing clears it, so a later login with no prompt in between reports the last trigger; that only happens when a guest backs out of login and signs in from the plain Login screen later in the same process.
+- `login_redirect_returned` carries the trigger too, so the round trip in the funnel splits by trigger like the steps around it.
+- `source_surface` comes from `VisibleScreen`, which both `TrackScreenViews` call sites feed: the outer stack's top when it has a screen name (Login), otherwise the shell's active entry. It is the same `screen_name` GA4's `screen_view` uses.
+- A tap that opens the login screen logs a prompt every time; an in-place prompt (`ReportSignInPrompt`) logs once per trigger per screen visit, and a visit ends when the visible screen changes. Launched can exceed prompts in event counts, so the funnel reads by users. A prompt inside a lazy list can log on prefetch before it scrolls into view.
+- `feed_auth_required` has no source: group 7 left `FeedError.Unauthenticated` without a sign-in prompt.
+- `session_state` is set by `ProAnalyticsCoordinator`, which runs in production builds only; the bench build's analytics are a no-op anyway.
+- 12.3: `docs/analytics.md` and the local script are updated, and the events and the property appeared on a debug-signed production release build on `Nubecita_Bench_Phone` with Firebase debug mode on (`sign_in_prompt` for like/feed, tab_notifications/notifications, tab_chats/chats, and tab_notifications again after a tab switch; `login_redirect_launched` with `trigger=tab_notifications`). Registering `session_state` and renaming `trigger`'s display name to "Trigger" waits for the owner's go-ahead.
+- 12.4: the funnel-by-trigger query ran against the live property on 2026-12-17 and returned rows: the login events with `trigger` `(not set)` and no `sign_in_prompt` yet, as expected before release. The `session_state` queries return nothing until it is registered.
 
 ## 13. Bench scenario, journeys and the full gate — `nubecita-pxvc.13`
 

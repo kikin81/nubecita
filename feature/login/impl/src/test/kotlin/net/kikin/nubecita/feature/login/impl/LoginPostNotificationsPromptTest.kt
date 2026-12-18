@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.kikin.nubecita.core.analytics.NoOpAnalyticsClient
 import net.kikin.nubecita.core.auth.AuthRepository
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
+import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.logging.NoOpCrashReporter
 import net.kikin.nubecita.core.push.NotificationsPromptDecider
 import net.kikin.nubecita.core.push.NotificationsPromptShownStore
@@ -196,6 +197,7 @@ private fun newViewModel(
         crashReporter = NoOpCrashReporter(),
         broker = broker,
         publicActorSearch = FakePublicActorSearch(),
+        signInAttribution = SignInAttribution(),
     )
 
 private class PromptTestAuthRepository(

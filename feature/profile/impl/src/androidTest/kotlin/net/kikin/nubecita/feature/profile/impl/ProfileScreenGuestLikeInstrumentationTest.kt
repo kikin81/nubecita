@@ -209,6 +209,10 @@ class ProfileScreenGuestLikeInstrumentationTest {
                 ) {
                     requests += action to trigger
                 }
+
+                override fun promptShown(trigger: SignInTrigger) = Unit
+
+                override fun signIn(trigger: SignInTrigger) = Unit
             }
 
         composeTestRule.setContent {

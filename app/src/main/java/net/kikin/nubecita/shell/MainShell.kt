@@ -31,6 +31,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -412,6 +413,10 @@ fun MainShell(
     // stack's top is the visible destination (tab home or pushed sub-route);
     // TrackScreenViews maps it to a stable AnalyticsScreen and de-dupes.
     TrackScreenViews(topRoute = activeKey, analytics = analytics)
+    val visibleScreen = remember(entryPoint) { entryPoint.visibleScreen() }
+    // Applied with the composition, before any effect below it launches, so a
+    // prompt that reports itself this frame already sees the new visit.
+    SideEffect { visibleScreen.onShellTop(activeKey) }
 
     val isTopLevel =
         remember(activeKey) {

@@ -8,16 +8,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.json.Json
 import net.kikin.nubecita.Main
+import net.kikin.nubecita.analytics.VisibleScreen
+import net.kikin.nubecita.core.analytics.SignInPromptShown
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
 import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.PushGuard
+import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.common.navigation.TargetStack
+import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.login.api.Login
 import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
+import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.settings.api.Settings
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -36,15 +42,119 @@ internal class AppSignInGateTest {
     private val router = RecordingDeepLinkRouter()
     private val pending = mutableStateOf<PendingSignIn?>(null)
     private val resumed = mutableListOf<PendingAction>()
-    private val gate =
+    private val analytics = RecordingAnalyticsClient()
+    private val attribution = SignInAttribution()
+    private val visibleScreen = VisibleScreen().apply { onShellTop(Feed) }
+    private val gate = newGate()
+
+    private fun newGate(): AppSignInGate =
         AppSignInGate(
             navigator = navigator,
             deepLinkRouter = router,
             sessionState = { session },
             pending = pending,
             resume = resumed::add,
+            analytics = analytics,
+            attribution = attribution,
+            visibleScreen = visibleScreen,
             now = { clock },
         ).also(navigator::setPushGuard)
+
+    private fun prompts(): List<SignInPromptShown> = analytics.events.filterIsInstance<SignInPromptShown>()
+
+    @Test
+    fun `a tap that needs an account logs a prompt on the screen it was on`() {
+        gate.request(PendingAction.Like(uri = "at://p", cid = "c"), SignInTrigger.Like)
+
+        assertEquals(listOf(SignInPromptShown(trigger = "like", surface = "feed")), prompts())
+        assertEquals(SignInTrigger.Like, attribution.trigger)
+    }
+
+    @Test
+    fun `every tap is its own prompt`() {
+        gate.request(PendingAction.Like(uri = "at://p", cid = "c"), SignInTrigger.Like)
+        navigator.goBack()
+        gate.request(PendingAction.Like(uri = "at://q", cid = "d"), SignInTrigger.Like)
+
+        assertEquals(2, prompts().size)
+    }
+
+    @Test
+    fun `a guest's push of the composer logs a compose prompt`() {
+        navigator.goTo(ComposerRoute())
+
+        assertEquals(listOf(SignInPromptShown(trigger = "compose", surface = "feed")), prompts())
+    }
+
+    @Test
+    fun `an in-place prompt shown twice on one visit logs once`() {
+        visibleScreen.onShellTop(NotificationsTab)
+
+        gate.promptShown(SignInTrigger.TabNotifications)
+        gate.promptShown(SignInTrigger.TabNotifications)
+
+        assertEquals(listOf(SignInPromptShown(trigger = "tab_notifications", surface = "notifications")), prompts())
+    }
+
+    @Test
+    fun `coming back to a screen is a new visit and logs its prompt again`() {
+        visibleScreen.onShellTop(NotificationsTab)
+        gate.promptShown(SignInTrigger.TabNotifications)
+        visibleScreen.onShellTop(Feed)
+        visibleScreen.onShellTop(NotificationsTab)
+
+        gate.promptShown(SignInTrigger.TabNotifications)
+
+        assertEquals(2, prompts().size)
+    }
+
+    @Test
+    fun `two different prompts on one visit each log`() {
+        gate.promptShown(SignInTrigger.SearchPosts)
+        gate.promptShown(SignInTrigger.SessionEnded)
+
+        assertEquals(listOf("search_posts", "session_ended"), prompts().map { it.trigger })
+    }
+
+    @Test
+    fun `the button on an in-place prompt opens login and logs nothing more`() {
+        gate.promptShown(SignInTrigger.Hashtag)
+
+        gate.signIn(SignInTrigger.Hashtag)
+
+        assertEquals(1, prompts().size)
+        assertEquals(PendingSignIn(PendingAction.None, SignInTrigger.Hashtag, clock), pending.value)
+        assertEquals(listOf<NavKey>(Main(), Login), navigator.backStack.toList())
+        assertEquals(SignInTrigger.Hashtag, attribution.trigger)
+    }
+
+    @Test
+    fun `a prompt over the login screen names the login screen`() {
+        visibleScreen.onOuterTop(Login)
+
+        gate.promptShown(SignInTrigger.Other)
+
+        assertEquals("login", prompts().single().surface)
+    }
+
+    @Test
+    fun `a pending sign-in restored after a kill still attributes the login`() {
+        pending.value = PendingSignIn(PendingAction.Follow("did:plc:b"), SignInTrigger.Follow, clock)
+        val restoredAttribution = SignInAttribution()
+
+        AppSignInGate(
+            navigator = navigator,
+            deepLinkRouter = router,
+            sessionState = { session },
+            pending = pending,
+            resume = resumed::add,
+            analytics = analytics,
+            attribution = restoredAttribution,
+            visibleScreen = visibleScreen,
+        )
+
+        assertEquals(SignInTrigger.Follow, restoredAttribution.trigger)
+    }
 
     @Test
     fun `request stores the action and opens login above the stack`() {

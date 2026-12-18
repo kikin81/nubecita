@@ -14,7 +14,9 @@ import net.kikin.nubecita.core.analytics.HasWatch
 import net.kikin.nubecita.core.analytics.IsPro
 import net.kikin.nubecita.core.analytics.NotificationsEnabled
 import net.kikin.nubecita.core.analytics.SelfHosted
+import net.kikin.nubecita.core.analytics.SessionStateProperty
 import net.kikin.nubecita.core.analytics.Theme
+import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.billing.EntitlementRepository
 import net.kikin.nubecita.core.billing.RevenueCatInitializer
@@ -122,6 +124,30 @@ class ProAnalyticsCoordinatorTest {
             assertEquals(listOf(HasWatch(false), HasWatch(true)), analytics.properties.filterIsInstance<HasWatch>())
         }
 
+    @Test
+    fun `session_state is set once the session resolves and follows sign-in and sign-out`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val analytics = RecordingAnalyticsClient()
+            val sessionState = MutableStateFlow<SessionState>(SessionState.Loading)
+            coordinatorWith(analytics = analytics, sessionState = sessionState).start()
+            runCurrent()
+            assertEquals(emptyList<SessionStateProperty>(), analytics.properties.filterIsInstance<SessionStateProperty>())
+
+            sessionState.value = SessionState.SignedOut
+            runCurrent()
+            sessionState.value = SessionState.SignedIn(handle = "alice.test", did = "did:plc:alice")
+            runCurrent()
+            sessionState.value = SessionState.SignedIn(handle = "alice.test", did = "did:plc:alice2")
+            runCurrent()
+            sessionState.value = SessionState.SignedOut
+            runCurrent()
+
+            assertEquals(
+                listOf(SessionStateProperty(isGuest = true), SessionStateProperty(isGuest = false), SessionStateProperty(isGuest = true)),
+                analytics.properties.filterIsInstance<SessionStateProperty>(),
+            )
+        }
+
     // Builds a coordinator wired to controllable source flows; collaborators the
     // user-property path doesn't exercise (RevenueCat link, instance-id) are
     // relaxed mocks. Collectors run on the test's backgroundScope so they're
@@ -133,6 +159,7 @@ class ProAnalyticsCoordinatorTest {
         selfHosted: MutableStateFlow<Boolean> = MutableStateFlow(false),
         notificationsEnabled: MutableStateFlow<Boolean> = MutableStateFlow(false),
         hasWatch: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        sessionState: MutableStateFlow<SessionState> = MutableStateFlow(SessionState.Loading),
     ): ProAnalyticsCoordinator {
         val entitlement = mockk<EntitlementRepository>(relaxed = true)
         every { entitlement.isPro } returns isPro
@@ -140,6 +167,7 @@ class ProAnalyticsCoordinatorTest {
         every { prefs.themePreference } returns theme
         val session = mockk<SessionStateProvider>(relaxed = true)
         every { session.isSelfHosted } returns selfHosted
+        every { session.state } returns sessionState
         val notifSource = mockk<NotificationsEnabledSource>(relaxed = true)
         every { notifSource.notificationsEnabled } returns notificationsEnabled
         val instanceId = mockk<AnalyticsInstanceIdProvider>(relaxed = true)

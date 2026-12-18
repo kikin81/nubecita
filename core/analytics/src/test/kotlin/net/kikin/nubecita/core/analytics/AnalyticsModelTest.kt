@@ -40,6 +40,40 @@ class AnalyticsModelTest {
     }
 
     @Test
+    fun `sign_in_prompt carries the trigger and the screen it was on`() {
+        val prompt = SignInPromptShown(trigger = "like", surface = "feed")
+        assertEquals("sign_in_prompt", prompt.name)
+        assertEquals(mapOf("trigger" to Str("like"), "source_surface" to Str("feed")), prompt.params)
+        AnalyticsValidator.requireValid(prompt)
+    }
+
+    @Test
+    fun `the login events carry the trigger only when a prompt started them`() {
+        val launched = LoginRedirectLaunched(AuthFlow.SignIn, trigger = "tab_chats")
+        assertEquals(mapOf("auth_flow" to Str("sign_in"), "trigger" to Str("tab_chats")), launched.params)
+        assertEquals(mapOf("auth_flow" to Str("sign_in")), LoginRedirectLaunched(AuthFlow.SignIn).params)
+        AnalyticsValidator.requireValid(launched)
+
+        val returned = LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.SignIn, trigger = "tab_chats")
+        assertEquals(Str("tab_chats"), returned.params["trigger"])
+        assertFalse("trigger" in LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.SignIn).params)
+        AnalyticsValidator.requireValid(returned)
+
+        val login = Login(flow = AuthFlow.SignUp, trigger = "follow")
+        assertEquals(Str("follow"), login.params["trigger"])
+        assertFalse("trigger" in Login(flow = AuthFlow.SignUp).params)
+        AnalyticsValidator.requireValid(login)
+    }
+
+    @Test
+    fun `session_state says guest or signed in`() {
+        assertEquals("session_state", SessionStateProperty(isGuest = true).name)
+        assertEquals("guest", SessionStateProperty(isGuest = true).value)
+        assertEquals("signed_in", SessionStateProperty(isGuest = false).value)
+        AnalyticsValidator.requireValid(SessionStateProperty(isGuest = true))
+    }
+
+    @Test
     fun `login maps to recommended event with oauth method`() {
         val event = Login(flow = AuthFlow.SignIn)
         assertEquals("login", event.name)
