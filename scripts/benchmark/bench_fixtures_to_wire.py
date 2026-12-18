@@ -390,6 +390,47 @@ BOB = person("bob0000000000000000000000", "bob.dev", "Bob Iglesias", "bob.jpg")
 ALICE = person("alice000000000000000000", "alice.bsky.social", "Alice Chen", "alice.jpg")
 
 
+# Older timeline pages, past the first. The first page is the source fixture
+# and stays as it is, so the benchmarks and journeys that read it don't move;
+# these give the bench build something to append, so a feed reload, an append
+# and the place a reader returns to can be exercised offline. Each post says
+# its number, so a journey can tell exactly which row is on screen.
+OLDER_PAGE_SIZE = 25
+OLDER_PAGE_COUNT = 3
+OLDER_AUTHORS = (ALICE, BOB, DIEGO, CARMEN, GABE, JESS, DANA)
+OLDER_TOPICS = (
+    "Coffee first, then the trail.",
+    "Rain all morning, so the shelf finally got built.",
+    "Swapped the bike tyres for something with more grip.",
+    "Reading on the train again, which is the whole point of the train.",
+    "Tried the new bakery. The sourdough is worth the queue.",
+)
+
+
+def older_timeline_pages():
+    """The pages after the first, oldest last, each numbered on from the first page's 49 posts."""
+    pages = []
+    for page in range(OLDER_PAGE_COUNT):
+        items = []
+        for index in range(OLDER_PAGE_SIZE):
+            n = 50 + page * OLDER_PAGE_SIZE + index
+            # Below the first page's oldest post (2026-05-26T08:03Z), ten minutes apart.
+            minutes = 7 * 60 + 50 - (n - 50) * 10
+            day, minutes = (26, minutes) if minutes >= 0 else (25, minutes + 24 * 60)
+            created = f"2026-05-{day:02d}T{minutes // 60:02d}:{minutes % 60:02d}:00Z"
+            post = text_post(
+                OLDER_AUTHORS[n % len(OLDER_AUTHORS)],
+                f"3kolder{n:04d}",
+                f"bafyreibencholder{n:04d}".ljust(59, "0"),
+                created,
+                f"Timeline post #{n}. {OLDER_TOPICS[n % len(OLDER_TOPICS)]}",
+                stats=(0, n % 3, n % 7),
+            )
+            items.append({"type": "Single", "post": post})
+        pages.append(items)
+    return pages
+
+
 def image(name, alt, ratio):
     return {"fullsizeUrl": f"{ASSET}/posts/{name}", "thumbUrl": f"{ASSET}/posts/{name}", "altText": alt, "aspectRatio": ratio}
 
@@ -798,6 +839,7 @@ def default_content():
         forbidden=None,
         # This set translates on the device, as production does.
         translations=None,
+        timeline_older=older_timeline_pages(),
     )
 
 
@@ -823,7 +865,8 @@ def generate(out, content):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
-    feed_posts = list(all_posts(timeline)) + list(all_posts(discover))
+    older_pages = content.timeline_older
+    feed_posts = list(all_posts(timeline)) + [p for page in older_pages for p in all_posts(page)] + list(all_posts(discover))
     profile_posts = profile["posts"] + profile["replies"] + profile["media"]
     local_posts = [
         content.gallery_post,
@@ -848,7 +891,14 @@ def generate(out, content):
     # boundary. Without it a warm-cache cold start has no bounded range to ask
     # for and makes no request at all, which is not what a real launch does.
     timeline_body = {"feed": [feed_view_post(i) for i in timeline], "startCursor": START_CURSOR}
-    write("app.bsky.feed.getTimeline.json", timeline_body)
+    # Older pages chain by cursor: `getTimeline?cursor=older-<n>` answers from
+    # `app.bsky.feed.getTimeline/older-<n>.json`, and the last page has none.
+    for number, page in enumerate(older_pages, start=2):
+        body = {"feed": [feed_view_post(i) for i in page]}
+        if number <= len(older_pages):
+            body["cursor"] = f"older-{number + 1}"
+        write(f"app.bsky.feed.getTimeline/older-{number}.json", body)
+    write("app.bsky.feed.getTimeline.json", {**timeline_body, **({"cursor": "older-2"} if older_pages else {})})
     # The catch-up itself (`getTimeline?since=<startCursor>`): nothing newer.
     write("app.bsky.feed.getTimeline/since.json", {"feed": []})
     write(f"app.bsky.feed.getFeed/{DISCOVER_RKEY}.json", {"feed": [feed_view_post(i) for i in discover]})
