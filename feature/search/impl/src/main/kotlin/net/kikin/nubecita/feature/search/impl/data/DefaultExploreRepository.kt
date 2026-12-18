@@ -35,6 +35,7 @@ import net.kikin.nubecita.core.auth.viewerDidOrNull
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
 import net.kikin.nubecita.core.feedmapping.toStarterPackUi
 import net.kikin.nubecita.core.suggestions.SuggestedFeed
@@ -270,6 +271,7 @@ internal class DefaultExploreRepository
         private suspend fun loadAccounts(token: Token) {
             val result =
                 request("getSuggestedUsersForExplore") { client ->
+                    val viewerIsGuest = sessionStateProvider.viewerIsGuest
                     client
                         .query(
                             nsid = NSID_SUGGESTED_USERS,
@@ -277,8 +279,9 @@ internal class DefaultExploreRepository
                             paramsSerializer = LimitRequest.serializer(),
                             responseSerializer = GetSuggestedUsersResponse.serializer(),
                         ).actors
-                        .map { it.toSuggestedAccountUi() }
+                        .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
                         .distinctBy { it.did }
+                        .map { it.toSuggestedAccountUi() }
                 }
             commit(token) { current ->
                 result.fold(

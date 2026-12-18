@@ -102,6 +102,29 @@ class DefaultExploreRepositoryTest {
         }
 
     @Test
+    fun `suggested accounts leave out one that asks for signed-in viewers, for a guest only`() =
+        runTest {
+            actorsBody =
+                """
+                {"actors": [
+                  {"did": "did:plc:a", "handle": "a.bsky.social"},
+                  {"did": "did:plc:carol", "handle": "carol.bsky.social", "labels": [{"src": "did:plc:carol", "uri": "at://did:plc:carol/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]}
+                ]}
+                """.trimIndent()
+            val suggested: suspend (SessionState) -> List<String> = { state ->
+                session.value = state
+                val (_, repo) = newRepo { route(it) }
+                repo.load()
+                repo.content.value.accounts
+                    .map { it.did }
+            }
+
+            assertEquals(listOf("did:plc:a"), suggested(SessionState.SignedOut))
+            assertEquals(listOf("did:plc:a", "did:plc:carol"), suggested(SessionState.Loading))
+            assertEquals(listOf("did:plc:a", "did:plc:carol"), suggested(signedIn("did:plc:me")))
+        }
+
+    @Test
     fun `suggested accounts are de-duplicated by did, keeping the first`() =
         runTest {
             actorsBody =

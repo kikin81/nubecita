@@ -5,9 +5,12 @@ import io.github.kikin81.atproto.app.bsky.actor.GetProfileRequest
 import io.github.kikin81.atproto.runtime.AtIdentifier
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -31,6 +34,9 @@ import javax.inject.Inject
  *
  * [fetchProfile]'s `actor` accepts either a DID (`did:plc:...`) or a
  * handle (`alice.bsky.social`); the lexicon resolves both forms.
+ *
+ * A signed-out reader asking for an account that wants signed-in viewers
+ * only gets a failure carrying [SignedInOnlyProfileException].
  */
 interface ActorProfileRepository {
     suspend fun fetchProfile(actor: String): Result<ActorProfile>
@@ -40,15 +46,18 @@ internal class DefaultActorProfileRepository
     @Inject
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
+        private val sessionStateProvider: SessionStateProvider,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : ActorProfileRepository {
         override suspend fun fetchProfile(actor: String): Result<ActorProfile> =
             withContext(dispatcher) {
                 runCatchingCancellable {
                     val client = xrpcClientProvider.authenticated()
-                    ActorService(client)
-                        .getProfile(GetProfileRequest(actor = AtIdentifier(actor)))
-                        .toActorProfile()
+                    val profile = ActorService(client).getProfile(GetProfileRequest(actor = AtIdentifier(actor)))
+                    if (sessionStateProvider.viewerIsGuest && profile.labels.asksForSignedInViewers()) {
+                        throw SignedInOnlyProfileException()
+                    }
+                    profile.toActorProfile()
                 }.onFailure { throwable ->
                     // `actor` is a raw DID or handle (PII). Log only the error
                     // identity — matches the redaction discipline applied to

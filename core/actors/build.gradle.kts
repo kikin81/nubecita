@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":core:auth"))
     implementation(project(":core:common"))
     implementation(project(":core:database"))
+    implementation(project(":core:feed-mapping"))
     implementation(project(":core:profile"))
     implementation(libs.atproto.models)
     // DiscoveryChain.resolvePds — DID -> PDS for the pre-login typeahead's network line.

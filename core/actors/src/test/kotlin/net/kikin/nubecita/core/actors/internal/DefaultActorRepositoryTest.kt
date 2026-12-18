@@ -20,9 +20,13 @@ import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.database.dao.ActorDao
 import net.kikin.nubecita.core.database.model.ActorEntity
@@ -760,11 +764,57 @@ class DefaultActorRepositoryTest {
         }
 
     // -------------------------------------------------------------------------
+    // Accounts that ask for signed-in viewers
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun searchTypeahead_leavesOutSignedInOnlyAccountsForAGuestOnly() =
+        runTest {
+            val found: suspend (SessionState) -> List<String> = { session ->
+                val (_, repo) = newRepo(mockk(relaxed = true), session) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
+                repo.searchTypeahead(query = "a", limit = 8).getOrThrow().map { it.did }
+            }
+
+            assertEquals(listOf("did:plc:aaa"), found(SessionState.SignedOut))
+            assertEquals(listOf("did:plc:aaa", "did:plc:carol"), found(SessionState.Loading))
+            assertEquals(listOf("did:plc:aaa", "did:plc:carol"), found(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")))
+        }
+
+    @Test
+    fun searchActors_leavesOutSignedInOnlyAccountsForAGuestOnly() =
+        runTest {
+            val found: suspend (SessionState) -> List<String> = { session ->
+                val (_, repo) = newRepo(mockk(relaxed = true), session) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
+                repo
+                    .searchActors(query = "a", cursor = null, limit = 25)
+                    .getOrThrow()
+                    .items
+                    .map { it.did }
+            }
+
+            assertEquals(listOf("did:plc:aaa"), found(SessionState.SignedOut))
+            assertEquals(listOf("did:plc:aaa", "did:plc:carol"), found(SessionState.Loading))
+            assertEquals(listOf("did:plc:aaa", "did:plc:carol"), found(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")))
+        }
+
+    @Test
+    fun searchActors_doesNotStoreAnAccountItLeftOutForAGuest() =
+        runTest {
+            val actorDao = mockk<ActorDao>(relaxed = true)
+            val (_, repo) = newRepo(actorDao, SessionState.SignedOut) { _ -> okJson(SIGNED_IN_ONLY_ACTORS) }
+
+            repo.searchActors(query = "a", cursor = null, limit = 25).getOrThrow()
+
+            coVerify { actorDao.upsert(match { rows -> rows.map { it.did } == listOf("did:plc:aaa") }) }
+        }
+
+    // -------------------------------------------------------------------------
     // Harness helpers
     // -------------------------------------------------------------------------
 
     private fun newRepo(
         actorDao: ActorDao,
+        session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): Pair<MockEngine, DefaultActorRepository> {
         val engine = MockEngine(handler)
@@ -782,6 +832,12 @@ class DefaultActorRepositoryTest {
             DefaultActorRepository(
                 xrpcClientProvider = provider,
                 actorDao = actorDao,
+                sessionStateProvider =
+                    object : SessionStateProvider {
+                        override val state: StateFlow<SessionState> = MutableStateFlow(session)
+
+                        override suspend fun refresh() = Unit
+                    },
                 dispatcher = Dispatchers.Unconfined,
             )
         return engine to repo
@@ -793,4 +849,15 @@ class DefaultActorRepositoryTest {
             status = HttpStatusCode.OK,
             headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
         )
+
+    private companion object {
+        /** Two accounts; the second asks to be shown to signed-in viewers only. */
+        val SIGNED_IN_ONLY_ACTORS =
+            """
+            {"actors": [
+              {"did": "did:plc:aaa", "handle": "alice.bsky.social"},
+              {"did": "did:plc:carol", "handle": "carol.bsky.social", "labels": [{"src": "did:plc:carol", "uri": "at://did:plc:carol/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]}
+            ]}
+            """.trimIndent()
+    }
 }

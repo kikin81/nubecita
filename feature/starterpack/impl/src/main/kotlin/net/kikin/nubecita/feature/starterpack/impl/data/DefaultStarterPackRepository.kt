@@ -12,8 +12,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import net.kikin.nubecita.core.feedmapping.toStarterPackUi
 import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.data.models.toVerifiedBadge
@@ -35,6 +38,7 @@ internal class DefaultStarterPackRepository
     @Inject
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
+        private val sessionStateProvider: SessionStateProvider,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : StarterPackRepository {
         override suspend fun getStarterPack(uri: String): Result<StarterPackDetail> =
@@ -69,8 +73,14 @@ internal class DefaultStarterPackRepository
                 val response =
                     GraphService(xrpcClientProvider.authenticated())
                         .getList(GetListRequest(list = AtUri(listUri), cursor = cursor, limit = limit.toLong()))
+                val viewerIsGuest = sessionStateProvider.viewerIsGuest
                 PackMembersPage(
-                    members = response.items.map { it.subject.toActorUi() }.toImmutableList(),
+                    members =
+                        response.items
+                            .map { it.subject }
+                            .filterNot { viewerIsGuest && it.labels.asksForSignedInViewers() }
+                            .map { it.toActorUi() }
+                            .toImmutableList(),
                     nextCursor = response.cursor,
                 )
             }

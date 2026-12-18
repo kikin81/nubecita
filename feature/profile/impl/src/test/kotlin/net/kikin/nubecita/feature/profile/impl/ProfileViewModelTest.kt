@@ -33,6 +33,7 @@ import net.kikin.nubecita.core.postinteractions.PostInteractionHandler
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.posts.PostRepository
+import net.kikin.nubecita.core.profile.SignedInOnlyProfileException
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.data.models.AuthorUi
@@ -220,6 +221,20 @@ internal class ProfileViewModelTest {
 
             assertNull(vm.uiState.value.header, "a gone profile MUST NOT stay up from cache")
             assertNotNull(vm.uiState.value.headerError)
+        }
+
+    @Test
+    fun `a signed-in-only profile is taken down over a cached header and says why`() =
+        runTest(mainDispatcher.dispatcher) {
+            val repo =
+                FakeProfileRepository(headerWithViewerResult = Result.failure(SignedInOnlyProfileException())).apply {
+                    cachedHeaderResult = ProfileHeaderWithViewer(SAMPLE_HEADER, ViewerRelationship.None)
+                }
+            val vm = newVm(repo = repo, route = Profile(handle = "alice.bsky.social"))
+            advanceUntilIdle()
+
+            assertNull(vm.uiState.value.header, "a profile the reader may not see MUST NOT stay up from cache")
+            assertEquals(ProfileError.SignedInOnly, vm.uiState.value.headerError)
         }
 
     @Test

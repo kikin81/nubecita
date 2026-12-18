@@ -34,6 +34,7 @@ import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
+import net.kikin.nubecita.core.profile.SignedInOnlyProfileException
 import net.kikin.nubecita.data.models.OutgoingPostUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
@@ -434,8 +435,9 @@ internal class ProfileViewModel
                     }.onFailure { throwable ->
                         val error = throwable.toProfileError()
                         when {
-                            // The profile is gone: never leave it up from cache.
-                            throwable.isDefinitiveProfileGone() ->
+                            // The profile is gone, or not for this reader: never
+                            // leave it up from cache or from an earlier load.
+                            throwable.isDefinitiveProfileGone() || throwable is SignedInOnlyProfileException ->
                                 setState { copy(header = null, headerError = error, isShowingCachedHeader = false) }
                             // Transient failure over a header already on screen
                             // (cached or a previous load): keep it, say so.
@@ -1088,6 +1090,7 @@ private fun TabLoadStatus.updateMutedByAuthor(
 internal fun Throwable.toProfileError(): ProfileError =
     when (this) {
         is IOException -> ProfileError.Network
+        is SignedInOnlyProfileException -> ProfileError.SignedInOnly
         is NoSessionException -> ProfileError.Unknown("not-signed-in")
         is XrpcError -> ProfileError.Unknown(javaClass.simpleName)
         else -> ProfileError.Unknown(javaClass.simpleName)

@@ -15,7 +15,11 @@ import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -228,6 +232,28 @@ class DefaultStarterPackRepositoryTest {
         }
 
     @Test
+    fun `getMembers leaves out a member who asks for signed-in viewers, for a guest only`() =
+        runTest {
+            val body =
+                membersJson.replace(
+                    """"handle": "blank.bsky.social",""",
+                    """"handle": "blank.bsky.social", "labels": [{"src": "did:plc:blank", "uri": "at://did:plc:blank/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}],""",
+                )
+            val members: suspend (SessionState) -> List<String> = { session ->
+                val (_, repo) = newRepo(session) { okJson(body) }
+                repo
+                    .getMembers(listUri, cursor = null)
+                    .getOrThrow()
+                    .members
+                    .map { it.did }
+            }
+
+            assertEquals(listOf("did:plc:ign"), members(SessionState.SignedOut))
+            assertEquals(listOf("did:plc:ign", "did:plc:blank"), members(SessionState.Loading))
+            assertEquals(listOf("did:plc:ign", "did:plc:blank"), members(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")))
+        }
+
+    @Test
     fun `getMembers rejects a limit outside 1 to 100`() {
         val (_, repo) = newRepo { okJson(membersJson) }
 
@@ -235,14 +261,23 @@ class DefaultStarterPackRepositoryTest {
         assertThrows(IllegalArgumentException::class.java) { kotlinx.coroutines.runBlocking { repo.getMembers(listUri, null, limit = 101) } }
     }
 
-    private fun newRepo(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): Pair<MockEngine, DefaultStarterPackRepository> {
+    private fun newRepo(
+        session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): Pair<MockEngine, DefaultStarterPackRepository> {
         val engine = MockEngine(handler)
         val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
         val provider =
             object : XrpcClientProvider {
                 override suspend fun authenticated(): XrpcClient = client
             }
-        return engine to DefaultStarterPackRepository(provider, Dispatchers.Unconfined)
+        val sessionStateProvider =
+            object : SessionStateProvider {
+                override val state: StateFlow<SessionState> = MutableStateFlow(session)
+
+                override suspend fun refresh() = Unit
+            }
+        return engine to DefaultStarterPackRepository(provider, sessionStateProvider, Dispatchers.Unconfined)
     }
 
     private fun MockRequestHandleScope.okJson(body: String): HttpResponseData =

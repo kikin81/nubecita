@@ -271,7 +271,8 @@ internal fun ProfileScreen(
                     val msg =
                         when (effect.error) {
                             ProfileError.Network -> currentErrorNetworkMsg
-                            is ProfileError.Unknown -> currentErrorUnknownMsg
+                            // Generic copy until the sign-in prompt takes this over (nubecita-pxvc.7).
+                            ProfileError.SignedInOnly, is ProfileError.Unknown -> currentErrorUnknownMsg
                         }
                     // ProfileEffect.ShowError is most often a toggle / follow
                     // failure (user-tap rejected). Over-fires slightly on

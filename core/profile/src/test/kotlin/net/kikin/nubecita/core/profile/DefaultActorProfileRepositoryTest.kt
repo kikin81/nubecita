@@ -5,12 +5,25 @@ import io.github.kikin81.atproto.app.bsky.actor.ViewerState
 import io.github.kikin81.atproto.runtime.AtUri
 import io.github.kikin81.atproto.runtime.Did
 import io.github.kikin81.atproto.runtime.Handle
+import io.github.kikin81.atproto.runtime.NoAuth
 import io.github.kikin81.atproto.runtime.Uri
+import io.github.kikin81.atproto.runtime.XrpcClient
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -121,6 +134,7 @@ internal class DefaultActorProfileRepositoryTest {
             val repo =
                 DefaultActorProfileRepository(
                     xrpcClientProvider = provider,
+                    sessionStateProvider = sessionOf(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")),
                     dispatcher = UnconfinedTestDispatcher(),
                 )
 
@@ -129,4 +143,44 @@ internal class DefaultActorProfileRepositoryTest {
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull() is IOException)
         }
+
+    @Test
+    fun `fetchProfile refuses only a signed-out reader an account that asks for signed-in viewers`() =
+        runTest {
+            val fetch: suspend (SessionState) -> Result<ActorProfile> = { session ->
+                val engine =
+                    MockEngine {
+                        respond(
+                            ByteReadChannel(SIGNED_IN_ONLY_PROFILE_JSON),
+                            HttpStatusCode.OK,
+                            headersOf("Content-Type", ContentType.Application.Json.toString()),
+                        )
+                    }
+                val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
+                DefaultActorProfileRepository(
+                    xrpcClientProvider =
+                        object : XrpcClientProvider {
+                            override suspend fun authenticated(): XrpcClient = client
+                        },
+                    sessionStateProvider = sessionOf(session),
+                    dispatcher = UnconfinedTestDispatcher(testScheduler),
+                ).fetchProfile("carol.test")
+            }
+
+            assertTrue(fetch(SessionState.SignedOut).exceptionOrNull() is SignedInOnlyProfileException)
+            assertEquals("did:plc:carol", fetch(SessionState.Loading).getOrThrow().did)
+            assertEquals("did:plc:carol", fetch(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")).getOrThrow().did)
+        }
+
+    private fun sessionOf(session: SessionState): SessionStateProvider =
+        object : SessionStateProvider {
+            override val state: StateFlow<SessionState> = MutableStateFlow(session)
+
+            override suspend fun refresh() = Unit
+        }
+
+    private companion object {
+        const val SIGNED_IN_ONLY_PROFILE_JSON =
+            """{"did":"did:plc:carol","handle":"carol.test","labels":[{"src":"did:plc:carol","uri":"at://did:plc:carol/app.bsky.actor.profile/self","val":"!no-unauthenticated","cts":"2026-01-01T00:00:00Z"}]}"""
+    }
 }
