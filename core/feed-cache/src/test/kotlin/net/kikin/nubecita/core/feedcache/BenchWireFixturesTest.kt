@@ -61,6 +61,27 @@ class BenchWireFixturesTest {
     }
 
     @Test
+    fun `the timeline pages chain by cursor to an end, with no post on two pages`() {
+        // The bench mock answers `getTimeline?cursor=<c>` from `getTimeline/<c>.json`.
+        val first = json.decodeFromString(GetTimelineResponse.serializer(), text("app.bsky.feed.getTimeline.json"))
+        val pages = mutableListOf(first)
+        var cursor = first.cursor
+        while (cursor != null) {
+            check(pages.size < 10) { "the timeline's cursors loop" }
+            val page = json.decodeFromString(GetTimelineResponse.serializer(), text("app.bsky.feed.getTimeline/$cursor.json"))
+            pages += page
+            cursor = page.cursor
+        }
+        assertEquals(listOf(49, 25, 25, 25), pages.map { it.feed.size })
+        val uris = pages.flatMap { page -> page.feed.map { it.post.uri.raw } }
+        assertEquals(uris.size, uris.toSet().size)
+        pages.drop(1).flatMap { it.feed }.forEach { assertNotNull(it.post.toPostUiCore(), it.post.uri.raw) }
+        // A post's number is its place in the timeline, so a journey can read which row is on screen.
+        val older = pages.drop(1).flatMap { it.feed }.map { checkNotNull(it.post.toPostUiCore()).text }
+        assertEquals((50 until 125).map { "Timeline post #$it" }, older.map { it.substringBefore(". ") })
+    }
+
+    @Test
     fun `discover, author feeds and profile decode`() {
         assertEquals(5, json.decodeFromString(GetFeedResponse.serializer(), text("app.bsky.feed.getFeed/whats-hot.json")).feed.size)
         mapOf("posts_no_replies" to 6, "posts_with_replies" to 3, "posts_with_media" to 6).forEach { (filter, count) ->

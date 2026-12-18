@@ -25,8 +25,8 @@ import java.io.FileNotFoundException
  *    request carries, in that order. `<key>` is the parameter's last path
  *    segment with every character outside `[A-Za-z0-9._-]` replaced by `_`: a
  *    thread's anchor rkey, a generator's rkey, an author-feed filter, a record
- *    key, an actor's DID or handle. A request with a `since` bound (a feed
- *    catch-up) uses the literal key `since` instead.
+ *    key, an actor's DID or handle, a page cursor. A request with a `since`
+ *    bound (a feed catch-up) uses the literal key `since` instead.
  * 2. `xrpc/<nsid>.json`, the endpoint's default.
  * 3. A `501 MethodNotImplemented` XRPC error, logged as a warning: the endpoint
  *    has no fixture, and the feature that asked needs one or a bench fake.
@@ -103,8 +103,10 @@ internal class BenchXrpcMockHandler(
         const val SINCE_PARAM = "since"
 
         // Most specific first: an author feed carries both `filter` and `actor`,
-        // and its fixtures are per filter.
-        val VARIANT_PARAMS = listOf("anchor", "feed", "filter", "rkey", "actor")
+        // and its fixtures are per filter. `cursor` is last: a request carrying
+        // one of the keys above is answered by that key's fixture whatever its
+        // cursor, so only an endpoint without them (the timeline) can have pages.
+        val VARIANT_PARAMS = listOf("anchor", "feed", "filter", "rkey", "actor", "cursor")
         val JSON_HEADERS = headersOf(HttpHeaders.ContentType, "application/json")
     }
 }

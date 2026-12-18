@@ -1,0 +1,36 @@
+<journey name="Feed - Back From a Post and Paging Through the Timeline">
+  <description>
+    Verifies two things about the Following timeline. Going back from a post lands the feed on the
+    post that was tapped, not on older posts further down (nubecita-i3dp: opening a post rewrites
+    the cached thread, which reloads the feed while the post is on top). And scrolling to the end
+    loads every older page once, in order, with no post shown twice.
+
+    Runs offline on the bench build. Start from a clean install:
+      adb shell pm clear net.kikin.nubecita
+      adb shell am start -n net.kikin.nubecita/.MainActivity
+    The bench timeline is four pages: the 49 posts of the first page, then three pages of 25 posts
+    whose text starts "Timeline post #50." through "Timeline post #124.", in that order (generated
+    by scripts/benchmark/bench_fixtures_to_wire.py). The number in a post's text is its place in
+    the timeline, so it says exactly which row is on screen. Scroll by swiping along the right edge
+    of the screen: a swipe that starts on a post's author can open their profile. Works on any
+    width, but the bug it guards against shows on a phone, where the post replaces the feed rather
+    than opening beside it; run it on a phone first.
+  </description>
+  <actions>
+    <action>Verify that the app is open on the Home feed with the Following chip selected</action>
+    <action>Scroll the feed down until a post whose text starts "Timeline post #" is shown</action>
+    <action>Keep scrolling down until no more posts load, noting the number of every "Timeline post #" post as it comes into view</action>
+    <action>Verify that the numbers ran from 50 to 124 in order, that none was skipped, and that no post was shown twice</action>
+    <action>Verify that the last post in the feed is "Timeline post #124."</action>
+    <action>Scroll up slowly until the post at the top of the screen is "Timeline post #100." or near it, and note the number of the second post on screen</action>
+    <action>Tap the text of that second post to open it</action>
+    <action>Verify that the post detail screen shows the post with that number</action>
+    <action>Press the system back button</action>
+    <action>Verify that the Home feed is shown and that the post with that number is on screen, near the top, with the same posts around it as before it was opened</action>
+    <action>Scroll down until "Timeline post #120." is on screen, tap its text, verify that the post detail screen shows it, and press the system back button</action>
+    <action>Verify that "Timeline post #120." is on screen</action>
+    <action>Scroll up until a post whose text does not start with "Timeline post #" is at the top of the screen, tap the text of the second post on screen, and note its author and text</action>
+    <action>Press the system back button</action>
+    <action>Verify that the post with that author and text is on screen, near the top</action>
+  </actions>
+</journey>

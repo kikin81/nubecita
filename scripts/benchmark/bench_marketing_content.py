@@ -331,6 +331,8 @@ def build(w):
         name="marketing",
         out=w.ROOT / "core/auth/src/bench/assets/xrpc-marketing",
         timeline=[single(post) for post in timeline_posts],
+        # One page: the captures never scroll past it.
+        timeline_older=[],
         discover=[single(post) for post in discover_posts],
         profile=profile,
         gallery_post=gallery,
