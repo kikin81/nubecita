@@ -198,6 +198,7 @@ internal class DefaultPostInteractionHandlerTest {
                     PostOverflowAction.MuteThread,
                     PostOverflowAction.UnmuteThread,
                     PostOverflowAction.DeletePost,
+                    PostOverflowAction.EditPost,
                     PostOverflowAction.PinPost,
                     PostOverflowAction.UnpinPost,
                 )
