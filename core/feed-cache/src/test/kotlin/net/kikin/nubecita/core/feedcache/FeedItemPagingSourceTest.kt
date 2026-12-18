@@ -120,52 +120,73 @@ internal class FeedItemPagingSourceTest {
         runTest {
             // The whole reason this source is hand-written. Room's generated
             // source answers with an OFFSET, so rows inserted above move the
-            // reader; a position does not.
-            stub(listOf(0, 1, 2))
-            val src = source()
-            val page = src.load(refresh(null, loadSize = 3)) as PagingSource.LoadResult.Page
+            // reader; a position does not. Positions here start at 10 so an
+            // index could not pass for one.
+            stub(listOf(10, 11, 12))
+            val page = source().load(refresh(null, loadSize = 3)) as PagingSource.LoadResult.Page
 
-            val refreshKey =
-                src.getRefreshKey(
-                    PagingState(
-                        pages = listOf(page),
-                        anchorPosition = 1,
-                        config = PagingConfig(pageSize = 3),
-                        leadingPlaceholderCount = 0,
-                    ),
-                )
+            // Paging asks the NEW source, which has loaded nothing.
+            val refreshKey = source().getRefreshKey(stateOf(page, anchorPosition = 1, pageSize = 3))
 
-            assertEquals(1, refreshKey)
+            assertEquals(10, refreshKey)
         }
 
     @Test
-    fun `the refresh key still names the same item after rows are inserted above`() =
+    fun `the refresh key still reloads the same item after rows are inserted above`() =
         runTest {
             // The regression this change exists to prevent. The reader is on
             // the item at position 1; a prepend then writes rows at -3..-1.
             // An index-based key would now name a different item.
             stub(listOf(0, 1, 2))
-            val src = source()
-            val page = src.load(refresh(null, loadSize = 3)) as PagingSource.LoadResult.Page
-            val state =
-                PagingState(
-                    pages = listOf(page),
-                    anchorPosition = 1,
-                    config = PagingConfig(pageSize = 3),
-                    leadingPlaceholderCount = 0,
-                )
-            val before = src.getRefreshKey(state)
+            val page = source().load(refresh(null, loadSize = 3)) as PagingSource.LoadResult.Page
+            val state = stateOf(page, anchorPosition = 1, pageSize = 3)
+            val before = source().getRefreshKey(state)
 
             // Three rows arrive above, so the item the reader is on is now the
             // fourth in the partition rather than the second.
             stub(listOf(-3, -2, -1, 0, 1, 2))
-            val after = src.getRefreshKey(state)
+            val after = source().getRefreshKey(state)
 
             assertEquals(before, after)
-            assertEquals(1, after)
-            // And reloading at that key returns the same item.
-            val reloaded = src.load(refresh(after, loadSize = 1)) as PagingSource.LoadResult.Page
-            assertEquals("at://post/1", reloaded.data.single().key)
+            // And reloading at that key returns the anchored item.
+            val reloaded = source().load(refresh(after, loadSize = 3)) as PagingSource.LoadResult.Page
+            assertTrue("at://post/1" in reloaded.data.map { it.key })
+        }
+
+    @Test
+    fun `a reload after invalidation still holds the rows above the last accessed one`() =
+        runTest {
+            // Opening a post writes its thread into cached_post, which
+            // invalidates this source while the feed sits behind the detail
+            // screen. Paging's anchor is the last index the list ACCESSED, and
+            // a list scrolling down has already composed (prefetched) rows
+            // below the viewport — so the anchor sits below what the reader
+            // sees. A reload that starts AT the anchor drops the rows on
+            // screen, LazyListState cannot find its first visible key, keeps
+            // its index, and the reader comes back further down the feed.
+            // Read past the first page, so neither the partition's top nor the
+            // Pager's seed would hold the reader's rows.
+            stub((0 until 200).toList())
+            val config = PagingConfig(pageSize = PAGE_SIZE)
+            val first = source().load(refresh(null, loadSize = config.initialLoadSize)) as PagingSource.LoadResult.Page
+            val second = source().load(append(checkNotNull(first.nextKey), loadSize = PAGE_SIZE)) as PagingSource.LoadResult.Page
+            val firstVisible = 90
+            val lastAccessed = 94
+            val state =
+                PagingState(
+                    pages = listOf(first, second),
+                    anchorPosition = lastAccessed,
+                    config = config,
+                    leadingPlaceholderCount = 0,
+                )
+
+            // Paging asks the NEW source, which has loaded nothing.
+            val reloaded =
+                source().load(refresh(source().getRefreshKey(state), loadSize = config.initialLoadSize)) as PagingSource.LoadResult.Page
+
+            val keys = reloaded.data.map { it.key }
+            assertTrue("at://post/$firstVisible" in keys, "the row on screen is in the reloaded window: $keys")
+            assertTrue("at://post/$lastAccessed" in keys, "the anchored row is in the reloaded window: $keys")
         }
 
     @Test
@@ -180,10 +201,26 @@ internal class FeedItemPagingSourceTest {
             assertNull(page.prevKey)
         }
 
+    private fun stateOf(
+        page: PagingSource.LoadResult.Page<Int, CachedFeedRow>,
+        anchorPosition: Int,
+        pageSize: Int,
+    ) = PagingState(
+        pages = listOf(page),
+        anchorPosition = anchorPosition,
+        config = PagingConfig(pageSize = pageSize),
+        leadingPlaceholderCount = 0,
+    )
+
     private fun refresh(
         key: Int?,
         loadSize: Int,
     ) = PagingSource.LoadParams.Refresh(key, loadSize, placeholdersEnabled = false)
+
+    private fun append(
+        key: Int,
+        loadSize: Int,
+    ) = PagingSource.LoadParams.Append(key, loadSize, placeholdersEnabled = false)
 
     private fun prepend(
         key: Int,
@@ -192,6 +229,7 @@ internal class FeedItemPagingSourceTest {
 
     private companion object {
         const val ACCOUNT = "did:plc:me"
+        const val PAGE_SIZE = 25
 
         fun postBlob(uri: String): String =
             """{"${'$'}type":"app.bsky.feed.defs#postView","uri":"$uri",""" +

@@ -27,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
@@ -58,8 +57,10 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.feed.impl.ui.FeedEmptyState
 import net.kikin.nubecita.feature.feed.impl.ui.FeedErrorState
+import net.kikin.nubecita.feature.feed.impl.ui.FeedListState
 import net.kikin.nubecita.feature.feed.impl.ui.PostFeedList
 import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedInteractions
+import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedListState
 import net.kikin.nubecita.feature.feed.impl.video.FeedVideoPlayerCoordinator
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -117,7 +118,9 @@ internal fun FeedViewScreen(
     val snapshot = items.itemSnapshotList
     val loadStatus = items.loadState.toFeedLoadStatus(items.itemCount)
     val viewState = remember(state, loadStatus, snapshot) { state.toViewState(loadStatus, items.itemCount) }
-    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    // Saved with the key of the row on top, not just its index: see FeedListState.
+    val feedListState = rememberFeedListState()
+    val listState = feedListState.lazyListState
 
     // Same reason as `FeedScreen`: seeding makes the interactions cache emit,
     // which produces a new snapshot, so the signature is what keeps this from
@@ -174,6 +177,7 @@ internal fun FeedViewScreen(
         viewState = viewState,
         items = items,
         listState = listState,
+        listRestore = feedListState,
         snackbarHostState = snackbarHostState,
         callbacks = interactions.callbacks,
         onRefresh = onRefresh,
@@ -216,6 +220,8 @@ internal fun FeedViewScreenContent(
     onQuotedImageTap: (quotedPostUri: String, imageIndex: Int) -> Unit = { _, _ -> },
     onVideoTap: ((postUri: String) -> Unit)? = null,
     coordinator: FeedVideoPlayerCoordinator? = null,
+    // Null in previews and screenshot fixtures — see PostFeedList.
+    listRestore: FeedListState? = null,
 ) {
     // Hoist per-card Surface tokens so the LazyColumn items lambda doesn't
     // re-subscribe to LocalColorScheme / LocalShapes per visible item.
@@ -317,6 +323,7 @@ internal fun FeedViewScreenContent(
                     isAppending = viewState.isAppending,
                     isRefreshing = viewState.isRefreshing,
                     listState = listState,
+                    listRestore = listRestore,
                     callbacks = callbacks,
                     onRefresh = onRefresh,
                     onImageTap = onImageTap,
