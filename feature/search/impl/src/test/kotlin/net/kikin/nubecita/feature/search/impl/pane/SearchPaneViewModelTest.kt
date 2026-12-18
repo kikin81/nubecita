@@ -149,6 +149,47 @@ internal class SearchPaneViewModelTest {
         }
 
     @Test
+    fun `signing in keeps the guest's rows up until the account's read replaces them`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            actors.respond("kotlin", null, listOf(actorFixture("did:plc:a")))
+            val vm = buildVm()
+            store.submit("kotlin", fromRecent = false)
+            advanceUntilIdle()
+
+            actors.clearGate("kotlin", null)
+            val reread = actors.gate("kotlin", null)
+            session.value = signedIn("did:plc:me")
+            advanceUntilIdle()
+            assertEquals(SummarySectionStatus.Loaded, summary(vm).peopleStatus)
+            assertEquals(listOf("did:plc:a"), summary(vm).people.map { it.did })
+
+            val followed = actorFixture("did:plc:a").copy(isFollowing = true, followUri = "at://did:plc:me/app.bsky.graph.follow/1")
+            reread.complete(Result.success(ActorSearchPage(items = persistentListOf(followed), nextCursor = null)))
+            advanceUntilIdle()
+
+            assertEquals(listOf(true), summary(vm).people.map { it.isFollowing })
+        }
+
+    @Test
+    fun `a failed read after a guest signs in keeps the guest's rows`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            actors.respond("kotlin", null, listOf(actorFixture("did:plc:a")))
+            val vm = buildVm()
+            store.submit("kotlin", fromRecent = false)
+            advanceUntilIdle()
+
+            actors.clearGate("kotlin", null)
+            actors.fail("kotlin", null, IOException("offline"))
+            session.value = signedIn("did:plc:me")
+            advanceUntilIdle()
+
+            assertEquals(SummarySectionStatus.Loaded, summary(vm).peopleStatus)
+            assertEquals(listOf("did:plc:a"), summary(vm).people.map { it.did })
+        }
+
+    @Test
     fun `mode is Explore with no search`() =
         runTest {
             val vm = buildVm()

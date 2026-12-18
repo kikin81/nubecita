@@ -147,11 +147,13 @@ internal class SearchPaneViewModel
             store.submitted
                 .onEach { search -> onSubmittedChanged(search) }
                 .launchIn(viewModelScope)
+            var wasGuest = false
             sessionStateProvider.state
-                .map { (it as? SessionState.SignedIn)?.did }
-                .distinctUntilChanged()
-                .onEach { did -> onViewerChanged(did) }
-                .launchIn(viewModelScope)
+                .onEach { state ->
+                    val did = (state as? SessionState.SignedIn)?.did
+                    onViewerChanged(did, fromGuest = wasGuest && did != null)
+                    if (state !is SessionState.Loading) wasGuest = state is SessionState.SignedOut
+                }.launchIn(viewModelScope)
             followOverlay.overrides
                 .onEach { overrides ->
                     updateSummary { copy(people = people.map { it.withFollowOverride(overrides) }.toImmutableList()) }
@@ -320,17 +322,27 @@ internal class SearchPaneViewModel
          * (people with their follow state, feeds with their pins), so every section goes back to
          * Loading with its rows cleared. The reload then fails into Error rather than into the old
          * rows. A failed re-read for the SAME account keeps its rows ([afterFailure]).
+         *
+         * A guest signing in is the exception ([fromGuest]): the rows were read as nobody, so they
+         * are not another account's, and they stay up until the account's read replaces them (or,
+         * if it fails, for good). Only the posts section, which a guest could not read, starts
+         * loading.
          */
-        private fun onViewerChanged(did: String?) {
+        private fun onViewerChanged(
+            did: String?,
+            fromGuest: Boolean,
+        ) {
             setState {
                 if (did == viewerDid) return@setState this
                 val summary = mode as? SearchPaneMode.Summary
                 copy(
                     viewerDid = did,
-                    mode = summary?.cleared() ?: mode,
+                    mode = (if (fromGuest) summary?.signedInFromGuest() else summary?.cleared()) ?: mode,
                 )
             }
         }
+
+        private fun SearchPaneMode.Summary.signedInFromGuest() = if (postsStatus == SummarySectionStatus.SignInRequired) copy(postsStatus = SummarySectionStatus.Loading) else this
 
         private fun SearchPaneMode.Summary.cleared() =
             copy(

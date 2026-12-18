@@ -22,8 +22,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,11 +85,25 @@ internal class DefaultExploreRepository
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
         @param:ApplicationScope private val scope: CoroutineScope,
     ) : ExploreRepository {
-        /** The account and reset generation a piece of work started under. */
+        /**
+         * The account and reset generation a piece of work started under.
+         *
+         * [quiet] marks the re-read after a guest signs in: a section that
+         * fails keeps what it already showed rather than turning into an error.
+         */
         private data class Token(
             val epoch: Int,
             val did: String?,
+            val quiet: Boolean = false,
         )
+
+        /** What a failed section shows: an error, or for a quiet re-read what it already had. */
+        private fun Token.failed(previous: DiscoverSectionStatus): DiscoverSectionStatus =
+            if (quiet && (previous is DiscoverSectionStatus.Loaded || previous is DiscoverSectionStatus.Empty)) {
+                previous
+            } else {
+                DiscoverSectionStatus.Error
+            }
 
         private val session = sessionStateProvider.state
 
@@ -110,28 +122,55 @@ internal class DefaultExploreRepository
             // The baseline is read now, and the collector starts undispatched,
             // so a change between construction and the first collection is seen.
             var knownDid = currentDid()
+            var wasGuest = session.value is SessionState.SignedOut
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                session
-                    .map { (it as? SessionState.SignedIn)?.did }
-                    .distinctUntilChanged()
-                    .collect { did ->
-                        if (did != knownDid) {
-                            knownDid = did
-                            reset()
-                        }
+                session.collect { state ->
+                    val did = (state as? SessionState.SignedIn)?.did
+                    if (did != knownDid) {
+                        knownDid = did
+                        if (wasGuest && did != null) rereadAsAccount() else reset()
                     }
+                    if (state !is SessionState.Loading) wasGuest = state is SessionState.SignedOut
+                }
             }
         }
 
-        private fun reset() {
+        /**
+         * A guest signed in. What they were looking at was read as nobody, not
+         * as another account, so it stays on screen while every section is
+         * read again as the account (follow state on the accounts, for one).
+         * Work the guest started is dropped by the new epoch. With nothing
+         * loaded yet there is nothing to keep, and it resets as usual.
+         */
+        private fun rereadAsAccount() {
             synchronized(lock) {
+                if (!mutableContent.value.hasAnyLoaded()) {
+                    resetLocked()
+                    return
+                }
                 epoch++
-                // Not cancelled: a presenter may be awaiting it. Its writes are dropped by
-                // the token check, and forgetting it makes the next load start fresh.
-                inFlight = null
-                dismissedDids.clear()
-                mutableContent.value = ExploreContent()
+                inFlight = startLoad(force = true, quiet = true)
+                inFlightForced = true
             }
+        }
+
+        private fun ExploreContent.hasAnyLoaded(): Boolean =
+            listOf(trendsStatus, feedsStatus, accountsStatus, starterPacksStatus).any {
+                it is DiscoverSectionStatus.Loaded || it is DiscoverSectionStatus.Empty
+            }
+
+        private fun reset() {
+            synchronized(lock) { resetLocked() }
+        }
+
+        /** Called under [lock]. */
+        private fun resetLocked() {
+            epoch++
+            // Not cancelled: a presenter may be awaiting it. Its writes are dropped by
+            // the token check, and forgetting it makes the next load start fresh.
+            inFlight = null
+            dismissedDids.clear()
+            mutableContent.value = ExploreContent()
         }
 
         /** Applies [transform] unless the account or generation moved on since [token]. */
@@ -186,21 +225,26 @@ internal class DefaultExploreRepository
                 accountsStatus == DiscoverSectionStatus.Loaded &&
                 starterPacksStatus == DiscoverSectionStatus.Loaded
 
-        /** Called under [lock]. */
-        private fun startLoad(force: Boolean): Deferred<Unit> {
+        /** Called under [lock]. [quiet] leaves every section showing what it has while it loads. */
+        private fun startLoad(
+            force: Boolean,
+            quiet: Boolean = false,
+        ): Deferred<Unit> {
             val before = mutableContent.value
             val loadTrends = force || before.trendsStatus != DiscoverSectionStatus.Loaded
             val loadFeeds = force || before.feedsStatus != DiscoverSectionStatus.Loaded
             val loadAccounts = force || before.accountsStatus != DiscoverSectionStatus.Loaded
             val loadStarterPacks = force || before.starterPacksStatus != DiscoverSectionStatus.Loaded
-            val token = Token(epoch, currentDid())
-            mutableContent.update {
-                it.copy(
-                    trendsStatus = if (loadTrends) DiscoverSectionStatus.Loading else it.trendsStatus,
-                    feedsStatus = if (loadFeeds) DiscoverSectionStatus.Loading else it.feedsStatus,
-                    accountsStatus = if (loadAccounts) DiscoverSectionStatus.Loading else it.accountsStatus,
-                    starterPacksStatus = if (loadStarterPacks) DiscoverSectionStatus.Loading else it.starterPacksStatus,
-                )
+            val token = Token(epoch, currentDid(), quiet)
+            if (!quiet) {
+                mutableContent.update {
+                    it.copy(
+                        trendsStatus = if (loadTrends) DiscoverSectionStatus.Loading else it.trendsStatus,
+                        feedsStatus = if (loadFeeds) DiscoverSectionStatus.Loading else it.feedsStatus,
+                        accountsStatus = if (loadAccounts) DiscoverSectionStatus.Loading else it.accountsStatus,
+                        starterPacksStatus = if (loadStarterPacks) DiscoverSectionStatus.Loading else it.starterPacksStatus,
+                    )
+                }
             }
             return scope.async {
                 coroutineScope {
@@ -234,7 +278,7 @@ internal class DefaultExploreRepository
                             trendsStatus = if (list.isEmpty()) DiscoverSectionStatus.Empty else DiscoverSectionStatus.Loaded,
                         )
                     },
-                    onFailure = { current.copy(trendsStatus = DiscoverSectionStatus.Error) },
+                    onFailure = { current.copy(trendsStatus = token.failed(current.trendsStatus)) },
                 )
             }
         }
@@ -263,7 +307,7 @@ internal class DefaultExploreRepository
                             feedsStatus = if (list.isEmpty()) DiscoverSectionStatus.Empty else DiscoverSectionStatus.Loaded,
                         )
                     },
-                    onFailure = { current.copy(feedsStatus = DiscoverSectionStatus.Error) },
+                    onFailure = { current.copy(feedsStatus = token.failed(current.feedsStatus)) },
                 )
             }
         }
@@ -292,7 +336,7 @@ internal class DefaultExploreRepository
                             accountsStatus = if (visible.isEmpty()) DiscoverSectionStatus.Empty else DiscoverSectionStatus.Loaded,
                         )
                     },
-                    onFailure = { current.copy(accountsStatus = DiscoverSectionStatus.Error) },
+                    onFailure = { current.copy(accountsStatus = token.failed(current.accountsStatus)) },
                 )
             }
         }
@@ -319,7 +363,7 @@ internal class DefaultExploreRepository
                             starterPacksStatus = if (list.isEmpty()) DiscoverSectionStatus.Empty else DiscoverSectionStatus.Loaded,
                         )
                     },
-                    onFailure = { current.copy(starterPacksStatus = DiscoverSectionStatus.Error) },
+                    onFailure = { current.copy(starterPacksStatus = token.failed(current.starterPacksStatus)) },
                 )
             }
         }

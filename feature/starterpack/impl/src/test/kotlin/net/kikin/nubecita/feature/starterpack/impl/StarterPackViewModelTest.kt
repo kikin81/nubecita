@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.starterpack.impl
 
 import app.cash.turbine.test
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +24,7 @@ import net.kikin.nubecita.feature.starterpack.impl.data.FakeStarterPackRepositor
 import net.kikin.nubecita.feature.starterpack.impl.data.LIST_URI
 import net.kikin.nubecita.feature.starterpack.impl.data.PACK_URI
 import net.kikin.nubecita.feature.starterpack.impl.data.PackFeedUi
+import net.kikin.nubecita.feature.starterpack.impl.data.PackMembersPage
 import net.kikin.nubecita.feature.starterpack.impl.data.detailFixture
 import net.kikin.nubecita.feature.starterpack.impl.data.memberFixture
 import org.junit.jupiter.api.AfterEach
@@ -220,6 +222,57 @@ class StarterPackViewModelTest {
 
             assertTrue(vm.uiState.value.status is StarterPackLoadStatus.Empty)
             assertTrue(repo.memberCalls.isEmpty())
+        }
+
+    @Test
+    fun `signing in re-reads the pack and keeps the members up until the new page arrives`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            repo.respondPack(PACK_URI, detailFixture())
+            repo.respondMembers(LIST_URI, null, listOf(memberFixture("did:plc:a")))
+            val vm = newVm()
+            runCurrent()
+
+            repo.clearMembers(LIST_URI, null)
+            val reread = repo.gateMembers(LIST_URI, null)
+            session.value = SessionState.SignedIn(handle = "me.bsky.social", did = "did:plc:me")
+            runCurrent()
+            assertFalse(
+                vm
+                    .loaded()
+                    .members
+                    .single()
+                    .isFollowing,
+            )
+
+            reread.complete(Result.success(PackMembersPage(persistentListOf(memberFixture("did:plc:a", isFollowing = true, followUri = "at://f/1")), null)))
+            runCurrent()
+
+            assertTrue(
+                vm
+                    .loaded()
+                    .members
+                    .single()
+                    .isFollowing,
+            )
+            assertEquals(2, repo.packCalls.size)
+        }
+
+    @Test
+    fun `a failed re-read after sign-in keeps the pack on screen`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            repo.respondPack(PACK_URI, detailFixture())
+            repo.respondMembers(LIST_URI, null, listOf(memberFixture("did:plc:a")))
+            val vm = newVm()
+            runCurrent()
+
+            repo.clearMembers(LIST_URI, null)
+            repo.failMembers(LIST_URI, null, IOException("offline"))
+            session.value = SessionState.SignedIn(handle = "me.bsky.social", did = "did:plc:me")
+            runCurrent()
+
+            assertEquals(listOf("did:plc:a"), vm.loaded().members.map { it.did })
         }
 
     @Test

@@ -274,6 +274,45 @@ internal class ProfileViewModelTest {
         }
 
     @Test
+    fun `signing in re-reads the header and the loaded tabs and keeps them up meanwhile`() =
+        runTest(mainDispatcher.dispatcher) {
+            val asGuest = TabItemUi.Post(samplePostUi(id = "at://post-A"))
+            val asAccount = TabItemUi.Post(samplePostUi(id = "at://post-B"))
+            val repo =
+                FakeProfileRepository(
+                    tabResults =
+                        mapOf(
+                            ProfileTab.Posts to Result.success(ProfileTabPage(items = persistentListOf(asGuest), nextCursor = null)),
+                            ProfileTab.Replies to Result.success(EMPTY_PAGE),
+                            ProfileTab.Media to Result.success(EMPTY_PAGE),
+                        ),
+                )
+            val session = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            val vm = newVm(repo = repo, route = Profile(handle = "alice.bsky.social"), sessionFlow = session)
+            advanceUntilIdle()
+
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            repo.headerGate = gate
+            repo.tabResults =
+                repo.tabResults + (ProfileTab.Posts to Result.success(ProfileTabPage(items = persistentListOf(asAccount), nextCursor = null)))
+            session.value = SessionState.SignedIn(handle = "viewer.bsky.social", did = "did:plc:viewer123")
+            advanceUntilIdle()
+
+            // The header read is still out; the guest's header has not gone.
+            assertEquals(SAMPLE_HEADER, vm.uiState.value.header)
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(2, repo.headerCalls.get())
+            ProfileTab.entries.filter { it != ProfileTab.Likes }.forEach { tab ->
+                assertEquals(2, repo.tabCalls.getValue(tab).get(), "$tab is re-read")
+            }
+            val posts = vm.uiState.value.postsStatus as TabLoadStatus.Loaded
+            assertEquals(listOf(asAccount), posts.items)
+            assertFalse(posts.isRefreshing)
+        }
+
+    @Test
     fun `own-profile save signal refetches the header`() =
         runTest(mainDispatcher.dispatcher) {
             val repo = FakeProfileRepository()
@@ -2513,10 +2552,11 @@ internal class ProfileViewModelTest {
         postRepository: PostRepository = mockk(relaxed = true),
         outgoingPostStore: OutgoingPostStore = FakeOutgoingPostStore(),
         followStore: ConnectionFollowStore = ConnectionFollowStore(),
+        sessionFlow: MutableStateFlow<SessionState> = MutableStateFlow(sessionState),
     ): ProfileViewModel {
         val sessionProvider =
             mockk<SessionStateProvider>(relaxed = true).also {
-                every { it.state } returns MutableStateFlow(sessionState)
+                every { it.state } returns sessionFlow
             }
         val entitlementRepository =
             mockk<EntitlementRepository>(relaxed = true).also {

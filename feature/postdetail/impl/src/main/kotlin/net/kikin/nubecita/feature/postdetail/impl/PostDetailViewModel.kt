@@ -21,6 +21,7 @@ import net.kikin.nubecita.core.actors.MuteRepository
 import net.kikin.nubecita.core.analytics.PostSurface
 import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.signIns
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.common.navigation.PendingAction
@@ -114,6 +115,14 @@ internal class PostDetailViewModel
             // equal values, so no distinctUntilChanged is needed.
             moderationPreferences.prefs
                 .drop(1)
+                .onEach { refresh() }
+                .launchIn(viewModelScope)
+
+            // A guest who signs in with the thread open re-reads it as the
+            // account, so their likes and follows show. A refresh keeps the
+            // thread on screen until the new one arrives.
+            sessionStateProvider
+                .signIns()
                 .onEach { refresh() }
                 .launchIn(viewModelScope)
 

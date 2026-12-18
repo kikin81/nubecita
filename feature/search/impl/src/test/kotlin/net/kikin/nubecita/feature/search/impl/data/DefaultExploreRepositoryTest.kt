@@ -449,16 +449,56 @@ class DefaultExploreRepositoryTest {
         }
 
     @Test
-    fun `what a guest loaded is not shown to the account that signs in`() =
+    fun `what a guest loaded stays up after sign-in while the account reads it again`() =
+        runTest {
+            // Read as nobody, so it is no other account's: it stays on screen
+            // rather than flashing back to loading, and the account's own read
+            // replaces it.
+            session.value = SessionState.SignedOut
+            val asAccount = CompletableDeferred<Unit>()
+            val (engine, repo) =
+                newRepo {
+                    if (session.value is SessionState.SignedIn) asAccount.await()
+                    route(it)
+                }
+            repo.load()
+            val asGuest = repo.content.value
+            assertEquals(DiscoverSectionStatus.Loaded, asGuest.trendsStatus)
+
+            session.value = signedIn("did:plc:me")
+            assertEquals(asGuest, repo.content.value)
+
+            asAccount.complete(Unit)
+            assertEquals(List(4) { PUBLIC_HOST } + List(4) { "test.invalid" }, engine.requestHistory.map { it.url.host })
+            assertEquals(DiscoverSectionStatus.Loaded, repo.content.value.accountsStatus)
+        }
+
+    @Test
+    fun `a failed read after a guest signs in keeps what the guest loaded`() =
         runTest {
             session.value = SessionState.SignedOut
-            val (_, repo) = newRepo { route(it) }
+            val (_, repo) =
+                newRepo {
+                    if (session.value is SessionState.SignedIn) respond("down", HttpStatusCode.InternalServerError) else route(it)
+                }
             repo.load()
-            assertEquals(DiscoverSectionStatus.Loaded, repo.content.value.trendsStatus)
+            val asGuest = repo.content.value
+
+            session.value = signedIn("did:plc:me")
+
+            assertEquals(asGuest, repo.content.value)
+        }
+
+    @Test
+    fun `a guest who loaded nothing gets a fresh Explore after signing in`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val (engine, repo) = newRepo { route(it) }
 
             session.value = signedIn("did:plc:me")
 
             assertEquals(ExploreContent(), repo.content.value)
+            assertTrue(engine.requestHistory.isEmpty())
         }
 
     @Test

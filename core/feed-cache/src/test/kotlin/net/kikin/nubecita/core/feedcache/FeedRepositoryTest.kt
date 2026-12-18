@@ -490,10 +490,11 @@ internal class FeedRepositoryTest {
         }
 
     @Test
-    fun `the first guest open after an account's feed clears the guest rows again`() =
+    fun `a guest after a sign-out does not see what was browsed before the sign-in`() =
         runTest {
-            // A sign-out, or a session that expired: the guest partitions
-            // still hold whatever the reader browsed before signing in.
+            // A sign-out, or a session that expired. The account's open
+            // cleared what the reader browsed as a guest before signing in,
+            // so the next guest open has nothing left to clear.
             session.value = SessionState.SignedOut
             val repo = repository(emptyList())
             repo.pagedFeed(guestDiscover).first()
@@ -535,6 +536,46 @@ internal class FeedRepositoryTest {
             // Once nothing reads the guest rows, the next guest open clears them.
             reading.cancelAndJoin()
             repo.pagedFeed(guestDiscover).first()
+            coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+        }
+
+    @Test
+    fun `an account's feed opening after a guest feed clears the guest rows`() =
+        runTest {
+            // The guest signed in and pulled to refresh: the screen re-binds
+            // from the guest partition to the account's, and nothing is left
+            // reading the guest rows.
+            session.value = SessionState.SignedOut
+            val repo = repository(emptyList())
+            repo.pagedFeed(guestDiscover).first()
+
+            session.value = SessionState.SignedIn("me.bsky.social", "did:plc:me")
+            repo.pagedFeed(key).first()
+
+            coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 0) { feedPostDao.clearAccount("did:plc:me") }
+        }
+
+    @Test
+    fun `an account's feed opening while a guest feed is still read clears it at a later open`() =
+        runTest {
+            // Signing in adds Following beside the Discover page, which keeps
+            // the guest partition until the reader refreshes it.
+            session.value = SessionState.SignedOut
+            val repo = repository(emptyList())
+            val guestPage = launch { repo.pagedFeed(guestDiscover).collect { } }
+            runCurrent()
+
+            session.value = SessionState.SignedIn("me.bsky.social", "did:plc:me")
+            repo.pagedFeed(key).first()
+            coVerify(exactly = 1) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+
+            guestPage.cancelAndJoin()
+            repo.pagedFeed(key).first()
+            coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+
+            // Nothing left to clear after that.
+            repo.pagedFeed(key).first()
             coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
         }
 

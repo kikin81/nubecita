@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.signIns
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.mvi.MviViewModel
 import net.kikin.nubecita.core.common.navigation.PendingAction
@@ -66,6 +67,13 @@ internal class StarterPackViewModel
                 .distinctUntilChanged()
                 .onEach { did -> setState { copy(viewerDid = did) } }
                 .launchIn(viewModelScope)
+            // A guest who signs in with the pack open re-reads it as the
+            // account, so the members they already follow say so. The pack
+            // stays on screen until the new read arrives.
+            sessionStateProvider
+                .signIns()
+                .onEach { load(quiet = true) }
+                .launchIn(viewModelScope)
             load()
         }
 
@@ -79,15 +87,24 @@ internal class StarterPackViewModel
             }
         }
 
-        private fun load() {
+        /**
+         * Reads the pack and its first page of members.
+         *
+         * [quiet] keeps the current status up while reading and leaves it in
+         * place if the read fails: it is a re-read of something already on
+         * screen, not a first load. Over an error or a first load still
+         * running there is nothing to keep, so it loads as usual.
+         */
+        private fun load(quiet: Boolean = false) {
+            val keep = quiet && uiState.value.status.let { it is StarterPackLoadStatus.Loaded || it is StarterPackLoadStatus.Empty }
             val epoch = ++loadEpoch
             loadJob?.cancel()
-            setState { copy(status = StarterPackLoadStatus.InitialLoading) }
+            if (!keep) setState { copy(status = StarterPackLoadStatus.InitialLoading) }
             loadJob =
                 viewModelScope.launch {
                     val pack =
                         repository.getStarterPack(route.uri).getOrElse { throwable ->
-                            if (epoch == loadEpoch) setState { copy(status = StarterPackLoadStatus.InitialError(throwable.toStarterPackError())) }
+                            if (epoch == loadEpoch && !keep) setState { copy(status = StarterPackLoadStatus.InitialError(throwable.toStarterPackError())) }
                             return@launch
                         }
                     val listUri = pack.listUri
@@ -112,7 +129,7 @@ internal class StarterPackViewModel
                                 }
                             setState { copy(status = status) }
                         }.onFailure { throwable ->
-                            if (epoch == loadEpoch) setState { copy(status = StarterPackLoadStatus.InitialError(throwable.toStarterPackError())) }
+                            if (epoch == loadEpoch && !keep) setState { copy(status = StarterPackLoadStatus.InitialError(throwable.toStarterPackError())) }
                         }
                 }
         }

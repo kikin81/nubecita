@@ -20,10 +20,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -155,15 +157,39 @@ class FeedViewModel
         private var showNewestJob: Job? = null
 
         /**
+         * The binding whose guest partition this VM has read, until the reader
+         * pulls to refresh. A new binding no longer matches it, so another
+         * feed lets go without a second write here (two writes would let the
+         * old feed open the account's partition for a moment in between).
+         *
+         * A guest who signs in keeps the list they were reading: same rows,
+         * same place, with the like they signed in for shown through the
+         * interactions cache. Re-binding to the account's partition at sign-in
+         * would rebuild the pager, and Discover refreshes from the top on
+         * every rebuild and keeps no place. The pull to refresh is the moment
+         * the reader asks for a new list anyway, so that is when it switches.
+         * A VM created after sign-in starts unheld and reads the account's
+         * partition at once.
+         */
+        private val guestRowsHeldFor = MutableStateFlow<FeedBinding?>(null)
+
+        /**
          * The partition this VM reads, once the session has resolved: the
-         * account's own, or the guest partition for a signed-out reader.
-         * Nothing is read while the session is still loading, so a signed-in
-         * reader never briefly reads the guest partition at cold start.
+         * account's own, or the guest partition for a signed-out reader or a
+         * held one (see [guestRowsHeldFor]). Nothing is read while the session
+         * is still loading, so a signed-in reader never briefly reads the
+         * guest partition at cold start.
          */
         private val feedKey: Flow<FeedKey> =
-            combine(sessionStateProvider.state, binding) { session, bound -> bound.toFeedKey(session) }
-                .filterNotNull()
-                .distinctUntilChanged()
+            combine(sessionStateProvider.state, binding, guestRowsHeldFor) { session, bound, heldFor ->
+                // The binding travels with its key, so the hold is taken for the
+                // binding the key came from.
+                bound.toFeedKey(session, holdingGuestRows = heldFor == bound)?.let { it to bound }
+            }.filterNotNull()
+                .distinctUntilChangedBy { (key, _) -> key }
+                .onEach { (key, bound) ->
+                    if (key.isGuest && bound.toFeedKey(FeedKey.GUEST_ACCOUNT) == key) guestRowsHeldFor.value = bound
+                }.map { (key, _) -> key }
 
         /**
          * The paged feed, read from `:core:feed-cache` (D1).
@@ -367,6 +393,13 @@ class FeedViewModel
             // restoring them into the old one would be the opposite of the
             // gesture — and the row the anchor named goes with the partition.
             restoreTarget.value = null
+            // A guest who has signed in since gets the account's own feed now.
+            // The rebuilt pager opens the account's partition, and the
+            // repository empties the guest rows once nothing reads them.
+            if (guestRowsHeldFor.value == binding.value && sessionStateProvider.state.value is SessionState.SignedIn) {
+                guestRowsHeldFor.value = null
+                return
+            }
             val key = currentFeedKey() ?: return
             viewModelScope.launch { feedRepository.clearAnchor(key) }
         }
@@ -470,7 +503,7 @@ class FeedViewModel
                 }
         }
 
-        private fun currentFeedKey(): FeedKey? = binding.value.toFeedKey(sessionStateProvider.state.value)
+        private fun currentFeedKey(): FeedKey? = binding.value.let { it.toFeedKey(sessionStateProvider.state.value, holdingGuestRows = guestRowsHeldFor.value == it) }
 
         private fun pendingOutgoing(
             outgoing: List<OutgoingPost>,
@@ -516,10 +549,21 @@ internal data class FeedBinding(
      *   `getTimeline`), and the host never binds a guest to it; a pane that
      *   does is left empty rather than opening a partition that can only fail.
      * - Loading: nothing, so the reader's first read is from the right side.
+     *
+     * [holdingGuestRows] keeps a signed-in reader on the guest partition they
+     * were reading before they signed in. Following never had one.
      */
-    fun toFeedKey(session: SessionState): FeedKey? =
+    fun toFeedKey(
+        session: SessionState,
+        holdingGuestRows: Boolean = false,
+    ): FeedKey? =
         when (session) {
-            is SessionState.SignedIn -> toFeedKey(session.did)
+            is SessionState.SignedIn ->
+                if (holdingGuestRows && kind != FeedKind.Following) {
+                    toFeedKey(FeedKey.GUEST_ACCOUNT)
+                } else {
+                    toFeedKey(session.did)
+                }
             SessionState.SignedOut -> if (kind == FeedKind.Following) null else toFeedKey(FeedKey.GUEST_ACCOUNT)
             SessionState.Loading -> null
         }
