@@ -31,7 +31,7 @@ internal class DefaultProfileConnectionsRepository
         ): Result<ConnectionPage> =
             load {
                 val response =
-                    GraphService(xrpcClientProvider.authenticated()).getFollowers(
+                    GraphService(xrpcClientProvider.reader()).getFollowers(
                         GetFollowersRequest(actor = AtIdentifier(actor), limit = PAGE_LIMIT, cursor = cursor),
                     )
                 response.followers.toPage(response.cursor)
@@ -43,7 +43,7 @@ internal class DefaultProfileConnectionsRepository
         ): Result<ConnectionPage> =
             load {
                 val response =
-                    GraphService(xrpcClientProvider.authenticated()).getFollows(
+                    GraphService(xrpcClientProvider.reader()).getFollows(
                         GetFollowsRequest(actor = AtIdentifier(actor), limit = PAGE_LIMIT, cursor = cursor),
                     )
                 response.follows.toPage(response.cursor)

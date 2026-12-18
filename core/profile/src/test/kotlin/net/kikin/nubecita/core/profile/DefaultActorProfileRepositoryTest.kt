@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -121,15 +122,15 @@ internal class DefaultActorProfileRepositoryTest {
     @Test
     fun `fetchProfile wraps thrown auth exceptions in Result_failure`() =
         runTest {
-            // When XrpcClientProvider.authenticated() throws (no session,
-            // refresh-failure, etc.), the repo's runCatching captures it
+            // When XrpcClientProvider.reader() throws (a refresh failure, a
+            // session that ends mid-call, etc.), the repo's runCatching captures it
             // and surfaces it through Result.failure. The .onFailure side
             // effect logs only throwable.javaClass.name (PII redaction);
             // that's not directly observable here, but the Result outcome
             // is.
             val provider =
                 mockk<XrpcClientProvider> {
-                    coEvery { authenticated() } throws IOException("net down")
+                    coEvery { reader() } throws IOException("net down")
                 }
             val repo =
                 DefaultActorProfileRepository(
@@ -170,6 +171,37 @@ internal class DefaultActorProfileRepositoryTest {
             assertTrue(fetch(SessionState.SignedOut).exceptionOrNull() is SignedInOnlyProfileException)
             assertEquals("did:plc:carol", fetch(SessionState.Loading).getOrThrow().did)
             assertEquals("did:plc:carol", fetch(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")).getOrThrow().did)
+        }
+
+    @Test
+    fun `a guest reads a profile from the public AppView`() =
+        runTest {
+            val hosts = mutableListOf<String>()
+            val engine =
+                MockEngine { request ->
+                    hosts += request.url.host
+                    respond(
+                        ByteReadChannel("""{"did":"did:plc:carol","handle":"carol.test","followersCount":3}"""),
+                        HttpStatusCode.OK,
+                        headersOf("Content-Type", ContentType.Application.Json.toString()),
+                    )
+                }
+            val repo =
+                DefaultActorProfileRepository(
+                    xrpcClientProvider =
+                        object : XrpcClientProvider {
+                            override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                            override suspend fun reader(): XrpcClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine), authProvider = NoAuth)
+                        },
+                    sessionStateProvider = sessionOf(SessionState.SignedOut),
+                    dispatcher = UnconfinedTestDispatcher(testScheduler),
+                )
+
+            val profile = repo.fetchProfile("carol.test").getOrThrow()
+
+            assertEquals("did:plc:carol", profile.did)
+            assertEquals(listOf("public.test"), hosts)
         }
 
     private fun sessionOf(session: SessionState): SessionStateProvider =

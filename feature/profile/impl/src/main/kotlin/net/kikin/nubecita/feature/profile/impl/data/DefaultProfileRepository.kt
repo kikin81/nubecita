@@ -91,7 +91,7 @@ internal class DefaultProfileRepository
         override suspend fun fetchHeader(actor: String): Result<ProfileHeaderWithViewer> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     val response = ActorService(client).getProfile(buildGetProfileRequest(actor))
                     // Before the cache write: a guest never stores a profile it may not show.
                     if (response.isHiddenFromViewer()) throw SignedInOnlyProfileException()
@@ -149,7 +149,7 @@ internal class DefaultProfileRepository
             withContext(dispatcher) {
                 if (refs.isEmpty()) return@withContext Result.success(persistentListOf())
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     // getProfiles is capped at 25 actors/call; chunk defensively even though a
                     // profile realistically carries only a handful of verifiers.
                     val resolved =
@@ -188,14 +188,15 @@ internal class DefaultProfileRepository
         ): Result<ProfileTabPage> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val service = FeedService(xrpcClientProvider.authenticated())
                     // The Likes tab is a distinct endpoint (getActorLikes, own-profile
                     // only), not a getAuthorFeed filter; both return the same
                     // List<FeedViewPost> + cursor, so downstream mapping is identical.
+                    // getActorLikes needs the session; the author feed is public, so a
+                    // guest reads it through the public AppView.
                     val (feed, nextCursor) =
                         if (tab == ProfileTab.Likes) {
                             val response =
-                                service.getActorLikes(
+                                FeedService(xrpcClientProvider.authenticated()).getActorLikes(
                                     GetActorLikesRequest(
                                         actor = AtIdentifier(actor),
                                         cursor = cursor,
@@ -204,7 +205,9 @@ internal class DefaultProfileRepository
                                 )
                             response.feed to response.cursor
                         } else {
-                            val response = service.getAuthorFeed(buildAuthorFeedRequest(actor, tab, cursor, limit))
+                            val response =
+                                FeedService(xrpcClientProvider.reader())
+                                    .getAuthorFeed(buildAuthorFeedRequest(actor, tab, cursor, limit))
                             response.feed to response.cursor
                         }
                     // Drop hard-filtered posts and cover warned media off the

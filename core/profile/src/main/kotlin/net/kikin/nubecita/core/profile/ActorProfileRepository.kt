@@ -52,7 +52,7 @@ internal class DefaultActorProfileRepository
         override suspend fun fetchProfile(actor: String): Result<ActorProfile> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     val profile = ActorService(client).getProfile(GetProfileRequest(actor = AtIdentifier(actor)))
                     if (sessionStateProvider.viewerIsGuest && profile.labels.asksForSignedInViewers()) {
                         throw SignedInOnlyProfileException()

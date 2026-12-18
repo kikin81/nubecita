@@ -122,6 +122,34 @@ internal class DefaultPostRepositoryTest {
             assertEquals(uri, repo(SessionState.SignedIn(handle = "reader.test", did = "did:plc:reader")).getPost(uri).getOrThrow().id)
         }
 
+    @Test
+    fun `a guest reads a post from the public AppView`() =
+        runTest {
+            val uri = "at://did:plc:carol/app.bsky.feed.post/s1"
+            val body =
+                """
+                {"posts": [{"uri": "$uri", "cid": "bafyreitestcidvalue", "indexedAt": "2026-01-01T00:00:00Z",
+                  "author": {"did": "did:plc:carol", "handle": "carol.test"},
+                  "record": {"${'$'}type": "app.bsky.feed.post", "text": "hello", "createdAt": "2026-01-01T00:00:00Z"}}]}
+                """.trimIndent()
+            val hosts = mutableListOf<String>()
+            val engine =
+                MockEngine { request ->
+                    hosts += request.url.host
+                    respond(ByteReadChannel(body), HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
+                }
+            val guest =
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                    override suspend fun reader(): XrpcClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine))
+                }
+            val repo = DefaultPostRepository(guest, fakeSessionStateProvider(SessionState.SignedOut), UnconfinedTestDispatcher(testScheduler))
+
+            assertEquals(uri, repo.getPost(uri).getOrThrow().id)
+            assertEquals(listOf("public.test"), hosts)
+        }
+
     private fun readFixture(name: String): String {
         val classLoader = checkNotNull(this::class.java.classLoader) { "test class loader missing" }
         return requireNotNull(classLoader.getResourceAsStream("fixtures/$name")) {

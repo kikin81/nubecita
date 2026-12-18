@@ -13,10 +13,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -57,19 +59,41 @@ internal class DefaultProfileConnectionsRepositoryTest {
             assertEquals(listOf("did:plc:aaa", "did:plc:carol"), follows(SIGNED_IN))
         }
 
+    @Test
+    fun `a guest reads followers and follows from the public AppView`() =
+        runTest {
+            val hosts = mutableListOf<String>()
+
+            assertTrue(repo(FOLLOWERS, SessionState.SignedOut, hosts).getFollowers(actor = "did:plc:subject", cursor = null).isSuccess)
+            assertTrue(repo(FOLLOWS, SessionState.SignedOut, hosts).getFollows(actor = "did:plc:subject", cursor = null).isSuccess)
+            assertEquals(listOf("public.test", "public.test"), hosts)
+        }
+
     private fun repo(
         body: String,
         session: SessionState,
+        hosts: MutableList<String> = mutableListOf(),
     ): DefaultProfileConnectionsRepository {
         val engine =
-            MockEngine {
+            MockEngine { request ->
+                hosts += request.url.host
                 respond(ByteReadChannel(body), HttpStatusCode.OK, headersOf("Content-Type", ContentType.Application.Json.toString()))
             }
-        val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
         return DefaultProfileConnectionsRepository(
             xrpcClientProvider =
-                object : XrpcClientProvider {
-                    override suspend fun authenticated(): XrpcClient = client
+                if (session == SessionState.SignedOut) {
+                    // A guest: no session, only the public AppView.
+                    val publicClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine), authProvider = NoAuth)
+                    object : XrpcClientProvider {
+                        override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                        override suspend fun reader(): XrpcClient = publicClient
+                    }
+                } else {
+                    val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
+                    object : XrpcClientProvider {
+                        override suspend fun authenticated(): XrpcClient = client
+                    }
                 },
             sessionStateProvider =
                 object : SessionStateProvider {

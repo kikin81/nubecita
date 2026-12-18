@@ -44,7 +44,7 @@ internal class DefaultStarterPackRepository
         override suspend fun getStarterPack(uri: String): Result<StarterPackDetail> =
             call("getStarterPack") {
                 val view =
-                    GraphService(xrpcClientProvider.authenticated())
+                    GraphService(xrpcClientProvider.reader())
                         .getStarterPack(GetStarterPackRequest(starterPack = AtUri(uri)))
                         .starterPack
                 val summary = view.toStarterPackUi() ?: error("starter pack has no name")
@@ -71,7 +71,7 @@ internal class DefaultStarterPackRepository
             require(limit in 1..100) { "limit must be in 1..100 (atproto lexicon range), got $limit" }
             return call("getList") {
                 val response =
-                    GraphService(xrpcClientProvider.authenticated())
+                    GraphService(xrpcClientProvider.reader())
                         .getList(GetListRequest(list = AtUri(listUri), cursor = cursor, limit = limit.toLong()))
                 val viewerIsGuest = sessionStateProvider.viewerIsGuest
                 PackMembersPage(

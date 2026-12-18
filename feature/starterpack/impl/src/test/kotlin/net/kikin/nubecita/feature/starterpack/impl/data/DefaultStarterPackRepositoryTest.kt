@@ -18,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
@@ -254,6 +255,21 @@ class DefaultStarterPackRepositoryTest {
         }
 
     @Test
+    fun `a guest reads a starter pack and its members from the public AppView`() =
+        runTest {
+            // Both endpoints answered 200 with no credentials on public.api.bsky.app
+            // for real packs on 2026-12-16 (nubecita-pxvc.5).
+            val (engine, repo) =
+                newRepo(SessionState.SignedOut) { request ->
+                    okJson(if (request.url.encodedPath.endsWith("/app.bsky.graph.getStarterPack")) packJson else membersJson)
+                }
+
+            assertTrue(repo.getStarterPack(packUri).isSuccess)
+            assertTrue(repo.getMembers(listUri, cursor = null).isSuccess)
+            assertEquals(listOf("public.test", "public.test"), engine.requestHistory.map { it.url.host })
+        }
+
+    @Test
     fun `getMembers rejects a limit outside 1 to 100`() {
         val (_, repo) = newRepo { okJson(membersJson) }
 
@@ -266,10 +282,20 @@ class DefaultStarterPackRepositoryTest {
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): Pair<MockEngine, DefaultStarterPackRepository> {
         val engine = MockEngine(handler)
-        val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
         val provider =
-            object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = client
+            if (session == SessionState.SignedOut) {
+                // A guest: no session, only the public AppView.
+                val publicClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine), authProvider = NoAuth)
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                    override suspend fun reader(): XrpcClient = publicClient
+                }
+            } else {
+                val client = XrpcClient(baseUrl = "https://test.invalid", httpClient = HttpClient(engine), authProvider = NoAuth)
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = client
+                }
             }
         val sessionStateProvider =
             object : SessionStateProvider {
