@@ -26,7 +26,7 @@ The most expensive failure modes of `:benchmark` runs eat ~5–15 min each, and 
    ```bash
    adb devices -l
    ```
-   If a Pixel Tablet or other secondary device shows up over TCP (Wi-Fi ADB auto-pair), `adb disconnect <ip:port>` it — multi-device confuses gradle's picker and the next test fails with "No connected devices!". A phone on both USB and wireless debugging shows twice; disconnect the `_adb-tls-connect` transport. Emulators cannot be disconnected (and may belong to another session), so prefix every Gradle command with `ANDROID_SERIAL=<serial>`: the connected test tasks then install and run only on that device. `targetDeviceSerial` (item 3) alone does not stop Gradle installing on the rest.
+   If a Pixel Tablet or other secondary device shows up over TCP (Wi-Fi ADB auto-pair), `adb disconnect <ip:port>` it — multi-device confuses gradle's picker and the next test fails with "No connected devices!". A phone on both USB and wireless debugging shows twice; disconnect the `_adb-tls-connect` transport. Emulators cannot be disconnected (and may belong to another session), so prefix every Gradle command with `ANDROID_SERIAL=<serial>`: the connected test tasks then install and run only on that device (the run log's `Running tests on devices:` line names it). `targetDeviceSerial` (item 3) alone does not stop Gradle installing on the rest.
 
 2. **Stay-awake on USB** (prevents mid-run sleep that drops ADB):
    ```bash
@@ -45,9 +45,11 @@ The most expensive failure modes of `:benchmark` runs eat ~5–15 min each, and 
    ```
    Until the run ends, read the screen with `adb shell uiautomator dump`, which lets go after each read, not with the `android` CLI.
 
-5. **In a worktree, link `local.properties` first.** It is gitignored, so a worktree has none, and it carries the RevenueCat key (`REVENUECAT_API_KEY`). Without the key the build skips `Purchases.configure`, billing never starts, and a production profile silently loses about 770 RevenueCat and Play Billing classes (2026-12-18). Link the main checkout's, then confirm the build has a key without printing it:
+5. **In a worktree, link `local.properties` first.** It is gitignored, so a worktree has none, and it carries the RevenueCat key (`REVENUECAT_API_KEY`). Without the key the build skips `Purchases.configure`, billing never starts, and a production profile silently loses about 770 RevenueCat and Play Billing classes (2026-12-18). Link the main checkout's and check it has a key, before anything is built. Then, after building the APK, confirm the build itself has one, since `-PrevenueCatApiKey` and the `REVENUECAT_API_KEY` environment variable take precedence over `local.properties`. Neither check prints the key:
    ```bash
    ln -s <main checkout>/local.properties local.properties
+   grep REVENUECAT_API_KEY local.properties | sed -E 's/=(.{4}).*/=\1…/'   # must not be empty
+   # after :app:assembleProductionNonMinifiedRelease:
    javap -constants -cp app/build/intermediates/javac/productionNonMinifiedRelease/compileProductionNonMinifiedReleaseJavaWithJavac/classes net.kikin.nubecita.BuildConfig \
      | grep REVENUECAT | sed -E 's/"(.{4})[^"]*"/"\1…"/'   # must not read ""
    ```
