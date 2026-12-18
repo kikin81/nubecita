@@ -20,13 +20,13 @@ If the user wants `FeedScrollBenchmark` instead, do NOT use this skill — that 
 
 ## Pre-flight (always)
 
-The two most expensive failure modes of `:benchmark` runs eat ~5–15 min each. Run all four before any bench command:
+The most expensive failure modes of `:benchmark` runs eat ~5–15 min each, and on the production lane a sign-in too. Run all of these before any bench command:
 
 1. **Device connected, single instance.**
    ```bash
    adb devices -l
    ```
-   If a Pixel Tablet or other secondary device shows up over TCP (Wi-Fi ADB auto-pair), `adb disconnect <ip:port>` it — multi-device confuses gradle's picker and the next test fails with "No connected devices!".
+   If a Pixel Tablet or other secondary device shows up over TCP (Wi-Fi ADB auto-pair), `adb disconnect <ip:port>` it — multi-device confuses gradle's picker and the next test fails with "No connected devices!". A phone on both USB and wireless debugging shows twice; disconnect the `_adb-tls-connect` transport. Emulators cannot be disconnected (and may belong to another session), so prefix every Gradle command with `ANDROID_SERIAL=<serial>`: the connected test tasks then install and run only on that device. `targetDeviceSerial` (item 3) alone does not stop Gradle installing on the rest.
 
 2. **Stay-awake on USB** (prevents mid-run sleep that drops ADB):
    ```bash
@@ -38,7 +38,21 @@ The two most expensive failure modes of `:benchmark` runs eat ~5–15 min each. 
    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.targetDeviceSerial=<serial>
    ```
 
-4. **Only the `production` generator needs sign-in.** The gen task targets `:app`'s `bench` flavor by **default** (fake `SignedIn`, fixture-backed HTTP engine under the production feed/thread/profile repositories, fakes elsewhere) — no sign-in, never routes to Login, but it produces a profile with no OkHttp/TLS, token-refresh or billing rules and none for the features bench still fakes, so **don't ship it**. For the representative, shippable profile pass `-PbaselineProfileEnvironment=production`: that drives the real signed-in cold start, so first install `productionNonMinifiedRelease` and sign in (it fails fast if Splash routes to Login). The bench (not the generator) wipes app data each run, so its sign-in never needs to persist.
+4. **Nothing else holds UiAutomation.** The generator and the benchmarks need the device's UiAutomation connection, and the `android` CLI's on-device helper keeps it after any `android layout` or `android screen` call. The run then fails in its first step (`SessionPriming.primeSession`) with "UiAutomationService … already registered", 18 seconds in, and still uninstalls the app, so the sign-in is lost. Check and stop it:
+   ```bash
+   adb -s <serial> shell ps -A | grep cli.interact          # anything here holds UiAutomation
+   adb -s <serial> shell am force-stop com.android.cli.interact.instrumentation
+   ```
+   Until the run ends, read the screen with `adb shell uiautomator dump`, which lets go after each read, not with the `android` CLI.
+
+5. **In a worktree, link `local.properties` first.** It is gitignored, so a worktree has none, and it carries the RevenueCat key (`REVENUECAT_API_KEY`). Without the key the build skips `Purchases.configure`, billing never starts, and a production profile silently loses about 770 RevenueCat and Play Billing classes (2026-12-18). Link the main checkout's, then confirm the build has a key without printing it:
+   ```bash
+   ln -s <main checkout>/local.properties local.properties
+   javap -constants -cp app/build/intermediates/javac/productionNonMinifiedRelease/compileProductionNonMinifiedReleaseJavaWithJavac/classes net.kikin.nubecita.BuildConfig \
+     | grep REVENUECAT | sed -E 's/"(.{4})[^"]*"/"\1…"/'   # must not read ""
+   ```
+
+6. **Only the `production` generator needs sign-in.** The gen task targets `:app`'s `bench` flavor by **default** (fake `SignedIn`, fixture-backed HTTP engine under the production feed/thread/profile repositories, fakes elsewhere) — no sign-in, never routes to Login, but it produces a profile with no OkHttp/TLS, token-refresh or billing rules and none for the features bench still fakes, so **don't ship it**. For the representative, shippable profile pass `-PbaselineProfileEnvironment=production`: that drives the real signed-in cold start, so first install `productionNonMinifiedRelease` and sign in (it fails fast if Splash routes to Login). On the bench lane nothing needs a sign-in: the bench build fakes its session. On the production lane both the generator and `StartupBenchmark` keep the app's data while they run and **uninstall the app when they end**, so each needs its own sign-in, and the device has no Nubecita at all afterwards.
 
 ## Decide what to run
 
@@ -92,6 +106,8 @@ afterwards unless that change is the reason to commit the new one:
 
 - **Always pass the `class=…BaselineProfileGenerator` filter.** Without it the task runs *every* test in `:benchmark` — `StartupBenchmark`, `FeedScrollBenchmark`, the video benchmarks — and those reinstall the app and wipe its data, so the OAuth session is gone before (or while) the generator needs it. It is also ~4× faster.
 - **Every regen needs a fresh sign-in.** The test task uninstalls the app when the run ends, so the session never survives into the next run. Install `productionNonMinifiedRelease`, sign in, then run the task — the install the task does itself keeps the data (same signing key), only the end-of-run uninstall wipes it.
+- **The production startup cells need a sign-in of their own.** The generator uninstalls the app when it ends, and `StartupBenchmark` on the production lane (`-PbaselineProfileEnvironment=production`) cold-starts a signed-in `benchmarkRelease` build. Install `app/build/outputs/apk/production/benchmarkRelease/app-production-benchmarkRelease.apk` (`:app:assembleProductionBenchmarkRelease -PbaselineProfileEnvironment=production`), have the user sign in, then run the cells.
+- **The first commit of a new profile fails.** The generator writes no final newline and the `end-of-file-fixer` hook adds one, so `git commit` fails with the files modified. `git add` them again and commit; check `git log --oneline -1` before pushing.
 - **Check journey coverage before committing.** `grep "baseline journey coverage" "benchmark/build/outputs/androidTest-results/connected/nonMinifiedRelease/<device>/logcat-…generateJourneyProfile.txt"` — a `SKIPPED` journey leaves its screens out of the profile (the first 2026-10-30 attempt covered only `feed_scroll`).
 
 Then commit `app/src/productionRelease/generated/baselineProfiles/{startup,baseline}-prof.txt` if the diff is meaningful. (The bench profile from `:app:generateBenchReleaseBaselineProfile` is committed too, under `app/src/benchRelease/`, but **never copy a bench-generated profile into `productionRelease/`**: it omits OkHttp/TLS, token refresh, billing and every feature bench still fakes. Use the **variant-specific** task, NOT the generic `:app:generateReleaseBaselineProfile`: the generic task generates both flavors, so without the `-P` flag it silently overwrites the committed `productionRelease` profile with the bench one.)
