@@ -4,6 +4,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import net.kikin.nubecita.core.analytics.AnalyticsClient
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
 import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.MainShell
@@ -116,4 +117,11 @@ interface NavigationEntryPoint {
      * ViewModels never hold the shell's nav state.
      */
     fun newAccountOnboardingGate(): NewAccountOnboardingGate
+
+    /**
+     * The session state, for the shell's guest handling: the in-place sign-in
+     * prompt on private entries and the session-only work it skips for a guest
+     * (unread badges, the new-account welcome).
+     */
+    fun sessionStateProvider(): SessionStateProvider
 }

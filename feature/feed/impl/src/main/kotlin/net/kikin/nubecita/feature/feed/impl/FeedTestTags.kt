@@ -45,4 +45,7 @@ object FeedTestTags {
      * with `benchmark/.../BenchmarkConstants.kt`'s `TRENDING_VIDEO_THUMB_RES_ID`.
      */
     const val TRENDING_VIDEO_THUMB: String = "trending_video_thumb"
+
+    /** The notice shown after a session ended without the reader signing out. */
+    const val SESSION_ENDED_DIALOG = "feed_session_ended_dialog"
 }

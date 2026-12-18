@@ -121,4 +121,22 @@
         <item quantity="other">%1$s guardados</item>
     </plurals>
     <string name="thread_position_a11y">Publicación %1$d de %2$d</string>
+    <string name="sign_in_prompt_sign_in">Iniciar sesión</string>
+    <string name="sign_in_prompt_create_account">Crear cuenta</string>
+    <string name="sign_in_prompt_notifications_title">Inicia sesión para ver tus notificaciones</string>
+    <string name="sign_in_prompt_notifications_body">Aquí aparecen las respuestas, menciones, me gusta y nuevos seguidores.</string>
+    <string name="sign_in_prompt_chats_title">Inicia sesión para chatear</string>
+    <string name="sign_in_prompt_chats_body">Envía y recibe mensajes directos.</string>
+    <string name="sign_in_prompt_you_title">Inicia sesión para ver tu perfil</string>
+    <string name="sign_in_prompt_you_body">Aquí están tus publicaciones, respuestas y contenido multimedia.</string>
+    <string name="sign_in_prompt_post_search_title">Inicia sesión para buscar publicaciones</string>
+    <string name="sign_in_prompt_post_search_body">Buscar publicaciones requiere una cuenta. Las personas, los feeds y los paquetes de inicio funcionan sin una.</string>
+    <string name="sign_in_prompt_hashtag_title">Inicia sesión para ver este hashtag</string>
+    <string name="sign_in_prompt_hashtag_body">Las páginas de hashtags vienen de la búsqueda de publicaciones, que requiere una cuenta.</string>
+    <string name="sign_in_prompt_videos_title">Inicia sesión para ver videos</string>
+    <string name="sign_in_prompt_videos_body">El feed de videos se elige para cada cuenta.</string>
+    <string name="sign_in_prompt_signed_in_only_author_title">Solo para personas con sesión iniciada</string>
+    <string name="sign_in_prompt_signed_in_only_author_body">Esta cuenta pidió mostrarse solo a personas que hayan iniciado sesión.</string>
+    <string name="sign_in_prompt_generic_title">Inicia sesión para continuar</string>
+    <string name="sign_in_prompt_generic_body">Esta parte de Bluesky requiere una cuenta.</string>
 </resources>

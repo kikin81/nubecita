@@ -188,8 +188,9 @@ abstract class PushModule {
         @Singleton
         fun provideAppLifecycleObserver(
             mutedActorRepository: MutedActorRepository,
+            sessionStateProvider: SessionStateProvider,
             @ApplicationScope scope: CoroutineScope,
-        ): AppLifecycleObserver = AppLifecycleObserver(mutedActorRepository, scope)
+        ): AppLifecycleObserver = AppLifecycleObserver(mutedActorRepository, sessionStateProvider, scope)
     }
 }
 

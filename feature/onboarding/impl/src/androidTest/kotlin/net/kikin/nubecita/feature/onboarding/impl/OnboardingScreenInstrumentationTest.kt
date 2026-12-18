@@ -31,20 +31,14 @@ import javax.inject.Inject
  * exposed via [LocalAppNavigator]:
  *
  *  - First page renders the Welcome eyebrow + title; Skip is visible.
- *  - Tap Next FAB → pager advances to the last page; Skip hides;
- *    ExtendedFAB labeled "Get started" replaces the circular FAB; the
- *    back-arrow IconButton becomes visible.
- *  - Tap "Get started" → flag persisted + `replaceTo(Login)`.
- *  - Tap Skip on the first page → flag persisted + `replaceTo(Login)`.
- *  - Persistence failure path → `replaceTo(Login)` still fires
- *    (the screen-side failsafe documented on
- *    [OnboardingEffect.NavigateToLogin]).
+ *  - Tap Next FAB → pager advances to the last page; Skip gives way to
+ *    "Browse first"; ExtendedFAB labeled "Sign in" replaces the circular
+ *    FAB; the back-arrow IconButton becomes visible.
+ *  - Skip and "Browse first" → flag persisted, nothing pushed (the router
+ *    in `:app` moves to the shell on the flag).
+ *  - "Sign in" → `Login` pushed above the intro, then the flag persisted.
  *
- * The MainActivity-side bootstrap routing (combine on
- * `sessionState × hasSeenOnboarding`) is intentionally NOT covered
- * here — that lives at the activity boundary and is exercised by
- * `:app/src/androidTest/`. This test focuses on the screen's own
- * navigation contract.
+ * The routing itself (`SessionRouter`) is unit-tested in `:app`.
  */
 @HiltAndroidTest
 class OnboardingScreenInstrumentationTest {
@@ -70,14 +64,14 @@ class OnboardingScreenInstrumentationTest {
 
         composeTestRule.onNodeWithText(skipLabel()).assertIsDisplayed()
         composeTestRule.onNodeWithText(welcomeEyebrowUppercase()).assertIsDisplayed()
-        // The Next FAB exists; the Get-Started ExtendedFAB is conditionally
+        // The Next FAB exists; the Sign-in ExtendedFAB is conditionally
         // composed on page 0, so the text node doesn't exist at all —
         // `assertDoesNotExist()` is the correct matcher (assertIsNotDisplayed
         // throws "no matching nodes found" on missing nodes).
         composeTestRule
             .onNodeWithContentDescription(nextContentDescription())
             .assertIsDisplayed()
-        composeTestRule.onNodeWithText(getStartedLabel(), useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText(signInLabel(), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -93,12 +87,11 @@ class OnboardingScreenInstrumentationTest {
         // reports no pending work.
         composeTestRule.waitForIdle()
 
-        // Skip lives inside AnimatedVisibility; after the exit animation
-        // completes, the TextButton is removed from composition entirely.
-        // `assertDoesNotExist` matches that final state without racing on
-        // the in-flight fade.
+        // Skip and "Browse first" share a Crossfade slot; once it settles, Skip
+        // is gone from composition and "Browse first" is shown.
         composeTestRule.onNodeWithText(skipLabel()).assertDoesNotExist()
-        composeTestRule.onNodeWithText(getStartedLabel(), useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText(browseFirstLabel()).assertIsDisplayed()
+        composeTestRule.onNodeWithText(signInLabel(), useUnmergedTree = true).assertIsDisplayed()
         // Back arrow is now part of the composition (was a Spacer on page 0).
         composeTestRule
             .onNodeWithContentDescription(backContentDescription())
@@ -106,70 +99,47 @@ class OnboardingScreenInstrumentationTest {
     }
 
     @Test
-    fun tappingGetStarted_persistsFlag_andReplacesToLogin() {
+    fun tappingSignIn_pushesLoginAboveTheIntro_andPersistsFlag() {
         setOnboardingContent()
         composeTestRule
             .onNodeWithContentDescription(nextContentDescription())
             .performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(getStartedLabel(), useUnmergedTree = true).performClick()
+        composeTestRule.onNodeWithText(signInLabel(), useUnmergedTree = true).performClick()
 
-        composeTestRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
-            composeTestRule.runOnIdle { navigator.replaceToCalls.isNotEmpty() }
-        }
-        // Snapshot the list on the UI thread so the read is ordered after
-        // any pending Compose work — avoids the cross-thread visibility
-        // race a direct read from the test thread would invite.
-        val recordedReplaces = composeTestRule.runOnIdle { navigator.replaceToCalls.toList() }
-        assertEquals(listOf<Any>(Login), recordedReplaces)
         val fake = preferences as FakeUserPreferencesRepository
-        assertTrue(
-            "Expected markOnboardingSeen() to be called at least once",
-            fake.markCalls > 0,
-        )
+        composeTestRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { fake.markCalls > 0 }
+        // Snapshot on the UI thread so the read is ordered after pending Compose work.
+        val stack = composeTestRule.runOnIdle { navigator.backStack.toList() }
+        assertEquals(listOf(Onboarding, Login), stack)
     }
 
     @Test
-    fun tappingSkip_persistsFlag_andReplacesToLogin() {
+    fun tappingBrowseFirst_persistsFlag_andPushesNothing() {
+        setOnboardingContent()
+        composeTestRule
+            .onNodeWithContentDescription(nextContentDescription())
+            .performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(browseFirstLabel()).performClick()
+
+        val fake = preferences as FakeUserPreferencesRepository
+        composeTestRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { fake.markCalls > 0 }
+        assertEquals(listOf(Onboarding), composeTestRule.runOnIdle { navigator.backStack.toList() })
+        assertTrue(navigator.replaceToCalls.isEmpty())
+    }
+
+    @Test
+    fun tappingSkip_persistsFlag_andPushesNothing() {
         setOnboardingContent()
 
         composeTestRule.onNodeWithText(skipLabel()).performClick()
 
-        composeTestRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
-            composeTestRule.runOnIdle { navigator.replaceToCalls.isNotEmpty() }
-        }
-        // Snapshot the list on the UI thread so the read is ordered after
-        // any pending Compose work — avoids the cross-thread visibility
-        // race a direct read from the test thread would invite.
-        val recordedReplaces = composeTestRule.runOnIdle { navigator.replaceToCalls.toList() }
-        assertEquals(listOf<Any>(Login), recordedReplaces)
         val fake = preferences as FakeUserPreferencesRepository
-        assertTrue(fake.markCalls > 0)
-    }
-
-    @Test
-    fun persistenceFailure_stillReplacesToLogin_viaScreenFailsafe() {
-        val fake = preferences as FakeUserPreferencesRepository
-        fake.markFailure = RuntimeException("simulated disk failure")
-
-        setOnboardingContent()
-
-        composeTestRule.onNodeWithText(skipLabel()).performClick()
-
-        // The screen-side LaunchedEffect must still navigate even though
-        // the persist threw — without the failsafe, MainActivity's
-        // collector would never observe a flag flip and the user would
-        // be stranded on Onboarding.
-        composeTestRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
-            composeTestRule.runOnIdle { navigator.replaceToCalls.isNotEmpty() }
-        }
-        // Snapshot the list on the UI thread so the read is ordered after
-        // any pending Compose work — avoids the cross-thread visibility
-        // race a direct read from the test thread would invite.
-        val recordedReplaces = composeTestRule.runOnIdle { navigator.replaceToCalls.toList() }
-        assertEquals(listOf<Any>(Login), recordedReplaces)
-        assertTrue(fake.markCalls > 0)
+        composeTestRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { fake.markCalls > 0 }
+        assertEquals(listOf(Onboarding), composeTestRule.runOnIdle { navigator.backStack.toList() })
     }
 
     private fun setOnboardingContent() {
@@ -184,7 +154,9 @@ class OnboardingScreenInstrumentationTest {
 
     private fun skipLabel(): String = string(R.string.onboarding_skip)
 
-    private fun getStartedLabel(): String = string(R.string.onboarding_get_started)
+    private fun signInLabel(): String = string(R.string.onboarding_sign_in)
+
+    private fun browseFirstLabel(): String = string(R.string.onboarding_browse_first)
 
     private fun welcomeEyebrowUppercase(): String = string(R.string.onboarding_page_welcome_eyebrow).uppercase()
 

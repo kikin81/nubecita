@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.login.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the OAuth login screen.
@@ -13,4 +14,4 @@ import kotlinx.serialization.Serializable
  * will need to switch to assisted injection.
  */
 @Serializable
-data object Login : NavKey
+data object Login : NavKey, GuestAccessible

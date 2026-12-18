@@ -262,6 +262,27 @@ private fun PostDetailScreenBlockedRootScreenshot() {
 }
 
 /**
+ * A guest opened a thread whose author shows posts to signed-in readers
+ * only: the mapper returns a single `ThreadItem.SignedInOnly`, and the
+ * sign-in prompt fills the list.
+ */
+@PreviewTest
+@Preview(name = "signed-in-only-light", showBackground = true)
+@Preview(name = "signed-in-only-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PostDetailScreenSignedInOnlyScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        PostDetailScreenScreenshotHost(
+            state =
+                PostDetailState(
+                    items = persistentListOf<ThreadItem>(ThreadItem.SignedInOnly(uri = "at://did:plc:quiet/app.bsky.feed.post/p")),
+                    loadStatus = PostDetailLoadStatus.Idle,
+                ),
+        )
+    }
+}
+
+/**
  * Focus post carrying a 3-image embed — confirms the m28.5.2 mapping
  * extraction (Phase 0) projects images correctly through to the focus
  * surface, AND that the design system's HorizontalMultiBrowseCarousel

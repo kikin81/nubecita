@@ -89,7 +89,7 @@ internal fun NavKey.toAnalyticsScreenOrNull(): AnalyticsScreen? =
         // --- Outer shell (MainNavigation) ---
         // Transient / container routes — the inner MainShell display tracks
         // the real screen while Main is on the outer stack.
-        Splash, Main -> null
+        Splash, is Main -> null
         Login -> AnalyticsScreen.Login
         Onboarding -> AnalyticsScreen.Onboarding
 

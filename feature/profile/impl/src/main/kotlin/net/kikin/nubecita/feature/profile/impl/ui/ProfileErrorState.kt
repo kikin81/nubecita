@@ -28,7 +28,7 @@ internal fun ProfileErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // SignedInOnly shows the generic copy until the sign-in prompt takes it over (nubecita-pxvc.7).
+    // Only the header raises SignedInOnly (the hero shows the sign-in prompt), so a tab never does.
     val titleRes =
         when (error) {
             ProfileError.Network -> R.string.profile_error_network_title

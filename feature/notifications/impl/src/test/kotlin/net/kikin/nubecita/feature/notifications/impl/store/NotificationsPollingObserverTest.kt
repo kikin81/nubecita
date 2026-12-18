@@ -257,6 +257,39 @@ class NotificationsPollingObserverTest {
             assertEquals(5, fixture.store.unreadCount.value, "store retains its polled value through Loading/SignedIn")
         }
 
+    @Test
+    fun `a guest browsing signed out is never polled, and sign-in starts the polling`() =
+        runPollingTest(sessionFlow = MutableStateFlow(SessionState.SignedOut)) { fixture ->
+            fixture.observer.start()
+            runCurrent()
+            fixture.lifecycleRegistry.currentState = Lifecycle.State.STARTED
+            advanceTimeBy(300_000L)
+            runCurrent()
+            assertEquals(0, fixture.repository.unreadCountCalls.size, "no unread-count calls for a guest")
+
+            (fixture.sessionStateProvider.state as MutableStateFlow).value =
+                SessionState.SignedIn(handle = "alice.bsky.social", did = "did:plc:alice")
+            runCurrent()
+
+            assertEquals(1, fixture.repository.unreadCountCalls.size, "sign-in polls at once")
+        }
+
+    @Test
+    fun `the session ending stops the polling`() =
+        runPollingTest { fixture ->
+            fixture.observer.start()
+            runCurrent()
+            fixture.lifecycleRegistry.currentState = Lifecycle.State.STARTED
+            runCurrent()
+            assertEquals(1, fixture.repository.unreadCountCalls.size)
+
+            (fixture.sessionStateProvider.state as MutableStateFlow).value = SessionState.SignedOut
+            advanceTimeBy(300_000L)
+            runCurrent()
+
+            assertEquals(1, fixture.repository.unreadCountCalls.size, "no polls after the session ended")
+        }
+
     /**
      * Helper that runs [block] inside a [runTest] tied to the
      * [MainDispatcherExtension]'s dispatcher, with a freshly-built [Fixture],

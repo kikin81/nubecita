@@ -18,7 +18,8 @@
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_back_content_description">Back</string>
     <string name="onboarding_next_content_description">Next</string>
-    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_sign_in">Sign in</string>
+    <string name="onboarding_browse_first">Browse first</string>
 
     <!-- Page 1 — Welcome -->
     <string name="onboarding_page_welcome_eyebrow">Welcome</string>

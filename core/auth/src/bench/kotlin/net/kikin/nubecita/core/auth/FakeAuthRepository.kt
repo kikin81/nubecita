@@ -20,6 +20,7 @@ internal class FakeAuthRepository
     @Inject
     constructor(
         private val sessionStateProvider: FakeSessionStateProvider,
+        private val sessionEndNotice: SessionEndNotice,
     ) : AuthRepository {
         override suspend fun beginLogin(handle: String): Result<String> = Result.success("https://bench.invalid/oauth/authorize?bench=true")
 
@@ -31,6 +32,9 @@ internal class FakeAuthRepository
         override suspend fun beginSignup(): Result<String> = Result.success("https://bench.invalid/oauth/authorize?bench=true&signup=true")
 
         override suspend fun signOut(): Result<Unit> {
+            // As in production: a sign-out the reader asked for is not an
+            // unexplained session end, so no "session ended" notice follows.
+            sessionEndNotice.onSignOutRequested()
             sessionStateProvider.setSignedIn(false)
             return Result.success(Unit)
         }

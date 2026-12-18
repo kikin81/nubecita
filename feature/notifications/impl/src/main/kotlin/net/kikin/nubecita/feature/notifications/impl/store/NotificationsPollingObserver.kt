@@ -4,7 +4,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.auth.SessionState
@@ -23,6 +27,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * each `ON_START` and cancelled on each `ON_STOP`, so the `while (isActive)
  * delay()` loop pauses and resumes with the lifecycle for free — no manual
  * `onStart` / `onStop` callbacks needed.
+ *
+ * Polling runs only while the session is [SessionState.SignedIn]: a guest
+ * browsing signed out makes no calls.
  *
  * Logout integration: a separate collector watches
  * [SessionStateProvider.state] for a [SessionState.SignedOut] transition
@@ -74,22 +81,15 @@ class NotificationsPollingObserver(
             // hooking onStart/onStop manually so the catch-up dispatch on
             // observer registration doesn't double-launch the poll loop.
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                var delayMs = INITIAL_DELAY_MS
-                while (isActive) {
-                    val result = store.refresh()
-                    delayMs =
-                        if (result.isSuccess) {
-                            INITIAL_DELAY_MS
-                        } else {
-                            Timber.tag(TAG).w(
-                                result.exceptionOrNull(),
-                                "getUnreadCount failed; backing off to %dms",
-                                (delayMs * BACKOFF_MULTIPLIER).coerceAtMost(MAX_DELAY_MS),
-                            )
-                            (delayMs * BACKOFF_MULTIPLIER).coerceAtMost(MAX_DELAY_MS)
-                        }
-                    delay(delayMs)
-                }
+                // Poll only for a signed-in reader: a guest has no notifications,
+                // and the call could only fail. collectLatest stops the loop the
+                // moment the session ends and starts it again on sign-in.
+                sessionStateProvider.state
+                    .map { it is SessionState.SignedIn }
+                    .distinctUntilChanged()
+                    .collectLatest { signedIn ->
+                        if (signedIn) pollWhileActive()
+                    }
             }
         }
 
@@ -103,6 +103,25 @@ class NotificationsPollingObserver(
                     store.clear()
                 }
             }
+        }
+    }
+
+    private suspend fun pollWhileActive() {
+        var delayMs = INITIAL_DELAY_MS
+        while (currentCoroutineContext().isActive) {
+            val result = store.refresh()
+            delayMs =
+                if (result.isSuccess) {
+                    INITIAL_DELAY_MS
+                } else {
+                    Timber.tag(TAG).w(
+                        result.exceptionOrNull(),
+                        "getUnreadCount failed; backing off to %dms",
+                        (delayMs * BACKOFF_MULTIPLIER).coerceAtMost(MAX_DELAY_MS),
+                    )
+                    (delayMs * BACKOFF_MULTIPLIER).coerceAtMost(MAX_DELAY_MS)
+                }
+            delay(delayMs)
         }
     }
 

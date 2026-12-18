@@ -18,33 +18,28 @@ class OnboardingViewModel
         override fun handleEvent(event: OnboardingEvent) {
             when (event) {
                 OnboardingEvent.Skip,
-                OnboardingEvent.CompleteOnboarding,
+                OnboardingEvent.BrowseFirst,
+                OnboardingEvent.SignIn,
                 -> finishOnboarding()
             }
         }
 
+        /**
+         * Marks the intro seen. `SessionRouter` reacts to the flag and leaves the
+         * intro, so there is nothing to navigate here. The repository counts the
+         * intro as seen for the rest of the process even when the write fails, so a
+         * failure costs at most a second look at the intro on the next cold start.
+         */
         private fun finishOnboarding() {
-            // Persist first, navigate second. If persistence throws, the
-            // `hasSeenOnboarding` flow never emits `true`, so `MainActivity`'s
-            // combine collector wouldn't re-route on its own — the user
-            // would be stranded on Onboarding for the rest of the session.
-            // We emit `NavigateToLogin` regardless of the persist outcome so
-            // the screen-side `LaunchedEffect` calls `replaceTo(Login)` as a
-            // failsafe; worst case the user re-sees onboarding once on the
-            // next cold start.
             viewModelScope.launch {
                 try {
                     userPreferences.markOnboardingSeen()
                 } catch (cancellation: CancellationException) {
-                    // Don't log or swallow — structured concurrency requires re-throwing
-                    // CancellationException so the parent scope's teardown propagates
-                    // correctly. The catch-Exception block below would otherwise hide
-                    // legitimate ViewModel-clear cancellation.
+                    // Structured concurrency: rethrow so the scope's teardown propagates.
                     throw cancellation
                 } catch (error: Exception) {
                     Timber.w(error, "Failed to persist hasSeenOnboarding=true on onboarding completion")
                 }
-                sendEffect(OnboardingEffect.NavigateToLogin)
             }
         }
     }

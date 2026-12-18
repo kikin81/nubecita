@@ -40,9 +40,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.text.rememberCompactCount
 import net.kikin.nubecita.data.models.FeedItemUi
+import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
+import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.component.avatarFallbackFor
 import net.kikin.nubecita.designsystem.component.shimmer
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -238,8 +241,18 @@ private fun LazyListScope.postsSection(
     onEvent: (SearchPaneEvent) -> Unit,
 ) {
     when (summary.postsStatus) {
-        // A guest: post search needs a session. Draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
-        SummarySectionStatus.SignInRequired -> Unit
+        // A guest: post search needs a session.
+        SummarySectionStatus.SignInRequired -> {
+            item(key = "posts:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_top_post_title) }
+            item(key = "posts:sign-in", contentType = "sign-in") {
+                val signIn = LocalSignInLauncher.current
+                InlineSignInPrompt(
+                    variant = SignInPromptVariant.PostSearch,
+                    onSignIn = signIn::signIn,
+                    onCreateAccount = signIn::createAccount,
+                )
+            }
+        }
         SummarySectionStatus.Loading -> {
             item(key = "posts:heading", contentType = "heading") { SectionHeading(R.string.summary_pane_top_post_title) }
             item(key = "posts:placeholder", contentType = "post-placeholder") {

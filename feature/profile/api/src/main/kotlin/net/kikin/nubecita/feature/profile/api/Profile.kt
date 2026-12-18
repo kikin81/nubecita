@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.profile.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /**
  * Navigation 3 destination key for the Profile screen.
@@ -32,4 +33,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Profile(
     val handle: String? = null,
-) : NavKey
+) : NavKey,
+    GuestAccessible {
+    /** Someone's profile is public; `handle == null` is the account's own "You" tab. */
+    override val guestAccessible: Boolean get() = handle != null
+}

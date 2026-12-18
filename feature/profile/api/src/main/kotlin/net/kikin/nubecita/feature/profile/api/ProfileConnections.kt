@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.profile.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import net.kikin.nubecita.core.common.navigation.GuestAccessible
 
 /** Which list [ProfileConnections] opens on. */
 @Serializable
@@ -26,4 +27,5 @@ data class ProfileConnections(
     val title: String,
     val followersCount: Long,
     val followsCount: Long,
-) : NavKey
+) : NavKey,
+    GuestAccessible

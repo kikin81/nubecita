@@ -23,10 +23,12 @@ import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
 import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
 import net.kikin.nubecita.core.common.navigation.LocalGalleryStateSync
 import net.kikin.nubecita.core.common.navigation.LocalSharedTransitionScope
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.rememberGalleryStateSync
 import net.kikin.nubecita.designsystem.NubecitaPalette
 import net.kikin.nubecita.designsystem.component.NubecitaLogomark
 import net.kikin.nubecita.navigation.NavigationEntryPoint
+import net.kikin.nubecita.navigation.NavigatorSignInLauncher
 import net.kikin.nubecita.shell.MainShell
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -41,6 +43,7 @@ fun MainNavigation(modifier: Modifier = Modifier) {
     val outerInstallers = remember(entryPoint) { entryPoint.outerEntryProviderInstallers() }
     val analytics = remember(entryPoint) { entryPoint.analyticsClient() }
     val galleryStateSync = rememberGalleryStateSync()
+    val signInLauncher = remember(navigator) { NavigatorSignInLauncher(navigator) }
 
     // Manual screen_view for the outer NavDisplay (Splash → Login →
     // Onboarding → Main). Splash and Main map to null — Main delegates to
@@ -52,6 +55,7 @@ fun MainNavigation(modifier: Modifier = Modifier) {
             LocalAppNavigator provides navigator,
             LocalSharedTransitionScope provides this,
             LocalGalleryStateSync provides galleryStateSync,
+            LocalSignInLauncher provides signInLauncher,
         ) {
             NavDisplay(
                 modifier = modifier,
@@ -70,9 +74,8 @@ fun MainNavigation(modifier: Modifier = Modifier) {
                     entryProvider {
                         // The system SplashScreen API overlays this surface via
                         // setKeepOnScreenCondition while SessionStateProvider is still Loading.
-                        // Once the bootstrap resolves, MainActivity's reactive collector calls
-                        // navigator.replaceTo(Onboarding / Login / Main) and Splash leaves
-                        // the back stack.
+                        // Once the bootstrap resolves, SessionRouter (driven by MainActivity)
+                        // replaces it with Main or Onboarding.
                         //
                         // We render the brand cloud here (rather than an empty Box) so the
                         // brief window between the system splash dismissing and the route
@@ -91,7 +94,7 @@ fun MainNavigation(modifier: Modifier = Modifier) {
                                 )
                             }
                         }
-                        entry<Main> {
+                        entry<Main> { key ->
                             // No `safeDrawingPadding` here — `NavigationSuiteScaffold`
                             // inside `MainShell` consumes the bottom system inset
                             // itself and draws its `surfaceContainer` background
@@ -123,7 +126,10 @@ fun MainNavigation(modifier: Modifier = Modifier) {
                             CompositionLocalProvider(
                                 LocalAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
                             ) {
-                                MainShell()
+                                // A session ending swaps this entry for a new Main while the
+                                // outer transition still shows the old one; only the shell
+                                // still on the stack is current.
+                                MainShell(isCurrent = key in navigator.backStack)
                             }
                         }
                         // `Onboarding`, `Login`, and other outer-shell routes are

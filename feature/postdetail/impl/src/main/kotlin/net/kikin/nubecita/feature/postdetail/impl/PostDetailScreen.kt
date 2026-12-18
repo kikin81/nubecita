@@ -51,6 +51,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
@@ -79,6 +80,8 @@ import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.component.OutgoingPostCard
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostCard
+import net.kikin.nubecita.designsystem.component.SignInPrompt
+import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.component.ThreadReadMore
 import net.kikin.nubecita.designsystem.component.VideoPosterEmbed
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -718,10 +721,17 @@ private fun LoadedThread(
                             BlockedPostCard(onUnblock = null)
                         is ThreadItem.NotFound -> NotFoundPostCard()
                         // A guest opened a thread whose author asks for
-                        // signed-in viewers. The sign-in prompt takes this
-                        // row over (nubecita-pxvc.7); until then it reads as
-                        // an unavailable post, which is true as far as it goes.
-                        is ThreadItem.SignedInOnly -> NotFoundPostCard()
+                        // signed-in viewers. The mapper returns this as the
+                        // whole thread, so the prompt fills the list.
+                        is ThreadItem.SignedInOnly -> {
+                            val signIn = LocalSignInLauncher.current
+                            SignInPrompt(
+                                variant = SignInPromptVariant.SignedInOnlyAuthor,
+                                onSignIn = signIn::signIn,
+                                onCreateAccount = signIn::createAccount,
+                                modifier = Modifier.fillParentMaxSize(),
+                            )
+                        }
                         // The three rows that continue a thread the server
                         // returned only in part. The first two open the post
                         // they name; the last loads its replies in place.

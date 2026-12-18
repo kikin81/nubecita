@@ -121,4 +121,22 @@
         <item quantity="other">%1$s salvamentos</item>
     </plurals>
     <string name="thread_position_a11y">Post %1$d de %2$d</string>
+    <string name="sign_in_prompt_sign_in">Entrar</string>
+    <string name="sign_in_prompt_create_account">Criar conta</string>
+    <string name="sign_in_prompt_notifications_title">Entre para ver suas notificações</string>
+    <string name="sign_in_prompt_notifications_body">Respostas, menções, curtidas e novos seguidores aparecem aqui.</string>
+    <string name="sign_in_prompt_chats_title">Entre para conversar</string>
+    <string name="sign_in_prompt_chats_body">Envie e receba mensagens diretas.</string>
+    <string name="sign_in_prompt_you_title">Entre para ver seu perfil</string>
+    <string name="sign_in_prompt_you_body">Seus posts, respostas e mídias ficam aqui.</string>
+    <string name="sign_in_prompt_post_search_title">Entre para buscar posts</string>
+    <string name="sign_in_prompt_post_search_body">Buscar posts requer uma conta. Pessoas, feeds e pacotes iniciais funcionam sem uma.</string>
+    <string name="sign_in_prompt_hashtag_title">Entre para ver esta hashtag</string>
+    <string name="sign_in_prompt_hashtag_body">As páginas de hashtag vêm da busca de posts, que requer uma conta.</string>
+    <string name="sign_in_prompt_videos_title">Entre para assistir vídeos</string>
+    <string name="sign_in_prompt_videos_body">O feed de vídeos é escolhido para cada conta.</string>
+    <string name="sign_in_prompt_signed_in_only_author_title">Só para quem entrou na conta</string>
+    <string name="sign_in_prompt_signed_in_only_author_body">Esta conta pediu para ser mostrada só para pessoas que entraram na conta.</string>
+    <string name="sign_in_prompt_generic_title">Entre para continuar</string>
+    <string name="sign_in_prompt_generic_body">Esta parte do Bluesky requer uma conta.</string>
 </resources>

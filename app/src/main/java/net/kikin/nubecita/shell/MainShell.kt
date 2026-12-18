@@ -31,6 +31,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.kikin.nubecita.R
 import net.kikin.nubecita.analytics.TrackScreenViews
+import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.core.common.navigation.rememberIsInPipMode
@@ -136,14 +138,23 @@ import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorato
  * regardless of width — the strategy is opt-in per entry. See the
  * `adopt-list-detail-scene-strategy` change for the full requirement set.
  *
- * Lifecycle: when the outer `Navigator` transitions away from `Main`
- * (e.g. `replaceTo(Login)` on logout), this composable leaves
- * composition, the `remember`'d `MainShellNavState` is GC'd, and any
- * per-tab residue is discarded.
+ * Lifecycle: when a session ends, `SessionRouter` replaces the outer
+ * `Main` entry with a new one (`Main(session + 1)`), so this composable
+ * leaves composition, the `remember`'d `MainShellNavState` is GC'd, and
+ * any per-tab residue is discarded. A guest signing in keeps the entry,
+ * and the shell with it.
+ *
+ * @param isCurrent false for a shell whose `Main` entry has left the outer
+ *   stack but is still on screen during the outer transition. Such a shell
+ *   gives up its keyboard focus anchor: two anchored shells each pull focus
+ *   back when they lose it, and hand it to each other without end.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun MainShell(modifier: Modifier = Modifier) {
+fun MainShell(
+    modifier: Modifier = Modifier,
+    isCurrent: Boolean = true,
+) {
     val context = LocalContext.current
     val entryPoint =
         remember(context) {
@@ -164,6 +175,16 @@ fun MainShell(modifier: Modifier = Modifier) {
     val notificationsUnreadCountStore =
         remember(entryPoint) { entryPoint.notificationsUnreadCountStore() }
     val autoplayPolicy = remember(entryPoint) { entryPoint.autoplayPolicy() }
+
+    // The shell is composed for guests too. A guest sees the same five
+    // destinations; private entries show the sign-in prompt in place (see
+    // GuestEntryGate), and the session-only work below (badges, the new-account
+    // welcome) waits for a session.
+    val sessionStateProvider = remember(entryPoint) { entryPoint.sessionStateProvider() }
+    val sessionState by sessionStateProvider.state.collectAsStateWithLifecycle()
+    val isGuest = remember { derivedStateOf { sessionState is SessionState.SignedOut } }
+    val isSignedIn = sessionState is SessionState.SignedIn
+    val guestEntryGate = remember(isGuest) { GuestEntryGate(isGuest) }
 
     // Provided as an ambient below. `true` until the first emission, matching
     // the policy's own default and the behaviour before the setting existed, so
@@ -213,7 +234,9 @@ fun MainShell(modifier: Modifier = Modifier) {
     // the shell pushes, skipping when the route is already on the stack so a
     // re-collected signal can never stack a second copy.
     val newAccountOnboardingGate = remember(entryPoint) { entryPoint.newAccountOnboardingGate() }
-    LaunchedEffect(newAccountOnboardingGate, mainShellNavState) {
+    LaunchedEffect(newAccountOnboardingGate, mainShellNavState, isSignedIn) {
+        // A guest has no account to welcome.
+        if (!isSignedIn) return@LaunchedEffect
         newAccountOnboardingGate.pushRequests.collect { route ->
             if (route !in mainShellNavState.backStack) mainShellNavState.add(route)
         }
@@ -451,7 +474,7 @@ fun MainShell(modifier: Modifier = Modifier) {
     }
     val currentOnTabClick by rememberUpdatedState(onTabClick)
     val keyboardShortcuts =
-        if (!hasHardwareKeyboard) {
+        if (!hasHardwareKeyboard || !isCurrent) {
             Modifier
         } else {
             // When nothing in the shell holds focus any more, hand it back to the newest
@@ -494,15 +517,16 @@ fun MainShell(modifier: Modifier = Modifier) {
         // (not LocalConfiguration) to decide whether to set up shortcuts at all, so a
         // configuration change, e.g. each step of an XR panel resize, does not recompose
         // every card.
-        LocalKeyboardFocusAnchors provides if (hasHardwareKeyboard) focusAnchors else null,
+        LocalKeyboardFocusAnchors provides if (hasHardwareKeyboard && isCurrent) focusAnchors else null,
         // Raycast / pinch targets for dense inline actions (post action row) on XR;
         // touch devices keep Compose's built-in 48dp touch extension.
         LocalSpatialMinimumTargetSize provides if (isXr) SpatialMinimumTargetSize else Dp.Unspecified,
     ) {
         MainShellChrome(
             activeKey = mainShellNavState.topLevelKey,
-            notificationsUnreadCount = notificationsUnreadCount,
-            chatsUnreadCount = chatsUnreadCount,
+            // No badges for a guest, even if a store still holds the ended session's count.
+            notificationsUnreadCount = if (isSignedIn) notificationsUnreadCount else 0,
+            chatsUnreadCount = if (isSignedIn) chatsUnreadCount else 0,
             onTabClick = onTabClick,
             layoutType = layoutType,
             modifier = modifier.then(keyboardShortcuts),
@@ -545,6 +569,7 @@ fun MainShell(modifier: Modifier = Modifier) {
                                 rememberDetailPaneFocusNavEntryDecorator(),
                             )
                         },
+                        contentGate = guestEntryGate,
                     )
                 // Gives routes the width a full-screen route gets (the window minus the
                 // rail), so a screen can tell full-screen from the dialog card. Wraps only

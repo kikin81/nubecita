@@ -18,38 +18,25 @@ import net.kikin.nubecita.core.common.mvi.UiState
 @Immutable data object OnboardingState : UiState
 
 sealed interface OnboardingEvent : UiEvent {
-    /**
-     * User tapped Skip (visible on every page except the last). Skip and
-     * [CompleteOnboarding] are intentionally distinct so VM-level
-     * analytics or A/B branching can tell the two apart later without
-     * inspecting page state at the call site.
-     */
+    /** Skip, on every page but the last. Same exit as [BrowseFirst]. */
     data object Skip : OnboardingEvent
 
+    /** "Browse first" on the last page: into the shell as a guest. */
+    data object BrowseFirst : OnboardingEvent
+
     /**
-     * User tapped "Get started" on the final page.
+     * "Sign in" on the last page. The screen has already pushed `Login` above
+     * the intro, so once the flag flips the router lands on `[Main, Login]` and
+     * Back from the login screen is browsing, not leaving the app.
      */
-    data object CompleteOnboarding : OnboardingEvent
+    data object SignIn : OnboardingEvent
 }
 
-sealed interface OnboardingEffect : UiEffect {
-    /**
-     * Onboarding is done. Emitted by the VM AFTER it attempts to
-     * persist `hasSeenOnboarding=true` — whether or not the persist
-     * succeeded. The screen's `LaunchedEffect` translates this into
-     * `navigator.replaceTo(Login)` as the failsafe path: even if the
-     * write throws, the user is moved off Onboarding (worst case they
-     * re-see onboarding once on the next cold start instead of being
-     * stranded mid-session).
-     *
-     * `MainActivity`'s combine collector ALSO routes to `Login` on the
-     * flag flip — both layers are intentional. `DefaultNavigator.replaceTo`
-     * is idempotent on a single-entry stack with the same target key,
-     * so the race is safe: whichever lands first does real work and the
-     * second is a no-op.
-     */
-    data object NavigateToLogin : OnboardingEffect
-}
+/**
+ * None today: every exit only marks the intro seen, and `SessionRouter`
+ * moves the outer stack when the flag flips. Kept for the MVI shape.
+ */
+sealed interface OnboardingEffect : UiEffect
 
 /**
  * Per-page content. The enum is the single source of truth for "what

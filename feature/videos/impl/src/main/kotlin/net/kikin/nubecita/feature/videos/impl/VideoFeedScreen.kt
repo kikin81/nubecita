@@ -18,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -54,6 +55,7 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
 import net.kikin.nubecita.core.common.input.mediaKeyShortcuts
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.screen.KeepScreenOnWhile
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEffect
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEvent
@@ -63,6 +65,8 @@ import net.kikin.nubecita.core.video.playback.PlaylistPlaybackState
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.adaptive.PostCommentsSheetScaffold
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
+import net.kikin.nubecita.designsystem.component.SignInPrompt
+import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
@@ -247,8 +251,17 @@ internal fun VideoFeedScreen(
                 when (val status = state.status) {
                     VideoFeedStatus.Loading -> VideoFeedLoading(posterUrl = startPosterUrl, modifier = contentModifier)
 
-                    // Draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
-                    VideoFeedStatus.SignInRequired -> Box(contentModifier)
+                    VideoFeedStatus.SignInRequired -> {
+                        val signIn = LocalSignInLauncher.current
+                        // The feed's canvas is black for video; the prompt is ordinary UI, on the surface.
+                        Surface(modifier = contentModifier, color = MaterialTheme.colorScheme.surface) {
+                            SignInPrompt(
+                                variant = SignInPromptVariant.Videos,
+                                onSignIn = signIn::signIn,
+                                onCreateAccount = signIn::createAccount,
+                            )
+                        }
+                    }
 
                     VideoFeedStatus.Error ->
                         Box(contentModifier, contentAlignment = Alignment.Center) {

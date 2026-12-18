@@ -10,10 +10,10 @@ import io.github.kikin81.atproto.oauth.OAuthSessionStore
 import io.github.kikin81.atproto.oauth.PendingAuthStore
 import net.kikin.nubecita.core.auth.AuthRepository
 import net.kikin.nubecita.core.auth.BenchOAuthSessionStore
+import net.kikin.nubecita.core.auth.DefaultOAuthRedirectBroker
 import net.kikin.nubecita.core.auth.DefaultSessionLifetimeProvider
 import net.kikin.nubecita.core.auth.DefaultXrpcClientProvider
 import net.kikin.nubecita.core.auth.FakeAuthRepository
-import net.kikin.nubecita.core.auth.FakeOAuthRedirectBroker
 import net.kikin.nubecita.core.auth.FakeSessionStateProvider
 import net.kikin.nubecita.core.auth.OAuthRedirectBroker
 import net.kikin.nubecita.core.auth.SessionLifetimeProvider
@@ -36,7 +36,9 @@ import javax.inject.Singleton
  * and the XRPC client are the production ones:
  * - [BenchOAuthSessionStore] — the production encrypted store, seeded with a bench session on first use
  * - [FakeAuthRepository] — deterministic happy-path results
- * - [FakeOAuthRedirectBroker] — empty redirect stream, no-op publish
+ * - [DefaultOAuthRedirectBroker] — the production in-memory broker, so a bench sign-in
+ *   completes: a redirect fired with `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'`
+ *   reaches [FakeAuthRepository.completeLogin]
  * - [FakeSessionStateProvider] — [SessionState.SignedIn] at boot, togglable via `setSignedIn`
  * - [DefaultXrpcClientProvider] — the production DPoP-signed `XrpcClient` over the
  *   production `HttpClient`, whose engine in this flavor is a `MockEngine`
@@ -57,7 +59,7 @@ abstract class AuthBindingsModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindOAuthRedirectBroker(impl: FakeOAuthRedirectBroker): OAuthRedirectBroker
+    internal abstract fun bindOAuthRedirectBroker(impl: DefaultOAuthRedirectBroker): OAuthRedirectBroker
 
     @Binds
     @Singleton

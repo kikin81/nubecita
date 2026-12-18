@@ -4,10 +4,13 @@ import io.github.kikin81.atproto.oauth.AtOAuth
 import io.github.kikin81.atproto.oauth.OAuthSignupNotSupportedException
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.common.session.SessionClearable
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -90,6 +93,32 @@ internal class DefaultAuthRepositoryTest {
                 "SessionClearable MUST still be cleared even when logout fails — " +
                     "the user signaled intent to sign out",
             )
+        }
+
+    @Test
+    fun `a sign-out ends the session without the session-ended notice`() =
+        runTest {
+            val notice = SessionEndNotice()
+            // The notice is told before logout(), which is when the store can publish SignedOut.
+            val atOAuth = mockk<AtOAuth> { coEvery { logout() } answers { notice.onSessionEnded() } }
+
+            repository(atOAuth = atOAuth, sessionEndNotice = notice).signOut()
+
+            assertFalse(notice.pending.value)
+        }
+
+    @Test
+    fun `a failed sign-out still signed in leaves the next ending unexplained`() =
+        runTest {
+            val notice = SessionEndNotice()
+            val atOAuth = mockk<AtOAuth> { coEvery { logout() } throws IllegalStateException("offline") }
+            val signedIn = mockk<SessionStateProvider>(relaxed = true)
+            every { signedIn.state } returns MutableStateFlow(SessionState.SignedIn(handle = "alice.test", did = "did:plc:alice"))
+
+            repository(atOAuth = atOAuth, sessionStateProvider = signedIn, sessionEndNotice = notice).signOut()
+            notice.onSessionEnded()
+
+            assertTrue(notice.pending.value, "an expiry after a failed sign-out is still an expiry")
         }
 
     @Test
@@ -181,6 +210,7 @@ internal class DefaultAuthRepositoryTest {
         sessionStateProvider: SessionStateProvider = mockk(relaxed = true),
         sessionClearables: Set<SessionClearable> = emptySet(),
         loginTimestamps: LoginTimestampStore = RecordingLoginTimestampStore(),
+        sessionEndNotice: SessionEndNotice = SessionEndNotice(),
     ) = DefaultAuthRepository(
         atOAuth = atOAuth,
         sessionStateProvider = sessionStateProvider,
@@ -190,6 +220,7 @@ internal class DefaultAuthRepositoryTest {
             object : Clock {
                 override fun now(): Instant = Instant.fromEpochMilliseconds(NOW_MILLIS)
             },
+        sessionEndNotice = sessionEndNotice,
     )
 
     private class RecordingLoginTimestampStore(

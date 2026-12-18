@@ -26,12 +26,15 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
+import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.postinteractions.PostTapMarkers
 import net.kikin.nubecita.core.posttranslation.ui.PostTranslationsHandle
 import net.kikin.nubecita.data.models.FeedItemUi
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostCard
+import net.kikin.nubecita.designsystem.component.SignInPrompt
+import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.feature.search.impl.SearchPostsEvent
 import net.kikin.nubecita.feature.search.impl.SearchPostsLoadStatus
 import net.kikin.nubecita.feature.search.impl.SearchPostsState
@@ -85,10 +88,16 @@ internal fun PostsTabContent(
             )
         }
         when (status) {
-            // SignInRequired draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
-            SearchPostsLoadStatus.Idle,
-            SearchPostsLoadStatus.SignInRequired,
-            -> Box(modifier = Modifier.weight(1f).fillMaxWidth())
+            SearchPostsLoadStatus.Idle -> Box(modifier = Modifier.weight(1f).fillMaxWidth())
+            SearchPostsLoadStatus.SignInRequired -> {
+                val signIn = LocalSignInLauncher.current
+                SignInPrompt(
+                    variant = SignInPromptVariant.PostSearch,
+                    onSignIn = signIn::signIn,
+                    onCreateAccount = signIn::createAccount,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
             SearchPostsLoadStatus.InitialLoading -> PostsLoadingBody(modifier = Modifier.weight(1f).fillMaxWidth())
             is SearchPostsLoadStatus.Loaded -> {
                 LoadedBody(
