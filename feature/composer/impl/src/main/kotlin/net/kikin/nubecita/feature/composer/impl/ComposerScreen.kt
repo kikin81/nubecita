@@ -983,7 +983,10 @@ internal fun ComposerScreenContent(
                         ComposerTextField(
                             textFieldState = textFieldState,
                             // In edit mode, only once the post is loaded and editable.
-                            enabled = !state.submitStatus.isBusy && (!state.isEditing || state.editLoad is EditLoadStatus.Ready),
+                            enabled = !state.submitStatus.isBusy && fieldReady,
+                            // Until then the field stays blank: its "what's on your mind"
+                            // prompt would read as a new post while the old one loads.
+                            showPlaceholder = fieldReady,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()

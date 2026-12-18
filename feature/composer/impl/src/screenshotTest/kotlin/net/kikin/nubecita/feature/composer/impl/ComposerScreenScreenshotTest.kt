@@ -141,6 +141,15 @@ private fun ComposerScreenEditScreenshot() {
     ComposerEditFixture(editLoad = EditLoadStatus.Ready(PREVIEW_EDITABLE.copy(hasEmbed = true)), text = PREVIEW_EDITABLE.text)
 }
 
+/** Edit mode while the post loads: a blank, disabled field (no new-post prompt) above the spinner. */
+@PreviewTest
+@Preview(name = "edit-loading-light", showBackground = true)
+@Preview(name = "edit-loading-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComposerScreenEditLoadingScreenshot() {
+    ComposerEditFixture(editLoad = EditLoadStatus.Loading, text = "")
+}
+
 /** Edit mode for a post that can no longer be edited: the text field is off and the reason shows. */
 @PreviewTest
 @Preview(name = "edit-unavailable-light", showBackground = true)

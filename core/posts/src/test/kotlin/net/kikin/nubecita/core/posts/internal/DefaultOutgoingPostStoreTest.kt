@@ -242,6 +242,42 @@ internal class DefaultOutgoingPostStoreTest {
             assertEquals("", post.cid)
         }
 
+    /**
+     * Surfaces render a sent post from here until their own load includes it,
+     * so an edit made before then has to land here or it never shows.
+     */
+    @Test
+    fun `an edited sent post shows the edited version`() =
+        runTest {
+            createSucceeds()
+            noProfile()
+            coEvery { postRepository.getPost(POST_URI) } returns Result.success(serverPost())
+            val store = store()
+            store.submit(draft("hello"))
+            advanceUntilIdle()
+
+            val edited = serverPost().copy(cid = "bafyedited", text = "hello, edited")
+            store.onPostEdited(edited)
+
+            assertEquals(edited, store.only().post)
+        }
+
+    @Test
+    fun `an edit of a post the store doesn't hold changes nothing`() =
+        runTest {
+            createSucceeds()
+            noProfile()
+            coEvery { postRepository.getPost(POST_URI) } returns Result.success(serverPost())
+            val store = store()
+            store.submit(draft("hello"))
+            advanceUntilIdle()
+            val before = store.posts.value
+
+            store.onPostEdited(serverPost().copy(id = "at://someone/else", text = "elsewhere"))
+
+            assertEquals(before, store.posts.value)
+        }
+
     @Test
     fun `the local post picks up the viewer's avatar and display name`() =
         runTest {

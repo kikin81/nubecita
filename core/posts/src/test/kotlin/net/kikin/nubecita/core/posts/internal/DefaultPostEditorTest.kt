@@ -54,6 +54,7 @@ class DefaultPostEditorTest {
     private val actorProfileRepository = mockk<ActorProfileRepository>()
     private val cache = mockk<PostInteractionsCache>(relaxed = true)
     private val dao = mockk<CachedPostDao>(relaxed = true)
+    private val sentPostEdits = mockk<SentPostEdits>(relaxed = true)
     private val editor =
         DefaultPostEditor(
             postRepository = postRepository,
@@ -67,6 +68,7 @@ class DefaultPostEditorTest {
                 },
             postInteractionsCache = cache,
             cachedPostDao = dao,
+            sentPostEdits = sentPostEdits,
             clock = clock,
         )
 
@@ -136,6 +138,24 @@ class DefaultPostEditorTest {
             }
         }
 
+    /**
+     * A post sent from this process shows from the outgoing store until its
+     * screen reloads, and the interaction cache never reaches it: the served
+     * version has to go there too.
+     */
+    @Test
+    fun save_handsTheServedVersionToTheSentPosts() =
+        runTest {
+            coEvery { postingRepository.editPost(any(), any(), any(), any()) } returns
+                Result.success(EditedPostRecord(cid = "bafnew", text = "hello", facets = emptyList(), langs = emptyList()))
+            val served = post().copy(cid = "bafnew", text = "hello", editedAt = postedAt + 90.seconds)
+            coEvery { postRepository.getPost(POST_URI) } returns Result.success(served)
+
+            editor.save(editable(), "hello", emptyList()).getOrThrow()
+
+            verify { sentPostEdits.onPostEdited(served) }
+        }
+
     @Test
     fun save_neverServed_failsUnconfirmed_andShowsNothing() =
         runTest {
@@ -147,6 +167,7 @@ class DefaultPostEditorTest {
 
             assertEquals(ComposerError.EditNotConfirmed, error)
             verify(exactly = 0) { cache.markEdited(any(), any()) }
+            verify(exactly = 0) { sentPostEdits.onPostEdited(any()) }
         }
 
     @Test

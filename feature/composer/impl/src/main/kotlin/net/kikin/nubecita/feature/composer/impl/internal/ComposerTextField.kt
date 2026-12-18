@@ -26,12 +26,16 @@ import net.kikin.nubecita.feature.composer.impl.R
  * No explicit accessibility label: the placeholder is exposed as the field's
  * prompt while it is empty, and the typed text after that. A content
  * description here would replace the placeholder in the accessibility tree.
+ *
+ * [showPlaceholder] off leaves an empty field blank: edit mode turns it off
+ * until the post has loaded, so the field doesn't invite a new post first.
  */
 @Composable
 internal fun ComposerTextField(
     textFieldState: TextFieldState,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    showPlaceholder: Boolean = true,
 ) {
     val textStyle = MaterialTheme.typography.bodyLarge
     BasicTextField(
@@ -48,7 +52,7 @@ internal fun ComposerTextField(
             ),
         decorator = { innerTextField ->
             Box {
-                if (textFieldState.text.isEmpty()) {
+                if (showPlaceholder && textFieldState.text.isEmpty()) {
                     Text(
                         text = stringResource(R.string.composer_text_field_placeholder),
                         style = textStyle,
