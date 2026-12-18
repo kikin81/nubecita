@@ -103,12 +103,14 @@ import net.kikin.nubecita.feature.feed.impl.ui.FeedAnchoring
 import net.kikin.nubecita.feature.feed.impl.ui.FeedChipRow
 import net.kikin.nubecita.feature.feed.impl.ui.FeedEmptyState
 import net.kikin.nubecita.feature.feed.impl.ui.FeedErrorState
+import net.kikin.nubecita.feature.feed.impl.ui.FeedListState
 import net.kikin.nubecita.feature.feed.impl.ui.NewPostsPill
 import net.kikin.nubecita.feature.feed.impl.ui.PinnedListsSheet
 import net.kikin.nubecita.feature.feed.impl.ui.PostFeedList
 import net.kikin.nubecita.feature.feed.impl.ui.TrendingVideosCarousel
 import net.kikin.nubecita.feature.feed.impl.ui.TrendingVideosViewModel
 import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedInteractions
+import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedListState
 import net.kikin.nubecita.feature.feed.impl.video.FeedVideoPlayerCoordinator
 import net.kikin.nubecita.feature.feeds.api.Feeds
 import net.kikin.nubecita.feature.videos.api.VideoFeed
@@ -194,7 +196,9 @@ internal fun FeedScreen(
             // that a page now carries must stop rendering as an optimistic row.
             state.copy(outgoingPosts = state.outgoingPosts.notYetInFeed(snapshot.items)).toViewState(loadStatus, items.itemCount)
         }
-    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    // Saved with the key of the row on top, not just its index: see FeedListState.
+    val feedListState = rememberFeedListState()
+    val listState = feedListState.lazyListState
 
     // Reconcile the interactions cache with what is loaded, and let the VM log
     // `view_feed` once per feed. Paging has no VM-visible "pages changed"
@@ -377,6 +381,7 @@ internal fun FeedScreen(
         onFillSeam = onFillSeam,
         onJumpToNewest = onJumpToNewest,
         listState = listState,
+        listRestore = feedListState,
         snackbarHostState = snackbarHostState,
         callbacks = interactions.callbacks,
         // Two actions, one gesture: Paging refetches, the VM drops the state
@@ -465,6 +470,8 @@ internal fun FeedScreenContent(
     header: (@Composable () -> Unit)? = null,
     /** Per-post translation state, or null on a surface that does not translate. */
     translations: PostTranslationsHandle? = null,
+    // Null in previews and screenshot fixtures — see PostFeedList.
+    listRestore: FeedListState? = null,
 ) {
     var showPinnedListsSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -755,6 +762,7 @@ internal fun FeedScreenContent(
                         onFillSeam = onFillSeam,
                         onJumpToNewest = onJumpToNewest,
                         translations = translations,
+                        listRestore = listRestore,
                     )
                     // Over the list, not in it: the pill has to stay put while
                     // the timeline scrolls underneath, and it must not take a

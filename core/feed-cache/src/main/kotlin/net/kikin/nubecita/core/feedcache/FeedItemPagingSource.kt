@@ -61,23 +61,22 @@ internal class FeedItemPagingSource(
     /**
      * The key to reload at after an invalidation.
      *
-     * Resolved to the **position** of the item nearest where the reader is,
-     * taken from the loaded pages rather than from an index into them. An
+     * Called on the NEW source, which has loaded nothing, so the answer comes
+     * from the rows in [state] alone: each carries its stored position. An
      * offset would be the bug this class exists to avoid.
+     *
+     * The reload starts half an initial load ABOVE the anchor rather than at
+     * it. The anchor is the index the list last accessed, and a list scrolling
+     * down has already composed rows below the viewport, so it sits below what
+     * the reader sees. Starting at it would drop the rows on screen from the
+     * reloaded window, and the list would come back further down the feed.
+     * Room's own source centres its reload the same way.
      */
     override fun getRefreshKey(state: PagingState<Int, CachedFeedRow>): Int? {
         val anchor = state.anchorPosition ?: return initialPosition
-        val item = state.closestItemToPosition(anchor) ?: return initialPosition
-        return positionCache[item.key] ?: initialPosition
+        val start = (anchor - state.config.initialLoadSize / 2).coerceAtLeast(0)
+        return state.closestItemToPosition(start)?.position ?: initialPosition
     }
-
-    /**
-     * Item key → stored position, for [getRefreshKey].
-     *
-     * `FeedItemUi` carries no position — it is a UI model — so the mapping is
-     * remembered as rows are read. Bounded by what has actually been loaded.
-     */
-    private val positionCache = mutableMapOf<String, Int>()
 
     /**
      * `CancellationException` is rethrown rather than reported.
@@ -173,9 +172,7 @@ internal class FeedItemPagingSource(
         val moderation = prefs()
         return mapNotNull { row ->
             if (row.rowType == FeedItemEntity.ROW_TYPE_SEAM) {
-                return@mapNotNull CachedFeedRow
-                    .Seam(position = row.position, exhausted = row.seamExhausted == true)
-                    .also { positionCache[it.key] = row.position }
+                return@mapNotNull CachedFeedRow.Seam(position = row.position, exhausted = row.seamExhausted == true)
             }
             row
                 .toFeedItemUi(
@@ -184,8 +181,7 @@ internal class FeedItemPagingSource(
                     viewerDid = viewer,
                     prefs = moderation,
                     viewerIsGuest = guest,
-                )?.let { CachedFeedRow.Item(it) }
-                ?.also { positionCache[it.key] = row.position }
+                )?.let { CachedFeedRow.Item(it, position = row.position) }
         }
     }
 

@@ -135,6 +135,11 @@ internal fun PostFeedList(
      * translate (and in previews / screenshot fixtures, which pass nothing).
      */
     translations: PostTranslationsHandle? = null,
+    /**
+     * Puts a list that left composition back on the row it rested on. Null
+     * in previews and screenshot fixtures, which have no saved state.
+     */
+    listRestore: FeedListState? = null,
 ) {
     // Per-list reveal state: ids of posts whose covered (NSFW-labelled) media the
     // viewer chose to "Show anyway". Terminates at the screen — the VM never sees
@@ -164,6 +169,9 @@ internal fun PostFeedList(
     val leadingItems = (if (header != null) 1 else 0) + outgoingPosts.size
     if (anchoring != null) {
         RememberReadingPosition(listState = listState, items = items, leadingItems = leadingItems, anchoring = anchoring)
+    }
+    if (listRestore?.isRestorePending == true) {
+        RestoreSavedRow(listRestore = listRestore, items = items, leadingItems = leadingItems)
     }
     // A header can arrive after the rows: the Discover carousel loads on its
     // own request, and usually loses that race to the posts. It is inserted
@@ -713,6 +721,21 @@ private fun RememberReadingPosition(
         listState.scrollToItem(index + leadingItems, restoreTo.offset)
         onRestoreApplied()
     }
+}
+
+/**
+ * Applies [listRestore] once rows are loaded. Its own scope, so a new
+ * snapshot recomposes this and not the list around it — and the caller stops
+ * composing it once the restore is spent.
+ */
+@Composable
+private fun RestoreSavedRow(
+    listRestore: FeedListState,
+    items: LazyPagingItems<CachedFeedRow>,
+    leadingItems: Int,
+) {
+    val rows = items.itemSnapshotList.items
+    SideEffect { listRestore.restoreOnto(rows, leadingItems) }
 }
 
 /** Rows that are not a place in the feed, so never an anchor. */

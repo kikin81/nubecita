@@ -684,7 +684,7 @@ private inline fun CachedFeedRow.mapItem(transform: (FeedItemUi) -> FeedItemUi):
     when (this) {
         is CachedFeedRow.Item -> {
             val mapped = transform(item)
-            if (mapped === item) this else CachedFeedRow.Item(mapped)
+            if (mapped === item) this else copy(item = mapped)
         }
         is CachedFeedRow.Seam -> this
     }

@@ -30,9 +30,20 @@ sealed interface CachedFeedRow {
      */
     val key: String
 
+    /**
+     * The row's stored `position` in its partition, or `null` for a row that
+     * did not come from the cache (fakes, previews).
+     *
+     * Carried on the row so the paging source can name a reload point from
+     * what is loaded alone: Paging asks the NEW source for the refresh key,
+     * and a new source has read nothing yet.
+     */
+    val position: Int?
+
     @Immutable
     data class Item(
         val item: FeedItemUi,
+        override val position: Int? = null,
     ) : CachedFeedRow {
         override val key: String get() = item.key
     }
@@ -49,7 +60,7 @@ sealed interface CachedFeedRow {
      */
     @Immutable
     data class Seam(
-        val position: Int,
+        override val position: Int,
         val exhausted: Boolean,
     ) : CachedFeedRow {
         override val key: String get() = "$SEAM_KEY_PREFIX$position"
