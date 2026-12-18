@@ -8,8 +8,8 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
-import net.kikin.nubecita.core.actors.AnonymousXrpcClient
 import net.kikin.nubecita.core.actors.PublicActorSearch
+import net.kikin.nubecita.core.auth.AnonymousXrpcClient
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.data.models.ActorUi
 import timber.log.Timber

@@ -1,4 +1,4 @@
-package net.kikin.nubecita.core.actors
+package net.kikin.nubecita.core.auth
 
 import javax.inject.Qualifier
 
@@ -13,9 +13,14 @@ import javax.inject.Qualifier
  * `@AnonymousXrpcClient` makes the choice explicit at the injection site.
  *
  * Authenticated work continues to go through
- * `XrpcClientProvider.authenticated()`, which resolves the signed-in user's own
+ * [XrpcClientProvider.authenticated], which resolves the signed-in user's own
  * PDS. The two are not interchangeable: the anonymous client can only serve
  * public reads.
+ *
+ * Inject this directly only for a surface that runs with no session by design
+ * (the login screen's account typeahead). A read that should work both signed
+ * in and signed out asks [XrpcClientProvider.reader] instead, which picks
+ * between this client and the authenticated one.
  */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)

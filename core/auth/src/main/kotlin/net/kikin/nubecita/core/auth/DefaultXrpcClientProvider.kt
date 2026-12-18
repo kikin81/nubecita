@@ -4,6 +4,7 @@ import io.github.kikin81.atproto.oauth.AtOAuth
 import io.github.kikin81.atproto.runtime.XrpcClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -20,6 +21,9 @@ import javax.inject.Singleton
  * exactly one `createClient()` invocation, and a session-state collector
  * eagerly invalidates the cache when the active DID changes (sign-out,
  * refresh failure, sign-in as a different account).
+ *
+ * [reader] picks between that client and the injected public AppView client
+ * from the resolved session state.
  */
 @Singleton
 internal class DefaultXrpcClientProvider
@@ -28,6 +32,7 @@ internal class DefaultXrpcClientProvider
         private val atOAuth: AtOAuth,
         private val sessionStateProvider: SessionStateProvider,
         private val failureReporter: XrpcFailureReporter,
+        @param:AnonymousXrpcClient private val publicClient: XrpcClient,
         @AuthCoroutineScope coroutineScope: CoroutineScope,
     ) : XrpcClientProvider {
         private val mutex = Mutex()
@@ -72,6 +77,27 @@ internal class DefaultXrpcClientProvider
                 cachedDid = activeDid
                 freshClient
             }
+
+        override suspend fun reader(): XrpcClient {
+            // Read the current value first: once the session has resolved this
+            // is a plain field read. `first` subscribes even when it can return
+            // at once, so it is kept for the cold start, the only time there is
+            // anything to wait for.
+            val current = sessionStateProvider.state.value
+            val resolved =
+                if (current is SessionState.Loading) {
+                    sessionStateProvider.state.first { it !is SessionState.Loading }
+                } else {
+                    current
+                }
+            return when (resolved) {
+                is SessionState.SignedIn -> authenticated()
+                SessionState.SignedOut -> publicClient
+                // Kept separate from SignedOut on purpose: Loading must never
+                // resolve to the public client.
+                SessionState.Loading -> error("session state resolved to Loading")
+            }
+        }
 
         // Volatile-write pair: a parallel authenticated() under the mutex may
         // immediately overwrite these with a freshly-created client. That's
