@@ -16,3 +16,15 @@ package net.kikin.nubecita.core.auth
  */
 val SessionStateProvider.viewerDidOrNull: String?
     get() = (state.value as? SessionState.SignedIn)?.did
+
+/**
+ * Whether the reader is known to be browsing with no session.
+ *
+ * `true` only for [SessionState.SignedOut]. [SessionState.Loading] is `false`:
+ * a signed-in reader's cold start passes through it, and what this flag gates
+ * (withholding accounts that ask for signed-in viewers) must never apply to
+ * them. That is also why it is not `viewerDidOrNull == null`, which is true in
+ * both states.
+ */
+val SessionStateProvider.viewerIsGuest: Boolean
+    get() = state.value is SessionState.SignedOut

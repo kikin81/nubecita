@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerDidOrNull
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.feedmapping.applyModeration
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
@@ -153,9 +154,10 @@ internal class DefaultSearchPostsRepository
         private fun List<PostView>.toModeratedItems(): ImmutableList<FeedItemUi.Single> {
             val prefs = moderationPreferences.prefs.value
             val viewerDid = sessionStateProvider.viewerDidOrNull
+            val viewerIsGuest = sessionStateProvider.viewerIsGuest
             return mapNotNull { post ->
                 post
-                    .toPostUiCore(viewerDid)
+                    .toPostUiCore(viewerDid, viewerIsGuest)
                     ?.applyModeration(post.labels, viewerDid, prefs, dropFiltered = true)
                     ?.let(FeedItemUi::Single)
             }.toImmutableList()

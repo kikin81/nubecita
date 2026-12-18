@@ -44,6 +44,7 @@ internal class FeedItemPagingSource(
     private val initialPosition: Int?,
     private val viewerDid: () -> String?,
     private val prefs: () -> ModerationPrefs,
+    private val viewerIsGuest: () -> Boolean = { false },
 ) : PagingSource<Int, CachedFeedRow>() {
     private val observer =
         object : InvalidationTracker.Observer(
@@ -168,6 +169,7 @@ internal class FeedItemPagingSource(
                 .associateBy { it.uri }
         val membersByPosition = members.groupBy { it.position }
         val viewer = viewerDid()
+        val guest = viewerIsGuest()
         val moderation = prefs()
         return mapNotNull { row ->
             if (row.rowType == FeedItemEntity.ROW_TYPE_SEAM) {
@@ -181,6 +183,7 @@ internal class FeedItemPagingSource(
                     postsByUri = postsByUri,
                     viewerDid = viewer,
                     prefs = moderation,
+                    viewerIsGuest = guest,
                 )?.let { CachedFeedRow.Item(it) }
                 ?.also { positionCache[it.key] = row.position }
         }

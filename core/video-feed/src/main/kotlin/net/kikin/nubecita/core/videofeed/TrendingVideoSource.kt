@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerDidOrNull
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
@@ -29,7 +30,8 @@ internal fun List<PostUi>.videoPostsOnly(): List<PostUi> = filter { it.embed is 
 fun toVideoPosts(
     feed: List<FeedViewPost>,
     viewerDid: String? = null,
-): List<PostUi> = feed.mapNotNull { it.post.toPostUiCore(viewerDid) }.videoPostsOnly()
+    viewerIsGuest: Boolean = false,
+): List<PostUi> = feed.mapNotNull { it.post.toPostUiCore(viewerDid, viewerIsGuest) }.videoPostsOnly()
 
 /**
  * [VideoFeedSource] over Bluesky's official "Video" custom feed
@@ -55,7 +57,7 @@ internal class DefaultTrendingVideoSource
                                 limit = PAGE_LIMIT,
                             ),
                         )
-                    VideoFeedPage(items = toVideoPosts(response.feed, sessionStateProvider.viewerDidOrNull), cursor = response.cursor)
+                    VideoFeedPage(items = toVideoPosts(response.feed, sessionStateProvider.viewerDidOrNull, sessionStateProvider.viewerIsGuest), cursor = response.cursor)
                 }.onFailure { throwable ->
                     // Log only the error identity — the feed URI is public, but keep parity
                     // with the redaction discipline used across the XRPC repositories.

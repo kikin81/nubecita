@@ -111,6 +111,35 @@ class DefaultSearchPostsRepositoryTest {
             assertTrue(page.items.isEmpty(), "a hard-filtered search hit must be dropped")
         }
 
+    /**
+     * Post search needs a session today, so a guest does not reach it. The
+     * rule is applied anyway so that every list of posts answers the same way.
+     */
+    @Test
+    fun searchPosts_onlyASignedOutReaderLosesASignedInOnlyAuthorsPost() =
+        runTest {
+            val body =
+                """
+                {"posts": [{"uri": "at://did:plc:carol/app.bsky.feed.post/s1", "cid": "bafyreitestcidvalue",
+                  "author": {"did": "did:plc:carol", "handle": "carol.test", "labels": [
+                    {"src": "did:plc:carol", "uri": "at://did:plc:carol/app.bsky.actor.profile/self",
+                     "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]},
+                  "record": {"${'$'}type": "app.bsky.feed.post", "text": "hello", "createdAt": "2026-01-01T00:00:00Z"},
+                  "indexedAt": "2026-01-01T00:00:00Z"}]}
+                """.trimIndent()
+            val hits: suspend (SessionState) -> Int = { session ->
+                val (_, repo) = newRepo(session) { _ -> okJson(body) }
+                repo
+                    .searchPosts(query = "kotlin", filters = PostSearchFilters(), cursor = null, limit = 25)
+                    .getOrThrow()
+                    .items.size
+            }
+
+            assertEquals(0, hits(SessionState.SignedOut))
+            assertEquals(1, hits(SessionState.Loading))
+            assertEquals(1, hits(SessionState.SignedIn(handle = "reader.test", did = "did:plc:reader")))
+        }
+
     @Test
     fun searchPosts_emptyResultNullCursor_returnsEmptyPage() =
         runTest {
@@ -305,6 +334,7 @@ class DefaultSearchPostsRepositoryTest {
     // --- helpers ---
 
     private fun newRepo(
+        session: SessionState = SessionState.SignedOut,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): Pair<MockEngine, DefaultSearchPostsRepository> {
         val engine = MockEngine(handler)
@@ -322,7 +352,7 @@ class DefaultSearchPostsRepositoryTest {
             DefaultSearchPostsRepository(
                 xrpcClientProvider = provider,
                 moderationPreferences = inertModerationPrefs(),
-                sessionStateProvider = inertSessionProvider(),
+                sessionStateProvider = inertSessionProvider(session),
                 dispatcher = Dispatchers.Unconfined,
             )
         return engine to repo
@@ -347,9 +377,9 @@ class DefaultSearchPostsRepositoryTest {
             ) = Unit
         }
 
-    private fun inertSessionProvider(): SessionStateProvider =
+    private fun inertSessionProvider(session: SessionState): SessionStateProvider =
         object : SessionStateProvider {
-            override val state = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            override val state = MutableStateFlow(session)
 
             override suspend fun refresh() = Unit
         }

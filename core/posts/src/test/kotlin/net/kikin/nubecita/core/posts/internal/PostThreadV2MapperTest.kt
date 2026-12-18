@@ -255,6 +255,7 @@ internal class PostThreadV2MapperTest {
             ThreadItem.OtherReplies -> "other"
             is ThreadItem.Blocked -> "blocked:${uri.rkey()}"
             is ThreadItem.NotFound -> "notfound:${uri.rkey()}"
+            is ThreadItem.SignedInOnly -> "signedinonly:${uri.rkey()}"
         }
 
     private fun String.rkey() = substringAfterLast('/')

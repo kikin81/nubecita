@@ -576,6 +576,39 @@ class DefaultExploreRepositoryTest {
         }
 
     @Test
+    fun `only a signed-out reader's preview leaves out a signed-in-only author's post`() =
+        runTest {
+            val post = { n: String, author: String ->
+                """{"post": {"uri": "at://did:plc:p/app.bsky.feed.post/$n", "cid": "bafyreitest1", "author": $author,
+                  "record": {"${'$'}type": "app.bsky.feed.post", "text": "post $n", "createdAt": "2026-01-01T00:00:00Z"},
+                  "indexedAt": "2026-01-01T00:00:00Z"}}"""
+            }
+            postsBody =
+                """{"feed": [
+                  ${post("1", """{"did": "did:plc:p", "handle": "poster.bsky.social"}""")},
+                  ${post("2", """{"did": "did:plc:carol", "handle": "carol.bsky.social", "labels": [{"src": "did:plc:carol", "uri": "at://did:plc:carol/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]}""")}
+                ]}"""
+            val previewTexts: suspend (SessionState) -> List<String> = { state ->
+                session.value = state
+                val (_, repo) = newRepo { route(it) }
+                repo.load()
+                repo.loadFeedPreview(
+                    repo.content.value.feeds
+                        .single()
+                        .feed.uri,
+                )
+                repo.content.value.feeds
+                    .single()
+                    .preview!!
+                    .map { it.text }
+            }
+
+            assertEquals(listOf("post 1"), previewTexts(SessionState.SignedOut))
+            assertEquals(listOf("post 1", "post 2"), previewTexts(SessionState.Loading))
+            assertEquals(listOf("post 1", "post 2"), previewTexts(signedIn("did:plc:me")))
+        }
+
+    @Test
     fun `a preview maps a thumbnail and drops a malformed post`() =
         runTest {
             val post = { n: String, record: String, embed: String ->

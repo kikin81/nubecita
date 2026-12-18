@@ -44,6 +44,7 @@ fun FeedItemEntity.toFeedItemUi(
     postsByUri: Map<String, CachedPostEntity>,
     viewerDid: String?,
     prefs: ModerationPrefs,
+    viewerIsGuest: Boolean = false,
 ): FeedItemUi? {
     if (rowType != FeedItemEntity.ROW_TYPE_ITEM) return null
 
@@ -53,7 +54,7 @@ fun FeedItemEntity.toFeedItemUi(
     val positions = ordered.map { ThreadPositionUi.of(index = it.opThreadIndex?.toLong(), count = it.opThreadCount?.toLong()) }
 
     fun readableAt(slot: Int): PostUi? {
-        val post = stored.getOrNull(slot)?.readable(viewerDid, prefs) ?: return null
+        val post = stored.getOrNull(slot)?.readable(viewerDid, prefs, viewerIsGuest) ?: return null
         val position = positions.getOrNull(slot) ?: return post
         return post.copy(threadPosition = position)
     }
@@ -107,14 +108,16 @@ fun FeedItemEntity.toFeedItemUi(
  *
  * A tombstone row and an unreadable blob both yield `null`; moderation is
  * applied with `dropFiltered = true`, matching the feed contract — a resolved
- * HIDE removes the post, warned media is covered rather than dropped.
+ * HIDE removes the post, warned media is covered rather than dropped. For a
+ * guest, a post whose author asks for signed-in viewers is `null` too.
  */
 private fun CachedPostEntity.readable(
     viewerDid: String?,
     prefs: ModerationPrefs,
+    viewerIsGuest: Boolean,
 ): PostUi? {
     val view = toPostViewOrNull() ?: return null
-    val post = view.toPostUiCore(viewerDid) ?: return null
+    val post = view.toPostUiCore(viewerDid, viewerIsGuest) ?: return null
     return post.applyModeration(
         labels = view.labels,
         viewerDid = viewerDid,

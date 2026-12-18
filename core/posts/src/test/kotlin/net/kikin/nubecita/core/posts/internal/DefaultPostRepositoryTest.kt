@@ -17,6 +17,7 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.posts.PostNotFoundException
+import net.kikin.nubecita.core.posts.PostProjectionException
 import net.kikin.nubecita.data.models.EmbedUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -98,6 +99,29 @@ internal class DefaultPostRepositoryTest {
             assertTrue(result.exceptionOrNull() is NoSessionException)
         }
 
+    @Test
+    fun `only a signed-out reader is refused a post whose author asks for signed-in viewers`() =
+        runTest {
+            val uri = "at://did:plc:carol/app.bsky.feed.post/s1"
+            val body =
+                """
+                {"posts": [{"uri": "$uri", "cid": "bafyreitestcidvalue", "indexedAt": "2026-01-01T00:00:00Z",
+                  "author": {"did": "did:plc:carol", "handle": "carol.test", "labels": [{"src": "did:plc:carol", "uri": "at://did:plc:carol/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]},
+                  "record": {"${'$'}type": "app.bsky.feed.post", "text": "hello", "createdAt": "2026-01-01T00:00:00Z"}}]}
+                """.trimIndent()
+            val repo = { session: SessionState ->
+                DefaultPostRepository(
+                    FakeXrpcClientProvider { XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(jsonMockEngine(body))) },
+                    fakeSessionStateProvider(session),
+                    UnconfinedTestDispatcher(testScheduler),
+                )
+            }
+
+            assertTrue(repo(SessionState.SignedOut).getPost(uri).exceptionOrNull() is PostProjectionException)
+            assertEquals(uri, repo(SessionState.Loading).getPost(uri).getOrThrow().id)
+            assertEquals(uri, repo(SessionState.SignedIn(handle = "reader.test", did = "did:plc:reader")).getPost(uri).getOrThrow().id)
+        }
+
     private fun readFixture(name: String): String {
         val classLoader = checkNotNull(this::class.java.classLoader) { "test class loader missing" }
         return requireNotNull(classLoader.getResourceAsStream("fixtures/$name")) {
@@ -137,5 +161,13 @@ private fun fakeSessionStateProvider(did: String? = null): SessionStateProvider 
 
         // No-op: these tests never re-drive the session, they only read
         // state.value through viewerDidOrNull.
+        override suspend fun refresh() = Unit
+    }
+
+/** As [fakeSessionStateProvider], for a state the DID overload cannot express ([SessionState.Loading]). */
+private fun fakeSessionStateProvider(session: SessionState): SessionStateProvider =
+    object : SessionStateProvider {
+        override val state: StateFlow<SessionState> = MutableStateFlow(session)
+
         override suspend fun refresh() = Unit
     }

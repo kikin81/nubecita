@@ -37,6 +37,7 @@ import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.image.ImageEncoder
@@ -197,7 +198,7 @@ internal class DefaultProfileRepository
                     val prefs = moderationPreferences.prefs.value
                     val viewerDid = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
                     ProfileTabPage(
-                        items = feed.toTabItems(tab, prefs, viewerDid),
+                        items = feed.toTabItems(tab, prefs, viewerDid, sessionStateProvider.viewerIsGuest),
                         nextCursor = nextCursor,
                     )
                 }.onFailure { throwable ->

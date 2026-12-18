@@ -364,7 +364,104 @@ internal class PostThreadMapperTest {
         assertEquals(null, raw.post)
     }
 
+    // ---------- accounts that ask for signed-in viewers ----------
+
+    @Test
+    fun `a guest opening a signed-in-only author's post gets the signed-in-only result alone`() {
+        val thread =
+            threadViewPost(
+                uri = "at://focus",
+                text = "focus",
+                authorLabels = signedInOnly,
+                parent = threadViewPost(uri = "at://parent", text = "parent"),
+                replies = listOf(threadViewPost(uri = "at://reply", text = "reply")),
+            )
+
+        val items = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = true)
+
+        assertEquals(listOf(ThreadItem.SignedInOnly(uri = "at://focus")), items)
+    }
+
+    @Test
+    fun `a signed-in reader opening the same post gets the thread`() {
+        val thread = threadViewPost(uri = "at://focus", text = "focus", authorLabels = signedInOnly)
+
+        val items = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = "did:plc:reader", viewerIsGuest = false)
+
+        assertEquals("at://focus", (items.single() as ThreadItem.Focus).post.id)
+    }
+
+    /** A cold start before the session has loaded: no viewer DID, not a guest. */
+    @Test
+    fun `a missing viewer did alone withholds nothing from the thread`() {
+        val thread = threadViewPost(uri = "at://focus", text = "focus", authorLabels = signedInOnly)
+
+        val items = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = false)
+
+        assertTrue(items.single() is ThreadItem.Focus)
+    }
+
+    /** The label is an account label; on the post's own list it is not the author's request. */
+    @Test
+    fun `the label on the focused post rather than its author does not withhold it`() {
+        val thread = threadViewPost(uri = "at://focus", text = "focus", labels = signedInOnly)
+
+        val items = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = true)
+
+        assertTrue(items.single() is ThreadItem.Focus)
+    }
+
+    @Test
+    fun `a guest does not see a signed-in-only author's post above the focus`() {
+        val thread =
+            threadViewPost(
+                uri = "at://focus",
+                text = "focus",
+                parent =
+                    threadViewPost(
+                        uri = "at://parent",
+                        text = "parent",
+                        authorLabels = signedInOnly,
+                        parent = threadViewPost(uri = "at://root", text = "root"),
+                    ),
+            )
+
+        val items = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = true)
+
+        assertEquals(listOf("ancestor:at://root", "focus:at://focus"), items.map { it.key })
+    }
+
+    @Test
+    fun `a guest does not see a signed-in-only author's reply or the replies under it`() {
+        val thread =
+            threadViewPost(
+                uri = "at://focus",
+                text = "focus",
+                replies =
+                    listOf(
+                        threadViewPost(
+                            uri = "at://hidden",
+                            text = "hidden",
+                            authorLabels = signedInOnly,
+                            replies = listOf(threadViewPost(uri = "at://under-hidden", text = "under")),
+                        ),
+                        threadViewPost(uri = "at://shown", text = "shown"),
+                    ),
+            )
+
+        val guest = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = null, viewerIsGuest = true)
+        val signedIn = thread.toThreadItems(ModerationPrefs.DEFAULT, viewerDid = "did:plc:reader", viewerIsGuest = false)
+
+        assertEquals(listOf("focus:at://focus", "reply:at://shown"), guest.map { it.key })
+        assertEquals(
+            listOf("focus:at://focus", "reply:at://hidden", "reply:at://under-hidden", "reply:at://shown"),
+            signedIn.map { it.key },
+        )
+    }
+
     // ---------- fixture helpers ----------
+
+    private val signedInOnly: List<Label> get() = labels("!no-unauthenticated")
 
     private fun threadViewPost(
         uri: String,
@@ -372,10 +469,11 @@ internal class PostThreadMapperTest {
         parent: ThreadViewPostParentUnion? = null,
         replies: List<ThreadViewPostRepliesUnion>? = null,
         labels: List<Label>? = null,
+        authorLabels: List<Label>? = null,
     ): ThreadViewPost =
         ThreadViewPost(
             parent = parent,
-            post = postView(uri = uri, record = postRecord(text = text), labels = labels),
+            post = postView(uri = uri, record = postRecord(text = text), labels = labels, authorLabels = authorLabels),
             replies = replies,
         )
 
@@ -383,6 +481,7 @@ internal class PostThreadMapperTest {
         uri: String,
         record: JsonObject,
         labels: List<Label>? = null,
+        authorLabels: List<Label>? = null,
     ): PostView =
         PostView(
             author =
@@ -390,6 +489,7 @@ internal class PostThreadMapperTest {
                     did = Did("did:plc:test"),
                     handle = Handle("test.bsky.social"),
                     displayName = "Test User",
+                    labels = authorLabels,
                 ),
             cid = Cid("bafyreitestcidvalue"),
             indexedAt = Datetime("2026-04-25T12:00:00Z"),

@@ -52,6 +52,18 @@ internal class DefaultPostThreadRepositoryTest {
         }
 
     @Test
+    fun `only a signed-out reader gets the signed-in-only result for such an author's thread`() =
+        runTest {
+            val fetch: suspend (SessionState) -> List<ThreadItem> = { session ->
+                repo(MockEngine { ok(SIGNED_IN_ONLY_THREAD_JSON) }, session = session).getPostThread(FOCUS).getOrThrow()
+            }
+
+            assertEquals(listOf(ThreadItem.SignedInOnly(uri = FOCUS)), fetch(SessionState.SignedOut))
+            assertTrue(fetch(SessionState.Loading).single() is ThreadItem.Focus)
+            assertTrue(fetch(SessionState.SignedIn(handle = "me.test", did = "did:plc:me")).single() is ThreadItem.Focus)
+        }
+
+    @Test
     fun `a snapshot write failure does not fail the fetch`() =
         runTest {
             coEvery { store.write(any(), any()) } throws IllegalStateException("disk full")
@@ -396,6 +408,7 @@ internal class DefaultPostThreadRepositoryTest {
     private fun kotlinx.coroutines.test.TestScope.repo(
         engine: MockEngine,
         health: OrderedReadHealth = OrderedReadHealth(),
+        session: SessionState = SessionState.SignedIn(handle = "me.test", did = "did:plc:me"),
     ) = DefaultPostThreadRepository(
         orderedReadHealth = health,
         xrpcClientProvider =
@@ -419,7 +432,7 @@ internal class DefaultPostThreadRepositoryTest {
             },
         sessionStateProvider =
             object : SessionStateProvider {
-                override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.SignedIn(handle = "me.test", did = "did:plc:me"))
+                override val state: StateFlow<SessionState> = MutableStateFlow(session)
 
                 override suspend fun refresh() = Unit
             },
@@ -437,5 +450,10 @@ internal class DefaultPostThreadRepositoryTest {
               "author":{"did":"did:plc:author","handle":"author.test"},
               "record":{"${'$'}type":"app.bsky.feed.post","text":"hello","createdAt":"2026-04-25T12:00:00Z"}}}}
             """.trimIndent()
+        val SIGNED_IN_ONLY_THREAD_JSON =
+            THREAD_JSON.replace(
+                """"handle":"author.test"""",
+                """"handle":"author.test","labels": [{"src": "did:plc:author", "uri": "at://did:plc:author/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]""",
+            )
     }
 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.auth.viewerDidOrNull
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import timber.log.Timber
@@ -46,7 +47,7 @@ internal class AuthorVideoSource
                 runCatchingCancellable {
                     val client = xrpcClientProvider.authenticated()
                     val response = FeedService(client).getAuthorFeed(authorVideoFeedRequest(actor, cursor))
-                    VideoFeedPage(items = toVideoPosts(response.feed, sessionStateProvider.viewerDidOrNull), cursor = response.cursor)
+                    VideoFeedPage(items = toVideoPosts(response.feed, sessionStateProvider.viewerDidOrNull, sessionStateProvider.viewerIsGuest), cursor = response.cursor)
                 }.onFailure { throwable ->
                     Timber.tag(TAG).w(throwable, "author getAuthorFeed failed: %s", throwable.javaClass.name)
                 }

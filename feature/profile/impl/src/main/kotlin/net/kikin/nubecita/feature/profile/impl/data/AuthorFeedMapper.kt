@@ -57,28 +57,30 @@ internal fun List<FeedViewPost>.toTabItems(
     tab: ProfileTab,
     prefs: ModerationPrefs,
     viewerDid: String?,
+    viewerIsGuest: Boolean = false,
 ): ImmutableList<TabItemUi> =
     when (tab) {
         ProfileTab.Posts ->
-            mapNotNull { it.toPostTabItemOrNull(prefs, viewerDid) }.toImmutableList()
+            mapNotNull { it.toPostTabItemOrNull(prefs, viewerDid, viewerIsGuest) }.toImmutableList()
         ProfileTab.Replies ->
             filter { it.reply != null }
-                .mapNotNull { it.toPostTabItemOrNull(prefs, viewerDid) }
+                .mapNotNull { it.toPostTabItemOrNull(prefs, viewerDid, viewerIsGuest) }
                 .toImmutableList()
         ProfileTab.Media ->
-            mapNotNull { it.toMediaCellOrNull(prefs, viewerDid) }.toImmutableList()
+            mapNotNull { it.toMediaCellOrNull(prefs, viewerDid, viewerIsGuest) }.toImmutableList()
         // Liked posts (getActorLikes) render as normal post cards, same as Posts.
         ProfileTab.Likes ->
-            mapNotNull { it.toPostTabItemOrNull(prefs, viewerDid) }.toImmutableList()
+            mapNotNull { it.toPostTabItemOrNull(prefs, viewerDid, viewerIsGuest) }.toImmutableList()
     }
 
 private fun FeedViewPost.toPostTabItemOrNull(
     prefs: ModerationPrefs,
     viewerDid: String?,
+    viewerIsGuest: Boolean,
 ): TabItemUi.Post? {
     val core =
         post
-            .toPostUiCore(viewerDid)
+            .toPostUiCore(viewerDid, viewerIsGuest)
             ?.applyModeration(post.labels, viewerDid, prefs, dropFiltered = true)
             ?: return null
     val repost = reason as? ReasonRepost
@@ -96,10 +98,11 @@ private fun FeedViewPost.toPostTabItemOrNull(
 private fun FeedViewPost.toMediaCellOrNull(
     prefs: ModerationPrefs,
     viewerDid: String?,
+    viewerIsGuest: Boolean,
 ): TabItemUi.MediaCell? {
     val core: PostUi =
         post
-            .toPostUiCore(viewerDid)
+            .toPostUiCore(viewerDid, viewerIsGuest)
             ?.applyModeration(post.labels, viewerDid, prefs, dropFiltered = true)
             ?: return null
     // The grid has no cover affordance, so a covered (warned-but-not-filtered)

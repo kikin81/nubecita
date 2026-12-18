@@ -65,6 +65,45 @@ internal class DefaultBookmarkRepositoryTest {
             assertTrue(post.viewer.isBookmarked)
         }
 
+    /**
+     * Bookmarks need a session, so a guest never reaches this in the app. The
+     * rule is applied anyway so that every list of posts answers the same way.
+     */
+    @Test
+    fun `only a signed-out reader loses a post whose author asks for signed-in viewers`() =
+        runTest {
+            val body =
+                readFixture("getbookmarks_one_post.json").replace(
+                    """"displayName": "Fake User"""",
+                    """"displayName": "Fake User", "labels": [{"src": "did:plc:fake", "uri": "at://did:plc:fake/app.bsky.actor.profile/self", "val": "!no-unauthenticated", "cts": "2026-01-01T00:00:00Z"}]""",
+                )
+            val shown = { session: SessionState ->
+                newRepo(okJson(body), session)
+            }
+
+            assertEquals(
+                0,
+                shown(SessionState.SignedOut)
+                    .getBookmarks(cursor = null)
+                    .getOrThrow()
+                    .posts.size,
+            )
+            assertEquals(
+                1,
+                shown(SessionState.Loading)
+                    .getBookmarks(cursor = null)
+                    .getOrThrow()
+                    .posts.size,
+            )
+            assertEquals(
+                1,
+                shown(SessionState.SignedIn(handle = "tester.bsky.social", did = "did:plc:reader"))
+                    .getBookmarks(cursor = null)
+                    .getOrThrow()
+                    .posts.size,
+            )
+        }
+
     @Test
     fun `network failure surfaces as Result failure`() =
         runTest {
@@ -87,12 +126,15 @@ internal class DefaultBookmarkRepositoryTest {
             assertTrue(result.exceptionOrNull() is NoSessionException)
         }
 
-    private fun kotlinx.coroutines.test.TestScope.newRepo(engine: MockEngine): DefaultBookmarkRepository =
+    private fun kotlinx.coroutines.test.TestScope.newRepo(
+        engine: MockEngine,
+        session: SessionState = SessionState.SignedOut,
+    ): DefaultBookmarkRepository =
         DefaultBookmarkRepository(
             FakeXrpcClientProvider {
                 XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(engine))
             },
-            fakeSessionStateProvider(),
+            fakeSessionStateProvider(session),
             UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -135,5 +177,13 @@ private fun fakeSessionStateProvider(did: String? = null): SessionStateProvider 
 
         // No-op: these tests never re-drive the session, they only read
         // state.value through viewerDidOrNull.
+        override suspend fun refresh() = Unit
+    }
+
+/** As [fakeSessionStateProvider], for a state the DID overload cannot express ([SessionState.Loading]). */
+private fun fakeSessionStateProvider(session: SessionState): SessionStateProvider =
+    object : SessionStateProvider {
+        override val state: StateFlow<SessionState> = MutableStateFlow(session)
+
         override suspend fun refresh() = Unit
     }

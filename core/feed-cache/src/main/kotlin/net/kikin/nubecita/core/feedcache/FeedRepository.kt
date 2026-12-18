@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.database.NubecitaDatabase
 import net.kikin.nubecita.core.database.dao.CachedPostDao
 import net.kikin.nubecita.core.database.dao.CachedProfileDao
@@ -431,6 +432,7 @@ internal open class DefaultFeedRepository
                 // without rebuilding the Pager.
                 viewerDid = { (sessionStateProvider.state.value as? SessionState.SignedIn)?.did },
                 prefs = { moderationPreferences.prefs.value },
+                viewerIsGuest = { sessionStateProvider.viewerIsGuest },
             )
 
         override fun head(
@@ -448,7 +450,8 @@ internal open class DefaultFeedRepository
                 // on a DB write. (pagedFeed uses the per-item read instead because
                 // PagingData can't be combined the same way.)
                 val viewerDid = (session as? SessionState.SignedIn)?.did
-                entities.mapNotNull { it.toPostUi(viewerDid, prefs) }
+                val viewerIsGuest = session is SessionState.SignedOut
+                entities.mapNotNull { it.toPostUi(viewerDid, prefs, viewerIsGuest) }
             }
 
         override suspend fun refresh(feedKey: FeedKey): Result<Boolean> = feedRefresher.refresh(feedKey)
@@ -539,8 +542,10 @@ internal open class DefaultFeedRepository
                     // shows: one person on a burst owns the newest three
                     // entries often enough that de-duplicating a LIMIT 3 would
                     // routinely leave a single face. Over-fetch, then cut.
+                    val viewerDid = currentViewerDid()
+                    val viewerIsGuest = sessionStateProvider.viewerIsGuest
                     posts
-                        .mapNotNull { post -> post.toPostViewOrNull()?.toPostUiCore(currentViewerDid())?.author }
+                        .mapNotNull { post -> post.toPostViewOrNull()?.toPostUiCore(viewerDid, viewerIsGuest)?.author }
                         .distinctBy { author -> author.did }
                         .take(FeedRepository.PILL_FACES)
                         .toImmutableList()

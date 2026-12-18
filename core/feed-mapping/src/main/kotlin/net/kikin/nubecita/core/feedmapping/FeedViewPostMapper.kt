@@ -23,7 +23,8 @@ private fun PostView.toModeratedPostUi(
     prefs: ModerationPrefs,
     viewerDid: String?,
     dropFiltered: Boolean,
-): PostUi? = toPostUiCore(viewerDid)?.applyModeration(labels, viewerDid, prefs, dropFiltered)
+    viewerIsGuest: Boolean,
+): PostUi? = toPostUiCore(viewerDid, viewerIsGuest)?.applyModeration(labels, viewerDid, prefs, dropFiltered)
 
 /**
  * Maps a [FeedViewPost] (the wire model returned by `app.bsky.feed.getTimeline`)
@@ -40,13 +41,17 @@ private fun PostView.toModeratedPostUi(
  * / `createdAt`, type-incompatible value). The repository's `mapNotNull`
  * filter then drops the entry. The function MUST NOT throw — every
  * spec-conforming `FeedViewPost` produces a non-null `PostUi`.
+ *
+ * Also `null` for a guest ([viewerIsGuest]) when the author asks to be shown
+ * only to signed-in people; see [toPostUiCore].
  */
 fun FeedViewPost.toPostUiOrNull(
     prefs: ModerationPrefs = ModerationPrefs.DEFAULT,
     viewerDid: String? = null,
+    viewerIsGuest: Boolean = false,
 ): PostUi? {
     // dropFiltered = true: a hard-filtered timeline post is removed from the feed.
-    val core = post.toModeratedPostUi(prefs, viewerDid, dropFiltered = true) ?: return null
+    val core = post.toModeratedPostUi(prefs, viewerDid, dropFiltered = true, viewerIsGuest = viewerIsGuest) ?: return null
     val repostedBy = (reason as? ReasonRepost)?.by?.let { it.displayName ?: it.handle.raw }
     val threadPosition = threadPositionOrNull()
     return if (repostedBy != null || threadPosition != null) {
@@ -92,6 +97,9 @@ fun List<FeedViewPost>.threadPositionsByUri(): Map<String, ThreadPositionUi> =
  *   fallback frequency is visible in dev builds (production tree is no-op).
  * - Leaf record cannot be projected (malformed JSON, unparseable
  *   createdAt) → returns `null`; same contract as [toPostUiOrNull].
+ * - For a guest ([viewerIsGuest]), a parent or root whose author asks to be
+ *   shown only to signed-in people → returns [FeedItemUi.Single]: the reply
+ *   stays, the withheld context does not.
  *
  * Designed to subsume `nubecita-im8`'s "Replying to @handle" header by
  * rendering the parent post inline — the context is implicit. Detailed
@@ -101,8 +109,9 @@ fun FeedViewPost.toFeedItemUiOrNull(
     prefs: ModerationPrefs = ModerationPrefs.DEFAULT,
     viewerDid: String? = null,
     numberedByUri: Map<String, ThreadPositionUi> = emptyMap(),
+    viewerIsGuest: Boolean = false,
 ): FeedItemUi? {
-    val leaf = toPostUiOrNull(prefs, viewerDid) ?: return null
+    val leaf = toPostUiOrNull(prefs, viewerDid, viewerIsGuest) ?: return null
     val replyRef = reply ?: return FeedItemUi.Single(leaf)
 
     val parentPostView = replyRef.parent as? PostView
@@ -124,8 +133,12 @@ fun FeedViewPost.toFeedItemUiOrNull(
 
     // dropFiltered = false: reply context stays in the cluster; only its media
     // is covered if filtered, so the conversation thread remains intact.
-    val parent = parentPostView.toModeratedPostUi(prefs, viewerDid, dropFiltered = false) ?: return FeedItemUi.Single(leaf)
-    val root = rootPostView.toModeratedPostUi(prefs, viewerDid, dropFiltered = false) ?: return FeedItemUi.Single(leaf)
+    val parent =
+        parentPostView.toModeratedPostUi(prefs, viewerDid, dropFiltered = false, viewerIsGuest = viewerIsGuest)
+            ?: return FeedItemUi.Single(leaf)
+    val root =
+        rootPostView.toModeratedPostUi(prefs, viewerDid, dropFiltered = false, viewerIsGuest = viewerIsGuest)
+            ?: return FeedItemUi.Single(leaf)
 
     // The entry numbers only its own post. A post at index n of an unbroken
     // author chain replies to post n − 1 and is rooted at post 1, so the
@@ -196,6 +209,7 @@ private fun ReplyRef.hasEllipsisRelativeToRoot(rootAuthorDid: String): Boolean {
 fun List<FeedViewPost>.toFeedItemsUi(
     prefs: ModerationPrefs = ModerationPrefs.DEFAULT,
     viewerDid: String? = null,
+    viewerIsGuest: Boolean = false,
 ): ImmutableList<FeedItemUi> {
     if (isEmpty()) return persistentListOf()
 
@@ -214,7 +228,7 @@ fun List<FeedViewPost>.toFeedItemsUi(
                 // reply context). The chain accumulator buffered the post
                 // hoping it would link to a successor; since it didn't,
                 // re-project from the wire to recover the canonical shape.
-                pendingChainPrev?.toFeedItemUiOrNull(prefs, viewerDid, numberedByUri)?.let { out += it }
+                pendingChainPrev?.toFeedItemUiOrNull(prefs, viewerDid, numberedByUri, viewerIsGuest)?.let { out += it }
             }
             else -> out += FeedItemUi.SelfThreadChain(posts = pendingChain.toImmutableList())
         }
@@ -223,8 +237,9 @@ fun List<FeedViewPost>.toFeedItemsUi(
     }
 
     for (wire in this) {
-        // malformed record OR hard-filtered post — skipped (dropped from feed).
-        val postUi = wire.toPostUiOrNull(prefs, viewerDid) ?: continue
+        // malformed record, hard-filtered post, OR one withheld from a guest —
+        // skipped (dropped from feed).
+        val postUi = wire.toPostUiOrNull(prefs, viewerDid, viewerIsGuest) ?: continue
         val prev = pendingChainPrev
         if (prev != null && linksTo(prev = prev, next = wire)) {
             pendingChain += postUi

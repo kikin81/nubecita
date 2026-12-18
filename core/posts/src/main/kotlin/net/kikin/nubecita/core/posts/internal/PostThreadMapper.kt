@@ -12,6 +12,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.database.model.ThreadSnapshotKind
 import net.kikin.nubecita.core.feedmapping.applyModeration
+import net.kikin.nubecita.core.feedmapping.asksForSignedInViewers
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
 import net.kikin.nubecita.core.moderation.ModerationPrefs
 import net.kikin.nubecita.data.models.PostUi
@@ -39,6 +40,11 @@ import net.kikin.nubecita.data.models.ThreadPositionUi
  * - `app.bsky.feed.defs#notFoundPost` (focus-position) →
  *   single-element list containing [ThreadItem.NotFound].
  *
+ * - a focus whose author asks to be shown only to signed-in people, read by a
+ *   guest → single-element list containing [ThreadItem.SignedInOnly]. An
+ *   ancestor by such an author is skipped and a reply is dropped with its
+ *   subtree, the same as one that fails to map.
+ *
  * `null` is never returned. A focus whose embedded record fails to
  * decode (malformed JSON, type-incompatible value, unparseable
  * `createdAt`) yields the empty list — the same surface the VM uses for
@@ -63,7 +69,8 @@ import net.kikin.nubecita.data.models.ThreadPositionUi
 internal fun GetPostThreadResponseThreadUnion.toThreadItems(
     prefs: ModerationPrefs,
     viewerDid: String?,
-): ImmutableList<ThreadItem> = toRawThreadEntries().toThreadItems(prefs, viewerDid)
+    viewerIsGuest: Boolean = false,
+): ImmutableList<ThreadItem> = toRawThreadEntries().toThreadItems(prefs, viewerDid, viewerIsGuest)
 
 /**
  * One flattened thread position before moderation: [kind] is a
@@ -125,10 +132,16 @@ internal fun GetPostThreadResponseThreadUnion.toRawThreadEntries(): List<RawThre
  *   [ThreadItem.OtherReplies].
  *
  * v1 entries carry none of that, so they map exactly as before.
+ *
+ * For a guest ([viewerIsGuest]), a post whose author asks to be shown only to
+ * signed-in people does not map: as the focus it makes the whole result a
+ * single [ThreadItem.SignedInOnly], so the screen can say why instead of
+ * "thread unavailable"; elsewhere it falls under the rules above.
  */
 internal fun List<RawThreadEntry>.toThreadItems(
     prefs: ModerationPrefs,
     viewerDid: String?,
+    viewerIsGuest: Boolean = false,
 ): ImmutableList<ThreadItem> {
     val out = mutableListOf<ThreadItem>()
     var droppedReplyDepth: Int? = null
@@ -145,11 +158,22 @@ internal fun List<RawThreadEntry>.toThreadItems(
             else -> {
                 val mapped =
                     entry.post
-                        ?.toPostUiCore(viewerDid)
+                        ?.toPostUiCore(viewerDid, viewerIsGuest)
                         ?.applyModeration(entry.post.labels, viewerDid, prefs, dropFiltered = false)
                         ?.withThreadPosition(entry)
                 when (entry.kind) {
-                    ThreadSnapshotKind.FOCUS -> out += ThreadItem.Focus(post = mapped ?: return persistentListOf())
+                    ThreadSnapshotKind.FOCUS ->
+                        when {
+                            mapped != null -> out += ThreadItem.Focus(post = mapped)
+                            viewerIsGuest &&
+                                entry.post
+                                    ?.author
+                                    ?.labels
+                                    .asksForSignedInViewers()
+                            ->
+                                return persistentListOf(ThreadItem.SignedInOnly(uri = entry.uri))
+                            else -> return persistentListOf()
+                        }
                     ThreadSnapshotKind.ANCESTOR ->
                         if (mapped != null) {
                             if (entry.moreParents) out += ThreadItem.MoreParents(postUri = entry.uri)

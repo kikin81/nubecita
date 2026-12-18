@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
@@ -35,7 +37,10 @@ private val writerJson =
         explicitNulls = false
     }
 
-private fun postJson(uri: String): JsonObject =
+private fun postJson(
+    uri: String,
+    signedInOnlyAuthor: Boolean = false,
+): JsonObject =
     buildJsonObject {
         put("\$type", "app.bsky.feed.defs#postView")
         put("uri", uri)
@@ -43,6 +48,16 @@ private fun postJson(uri: String): JsonObject =
         putJsonObject("author") {
             put("did", "did:plc:stranger")
             put("handle", "stranger.bsky.social")
+            if (signedInOnlyAuthor) {
+                putJsonArray("labels") {
+                    addJsonObject {
+                        put("src", "did:plc:stranger")
+                        put("uri", "at://did:plc:stranger/app.bsky.actor.profile/self")
+                        put("val", "!no-unauthenticated")
+                        put("cts", "2026-04-15T19:51:13.000Z")
+                    }
+                }
+            }
         }
         putJsonObject("record") {
             put("\$type", "app.bsky.feed.post")
@@ -67,11 +82,14 @@ private fun replyEntry(uri: String): FeedViewPost {
 }
 
 /** A plain top-level entry — its own thread root, so two of these survive de-duplication together. */
-private fun topLevelEntry(uri: String): FeedViewPost {
+private fun topLevelEntry(
+    uri: String,
+    signedInOnlyAuthor: Boolean = false,
+): FeedViewPost {
     val wire =
         buildJsonObject {
             put("\$type", "app.bsky.feed.defs#feedViewPost")
-            put("post", postJson(uri))
+            put("post", postJson(uri, signedInOnlyAuthor))
         }
     return writerJson.decodeFromJsonElement(FeedViewPost.serializer(), wire)
 }
@@ -81,9 +99,10 @@ internal class FeedProjectionWriterTest {
     private val partitionStateDao = mockk<FeedPartitionStateDao>(relaxed = true)
     private val cachedPostDao = mockk<CachedPostDao>(relaxed = true)
     private val feedPostDao = mockk<FeedPostDao>(relaxed = true)
+    private val session = MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.bsky.social", did = "did:plc:me"))
     private val sessionStateProvider =
         mockk<SessionStateProvider>().also {
-            coEvery { it.state } returns MutableStateFlow(SessionState.SignedIn(handle = "me.bsky.social", did = "did:plc:me"))
+            coEvery { it.state } returns session
         }
     private val moderationPreferences =
         mockk<ModerationPreferencesRepository>().also {
@@ -106,6 +125,26 @@ internal class FeedProjectionWriterTest {
         coEvery { feedViewPreferences.prefs } returns
             MutableStateFlow(FeedViewPrefs(hideReplies = hideReplies, hideRepliesByUnfollowed = false))
     }
+
+    /**
+     * The writer reads the session itself, so this is where "signed out" turns
+     * into the flag the mappers take. Loading must not: it is a signed-in
+     * reader's cold start, and nothing may be withheld from them.
+     */
+    @Test
+    fun `only a signed-out reader's page leaves out a signed-in-only author's post`() =
+        runTest {
+            prefs(hideReplies = false)
+            val page = listOf(topLevelEntry("at://p/1"), topLevelEntry("at://p/2", signedInOnlyAuthor = true))
+            val written: suspend (SessionState) -> Int = { state ->
+                session.value = state
+                writer().writeRefresh(FeedKey.following("did:plc:me"), page)
+            }
+
+            assertEquals(1, written(SessionState.SignedOut))
+            assertEquals(2, written(SessionState.Loading))
+            assertEquals(2, written(SessionState.SignedIn(handle = "me.bsky.social", did = "did:plc:me")))
+        }
 
     @Test
     fun `a destructive refresh forgets the pill's dismissal mark`() =

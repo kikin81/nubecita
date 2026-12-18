@@ -54,6 +54,7 @@ private fun postViewJson(
     withImages: Boolean = true,
     labels: List<Pair<String, String>> = emptyList(),
     langs: List<String>? = listOf("en"),
+    authorLabels: List<String> = emptyList(),
 ): JsonObject {
     val wire =
         buildJsonObject {
@@ -64,6 +65,18 @@ private fun postViewJson(
                 put("did", authorDid)
                 put("handle", "alice.bsky.social")
                 put("displayName", "Alice")
+                if (authorLabels.isNotEmpty()) {
+                    putJsonArray("labels") {
+                        authorLabels.forEach { value ->
+                            addJsonObject {
+                                put("src", authorDid)
+                                put("uri", "at://$authorDid/app.bsky.actor.profile/self")
+                                put("val", value)
+                                put("cts", "2026-04-15T19:51:13.000Z")
+                            }
+                        }
+                    }
+                }
             }
             put("record", recordObject(text, langs))
             if (withImages) {
@@ -216,6 +229,33 @@ internal class FeedPostMappersTest {
             replyParentUri = envelope.replyParentUri,
             post = stored,
         )
+    }
+
+    /**
+     * The stored blob is the whole wire post, account labels included, so the
+     * rule can be applied when the row is read back for whoever is reading.
+     */
+    @Test
+    fun `a guest does not read back a post whose author asks for signed-in viewers`() {
+        val entry = feedViewPostWire(post = postViewJson(authorLabels = listOf("!no-unauthenticated"))).asCachedEntry()
+
+        assertNull(entry.toPostUi(viewerDid = null, prefs = ModerationPrefs.DEFAULT, viewerIsGuest = true))
+    }
+
+    @Test
+    fun `a signed-in reader and a loading session both read the same post back`() {
+        val entry = feedViewPostWire(post = postViewJson(authorLabels = listOf("!no-unauthenticated"))).asCachedEntry()
+
+        assertNotNull(entry.toPostUi(viewerDid = "did:plc:me", prefs = ModerationPrefs.DEFAULT, viewerIsGuest = false))
+        // Loading: no viewer DID yet, and not a guest.
+        assertNotNull(entry.toPostUi(viewerDid = null, prefs = ModerationPrefs.DEFAULT, viewerIsGuest = false))
+    }
+
+    @Test
+    fun `a guest reads back a post by an author with no such label`() {
+        val entry = feedViewPostWire().asCachedEntry()
+
+        assertNotNull(entry.toPostUi(viewerDid = null, prefs = ModerationPrefs.DEFAULT, viewerIsGuest = true))
     }
 
     @Test
