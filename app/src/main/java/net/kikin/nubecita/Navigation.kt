@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -68,7 +69,9 @@ fun MainNavigation(modifier: Modifier = Modifier) {
     val outerTop = navigator.backStack.lastOrNull()
     TrackScreenViews(topRoute = outerTop, analytics = analytics)
     val visibleScreen = remember(entryPoint) { entryPoint.visibleScreen() }
-    LaunchedEffect(visibleScreen, outerTop) { visibleScreen.onOuterTop(outerTop) }
+    // Applied with the composition, before any effect below it launches, so a
+    // prompt that reports itself this frame already sees the new visit.
+    SideEffect { visibleScreen.onOuterTop(outerTop) }
 
     SharedTransitionLayout {
         CompositionLocalProvider(
