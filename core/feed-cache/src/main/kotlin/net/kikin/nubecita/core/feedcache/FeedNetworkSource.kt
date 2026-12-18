@@ -50,9 +50,11 @@ data class FeedNetworkPage(
  * - [FeedType.DISCOVER] / [FeedType.CUSTOM] → `getFeed(feedUri)`
  * - [FeedType.LIST] → `getListFeed(feedUri)`
  *
- * All calls run on [IoDispatcher] against an authenticated client from
- * [XrpcClientProvider] (the refresh-mutex path), and surface failures as
- * `Result.failure` (network error, 5xx, `NoSessionException`).
+ * All calls run on [IoDispatcher] and surface failures as `Result.failure`
+ * (network error, 5xx, `NoSessionException`). `getTimeline` and `getListFeed`
+ * use the authenticated client from [XrpcClientProvider] (the refresh-mutex
+ * path); `getFeed` uses [XrpcClientProvider.reader], so a signed-out reader
+ * gets the public AppView.
  */
 class FeedNetworkSource
     @Inject
@@ -100,8 +102,12 @@ class FeedNetworkSource
                             ).let { FeedNetworkPage(it.feed, it.cursor, it.startCursor) }
                     }
 
+                // The one read here the public AppView serves, so a guest's
+                // Discover and generator feeds work. A generator that needs a
+                // viewer answers 401 `AuthRequired`, which the screen shows as
+                // the sign-in prompt.
                 FeedType.DISCOVER, FeedType.CUSTOM ->
-                    fetch("getFeed", cursor) { client ->
+                    fetch("getFeed", cursor, client = { reader() }) { client ->
                         FeedService(client)
                             .getFeed(
                                 GetFeedRequest(
@@ -128,14 +134,21 @@ class FeedNetworkSource
             }
         }
 
+        /**
+         * Runs [block] against the client [client] picks: the authenticated one
+         * unless the caller says otherwise. `getTimeline` and `getListFeed` are
+         * personal and keep that default; the public AppView refuses
+         * `getTimeline` outright.
+         */
         private suspend fun fetch(
             operation: String,
             cursor: String?,
+            client: suspend XrpcClientProvider.() -> XrpcClient = { authenticated() },
             block: suspend (client: XrpcClient) -> FeedNetworkPage,
         ): Result<FeedNetworkPage> =
             withContext(dispatcher) {
                 try {
-                    Result.success(block(xrpcClientProvider.authenticated()))
+                    Result.success(block(xrpcClientProvider.client()))
                 } catch (cancellation: CancellationException) {
                     // Cooperative cancellation (feed refresh / navigating away
                     // cancels the in-flight load) must propagate — not be logged

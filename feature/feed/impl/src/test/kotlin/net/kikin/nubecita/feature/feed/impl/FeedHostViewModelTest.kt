@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository.Companion.DISCOVER_FEED_URI
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository.Companion.FOLLOWING_FEED_URI
@@ -96,6 +99,7 @@ internal class FeedHostViewModelTest {
         refreshResult: Result<Unit> = Result.success(Unit),
         account: MutableStateFlow<CurrentAccount?> = MutableStateFlow(null),
         nubecitaProfile: Result<ActorProfile> = Result.failure(IOException("not stubbed")),
+        session: MutableStateFlow<SessionState> = MutableStateFlow(SIGNED_IN),
     ): Triple<FeedHostViewModel, PinnedFeedsRepository, UserPreferencesRepository> {
         val pinnedRepo = mockk<PinnedFeedsRepository>()
         every { pinnedRepo.observePinnedFeeds() } returns
@@ -112,7 +116,7 @@ internal class FeedHostViewModelTest {
         every { accounts.account } returns account
         val profiles = mockk<ActorProfileRepository>()
         coEvery { profiles.fetchProfile(NubecitaAccount.DID) } returns nubecitaProfile
-        val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, profiles)
+        val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, profiles, sessionOf(session))
         return Triple(vm, pinnedRepo, prefs)
     }
 
@@ -199,7 +203,7 @@ internal class FeedHostViewModelTest {
             every { prefs.lastSelectedFeedUri } returns flowOf(null)
             val accounts = mockk<CurrentAccountRepository>()
             every { accounts.account } returns MutableStateFlow(null)
-            val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, mockk<ActorProfileRepository>())
+            val vm = FeedHostViewModel(pinnedRepo, prefs, accounts, mockk<ActorProfileRepository>(), sessionOf(MutableStateFlow(SIGNED_IN)))
             advanceUntilIdle()
             assertTrue(vm.uiState.value.status is FeedHostStatus.ErrorFallback)
 
@@ -417,4 +421,96 @@ internal class FeedHostViewModelTest {
             coVerify { prefs.setLastSelectedFeedUri(art.uri) }
             coVerify(exactly = 0) { prefs.setLastSelectedFeedUri(DISCOVER_FEED_URI) }
         }
+
+    // ---------- a signed-out reader ----------
+
+    @Test
+    fun `a signed-out reader gets Discover alone and the pinned feeds are never read`() =
+        runTest(mainDispatcher.dispatcher) {
+            // saved_feeds is not keyed by account: after a sign-out it can
+            // still hold the last account's pins. Seeded here to prove the
+            // guest pager ignores it rather than happening to be empty.
+            val (vm, pinnedRepo, prefs) =
+                buildVm(
+                    listOf(following, art, friendsList),
+                    persisted = art.uri,
+                    session = MutableStateFlow(SessionState.SignedOut),
+                )
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(FeedHostStatus.Ready, state.status)
+            assertEquals(listOf(DISCOVER_FEED_URI), state.feedChips.map { it.uri })
+            assertEquals(emptyList<PinnedFeedUi>(), state.pinnedLists)
+            assertEquals(DISCOVER_FEED_URI, state.selectedFeedUri)
+            verify(exactly = 0) { pinnedRepo.observePinnedFeeds() }
+            coVerify(exactly = 0) { pinnedRepo.refresh() }
+            verify(exactly = 0) { prefs.lastSelectedFeedUri }
+        }
+
+    @Test
+    fun `retry does nothing for a signed-out reader`() =
+        runTest(mainDispatcher.dispatcher) {
+            // The refresh reads the account's preferences; for a guest it
+            // could only fail and raise an error snackbar about nothing.
+            val (vm, pinnedRepo, _) = buildVm(listOf(following), session = MutableStateFlow(SessionState.SignedOut))
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(FeedHostEvent.Retry)
+                advanceUntilIdle()
+                expectNoEvents()
+            }
+            coVerify(exactly = 0) { pinnedRepo.refresh() }
+        }
+
+    @Test
+    fun `nothing is shown or read while the session is still loading`() =
+        runTest(mainDispatcher.dispatcher) {
+            val session = MutableStateFlow<SessionState>(SessionState.Loading)
+            val (vm, pinnedRepo, _) = buildVm(listOf(following, art), session = session)
+            advanceUntilIdle()
+            assertEquals(FeedHostStatus.Loading, vm.uiState.value.status)
+            verify(exactly = 0) { pinnedRepo.observePinnedFeeds() }
+
+            session.value = SIGNED_IN
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(FOLLOWING_FEED_URI, art.uri),
+                vm.uiState.value.feedChips
+                    .map { it.uri },
+            )
+        }
+
+    @Test
+    fun `signing in keeps a guest on Discover while the account's feeds appear beside it`() =
+        runTest(mainDispatcher.dispatcher) {
+            // The account's persisted choice is Art, which would otherwise pull
+            // the pager off the feed the reader was in the middle of.
+            val session = MutableStateFlow<SessionState>(SessionState.SignedOut)
+            val (vm, _, _) = buildVm(listOf(following, bskyDiscover, art), persisted = art.uri, session = session)
+            advanceUntilIdle()
+
+            session.value = SIGNED_IN
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(FOLLOWING_FEED_URI, DISCOVER_FEED_URI, art.uri),
+                vm.uiState.value.feedChips
+                    .map { it.uri },
+            )
+            assertEquals(DISCOVER_FEED_URI, vm.uiState.value.selectedFeedUri)
+        }
+
+    private fun sessionOf(state: MutableStateFlow<SessionState>): SessionStateProvider =
+        object : SessionStateProvider {
+            override val state = state
+
+            override suspend fun refresh() = Unit
+        }
+
+    private companion object {
+        val SIGNED_IN = SessionState.SignedIn(handle = "viewer.bsky.social", did = "did:plc:viewer")
+    }
 }

@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
@@ -132,6 +133,46 @@ internal class FeedNetworkSourceTest {
             assertTrue(propagated, "CancellationException must propagate for cooperative cancellation")
         }
 
+    // --- a signed-out reader --------------------------------------------------
+    //
+    // The provider below behaves as it does for a guest: authenticated() has no
+    // session to give, and reader() hands out the public AppView client.
+
+    @Test
+    fun `a signed-out generator fetch reaches the public client`() =
+        runTest {
+            val urls = mutableListOf<String>()
+            val source = guestSource(urls, readFixture("timeline_typical.json"))
+
+            val page = source.fetchPage(discover, cursor = null).getOrThrow()
+
+            assertEquals(3, page.posts.size)
+            assertEquals(listOf("public.test"), urls.map { Url(it).host })
+            assertTrue(urls.single().contains("app.bsky.feed.getFeed"))
+        }
+
+    @Test
+    fun `a signed-out timeline fetch still needs the session`() =
+        runTest {
+            val urls = mutableListOf<String>()
+            val source = guestSource(urls, readFixture("timeline_typical.json"))
+
+            val result = source.fetchPage(following, cursor = null)
+
+            assertTrue(result.exceptionOrNull() is NoSessionException)
+            assertTrue(urls.isEmpty(), "getTimeline must never be sent to the public AppView: $urls")
+        }
+
+    @Test
+    fun `a signed-out list fetch still needs the session`() =
+        runTest {
+            val urls = mutableListOf<String>()
+            val source = guestSource(urls, readFixture("timeline_typical.json"))
+
+            assertTrue(source.fetchPage(list, cursor = null).exceptionOrNull() is NoSessionException)
+            assertTrue(urls.isEmpty())
+        }
+
     // --- `since`-bounded catch-up (task 3.1) ------------------------------
     //
     // Asserted against the URL that actually goes on the wire, not against the
@@ -214,6 +255,29 @@ internal class FeedNetworkSourceTest {
         val provider =
             FakeXrpcClientProvider {
                 XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(engine))
+            }
+        return FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+    }
+
+    /** A source wired as for a guest: no session, and a public client that records what it serves. */
+    private fun kotlinx.coroutines.test.TestScope.guestSource(
+        urls: MutableList<String>,
+        body: String,
+    ): FeedNetworkSource {
+        val engine =
+            MockEngine { request ->
+                urls += request.url.toString()
+                respond(
+                    content = ByteReadChannel(body),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf("Content-Type", "application/json"),
+                )
+            }
+        val provider =
+            object : XrpcClientProvider {
+                override suspend fun authenticated(): XrpcClient = throw NoSessionException()
+
+                override suspend fun reader(): XrpcClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine))
             }
         return FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
     }

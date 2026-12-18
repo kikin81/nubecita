@@ -55,6 +55,8 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalPagingApi::class, ExperimentalCoroutinesApi::class)
 internal class FeedRepositoryTest {
     private val key = FeedKey.following("did:plc:me")
+    private val guestDiscover =
+        FeedKey(FeedKey.GUEST_ACCOUNT, FeedType.DISCOVER, "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot")
     private val feedPostDao = mockk<FeedPostDao>(relaxed = true)
     private val cachedPostDao = mockk<CachedPostDao>(relaxed = true)
     private val projectionWriter = mockk<FeedProjectionWriter>(relaxed = true)
@@ -454,6 +456,101 @@ internal class FeedRepositoryTest {
             repo.pagedFeed(list).first()
 
             coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
+        }
+
+    @Test
+    fun `the first guest open of the process clears every guest grain and no account's`() =
+        runTest {
+            // The cold start. Rows a guest read in an earlier process would
+            // otherwise flash up before Discover's refresh replaces them.
+            session.value = SessionState.SignedOut
+
+            repository(emptyList()).pagedFeed(guestDiscover).first()
+
+            coVerify(exactly = 1) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 1) { feedItemDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 1) { cachedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 1) { partitionStateDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 1) { remoteKeyDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 0) { feedPostDao.clearAccount("did:plc:me") }
+        }
+
+    @Test
+    fun `a second guest open in the same session keeps the guest rows`() =
+        runTest {
+            // Pushing a custom feed from Search, or coming back to Discover,
+            // must not throw away what the guest is already reading.
+            session.value = SessionState.SignedOut
+            val repo = repository(emptyList())
+
+            repo.pagedFeed(guestDiscover).first()
+            repo.pagedFeed(FeedKey(FeedKey.GUEST_ACCOUNT, FeedType.CUSTOM, "at://did:plc:gen/app.bsky.feed.generator/cats")).first()
+
+            coVerify(exactly = 1) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+        }
+
+    @Test
+    fun `the first guest open after an account's feed clears the guest rows again`() =
+        runTest {
+            // A sign-out, or a session that expired: the guest partitions
+            // still hold whatever the reader browsed before signing in.
+            session.value = SessionState.SignedOut
+            val repo = repository(emptyList())
+            repo.pagedFeed(guestDiscover).first()
+
+            session.value = SessionState.SignedIn("me.bsky.social", "did:plc:me")
+            repo.pagedFeed(key).first()
+            session.value = SessionState.SignedOut
+            repo.pagedFeed(guestDiscover).first()
+
+            coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+            coVerify(exactly = 0) { feedPostDao.clearAccount("did:plc:me") }
+        }
+
+    @Test
+    fun `a signed-in open clears nothing`() =
+        runTest {
+            // No cost on a signed-in cold start, and the account's own rows
+            // are the cache this whole module exists to keep.
+            repository(emptyList()).pagedFeed(key).first()
+
+            coVerify(exactly = 0) { feedPostDao.clearAccount(any()) }
+            coVerify(exactly = 0) { cachedPostDao.clearAccount(any()) }
+        }
+
+    @Test
+    fun `guest rows a guest Pager is still reading are not cleared under it`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val repo = repository(emptyList())
+            val reading = launch { repo.pagedFeed(guestDiscover).collect { } }
+            runCurrent()
+
+            // An account's feed opens while the guest one is still collected,
+            // and then a second guest feed opens beside it.
+            repo.pagedFeed(key).first()
+            repo.pagedFeed(guestDiscover).first()
+            coVerify(exactly = 1) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+
+            // Once nothing reads the guest rows, the next guest open clears them.
+            reading.cancelAndJoin()
+            repo.pagedFeed(guestDiscover).first()
+            coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
+        }
+
+    @Test
+    fun `a guest clear that fails does not stop the feed opening`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            coEvery { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) } throws IllegalStateException("disk full")
+            val repo = repository(listOf(item("a", text = "kept", position = 0)))
+
+            val items = repo.pagedFeed(guestDiscover).asSnapshot()
+            assertEquals(listOf("kept"), items.map { it.asSingle().post.text })
+
+            // Still stale, so the next guest open tries again.
+            repo.pagedFeed(guestDiscover).first()
+            coVerify(exactly = 2) { feedPostDao.clearAccount(FeedKey.GUEST_ACCOUNT) }
         }
 
     @Test

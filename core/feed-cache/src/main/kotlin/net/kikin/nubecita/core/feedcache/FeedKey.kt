@@ -70,6 +70,9 @@ enum class FeedType {
  * and the feed's AT-URI. Rows in `feed_post` / `feed_remote_keys` are
  * partitioned by exactly this triple.
  *
+ * [accountDid] is the signed-in account's DID, or [GUEST_ACCOUNT] for a reader
+ * who is signed out.
+ *
  * [feedUri] holds the generator/list AT-URI for [FeedType.DISCOVER] /
  * [FeedType.CUSTOM] / [FeedType.LIST]; for [FeedType.FOLLOWING] it is the
  * **empty-string sentinel** (`""`) because the home timeline has no URI.
@@ -79,7 +82,21 @@ data class FeedKey(
     val feedType: FeedType,
     val feedUri: String,
 ) {
+    /** Whether this is a signed-out reader's partition. */
+    val isGuest: Boolean
+        get() = accountDid == GUEST_ACCOUNT
+
     companion object {
+        /**
+         * The [accountDid] of every partition a signed-out reader reads.
+         *
+         * A value that can never be a DID, which always starts `did:`, so no
+         * account's rows can land in it or be cleared with it. Only the
+         * partition is the guest's: the viewer used to project its rows is
+         * still read from the session, and is `null` for a guest.
+         */
+        const val GUEST_ACCOUNT: String = "guest"
+
         /**
          * Convenience constructor for the home timeline partition, which uses
          * the empty-string [feedUri] sentinel.

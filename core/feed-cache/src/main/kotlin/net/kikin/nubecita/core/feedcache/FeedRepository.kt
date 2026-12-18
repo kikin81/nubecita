@@ -300,12 +300,20 @@ internal open class DefaultFeedRepository
          */
         private val readers = HashMap<FeedKey, Int>()
 
+        /**
+         * Whether the guest partitions may still hold rows from before the
+         * current guest session: true at process start and again whenever an
+         * account's feed opens. Read and written under [openMutex] only.
+         */
+        private var guestRowsStale = true
+
         override fun pagedFeed(
             feedKey: FeedKey,
             initialPosition: Int?,
         ): Flow<PagingData<CachedFeedRow>> =
             flow {
                 openMutex.withLock {
+                    clearStaleGuestRows(opening = feedKey)
                     trimUnreadPartitions(opening = feedKey, initialPosition = initialPosition)
                     synchronized(readers) { readers[feedKey] = (readers[feedKey] ?: 0) + 1 }
                 }
@@ -334,6 +342,46 @@ internal open class DefaultFeedRepository
                     }
                 }
             }
+
+        /**
+         * Empties the guest partitions before the first guest feed opens after
+         * the process starts or after an account's feed was open: the cold
+         * start, a sign-out and an expired session.
+         *
+         * **Why on open rather than on the session changing.** The guest feed
+         * opens on that same change. A clear launched from an observer of the
+         * session could land after the guest `Pager` had already loaded its
+         * first page, and leave the reader looking at an empty feed with
+         * nothing left to fetch it. Here it runs under [openMutex] before any
+         * guest `Pager` exists, so it always comes first.
+         *
+         * Every guest feed is a generator, which refreshes on open (D14), so
+         * the rows dropped here are about to be replaced anyway. What the
+         * clear prevents is the last guest session's rows flashing up first.
+         *
+         * A signed-in open only marks the rows stale and deletes nothing, so a
+         * signed-in cold start costs nothing. Never throws, cancellation
+         * aside: if the clear fails, the feed still opens and the next guest
+         * open tries again.
+         */
+        private suspend fun clearStaleGuestRows(opening: FeedKey) {
+            if (!opening.isGuest) {
+                guestRowsStale = true
+                return
+            }
+            if (!guestRowsStale) return
+            // A guest Pager still reading from an earlier session would lose
+            // its rows from under it. Leave them and clear at a later open.
+            if (synchronized(readers) { readers.keys.any { it.isGuest } }) return
+            try {
+                clearAccount(FeedKey.GUEST_ACCOUNT)
+                guestRowsStale = false
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (exception: Exception) {
+                Timber.tag(TAG).w(exception, "could not clear the guest partitions")
+            }
+        }
 
         /**
          * Trims every partition of the account that is over the cap and that
