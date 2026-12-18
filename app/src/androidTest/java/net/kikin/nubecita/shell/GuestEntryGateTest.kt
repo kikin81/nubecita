@@ -114,7 +114,7 @@ private fun GateHarness(
             topLevelRoutes = listOf(Feed, NotificationsTab, Chats),
         )
     val isGuest = remember { mutableStateOf(true) }
-    val gate = remember { GuestEntryGate(isGuest) }
+    val gate = remember(isGuest.value) { GuestEntryGate(isGuest.value) }
     SideEffect {
         stateRef.set(state)
         guestRef.set(isGuest)

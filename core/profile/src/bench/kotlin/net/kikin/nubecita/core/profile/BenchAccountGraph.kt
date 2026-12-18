@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import net.kikin.nubecita.core.auth.BenchSession
 import net.kikin.nubecita.core.auth.mock.BenchFixtureSet
 
 /**
@@ -25,6 +26,14 @@ public enum class BenchAccountScenario(
      * bench fixture to the marketing set ([BenchFixtureSet.Marketing]).
      */
     Marketing("marketing"),
+
+    /**
+     * A reader who has not signed in: the launch starts signed out and reads
+     * the public responses ([BenchFixtureSet.Guest]). Signing in (the bench
+     * redirect, `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'`)
+     * makes it [Default]'s account.
+     */
+    Guest("guest"),
     ;
 
     public companion object {
@@ -52,6 +61,7 @@ public object BenchAccountGraph {
 
     public fun setScenario(value: BenchAccountScenario) {
         BenchFixtureSet.current = if (value == BenchAccountScenario.Marketing) BenchFixtureSet.Marketing else BenchFixtureSet.Default
+        if (value == BenchAccountScenario.Guest) BenchSession.startAsGuest()
         scenario.value = value
         follows.value = emptySet()
         recompute()
@@ -91,7 +101,8 @@ public object BenchAccountGraph {
             followsCount =
                 when (scenario) {
                     // Follows people, so default bench runs never get new-account onboarding.
-                    BenchAccountScenario.Default -> DEFAULT_FOLLOWS_COUNT
+                    // A guest who signs in becomes the default account.
+                    BenchAccountScenario.Default, BenchAccountScenario.Guest -> DEFAULT_FOLLOWS_COUNT
                     BenchAccountScenario.NewAccount -> follows.size.toLong()
                     BenchAccountScenario.Marketing -> MARKETING_FOLLOWS_COUNT
                 },

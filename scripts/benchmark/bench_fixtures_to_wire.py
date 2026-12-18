@@ -33,6 +33,11 @@ run against. The marketing set (`core/auth/src/bench/assets/xrpc-marketing/`)
 is what the Play Store captures show; its content is defined in
 `bench_marketing_content.py`, next to this script, and shares nothing with the
 default set, so editing it never changes a benchmark's input.
+
+A third, partial set (`core/auth/src/bench/assets/xrpc-guest/`) is what the
+bench `guest` scenario reads while signed out: the public responses that differ
+for a reader with no session. It holds only those files; every other request
+falls back to the default set.
 """
 
 import argparse
@@ -51,6 +56,7 @@ TIMELINE = ROOT / "core/feed-cache/src/bench/assets/timeline.json"
 DISCOVER = ROOT / "core/feed-cache/src/bench/assets/discover.json"
 PROFILE = ROOT / "feature/profile/impl/src/bench/assets/profile.json"
 OUT = ROOT / "core/auth/src/bench/assets/xrpc"
+GUEST_OUT = ROOT / "core/auth/src/bench/assets/xrpc-guest"
 
 VIEWER_DID = "did:plc:benchnubecita0000000000000"
 DISCOVER_RKEY = "whats-hot"
@@ -946,19 +952,71 @@ def generate(out, content):
     return {"timeline": len(timeline), "discover": len(discover), "threads": len(threads), "profiles": len(authors) + 1}
 
 
+# An account that asked not to be shown to signed-out readers (the
+# `!no-unauthenticated` label). The public AppView still returns its posts, so
+# the guest Discover feed carries one, and a guest must never see it.
+QUIET_AUTHOR = person("benchquietharbor00000000", "quiet.harbor", "Quiet Harbor", "bob.jpg")
+QUIET_POST = text_post(
+    QUIET_AUTHOR,
+    "quietharbor0001",
+    "bafyreibenchquietharbor000000000000000000000000000000001",
+    "2026-06-02T08:15:00Z",
+    "Tide tables for the harbour this week, for the people who follow along.",
+    stats=(1, 0, 4),
+)
+GUEST_DISCOVER_INDEX = 1
+
+
+def without_viewer(value):
+    """A response as the public AppView gives it to a caller with no session: no viewer state anywhere."""
+    if isinstance(value, dict):
+        return {k: without_viewer(v) for k, v in value.items() if k != "viewer"}
+    if isinstance(value, list):
+        return [without_viewer(v) for v in value]
+    return value
+
+
+def guest_content():
+    return types.SimpleNamespace(name="guest", out=GUEST_OUT)
+
+
+def generate_guest(out, content):
+    """The guest overlay: the default Discover feed with no viewer state and the labelled author's post."""
+    default = default_content()
+    with tempfile.TemporaryDirectory() as tmp:
+        # Fills the shared lookups (POSTS_BY_URI, HANDLE_TO_DID) the default set's posts are built from.
+        generate(pathlib.Path(tmp), default)
+    feed = [feed_view_post(i) for i in default.discover]
+    quiet = feed_view_post({"post": QUIET_POST})
+    quiet["post"]["author"]["labels"] = [
+        {
+            "src": QUIET_AUTHOR["did"],
+            "uri": f"at://{QUIET_AUTHOR['did']}/app.bsky.actor.profile/self",
+            "cid": "bafyreibenchquietharborprofile0000000000000000000000001",
+            "val": "!no-unauthenticated",
+            "cts": "2024-01-01T00:00:00.000Z",
+        }
+    ]
+    feed.insert(GUEST_DISCOVER_INDEX, quiet)
+    path = out / f"app.bsky.feed.getFeed/{DISCOVER_RKEY}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(without_viewer({"feed": feed}), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    return {"discover": len(feed)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--check", action="store_true", help="fail if the committed fixtures differ from what would be generated")
     args = parser.parse_args()
-    contents = [default_content(), marketing_content()]
+    contents = [(default_content(), generate), (marketing_content(), generate), (guest_content(), generate_guest)]
 
     if args.check:
         failed = False
-        for content in contents:
+        for content, write in contents:
             out = content.out
             with tempfile.TemporaryDirectory() as tmp:
                 fresh = pathlib.Path(tmp) / out.name
-                generate(fresh, content)
+                write(fresh, content)
                 want = {p.relative_to(fresh) for p in fresh.rglob("*.json")}
                 have = {p.relative_to(out) for p in out.rglob("*.json")} if out.exists() else set()
                 changed = sorted(p for p in want & have if not filecmp.cmp(fresh / p, out / p, shallow=False))
@@ -972,11 +1030,11 @@ def main():
             return 1
         return 0
 
-    for content in contents:
+    for content, write in contents:
         out = content.out
         if out.exists():
             shutil.rmtree(out)
-        counts = generate(out, content)
+        counts = write(out, content)
         files = sorted(out.rglob("*.json"))
         print(f"wrote {len(files)} files, {sum(f.stat().st_size for f in files)} bytes, under {out.relative_to(ROOT)}")
         print(", ".join(f"{name}={count}" for name, count in counts.items()))

@@ -1,8 +1,6 @@
 Obrigado por usar o nubecita! Novidades:
-• nubecita no seu pulso: nosso novo app para Wear OS chegou.
-• Leia seu feed no relógio, curta, republique ou salve postagens.
-• Responda mensagens por voz, digitando ou com respostas rápidas, ou reaja a elas.
-• Poste do relógio por voz ou digitando.
-• Adicione a complicação Mensagens não lidas ao mostrador.
-• Deslize do mostrador para o bloco do nubecita: mensagens, início e nova postagem a um toque.
+• Leia o Bluesky sem uma conta: abra o app e o feed Discover já está lá.
+• Explore postagens, threads, perfis, feeds e pacotes iniciais, e busque pessoas.
+• Quer curtir, seguir ou responder? Entre a partir desse toque e o nubecita termina por você.
+• Ao entrar, você mantém seu lugar no feed.
 Obrigado por estar aqui. 💙

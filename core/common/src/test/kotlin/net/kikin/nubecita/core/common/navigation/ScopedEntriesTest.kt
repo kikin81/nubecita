@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.common.navigation
 
+import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
@@ -79,6 +80,31 @@ class ScopedEntriesTest {
 
         assertEquals(mapOf("route" to Post("x").toString()), entry.metadata)
         assertTrue(entry.contentKey is String)
+    }
+
+    @Test
+    fun `a gate replaces the metadata of the entries it chooses, tab root included`() {
+        val gate =
+            object : EntryContentGate {
+                @Composable
+                override fun Content(
+                    key: NavKey,
+                    content: @Composable () -> Unit,
+                ) = content()
+
+                override fun metadata(
+                    key: NavKey,
+                    metadata: Map<String, Any>,
+                ): Map<String, Any> = if (key == TabA || key == Post("gated")) emptyMap() else metadata
+            }
+
+        val entries = scopedEntries(listOf(TabA, Post("gated"), Post("open")), provider, gate)
+
+        assertEquals(emptyMap<String, Any>(), entries[0].metadata)
+        assertEquals(emptyMap<String, Any>(), entries[1].metadata)
+        assertEquals(mapOf("route" to Post("open").toString()), entries[2].metadata)
+        // The content keys are the gate-less ones, so a new gate keeps every entry's state.
+        assertEquals(scopedEntries(listOf(TabA, Post("gated"), Post("open")), provider).map { it.contentKey }, entries.map { it.contentKey })
     }
 
     @Test

@@ -263,7 +263,8 @@ class MainShellNavState(
      * screen, so that screen's ViewModel is never created. It is not a
      * `NavEntryDecorator` because a decorator cannot see the entry's key
      * (`NavEntry.key` is private). Pass a remembered instance: a new one rebuilds
-     * every entry.
+     * every entry, which is also how a changed [EntryContentGate.metadata]
+     * reaches them.
      */
     @Composable
     fun rememberDecoratedEntries(
@@ -451,7 +452,7 @@ internal fun scopedEntries(
             if (contentGate === EntryContentGate.PassThrough) {
                 root
             } else {
-                NavEntry(key = key, contentKey = root.contentKey, metadata = root.metadata) {
+                NavEntry(key = key, contentKey = root.contentKey, metadata = contentGate.metadata(key, root.metadata)) {
                     contentGate.Content(key) { root.Content() }
                 }
             }
@@ -462,7 +463,7 @@ internal fun scopedEntries(
             NavEntry(
                 key = key,
                 contentKey = "${entry.contentKey}|tab=${root.contentKey}|n=$occurrence",
-                metadata = entry.metadata,
+                metadata = contentGate.metadata(key, entry.metadata),
             ) {
                 contentGate.Content(key) { entry.Content() }
             }
@@ -481,6 +482,18 @@ fun interface EntryContentGate {
         key: NavKey,
         content: @Composable () -> Unit,
     )
+
+    /**
+     * The metadata the entry for [key] is built with: [metadata], the route's
+     * own, unless [Content] shows something else in its place that should not
+     * be laid out like the route (in a list pane beside a detail placeholder,
+     * say). Read when the entries are built, so a gate whose answer changes
+     * must be a new instance.
+     */
+    fun metadata(
+        key: NavKey,
+        metadata: Map<String, Any>,
+    ): Map<String, Any> = metadata
 
     companion object {
         /** Always the real content. */

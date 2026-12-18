@@ -215,6 +215,11 @@ things to fix — that's what the reader wants first. Every 🔴/🟡 needs a on
   week beside each). After that the page reads whatever questions the file
   holds, so a new question is a catalog change only.
 
+  The guest headline (catalog §2a) adds four columns — `login_users`,
+  `sign_up_users`, `guest_users`, `guest_feed_users` — and, the first run that
+  writes them, a one-time page change: a "Who's here" row of four tiles on
+  `files/index.html`, each with its prior week, charted with the rest.
+
   Add a metric by adding its column to `weekly.json` *and* a tile or row to
   `files/index.html`; older weeks simply lack the key. Leave a metric you did
   not measure out of the row rather than writing a zero — a zero is a reading,
@@ -249,6 +254,7 @@ Window: <current range> vs <prior range> (Nd WoW) · Sources: GA4 / Crashlytics 
 <table>
 
 ## Guests  🟢|🟡
+- Who's here (catalog §2a headline): users who signed in, users who created an account, guest users and how many read a feed, each with the prior week
 - Guest active users, share who viewed a feed (catalog §2a)
 - Funnel by trigger: sign_in_prompt → login_redirect_launched → login_redirect_returned → login, users per step; "not shipped yet" before the guest release
 <table>

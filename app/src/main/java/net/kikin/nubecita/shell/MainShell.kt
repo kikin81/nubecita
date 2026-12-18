@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -189,8 +188,15 @@ fun MainShell(
     // welcome) waits for a session.
     val sessionStateProvider = remember(entryPoint) { entryPoint.sessionStateProvider() }
     val sessionState by sessionStateProvider.state.collectAsStateWithLifecycle()
-    val isGuest = remember { derivedStateOf { sessionState is SessionState.SignedOut } }
     val isSignedIn = sessionState is SessionState.SignedIn
+    // A shell that has had a session never turns back into a guest's. Signing
+    // out, or a session expiring, gives the reader a fresh shell (see
+    // SessionRouter); this one stays composed while it fades out, and must
+    // keep showing what it showed rather than flash the sign-in prompt and
+    // log it as shown.
+    var hadSession by remember { mutableStateOf(false) }
+    LaunchedEffect(isSignedIn) { if (isSignedIn) hadSession = true }
+    val isGuest = !hadSession && sessionState is SessionState.SignedOut
     val guestEntryGate = remember(isGuest) { GuestEntryGate(isGuest) }
 
     // Provided as an ambient below. `true` until the first emission, matching
