@@ -59,6 +59,14 @@ internal sealed interface SearchPostsLoadStatus {
     @Immutable
     data object InitialLoading : SearchPostsLoadStatus
 
+    /**
+     * The reader is signed out. Post search (and so a hashtag page) needs a
+     * session: the public AppView refuses `searchPosts` and `searchPostsV2`
+     * with a 403. No request is made; signing in runs the search.
+     */
+    @Immutable
+    data object SignInRequired : SearchPostsLoadStatus
+
     @Immutable
     data class Loaded(
         val items: ImmutableList<FeedItemUi.Single>,

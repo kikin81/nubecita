@@ -151,6 +151,16 @@ class DefaultSearchFeedsRepositoryTest {
         }
 
     @Test
+    fun searchFeeds_aGuestSearchesThePublicAppView() =
+        runTest {
+            val (engine, repo) = newRepo(guest = true) { _ -> okJson("""{"feeds": []}""") }
+
+            assertTrue(repo.searchFeeds(query = "cats", cursor = null, limit = 25).isSuccess)
+
+            assertEquals(listOf(PUBLIC_HOST), engine.requestHistory.map { it.url.host })
+        }
+
+    @Test
     fun searchFeeds_emptyResult_returnsEmptyPage() =
         runTest {
             val (_, repo) =
@@ -271,6 +281,7 @@ class DefaultSearchFeedsRepositoryTest {
     // --- helpers (same shape as DefaultSearchPostsRepositoryTest) ---
 
     private fun newRepo(
+        guest: Boolean = false,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): Pair<MockEngine, DefaultSearchFeedsRepository> {
         val engine = MockEngine(handler)
@@ -281,8 +292,12 @@ class DefaultSearchFeedsRepositoryTest {
                 authProvider = NoAuth,
             )
         val provider =
-            object : XrpcClientProvider {
-                override suspend fun authenticated(): XrpcClient = xrpcClient
+            if (guest) {
+                guestClientProvider(engine)
+            } else {
+                object : XrpcClientProvider {
+                    override suspend fun authenticated(): XrpcClient = xrpcClient
+                }
             }
         val repo =
             DefaultSearchFeedsRepository(

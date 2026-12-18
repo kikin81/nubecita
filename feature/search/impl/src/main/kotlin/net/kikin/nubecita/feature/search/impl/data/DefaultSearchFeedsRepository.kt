@@ -61,7 +61,7 @@ internal class DefaultSearchFeedsRepository
             }
             return withContext(dispatcher) {
                 try {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     val response =
                         client.query(
                             nsid = NSID,

@@ -37,7 +37,7 @@ internal class DefaultSearchStarterPacksRepository
             return withContext(dispatcher) {
                 try {
                     val response =
-                        GraphService(xrpcClientProvider.authenticated())
+                        GraphService(xrpcClientProvider.reader())
                             .searchStarterPacksV2(SearchStarterPacksV2Request(q = query, limit = limit.toLong(), cursor = cursor))
                     Result.success(
                         SearchStarterPacksPage(

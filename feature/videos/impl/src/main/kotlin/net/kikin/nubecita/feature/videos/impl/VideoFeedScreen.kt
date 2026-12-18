@@ -247,6 +247,9 @@ internal fun VideoFeedScreen(
                 when (val status = state.status) {
                     VideoFeedStatus.Loading -> VideoFeedLoading(posterUrl = startPosterUrl, modifier = contentModifier)
 
+                    // Draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
+                    VideoFeedStatus.SignInRequired -> Box(contentModifier)
+
                     VideoFeedStatus.Error ->
                         Box(contentModifier, contentAlignment = Alignment.Center) {
                             Button(onClick = { viewModel.handleEvent(VideoFeedEvent.Retry) }) {

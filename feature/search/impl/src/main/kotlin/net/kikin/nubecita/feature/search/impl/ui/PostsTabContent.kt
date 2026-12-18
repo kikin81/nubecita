@@ -73,9 +73,10 @@ internal fun PostsTabContent(
     // One column for every state, with the filter header outside the `when`: the
     // header keeps its place in the composition across Loading -> Loaded -> Empty,
     // so the chip row's scroll position and open menus survive a filter change.
-    // It stays pinned above the body; Idle shows nothing, header included.
+    // It stays pinned above the body; Idle shows nothing, header included,
+    // and so does SignInRequired: there are no results to filter.
     Column(modifier = modifier.fillMaxSize()) {
-        if (status !is SearchPostsLoadStatus.Idle) {
+        if (status !is SearchPostsLoadStatus.Idle && status !is SearchPostsLoadStatus.SignInRequired) {
             FilterHeader(
                 filters = state.filters,
                 hitsTotal = state.hitsTotal,
@@ -84,7 +85,10 @@ internal fun PostsTabContent(
             )
         }
         when (status) {
-            SearchPostsLoadStatus.Idle -> Box(modifier = Modifier.weight(1f).fillMaxWidth())
+            // SignInRequired draws nothing yet; nubecita-pxvc.7 puts SignInPrompt here.
+            SearchPostsLoadStatus.Idle,
+            SearchPostsLoadStatus.SignInRequired,
+            -> Box(modifier = Modifier.weight(1f).fillMaxWidth())
             SearchPostsLoadStatus.InitialLoading -> PostsLoadingBody(modifier = Modifier.weight(1f).fillMaxWidth())
             is SearchPostsLoadStatus.Loaded -> {
                 LoadedBody(

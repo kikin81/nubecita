@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -17,6 +18,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import net.kikin.nubecita.core.analytics.SearchPerform
 import net.kikin.nubecita.core.analytics.SearchScope
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.feature.search.impl.data.FakeSearchPostsRepository
@@ -26,6 +29,7 @@ import net.kikin.nubecita.feature.search.impl.data.SearchPostsSort
 import net.kikin.nubecita.feature.search.impl.data.SearchTab
 import net.kikin.nubecita.feature.search.impl.data.SubmittedSearchStore
 import net.kikin.nubecita.feature.search.impl.data.searchPostFixture
+import net.kikin.nubecita.feature.search.impl.data.signedIn
 import net.kikin.nubecita.feature.search.impl.data.testSearchFirstPages
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -56,7 +60,14 @@ class SearchPostsViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val repo = FakeSearchPostsRepository()
     private val analytics = RecordingAnalyticsClient()
-    private val firstPages = testSearchFirstPages(CoroutineScope(SupervisorJob() + testDispatcher), posts = repo)
+    private val session = MutableStateFlow<SessionState>(signedIn("did:plc:me"))
+    private val sessions =
+        object : SessionStateProvider {
+            override val state = session
+
+            override suspend fun refresh() = Unit
+        }
+    private val firstPages = testSearchFirstPages(CoroutineScope(SupervisorJob() + testDispatcher), posts = repo, session = session)
     private val cache = FakePostInteractionsCache()
     private val handler = FakePostInteractionHandler(cache)
     private val store = SubmittedSearchStore()
@@ -79,7 +90,54 @@ class SearchPostsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun buildVm() = SearchPostsViewModel(repo, firstPages, store, analytics, cache, handler, mockk(relaxed = true))
+    private fun buildVm() = SearchPostsViewModel(repo, firstPages, store, sessions, analytics, cache, handler, mockk(relaxed = true))
+
+    @Test
+    fun aGuestsSearch_isSignInRequired_andAsksForNothing() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = buildVm()
+
+            search("kotlin")
+            runCurrent()
+            // A filter change is a new key: still nothing asked for.
+            vm.handleEvent(SearchPostsEvent.SortClicked(SearchPostsSort.LATEST))
+            runCurrent()
+
+            assertEquals(SearchPostsLoadStatus.SignInRequired, vm.uiState.value.loadStatus)
+            assertEquals("kotlin", vm.uiState.value.currentQuery)
+            assertEquals(null, vm.uiState.value.hitsTotal)
+            assertEquals(0, repo.callLog.size, "post search needs a session: a guest's must not hit the repo")
+            assertTrue(analytics.events.isEmpty(), "no search ran, so no search_perform")
+        }
+
+    @Test
+    fun aGuestWithNoQuery_staysIdle() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = buildVm()
+            runCurrent()
+
+            assertEquals(SearchPostsLoadStatus.Idle, vm.uiState.value.loadStatus)
+        }
+
+    @Test
+    fun signingIn_runsTheGuestsSearch() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val vm = buildVm()
+            val hit = searchPostFixture(uri = "at://did:plc:fake/p1", text = "kotlin")
+            repo.respond(query = "kotlin", cursor = null, sort = SearchPostsSort.TOP, items = listOf(hit), nextCursor = null)
+            search("kotlin")
+            runCurrent()
+
+            session.value = signedIn("did:plc:me")
+            runCurrent()
+
+            val status = vm.uiState.value.loadStatus
+            assertTrue(status is SearchPostsLoadStatus.Loaded, "expected Loaded, was $status")
+            assertEquals(1, repo.callLog.size)
+        }
 
     @Test
     fun setQuery_blank_stateStaysIdle() =

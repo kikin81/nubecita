@@ -385,14 +385,18 @@ internal class DefaultExploreRepository
             }
         }
 
-        /** Runs [block] with the authenticated client off the main thread; a failure becomes a [Result.failure]. */
+        /**
+         * Runs [block] off the main thread with the reader client, so a guest reads
+         * Explore from the public AppView (every Explore source is public); a
+         * failure becomes a [Result.failure].
+         */
         private suspend fun <T> request(
             what: String,
             block: suspend (XrpcClient) -> T,
         ): Result<T> =
             withContext(dispatcher) {
                 try {
-                    Result.success(block(xrpcClientProvider.authenticated()))
+                    Result.success(block(xrpcClientProvider.reader()))
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (t: Throwable) {

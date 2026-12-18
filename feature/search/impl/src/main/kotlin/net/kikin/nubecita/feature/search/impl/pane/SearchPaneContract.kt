@@ -63,8 +63,12 @@ internal const val SUMMARY_ROWS = 3
 /** How many starter packs the Summary lists. */
 internal const val SUMMARY_PACK_ROWS = 2
 
-/** Where one Summary section's request stands. A section with no results is Loaded and empty. */
-internal enum class SummarySectionStatus { Loading, Loaded, Error }
+/**
+ * Where one Summary section's request stands. A section with no results is Loaded and empty.
+ * [SignInRequired] is the posts section for a signed-out reader: post search needs a
+ * session, so it is never requested.
+ */
+internal enum class SummarySectionStatus { Loading, Loaded, Error, SignInRequired }
 
 /** The four requests behind a Summary, each retried on its own. */
 internal enum class SummarySection { Posts, People, Feeds, Packs }

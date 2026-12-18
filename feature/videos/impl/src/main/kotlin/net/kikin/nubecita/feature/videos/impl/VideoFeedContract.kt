@@ -38,6 +38,13 @@ sealed interface VideoFeedStatus {
     ) : VideoFeedStatus
 
     data object Error : VideoFeedStatus
+
+    /**
+     * A guest opened the trending feed (`thevids`), which needs a viewer: the
+     * public AppView answers 401 `AuthRequired`. No request is made; signing
+     * in loads the feed.
+     */
+    data object SignInRequired : VideoFeedStatus
 }
 
 data class VideoFeedState(

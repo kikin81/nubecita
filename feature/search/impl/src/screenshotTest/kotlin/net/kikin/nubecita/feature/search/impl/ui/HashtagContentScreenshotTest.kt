@@ -89,6 +89,18 @@ private fun HashtagErrorScreenshot() {
     )
 }
 
+/**
+ * A guest's hashtag page: hashtag search is post search, which needs a session,
+ * so the page shows no error and no posts. nubecita-pxvc.7 puts the sign-in prompt here.
+ */
+@PreviewTest
+@Preview(name = "hashtag-sign-in-required-light", widthDp = 411, heightDp = 891, showBackground = true)
+@Preview(name = "hashtag-sign-in-required-dark", widthDp = 411, heightDp = 891, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun HashtagSignInRequiredScreenshot() {
+    HashtagFixture(HashtagState(tag = "Kotlin", top = HashtagTabState(status = SearchPostsLoadStatus.SignInRequired)))
+}
+
 @Composable
 private fun HashtagFixture(state: HashtagState) {
     NubecitaTheme(dynamicColor = false) {

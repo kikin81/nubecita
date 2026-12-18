@@ -1,10 +1,13 @@
 package net.kikin.nubecita.feature.search.impl.data
 
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import net.kikin.nubecita.core.actors.ActorSearchPage
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -140,6 +143,52 @@ class SearchFirstPagesTest {
             assertEquals(2, actors.callLog.size)
             assertEquals(2, feeds.callLog.size)
             assertEquals(2, packs.callLog.size)
+        }
+
+    @Test
+    fun `a first page fetched as a guest is not served to the account that signs in`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val pages = newPages()
+            runCurrent()
+            // What a guest can search: people, feeds and packs (posts need a session).
+            pages.people("q", submission = 1)
+            pages.feeds("q", submission = 1)
+            pages.packs("q", submission = 1)
+            val before = pages.version.value
+
+            session.value = SessionState.SignedIn(handle = "a.test", did = "did:plc:a")
+            runCurrent()
+
+            assertEquals(before + 1, pages.version.value)
+            pages.people("q", submission = 1)
+            pages.feeds("q", submission = 1)
+            pages.packs("q", submission = 1)
+            assertEquals(2, actors.callLog.size)
+            assertEquals(2, feeds.callLog.size)
+            assertEquals(2, packs.callLog.size)
+        }
+
+    @Test
+    fun `a guest's in-flight first page is not served once the account has signed in`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val pages = newPages()
+            runCurrent()
+            val gate = actors.gate("q", cursor = null)
+            val guestRequest = async { pages.people("q", submission = 1) }
+            runCurrent()
+
+            session.value = SessionState.SignedIn(handle = "a.test", did = "did:plc:a")
+            runCurrent()
+            val accountRequest = async { pages.people("q", submission = 1) }
+            runCurrent()
+            gate.complete(Result.success(ActorSearchPage(items = persistentListOf(), nextCursor = null)))
+            guestRequest.await()
+            accountRequest.await()
+
+            // The account's request is its own fetch: it never joined the guest's.
+            assertEquals(2, actors.callLog.size)
         }
 
     @Test

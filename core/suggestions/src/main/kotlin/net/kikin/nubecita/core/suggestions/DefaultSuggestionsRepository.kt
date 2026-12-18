@@ -50,6 +50,7 @@ class DefaultSuggestionsRepository
             topics: List<String>,
             limit: Int,
         ): Result<ImmutableList<SuggestedAccount>> =
+            // Needs the session: the public AppView answers it with 422.
             request("getSuggestedOnboardingUsers") { client ->
                 val headers =
                     buildMap {
@@ -75,7 +76,8 @@ class DefaultSuggestionsRepository
             }
 
         override suspend fun suggestedFeeds(limit: Int): Result<ImmutableList<SuggestedFeed>> =
-            request("getSuggestedFeeds") { client ->
+            // Public: a guest reads suggested feeds from the public AppView.
+            request("getSuggestedFeeds", client = { reader() }) { client ->
                 client
                     .query(
                         nsid = NSID_SUGGESTED_FEEDS,
@@ -90,11 +92,12 @@ class DefaultSuggestionsRepository
 
         private suspend fun <T> request(
             what: String,
+            client: suspend XrpcClientProvider.() -> XrpcClient = { authenticated() },
             block: suspend (XrpcClient) -> T,
         ): Result<T> =
             withContext(dispatcher) {
                 try {
-                    Result.success(block(xrpcClientProvider.authenticated()))
+                    Result.success(block(xrpcClientProvider.client()))
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (t: Throwable) {

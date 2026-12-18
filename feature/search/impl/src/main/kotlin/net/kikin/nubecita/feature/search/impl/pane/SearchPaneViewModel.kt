@@ -81,7 +81,7 @@ internal class SearchPaneViewModel
         private val pinToggle: FeedPinToggle,
         private val interactionsCache: PostInteractionsCache,
         pinnedFeedsRepository: PinnedFeedsRepository,
-        sessionStateProvider: SessionStateProvider,
+        private val sessionStateProvider: SessionStateProvider,
     ) : MviViewModel<SearchPaneState, SearchPaneEvent, SearchPaneEffect>(SearchPaneState()) {
         /** What the posts section was requested for. */
         private data class PostsKey(
@@ -130,6 +130,15 @@ internal class SearchPaneViewModel
             items: ImmutableList<FeedItemUi.Single>,
             interactions: PersistentMap<String, PostInteractionState>,
         ): FeedItemUi.Single? = items.applyInteractions(interactions).firstOrNull()
+
+        /**
+         * Whether the reader is a guest. Not derivable from [SearchPaneState.viewerDid], which is
+         * null both for a guest and while the session is still loading.
+         */
+        private val isGuest =
+            sessionStateProvider.state
+                .map { it is SessionState.SignedOut }
+                .distinctUntilChanged()
 
         init {
             store.submitted
@@ -182,6 +191,8 @@ internal class SearchPaneViewModel
                     )
                 },
                 onFailed = { copy(postsStatus = postsStatus.afterFailure()) },
+                // The public AppView refuses post search (403): a guest's section asks for nothing.
+                onSignInRequired = { copy(postsStatus = SummarySectionStatus.SignInRequired) },
             )
             loadSection(
                 section = SummarySection.People,
@@ -270,17 +281,28 @@ internal class SearchPaneViewModel
             fetch: suspend (K) -> Result<P>,
             onLoaded: SearchPaneMode.Summary.(page: P, viewerDid: String?) -> SearchPaneMode.Summary,
             onFailed: SearchPaneMode.Summary.() -> SearchPaneMode.Summary,
+            onSignInRequired: (SearchPaneMode.Summary.() -> SearchPaneMode.Summary)? = null,
         ) {
             // The account is part of the trigger: after an account change the sections reload even
-            // when nothing else moved ([onViewerChanged] has already reset them).
+            // when nothing else moved ([onViewerChanged] has already reset them). So is being a
+            // guest, which the did alone cannot tell from a session still loading.
             combine(
                 adopted(keyOf),
                 firstPages.version,
                 retries.getValue(section),
                 uiState.map { it.viewerDid }.distinctUntilChanged(),
-            ) { current, _, _, did -> current to did }
-                .mapLatest { (current, did) ->
+                isGuest,
+            ) { current, _, _, did, guest -> SectionTrigger(current, did, guest) }
+                .mapLatest { (current, did, guest) ->
                     if (current == null) return@mapLatest
+                    if (guest && onSignInRequired != null) {
+                        setState {
+                            val summary = mode as? SearchPaneMode.Summary ?: return@setState this
+                            if (keyOf(summary.search) != current) return@setState this
+                            copy(mode = summary.onSignInRequired())
+                        }
+                        return@mapLatest
+                    }
                     val result = fetch(current)
                     setState {
                         val summary = mode as? SearchPaneMode.Summary ?: return@setState this
@@ -451,3 +473,10 @@ internal class SearchPaneViewModel
             }
         }
     }
+
+/** What a Summary section reloads on: the adopted search's key, the viewer and whether they are a guest. */
+private data class SectionTrigger<K>(
+    val key: K?,
+    val viewerDid: String?,
+    val guest: Boolean,
+)
