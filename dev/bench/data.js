@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797494197699,
+  "lastUpdate": 1797579975215,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -559,6 +559,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 561,
             "range": "+/- 0.7%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "7b5bf310dac8f18f23472abebdde19f36076b8a2",
+          "message": "ci(release): 1.398.0\n\n## [1.398.0](https://github.com/kikin81/nubecita/compare/v1.397.0...v1.398.0) (2026-12-18)\n\n### Features\n\n* **post-interactions:** finish the tapped action after sign-in ([#1385](https://github.com/kikin81/nubecita/issues/1385)) ([21165a8](https://github.com/kikin81/nubecita/commit/21165a8a2e0b00c94a3d4bb3773ac823dff272ca))\n* **actors:** follow and the remaining writes start sign-in ([#1386](https://github.com/kikin81/nubecita/issues/1386)) ([113320c](https://github.com/kikin81/nubecita/commit/113320c80896cbf0e258a579fa7cecee545a04c4))\n* **analytics:** guest funnel ([#1392](https://github.com/kikin81/nubecita/issues/1392)) ([1cec0ec](https://github.com/kikin81/nubecita/commit/1cec0ecb1c01ec1dd6b53ee8e473c138bc3df2a3))\n* **shell:** guests land in the shell ([#1383](https://github.com/kikin81/nubecita/issues/1383)) ([0d9f2ef](https://github.com/kikin81/nubecita/commit/0d9f2efa25e1f59daf18a84b9749dac5c55872d6))\n* **actors:** hide signed-in-only accounts from guests ([#1379](https://github.com/kikin81/nubecita/issues/1379)) ([ca48264](https://github.com/kikin81/nubecita/commit/ca482646abb857930d4451dade8d701aeb63eae5))\n* **moderation:** hide signed-in-only authors' posts from guests ([#1377](https://github.com/kikin81/nubecita/issues/1377)) ([8ded0c0](https://github.com/kikin81/nubecita/commit/8ded0c0390f06b34a7dbde26ca9c8c1904844368))\n* **search:** let guests search people, feeds and packs and browse Explore ([#1382](https://github.com/kikin81/nubecita/issues/1382)) ([7d12af6](https://github.com/kikin81/nubecita/commit/7d12af6b59ff16a2bd5637c98c90667299204c1d))\n* **feed:** open screens refresh in place and the feed keeps its place at sign-in ([#1391](https://github.com/kikin81/nubecita/issues/1391)) ([5999728](https://github.com/kikin81/nubecita/commit/599972880b1f0a313ea55b0a33d092193199494c))\n* **posts:** read threads, profiles and starter packs as a guest ([#1381](https://github.com/kikin81/nubecita/issues/1381)) ([cab5225](https://github.com/kikin81/nubecita/commit/cab5225ee63317b592d6de3afa179e72e3a73b9c))\n* **feed:** show guests the Discover feed ([#1380](https://github.com/kikin81/nubecita/issues/1380)) ([6896ea7](https://github.com/kikin81/nubecita/commit/6896ea739dcaed0bbf405de7830eed929221c4b2))\n* **auth:** sign in over the shell and come back ([#1384](https://github.com/kikin81/nubecita/issues/1384)) ([c11b609](https://github.com/kikin81/nubecita/commit/c11b6096a6366cc07de0718407a20cdffe9f694f))\n\n### Code Refactoring\n\n* **auth:** add a client seam for reads that work signed out ([#1376](https://github.com/kikin81/nubecita/issues/1376)) ([d1c89f3](https://github.com/kikin81/nubecita/commit/d1c89f31c61d56848a3b42ec879b8d7338163dc9))\n\n### Tests\n\n* **journeys:** bench guest scenario, guest journeys and the top-of-stack gate ([#1393](https://github.com/kikin81/nubecita/issues/1393)) ([64312c7](https://github.com/kikin81/nubecita/commit/64312c734d8a834ee40cbce0eb4cb5a5dac2cbc0))",
+          "timestamp": "2026-12-18T06:27:08Z",
+          "url": "https://github.com/kikin81/nubecita/commit/7b5bf310dac8f18f23472abebdde19f36076b8a2"
+        },
+        "date": 1797579973137,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 47,
+            "range": "+/- 7.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 375,
+            "range": "+/- 52.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 112,
+            "range": "+/- 32.6%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 961.02,
+            "range": "+/- 8.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 970.876,
+            "range": "+/- 5.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1026.389,
+            "range": "+/- 7.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 704.604,
+            "range": "+/- 22%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 783,
+            "range": "+/- 2.1%",
             "unit": "frames"
           }
         ]
