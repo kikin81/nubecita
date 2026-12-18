@@ -174,12 +174,17 @@ Until `:feature:search:impl` and `:feature:chats:impl` exist, `:app` SHALL provi
 
 ### Requirement: Logout clears MainShell state with no residue
 
-When the outer `Navigator` transitions away from `Main` (e.g. `replaceTo(Login)` on session expiry or explicit logout), the `Main` NavEntry SHALL leave composition and the associated `MainShellNavState` instance SHALL be eligible for garbage collection. Subsequent re-entry to `Main` SHALL produce a fresh `MainShellNavState` with default initial state (active tab = Feed, all per-tab stacks empty except for their start routes).
+When a session ends (explicit logout or session expiry), the shell's state SHALL be discarded even though the destination is `Main` again: every screen of the ended session SHALL leave composition, its ViewModels SHALL be cleared, and the `MainShellNavState` in use afterwards SHALL have default initial state (active tab = Feed, all per-tab stacks empty except for their start routes).
 
 #### Scenario: Logout discards per-tab state
 
-- **WHEN** the user has navigated into sub-routes on multiple tabs, then logs out (outer `Navigator.replaceTo(Login)`), and later re-authenticates and reaches `MainShell` again
+- **WHEN** the user has navigated into sub-routes on multiple tabs, then logs out, and reaches `MainShell` again as a guest
 - **THEN** the new `MainShellNavState` SHALL have `topLevelKey == Feed` and SHALL NOT carry any sub-route entries from the previous session
+
+#### Scenario: Private screens do not survive a session ending
+
+- **WHEN** a chat thread is on the Chats tab's stack and the session expires
+- **THEN** the chat thread's ViewModel SHALL be cleared and no back navigation SHALL reach it
 
 ### Requirement: Inner `NavDisplay` applies a `ListDetailSceneStrategy`
 
@@ -308,3 +313,26 @@ On Medium and Expanded widths, the first `listPane()` entry in the active tab's 
 
 - **WHEN** `MainShellChrome` is exercised in a preview or screenshot test
 - **THEN** the unread count SHALL be supplied as a plain `Int` parameter — no Hilt entry point required to render the bar/rail
+
+### Requirement: Signing in keeps the guest's shell state
+
+When a guest signs in, the same `MainShellNavState` SHALL remain in use: the active tab and every per-tab stack SHALL be unchanged.
+
+#### Scenario: Sign-in keeps the guest's stacks
+
+- **WHEN** a guest has pushed sub-routes onto the Search tab and then signs in
+- **THEN** `topLevelKey` and every per-tab stack SHALL be the same as before sign-in
+
+### Requirement: The shell is shown to guests with the same destinations
+
+`MainShell` SHALL be rendered when no session exists, with the same five top-level destinations in the same order. Session-dependent shell behaviour (unread badges, the new-account welcome check, pending deep links to private destinations) SHALL NOT run or issue requests for a guest.
+
+#### Scenario: Guest sees five destinations
+
+- **WHEN** `MainShell` is composed with no session
+- **THEN** the navigation bar or rail SHALL show Feed, Search, Notifications, Chats and You, with no unread badges
+
+#### Scenario: A deep link to a private destination as a guest
+
+- **WHEN** a pending deep link targets a private destination and no session exists
+- **THEN** the destination SHALL NOT be pushed and sign-in SHALL be started instead

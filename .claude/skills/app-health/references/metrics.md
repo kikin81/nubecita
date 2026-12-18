@@ -82,7 +82,7 @@ change):
 | notification_tap type · source | `customEvent:notification_type` · `customEvent:notification_source` |
 | token_refresh / session_cleared route · client · refusal | `customEvent:token_path` · `customEvent:client_auth` · `customEvent:error_detail` (§1c) |
 | token_refresh replay · issuer | `customEvent:replayed` (0/1) · `customEvent:issuer_kind` (§1c) |
-| review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (registered 2026-11-07, shown as "Review Trigger") |
+| review_requested / review_prompt_blocked / review_flow_error trigger | `customEvent:trigger` (registered 2026-11-07; display name "Trigger" since 2026-12-17, shared with the sign-in funnel) |
 | review_prompt_blocked rule · reader counts | `customEvent:blocking_reason` · `customEvent:active_days` · `customEvent:likes` · `customEvent:posts` (registered 2026-12-09; nubecita-jnyp) |
 | review_flow_error stage · error | `customEvent:stage` · `customEvent:error_code` (both shared — login_error, api_error, video_playback_error; always filter by `eventName`) |
 
