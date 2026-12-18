@@ -22,7 +22,11 @@ import net.kikin.nubecita.core.analytics.PostTextTarget
 import net.kikin.nubecita.core.analytics.Share
 import net.kikin.nubecita.core.analytics.ShareMethod
 import net.kikin.nubecita.core.auth.NoSessionException
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
 import net.kikin.nubecita.core.postinteractions.InteractionError
 import net.kikin.nubecita.core.postinteractions.InteractionNotice
@@ -82,6 +86,7 @@ internal class DefaultPostInteractionHandler
         private val postDeletionRepository: PostDeletionRepository,
         private val postDeletionListeners: Set<@JvmSuppressWildcards PostDeletionListener>,
         private val reviewManager: ReviewManager,
+        private val sessionStateProvider: SessionStateProvider,
     ) : PostInteractionHandler {
         // ──────────────────────────────────────────────────────────────────────
         // Binding state — set once per VM lifecycle via bind()
@@ -127,6 +132,7 @@ internal class DefaultPostInteractionHandler
         }
 
         override fun onLike(post: PostUi) {
+            if (requireSignIn(PendingAction.Like(uri = post.id, cid = post.cid), SignInTrigger.Like)) return
             // Per-URI guard: ignore a second tap while the first is in flight.
             if (activeLikeJobs[post.id]?.isActive == true) return
 
@@ -148,6 +154,7 @@ internal class DefaultPostInteractionHandler
         }
 
         override fun onBookmark(post: PostUi) {
+            if (requireSignIn(PendingAction.Bookmark(uri = post.id, cid = post.cid), SignInTrigger.Bookmark)) return
             // Per-URI guard: ignore a second tap while the first is in flight.
             if (activeBookmarkJobs[post.id]?.isActive == true) return
 
@@ -165,6 +172,7 @@ internal class DefaultPostInteractionHandler
         }
 
         override fun onRepost(post: PostUi) {
+            if (requireSignIn(PendingAction.Repost(uri = post.id, cid = post.cid), SignInTrigger.Repost)) return
             if (activeRepostJobs[post.id]?.isActive == true) return
 
             val action = if (post.viewer.isRepostedByViewer) PostAction.Unrepost else PostAction.Repost
@@ -272,6 +280,7 @@ internal class DefaultPostInteractionHandler
             post: PostUi,
             action: PostOverflowAction,
         ) {
+            if (action.needsAccount && requireSignIn(PendingAction.None, SignInTrigger.Other)) return
             when (action) {
                 // Confirmation first — deleteRecord cannot be undone, so the
                 // menu action alone must never reach the network.
@@ -387,6 +396,21 @@ internal class DefaultPostInteractionHandler
         // ──────────────────────────────────────────────────────────────────────
 
         /**
+         * When the reader is a guest, asks the surface to start sign-in for
+         * [action] and returns true: the caller then does nothing else, so the
+         * cache and the network are untouched. `Loading` counts as signed in, as
+         * the push guard does.
+         */
+        private fun requireSignIn(
+            action: PendingAction,
+            trigger: SignInTrigger,
+        ): Boolean {
+            if (sessionStateProvider.state.value != SessionState.SignedOut) return false
+            emit(InteractionEffect.RequireSignIn(action = action, trigger = trigger))
+            return true
+        }
+
+        /**
          * A post can be interactive before any surface seeded it (a just-sent
          * outgoing card resolving to its server copy). Seed it from the PostUi in
          * hand so the optimistic flip — and the profile slot that follows the
@@ -436,6 +460,31 @@ internal class DefaultPostInteractionHandler
             const val TAG = "PostInteractionHandler"
         }
     }
+
+/**
+ * Whether the action writes to, or reports from, the reader's account. Copying
+ * and translating work for a guest; everything else asks them to sign in.
+ */
+internal val PostOverflowAction.needsAccount: Boolean
+    get() =
+        when (this) {
+            PostOverflowAction.CopyPostText,
+            PostOverflowAction.TranslatePost,
+            -> false
+            PostOverflowAction.ReportPost,
+            PostOverflowAction.ReportAuthor,
+            PostOverflowAction.MuteAuthor,
+            PostOverflowAction.UnmuteAuthor,
+            PostOverflowAction.BlockAuthor,
+            PostOverflowAction.UnblockAuthor,
+            PostOverflowAction.MuteThread,
+            PostOverflowAction.UnmuteThread,
+            PostOverflowAction.DeletePost,
+            PostOverflowAction.EditPost,
+            PostOverflowAction.PinPost,
+            PostOverflowAction.UnpinPost,
+            -> true
+        }
 
 internal fun PostOverflowAction.toMenuAction(): PostMenuAction =
     when (this) {

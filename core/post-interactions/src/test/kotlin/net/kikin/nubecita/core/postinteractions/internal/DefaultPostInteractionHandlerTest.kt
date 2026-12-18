@@ -7,6 +7,7 @@ import io.mockk.mockk
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -19,10 +20,15 @@ import net.kikin.nubecita.core.analytics.PostTextTap
 import net.kikin.nubecita.core.analytics.PostTextTarget
 import net.kikin.nubecita.core.analytics.Share
 import net.kikin.nubecita.core.analytics.ShareMethod
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
+import net.kikin.nubecita.core.common.navigation.PendingAction
+import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
 import net.kikin.nubecita.core.postinteractions.InteractionNotice
 import net.kikin.nubecita.core.postinteractions.PostDeletionListener
 import net.kikin.nubecita.core.postinteractions.PostDeletionRepository
+import net.kikin.nubecita.core.postinteractions.PostTapMarkers
 import net.kikin.nubecita.core.review.ReviewManager
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
@@ -52,6 +58,13 @@ internal class DefaultPostInteractionHandlerTest {
     private val fakeDeletionRepo = FakePostDeletionRepository()
     private val deletionListener = RecordingPostDeletionListener()
     private val reviewManager = mockk<ReviewManager>(relaxed = true)
+    private val session = MutableStateFlow<SessionState>(SessionState.Loading)
+    private val sessionStateProvider =
+        object : SessionStateProvider {
+            override val state = session
+
+            override suspend fun refresh() = Unit
+        }
 
     private fun makeHandler(): DefaultPostInteractionHandler =
         DefaultPostInteractionHandler(
@@ -61,6 +74,7 @@ internal class DefaultPostInteractionHandlerTest {
             postDeletionListeners = setOf(deletionListener),
             analytics = analytics,
             reviewManager = reviewManager,
+            sessionStateProvider = sessionStateProvider,
         )
 
     /** Likes are the reader path's proof of real use; an unlike must not count. */
@@ -126,6 +140,115 @@ internal class DefaultPostInteractionHandlerTest {
         unlikedPost(id = id, cid = cid).copy(
             viewer = ViewerStateUi(isRepostedByViewer = true),
         )
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // Signed out: ask for sign-in, touch nothing
+    // ──────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a guest's like, repost and bookmark ask for sign-in and leave the cache alone`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+            val post = unlikedPost()
+
+            handler.interactionEffects.test {
+                handler.onLike(post)
+                assertEquals(
+                    InteractionEffect.RequireSignIn(PendingAction.Like(post.id, post.cid), SignInTrigger.Like),
+                    awaitItem(),
+                )
+                handler.onRepost(post)
+                assertEquals(
+                    InteractionEffect.RequireSignIn(PendingAction.Repost(post.id, post.cid), SignInTrigger.Repost),
+                    awaitItem(),
+                )
+                handler.onBookmark(post)
+                assertEquals(
+                    InteractionEffect.RequireSignIn(PendingAction.Bookmark(post.id, post.cid), SignInTrigger.Bookmark),
+                    awaitItem(),
+                )
+                expectNoEvents()
+            }
+            advanceUntilIdle()
+
+            assertEquals(0, fakeCache.toggleLikeCalls)
+            assertEquals(0, fakeCache.toggleRepostCalls)
+            assertEquals(0, fakeCache.toggleBookmarkCalls)
+            assertEquals(emptyList<Any>(), analytics.events)
+            assertEquals(PostTapMarkers(), handler.tapMarkers.value)
+        }
+
+    @Test
+    fun `a guest's account-only menu actions ask for sign-in and write nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+            val post = unlikedPost()
+            val accountOnly =
+                listOf(
+                    PostOverflowAction.ReportPost,
+                    PostOverflowAction.ReportAuthor,
+                    PostOverflowAction.MuteAuthor,
+                    PostOverflowAction.UnmuteAuthor,
+                    PostOverflowAction.BlockAuthor,
+                    PostOverflowAction.UnblockAuthor,
+                    PostOverflowAction.MuteThread,
+                    PostOverflowAction.UnmuteThread,
+                    PostOverflowAction.DeletePost,
+                    PostOverflowAction.EditPost,
+                    PostOverflowAction.PinPost,
+                    PostOverflowAction.UnpinPost,
+                )
+            assertTrue(accountOnly.all { it.needsAccount })
+
+            handler.interactionEffects.test {
+                accountOnly.forEach { action ->
+                    handler.onOverflowAction(post, action)
+                    assertEquals(
+                        InteractionEffect.RequireSignIn(PendingAction.None, SignInTrigger.Other),
+                        awaitItem(),
+                        "$action",
+                    )
+                }
+                expectNoEvents()
+            }
+            advanceUntilIdle()
+
+            assertEquals(emptyList<String>(), fakeMuteRepo.muteActorCalls)
+            assertEquals(emptyList<String>(), fakeMuteRepo.unmuteActorCalls)
+        }
+
+    @Test
+    fun `a guest can still copy and translate a post`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+            val post = unlikedPost()
+
+            handler.interactionEffects.test {
+                handler.onOverflowAction(post, PostOverflowAction.CopyPostText)
+                assertEquals(InteractionEffect.CopyPostText(post.text), awaitItem())
+                handler.onOverflowAction(post, PostOverflowAction.TranslatePost)
+                assertTrue(awaitItem() is InteractionEffect.OpenTranslation)
+            }
+        }
+
+    @Test
+    fun `while the session is still loading a like goes through`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.Loading
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+
+            handler.onLike(unlikedPost())
+            advanceUntilIdle()
+
+            assertEquals(1, fakeCache.toggleLikeCalls)
+        }
 
     // ──────────────────────────────────────────────────────────────────────────
     // Like / Unlike

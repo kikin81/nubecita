@@ -312,6 +312,17 @@ fun MainShell(
         }
     }
 
+    // A like, repost, bookmark or follow a guest tapped is written once they
+    // sign in. If that write fails, the change is already rolled back, so say
+    // so: nothing on screen would show it.
+    val resumedActionRunner = remember(entryPoint) { entryPoint.resumedActionRunner() }
+    val resumeFailedMessage by rememberUpdatedState(stringResource(R.string.main_shell_resume_failed))
+    LaunchedEffect(resumedActionRunner, shellSnackbarHostState) {
+        resumedActionRunner.failures.collect {
+            launch { shellSnackbarHostState.showSnackbar(message = resumeFailedMessage) }
+        }
+    }
+
     // Shared between the scene strategy below and the bar/rail selector
     // further down — both need the same window-class signal.
     val adaptiveInfo = currentWindowAdaptiveInfoV2()

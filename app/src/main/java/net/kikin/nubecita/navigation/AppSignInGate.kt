@@ -33,7 +33,9 @@ internal data class PendingSignIn(
  * - As the [PushGuard] of both stacks, it turns a guest's push of a private
  *   route into `request(Open(route, stack))`, so the route is not opened.
  * - [onSessionState] runs the pending action when the reader is signed in,
- *   once, unless it is older than [MaxAge].
+ *   once, unless it is older than [MaxAge]: it opens a pending route itself
+ *   and hands every action but [PendingAction.None] to [resume], which keeps
+ *   the new-account welcome away and writes a like, repost, bookmark or follow.
  * - [onLoginClosed] drops it when the login screen is closed while still
  *   signed out.
  *
@@ -45,6 +47,7 @@ internal class AppSignInGate(
     private val deepLinkRouter: DeepLinkRouter,
     private val sessionState: () -> SessionState,
     private val pending: MutableState<PendingSignIn?>,
+    private val resume: (PendingAction) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) : SignInLauncher,
     PushGuard {
@@ -74,22 +77,16 @@ internal class AppSignInGate(
         val signIn = pending.value ?: return
         pending.value = null
         if (now() - signIn.requestedAtMillis > MaxAge.inWholeMilliseconds) return
-        when (val action = signIn.action) {
-            is PendingAction.Open ->
-                when (action.stack) {
-                    TargetStack.Outer -> navigator.goTo(action.route)
-                    // The shell owns its stacks; it drains the router onto the active tab.
-                    TargetStack.Shell -> deepLinkRouter.tryPublish(action.route)
-                }
-            // Nothing asks for these yet: post and follow actions start sign-in
-            // in later changes, together with the code that finishes them.
-            PendingAction.None,
-            is PendingAction.Like,
-            is PendingAction.Repost,
-            is PendingAction.Bookmark,
-            is PendingAction.Follow,
-            -> Unit
+        val action = signIn.action
+        if (action is PendingAction.Open) {
+            when (action.stack) {
+                TargetStack.Outer -> navigator.goTo(action.route)
+                // The shell owns its stacks; it drains the router onto the active tab.
+                TargetStack.Shell -> deepLinkRouter.tryPublish(action.route)
+            }
         }
+        // A menu action asks for an account but promises nothing to finish.
+        if (action != PendingAction.None) resume(action)
     }
 
     /** Called when `Login` leaves the outer stack. Closing it while signed out drops the action. */

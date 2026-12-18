@@ -94,12 +94,21 @@ Notes on group 8 as built:
 
 ## 9. Finish the tapped action — `nubecita-pxvc.9`
 
-- [ ] 9.1 Give `DefaultPostInteractionHandler` the session state and emit `InteractionEffect.RequireSignIn(action)` for like, repost, bookmark and the account-only overflow actions when signed out; verify with new `DefaultPostInteractionHandlerTest` cases asserting on `interactionEffects` and that the cache is not touched.
-- [ ] 9.2 Forward `RequireSignIn` to the gate in `rememberPostInteractions`; verify with a Compose test on one surface that the gate receives the action and trigger, and check every implementor of the effect's `when` compiles (including bench).
-- [ ] 9.3 Add a target value to `toggleLike`, `toggleRepost` and `toggleBookmark` in the interactions cache; verify with cache tests that target = true on an already-set post issues no request and leaves the state set, and that existing toggle callers behave as before.
-- [ ] 9.4 Add the pending-action runner: read viewer state as the signed-in account (`getPosts` / `getProfile`), then set; verify with tests for each of Like, Repost, Bookmark and Follow in both "not yet set" and "already set" cases, and that a failure produces the existing error effect.
-- [ ] 9.5 Skip the new-account welcome for the session when an action is resumed; verify with a `NewAccountOnboardingGate` test and that the welcome is offered again at the next cold start.
+- [x] 9.1 Give `DefaultPostInteractionHandler` the session state and emit `InteractionEffect.RequireSignIn(action)` for like, repost, bookmark and the account-only overflow actions when signed out; verify with new `DefaultPostInteractionHandlerTest` cases asserting on `interactionEffects` and that the cache is not touched.
+- [x] 9.2 Forward `RequireSignIn` to the gate in `rememberPostInteractions`; verify with a Compose test on one surface that the gate receives the action and trigger, and check every implementor of the effect's `when` compiles (including bench).
+- [x] 9.3 Add a target value to `toggleLike`, `toggleRepost` and `toggleBookmark` in the interactions cache; verify with cache tests that target = true on an already-set post issues no request and leaves the state set, and that existing toggle callers behave as before.
+- [x] 9.4 Add the pending-action runner: read viewer state as the signed-in account (`getPosts` / `getProfile`), then set; verify with tests for each of Like, Repost, Bookmark and Follow in both "not yet set" and "already set" cases, and that a failure produces the existing error effect.
+- [x] 9.5 Skip the new-account welcome for the session when an action is resumed; verify with a `NewAccountOnboardingGate` test and that the welcome is offered again at the next cold start.
 - [ ] 9.6 On a device with a real account: like a post on a thread as a guest, sign in, confirm the same thread, the like shown, and one like record (`com.atproto.repo.listRecords`); repeat with an account that had already liked it. Record both in the bd issue.
+
+
+Notes on group 9 as built:
+
+- 9.1: `requireSignIn` in `DefaultPostInteractionHandler` treats `Loading` as signed in, as the push guard does. The account-only overflow actions are named by `PostOverflowAction.needsAccount`; copy and translate stay open to guests. They carry `PendingAction.None` with `SignInTrigger.Other`, so a sign-in from the menu finishes nothing.
+- 9.2: the Compose test is `ProfileScreenGuestLikeInstrumentationTest` in `:feature:profile:impl`, checked to fail when the fake handler doesn't ask for sign-in. `rememberPostInteractions` holds the only exhaustive `when` over `InteractionEffect`; no bench source set switches on it.
+- 9.3: instead of a target on the toggles, the cache gained `setLiked` / `setReposted` / `setBookmarked`, defaulted on the interface so every test double compiles unchanged. Each returns success without a request when the cache already holds the wanted value, and otherwise calls the toggle, which keeps its single-flight and rollback.
+- 9.4: the runner is `DefaultResumedActionRunner` in `:app`, above both `:core:posts` and `:core:post-interactions`. It reads the post with `PostRepository.getPost` (signed in, `reader()` is the account's client), seeds the cache, then sets. A follow reads `ActorProfileRepository.fetchProfile` and goes through `FollowToggle`, so every list showing that account updates. It runs on the application scope, since sign-in can swap the screen underneath. A failure is not the handler's error effect, because no surface owns the write: `MainShell` shows `main_shell_resume_failed` in its snackbar, fed by the runner's `failures` flow.
+- 9.5: `NewAccountOnboardingGate.skipThisSession()` is process-scoped and marks nothing done, so the next cold start evaluates the account again; a follow still marks it done. `AppSignInGate` calls the runner for every resumed action except `PendingAction.None`, including an opened route.
 
 ## 10. Follow and the remaining writes — `nubecita-pxvc.10`
 

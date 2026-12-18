@@ -43,6 +43,19 @@ class NewAccountOnboardingGate
     ) {
         private val shownThisProcess = ConcurrentHashMap.newKeySet<String>()
 
+        @Volatile
+        private var skippedThisProcess = false
+
+        /**
+         * Keeps the welcome off for the rest of this process: a sign-in that
+         * finishes what a guest tapped must land where it was promised. Nothing
+         * is marked done, so the next cold start evaluates the account again. A
+         * follow still marks it done, as any follow does.
+         */
+        fun skipThisSession() {
+            skippedThisProcess = true
+        }
+
         /**
          * False for a welcome restored from saved state after process death: the
          * account is already marked done, so the restored route closes itself
@@ -64,6 +77,7 @@ class NewAccountOnboardingGate
                         followsCount == null -> Unit
                         followsCount > 0 -> store.markDone(did)
                         did in shownThisProcess || store.isDone(did).first() -> Unit
+                        skippedThisProcess -> Unit
                         shownThisProcess.add(did) -> {
                             store.markDone(did)
                             scope.launch {

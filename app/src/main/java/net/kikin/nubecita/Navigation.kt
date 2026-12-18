@@ -186,17 +186,19 @@ private fun rememberSignInGate(
 ): AppSignInGate {
     val sessionStateProvider = remember(entryPoint) { entryPoint.sessionStateProvider() }
     val deepLinkRouter = remember(entryPoint) { entryPoint.deepLinkRouter() }
+    val resumedActionRunner = remember(entryPoint) { entryPoint.resumedActionRunner() }
     val pending =
         rememberSerializable(serializer = MutableStateSerializer(PendingSignIn.serializer().nullable)) {
             mutableStateOf(null)
         }
     val gate =
-        remember(navigator, sessionStateProvider, deepLinkRouter, pending) {
+        remember(navigator, sessionStateProvider, deepLinkRouter, resumedActionRunner, pending) {
             AppSignInGate(
                 navigator = navigator,
                 deepLinkRouter = deepLinkRouter,
                 sessionState = { sessionStateProvider.state.value },
                 pending = pending,
+                resume = resumedActionRunner::resume,
             )
         }
     DisposableEffect(navigator, gate) {

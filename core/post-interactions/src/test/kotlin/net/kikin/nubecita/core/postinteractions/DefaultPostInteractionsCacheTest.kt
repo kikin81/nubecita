@@ -595,6 +595,97 @@ internal class DefaultPostInteractionsCacheTest {
 
     // -- Test helpers ---------------------------------------------------------
 
+    // ── set, never toggle (a like a guest tapped before signing in) ─────────
+
+    @Test
+    fun `setLiked true on a post already liked sends nothing and leaves it liked`() =
+        runTest {
+            val fake = FakeLikeRepostRepository()
+            val cache = newCache(fake)
+            val liked = PostInteractionState(viewerLikeUri = "at://did:plc:viewer/app.bsky.feed.like/old", likeCount = 5)
+            cache.seedDirectly("at://post-set", liked)
+
+            val result = cache.setLiked("at://post-set", "bafySET", liked = true)
+            advanceUntilIdle()
+
+            assertTrue(result.isSuccess)
+            assertEquals(liked, cache.state.value["at://post-set"])
+            assertEquals(0, fake.likeCalls.get())
+            assertEquals(0, fake.unlikeCalls.get(), "an existing like MUST NOT be undone")
+        }
+
+    @Test
+    fun `setLiked true on a post not liked likes it once`() =
+        runTest {
+            val fake = FakeLikeRepostRepository()
+            val cache = newCache(fake)
+            cache.seedDirectly("at://post-set", PostInteractionState(viewerLikeUri = null, likeCount = 5))
+
+            val result = cache.setLiked("at://post-set", "bafySET", liked = true)
+            advanceUntilIdle()
+
+            assertTrue(result.isSuccess)
+            assertEquals(6L, cache.state.value["at://post-set"]?.likeCount)
+            assertEquals(1, fake.likeCalls.get())
+        }
+
+    @Test
+    fun `setReposted true on a post already reposted sends nothing`() =
+        runTest {
+            val fake = FakeLikeRepostRepository()
+            val cache = newCache(fake)
+            cache.seedDirectly(
+                "at://post-set",
+                PostInteractionState(viewerRepostUri = "at://did:plc:viewer/app.bsky.feed.repost/old", repostCount = 2),
+            )
+
+            assertTrue(cache.setReposted("at://post-set", "bafySET", reposted = true).isSuccess)
+            advanceUntilIdle()
+
+            assertEquals(0, fake.repostCalls.get())
+            assertEquals(0, fake.unrepostCalls.get())
+            assertEquals(2L, cache.state.value["at://post-set"]?.repostCount)
+        }
+
+    @Test
+    fun `setReposted true on a post not reposted reposts it once`() =
+        runTest {
+            val fake = FakeLikeRepostRepository()
+            val cache = newCache(fake)
+
+            assertTrue(cache.setReposted("at://post-set", "bafySET", reposted = true).isSuccess)
+            advanceUntilIdle()
+
+            assertEquals(1, fake.repostCalls.get())
+        }
+
+    @Test
+    fun `setBookmarked true on a post already bookmarked sends nothing`() =
+        runTest {
+            val bookmarks = FakeBookmarkRepository()
+            val cache = newCache(FakeLikeRepostRepository(), bookmarks)
+            cache.seedDirectly("at://post-set", PostInteractionState(isBookmarked = true, bookmarkCount = 1))
+
+            assertTrue(cache.setBookmarked("at://post-set", "bafySET", bookmarked = true).isSuccess)
+            advanceUntilIdle()
+
+            assertEquals(0, bookmarks.bookmarkCalls.get())
+            assertEquals(0, bookmarks.unbookmarkCalls.get())
+            assertEquals(true, cache.state.value["at://post-set"]?.isBookmarked)
+        }
+
+    @Test
+    fun `setBookmarked true on a post not bookmarked bookmarks it once`() =
+        runTest {
+            val bookmarks = FakeBookmarkRepository()
+            val cache = newCache(FakeLikeRepostRepository(), bookmarks)
+
+            assertTrue(cache.setBookmarked("at://post-set", "bafySET", bookmarked = true).isSuccess)
+            advanceUntilIdle()
+
+            assertEquals(1, bookmarks.bookmarkCalls.get())
+        }
+
     private fun TestScope.newCache(
         fake: FakeLikeRepostRepository,
         bookmarks: FakeBookmarkRepository = FakeBookmarkRepository(),
