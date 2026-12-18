@@ -450,6 +450,27 @@ Triggers: `like`, `repost`, `bookmark`, `follow`, `reply`, `quote`, `compose`,
 `feed_auth_required` is defined but nothing sends it yet. A login with no
 trigger came from no guest prompt (one started before this release).
 
+**Headline — who signs in, who creates an account, who browses as a guest.**
+Four user counts for the week, both date ranges, metric `activeUsers`; they
+are the first line of the report's Guests section and four `weekly.json`
+columns:
+
+| column | query | meaning |
+|---|---|---|
+| `login_users` | `login` users, no other dimension | finished a sign-in, new accounts included |
+| `sign_up_users` | `sign_up` users | created a Bluesky account in the app |
+| `guest_users` | `activeUsers` with `customUser:session_state` = `guest` | opened the app signed out |
+| `guest_feed_users` | the same, filtered to `view_feed` | guests who read a feed |
+
+Read `login_users` with no `auth_flow` dimension: older builds send none, so
+the `sign_in` row alone undercounts, and adding user rows across a dimension's
+values counts a user once per value. `session_state` was
+registered on 2026-12-18 and is forward-only: before it, and before the guest
+release, `guest_users` and `guest_feed_users` are absent keys, not 0. A user who
+browses as a guest and then signs in that week counts in both `guest` and
+`signed_in`, so the two rows add up to more than the week's actives; the overlap
+is the conversion, which query 2 explains by trigger.
+
 **Queries** (both date ranges, metrics `activeUsers` and `eventCount`):
 1. **Guests who viewed a feed.** `activeUsers` with `customUser:session_state`
    as the dimension, unfiltered, then again filtered to `view_feed`. The
