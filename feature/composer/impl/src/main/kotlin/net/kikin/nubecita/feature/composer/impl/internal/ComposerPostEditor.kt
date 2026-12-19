@@ -68,7 +68,9 @@ import timber.log.Timber
  * Every job runs in [scope], a child of the ViewModel's scope. [close] cancels
  * it — the video upload, the link-card and quote fetches, the collector — and
  * deletes the shared or pasted copies the post still owns. After [close] the
- * editor never calls [Host.update] again.
+ * editor does nothing and owns nothing: a fetch or copy that completes late
+ * (one that didn't stop at cancellation) never writes state, edits the text,
+ * sends an effect or keeps a copy — a copy that lands after close is deleted.
  *
  * @param initialText The text the field opens with.
  * @param scope A child of `viewModelScope`; [close] cancels it.
@@ -268,8 +270,7 @@ internal class ComposerPostEditor(
     fun attachSharedImage(uriString: String) {
         scope.launch {
             deps.sharedMediaStore.attachmentFor(uriString)?.let { attachment ->
-                ownedCopyUris += attachment.uri
-                addAttachments(listOf(attachment))
+                if (own(attachment.uri)) addAttachments(listOf(attachment))
             }
         }
     }
@@ -353,7 +354,7 @@ internal class ComposerPostEditor(
             val copies =
                 event.uris.map { source ->
                     val copy = deps.sharedMediaStore.copyIn(source) ?: return@map null
-                    ownedCopyUris += copy
+                    if (!own(copy)) return@launch
                     deps.sharedMediaStore.attachmentFor(copy.toString()) ?: run {
                         discardOwnedCopy(copy)
                         null
@@ -382,7 +383,7 @@ internal class ComposerPostEditor(
                     readable.size < copies.size -> PasteRejection.Unreadable
                     else -> null
                 }
-            rejection?.let { host.sendEffect(ComposerEffect.PasteNotAdded(it)) }
+            rejection?.let { sendEffect(ComposerEffect.PasteNotAdded(it)) }
         }
     }
 
@@ -646,6 +647,25 @@ internal class ComposerPostEditor(
         host.update(transform)
     }
 
+    /** Sends [effect], unless the editor is closed: a closed post has nothing to say. */
+    private fun sendEffect(effect: ComposerEffect) {
+        if (closed) return
+        host.sendEffect(effect)
+    }
+
+    /**
+     * Takes ownership of the app-owned copy [uri], so [close] deletes it. A copy
+     * that lands after [close] is deleted at once instead; returns false then.
+     */
+    private fun own(uri: Uri): Boolean {
+        if (closed) {
+            deleteOwnedCopy(uri)
+            return false
+        }
+        ownedCopyUris += uri
+        return true
+    }
+
     /**
      * Delete every app-owned shared/pasted copy and forget them. Idempotent and
      * a no-op when nothing was shared or pasted.
@@ -741,7 +761,7 @@ internal class ComposerPostEditor(
                             // Paste of a quote-gated post: reject the attach, keep the
                             // pasted URL as plain text, and tell the user once.
                             update { copy(quotePostUri = null, quotePostLoad = null) }
-                            host.sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
+                            sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
                         } else {
                             update { copy(quotePostLoad = QuoteLoadStatus.Loaded(post)) }
                             // Strip the pasted link only on success — a failed or
@@ -750,7 +770,7 @@ internal class ComposerPostEditor(
                             // Route-launch postgate defence (menu already hides Quote
                             // when disabled; this guards a gate change in flight).
                             if (!post.canViewerQuote) {
-                                host.sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
+                                sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
                             }
                         }
                     },
@@ -766,6 +786,7 @@ internal class ComposerPostEditor(
 
     /** Remove the first occurrence of [linkText] (and a single trailing space) from the field. */
     private fun stripQuoteLinkFromText(linkText: String) {
+        if (closed) return
         val current = textFieldState.text.toString()
         val idx = current.indexOf(linkText)
         if (idx < 0) return

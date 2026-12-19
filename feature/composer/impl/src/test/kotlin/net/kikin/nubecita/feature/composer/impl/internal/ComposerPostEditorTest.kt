@@ -28,6 +28,7 @@ import net.kikin.nubecita.core.videoupload.VideoUploadRepository
 import net.kikin.nubecita.core.videoupload.VideoUploadState
 import net.kikin.nubecita.feature.composer.impl.data.QuotePostFetcher
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
+import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
@@ -38,6 +39,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 /**
  * One post's editor on its own, driven through a fake [ComposerPostEditor.Host].
@@ -266,13 +270,75 @@ class ComposerPostEditorTest {
             assertFalse(harness.scope.isActive)
         }
 
-    private fun aQuotePostUi(): QuotePostUi =
+    @Test
+    fun `a quote fetch that finishes after close leaves the text alone`() =
+        runTest {
+            var pending: Continuation<Result<QuotePostUi>>? = null
+            // Not cancellable: the result arrives even though the editor's scope is gone.
+            coEvery { quotePostFetcher.fetchQuote(AtUri(QUOTE_URI)) } coAnswers { suspendCoroutine { pending = it } }
+            val harness = newEditor()
+            type(harness, "look $QUOTE_WEB_URL nice")
+
+            harness.editor.close()
+            pending?.resume(Result.success(aQuotePostUi()))
+            testScheduler.runCurrent()
+
+            assertEquals(
+                "look $QUOTE_WEB_URL nice",
+                harness.editor.textFieldState.text
+                    .toString(),
+            )
+            assertTrue(harness.host.effects.isEmpty())
+        }
+
+    @Test
+    fun `a quote fetch that finishes after close reports nothing`() =
+        runTest {
+            var pending: Continuation<Result<QuotePostUi>>? = null
+            coEvery { quotePostFetcher.fetchQuote(AtUri(QUOTE_URI)) } coAnswers { suspendCoroutine { pending = it } }
+            val harness = newEditor()
+            type(harness, "look $QUOTE_WEB_URL")
+
+            harness.editor.close()
+            pending?.resume(Result.success(aQuotePostUi(canViewerQuote = false)))
+            testScheduler.runCurrent()
+
+            assertTrue(harness.host.effects.isEmpty())
+        }
+
+    @Test
+    fun `a pasted copy that finishes after close is deleted, not kept`() =
+        runTest {
+            val source = mockk<Uri>(relaxed = true)
+            val copy = mockk<Uri>(relaxed = true)
+            var pending: Continuation<Uri?>? = null
+            coEvery { sharedMediaStore.copyIn(source) } coAnswers { suspendCoroutine { pending = it } }
+            coEvery { sharedMediaStore.attachmentFor(any()) } returns ComposerAttachment(uri = copy, mimeType = "image/jpeg")
+            val harness = newEditor()
+            harness.editor.pasteImages(ComposerEvent.PasteImages(postId = "p1", uris = listOf(source)))
+            testScheduler.runCurrent()
+
+            harness.editor.close()
+            pending?.resume(copy)
+            testScheduler.runCurrent()
+
+            coVerify(exactly = 1) { sharedMediaStore.delete(copy) }
+            assertTrue(harness.editor.takeOwnedCopies().isEmpty())
+            assertTrue(
+                harness.host.post
+                    ?.attachments
+                    .orEmpty()
+                    .isEmpty(),
+            )
+        }
+
+    private fun aQuotePostUi(canViewerQuote: Boolean = true): QuotePostUi =
         QuotePostUi(
             ref = StrongRef(uri = AtUri(QUOTE_URI), cid = Cid("bafquote")),
             authorHandle = "bob.test",
             authorDisplayName = "Bob",
             text = "quoted post body",
-            canViewerQuote = true,
+            canViewerQuote = canViewerQuote,
         )
 
     private companion object {

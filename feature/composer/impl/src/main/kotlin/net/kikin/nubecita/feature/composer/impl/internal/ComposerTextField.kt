@@ -29,6 +29,10 @@ import net.kikin.nubecita.feature.composer.impl.R
  *
  * [showPlaceholder] off leaves an empty field blank: edit mode turns it off
  * until the post has loaded, so the field doesn't invite a new post first.
+ *
+ * [active] off (a thread's post that isn't being typed in) draws the text in
+ * `onSurfaceVariant`: de-emphasised by colour, never by alpha, so it keeps
+ * its contrast.
  */
 @Composable
 internal fun ComposerTextField(
@@ -36,6 +40,7 @@ internal fun ComposerTextField(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     showPlaceholder: Boolean = true,
+    active: Boolean = true,
 ) {
     val textStyle = MaterialTheme.typography.bodyLarge
     BasicTextField(
@@ -43,7 +48,10 @@ internal fun ComposerTextField(
         // Tab leaves the field for the toolbar instead of typing a tab character.
         modifier = modifier.tabMovesFocus(),
         enabled = enabled,
-        textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+        textStyle =
+            textStyle.copy(
+                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions =
             KeyboardOptions(

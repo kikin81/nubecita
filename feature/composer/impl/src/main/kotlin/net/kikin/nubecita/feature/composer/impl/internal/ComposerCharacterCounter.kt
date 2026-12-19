@@ -7,15 +7,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
+import net.kikin.nubecita.feature.composer.impl.R
 import kotlin.math.max
 
 /**
@@ -142,3 +146,25 @@ internal fun counterAnnouncement(
         graphemeCount > limit -> CounterAnnouncement.OverGraphemes
         else -> CounterAnnouncement.TextTooLong
     }
+
+/** What TalkBack says for a post's count: the counter's description, and an inactive post's own count. */
+@Composable
+@ReadOnlyComposable
+internal fun counterContentDescription(
+    graphemeCount: Int,
+    isOverLimit: Boolean,
+): String {
+    val limit = ComposerViewModel.MAX_GRAPHEMES
+    return when (counterAnnouncement(graphemeCount, limit, isOverLimit)) {
+        CounterAnnouncement.OverGraphemes -> stringResource(R.string.composer_chars_over_limit, graphemeCount - limit)
+        CounterAnnouncement.TextTooLong -> stringResource(R.string.composer_text_too_long)
+        CounterAnnouncement.Remaining -> {
+            val remaining = max(0, limit - graphemeCount)
+            // `pluralStringResource` selects the right grammatical form per
+            // locale's CLDR rules ("1 character remaining" vs "N characters
+            // remaining"). The first int is the quantity used for selection;
+            // the second is the formatted argument substituted into `%1$d`.
+            pluralStringResource(R.plurals.composer_chars_remaining, remaining, remaining)
+        }
+    }
+}

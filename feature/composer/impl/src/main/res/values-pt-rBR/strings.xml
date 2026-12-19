@@ -169,4 +169,16 @@
     <string name="composer_edit_error_not_confirmed">Sua edição foi enviada, mas o Bluesky ainda não a mostra. Confira o post daqui a pouco.</string>
     <string name="composer_edit_error_generic">Não foi possível salvar a edição. Tente de novo.</string>
     <string name="composer_edit_loading">Carregando o post…</string>
+
+    <!-- Threads: adding, moving and deleting posts -->
+    <string name="composer_add_post_action">Adicionar outra publicação</string>
+    <string name="composer_post_position">Publicação %1$d de %2$d</string>
+    <string name="composer_post_thread_action">Postar fio de %1$d</string>
+    <string name="composer_post_menu_action">Opções da publicação</string>
+    <string name="composer_post_move_up">Mover para cima</string>
+    <string name="composer_post_move_down">Mover para baixo</string>
+    <string name="composer_post_delete">Excluir publicação</string>
+    <string name="composer_remove_post_title">Excluir esta publicação?</string>
+    <string name="composer_remove_post_message">O texto e a mídia dela serão perdidos.</string>
+    <string name="composer_remove_post_confirm">Excluir</string>
 </resources>

@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -11,6 +13,7 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
@@ -44,6 +47,8 @@ import net.kikin.nubecita.feature.composer.impl.R
  * @param canAddGif false while photos are attached or while submitting.
  * @param showAudience false in reply mode: threadgate/postgate belong to the
  *   thread root.
+ * @param canAddPost false at the thread's post limit or while submitting.
+ * @param showAddPost false in edit mode: an edit is one post.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -61,6 +66,12 @@ internal fun ComposerFloatingToolbar(
     modifier: Modifier = Modifier,
     // Edit mode: the FAB saves the edit instead of posting.
     isEdit: Boolean = false,
+    canAddPost: Boolean = false,
+    showAddPost: Boolean = false,
+    onAddPostClick: () -> Unit = {},
+    // Accessible name of the FAB when it posts a thread ("Post thread of 3");
+    // null names it plainly.
+    postLabel: String? = null,
 ) {
     HorizontalFloatingToolbar(
         expanded = true,
@@ -72,6 +83,7 @@ internal fun ComposerFloatingToolbar(
                 isSubmitting = isSubmitting,
                 onClick = onPostClick,
                 isEdit = isEdit,
+                label = postLabel,
             )
         },
     ) {
@@ -98,8 +110,21 @@ internal fun ComposerFloatingToolbar(
                 )
             }
         }
+        if (showAddPost) {
+            // Set apart from the per-post tools: it adds a post, it doesn't edit one.
+            VerticalDivider(modifier = Modifier.padding(horizontal = 4.dp).height(ADD_POST_DIVIDER_HEIGHT))
+            IconButton(onClick = onAddPostClick, enabled = canAddPost) {
+                NubecitaIcon(
+                    name = NubecitaIconName.PostAdd,
+                    contentDescription = stringResource(R.string.composer_add_post_action),
+                )
+            }
+        }
     }
 }
+
+/** The divider before the add-post button: the height of an icon, not of the bar. */
+private val ADD_POST_DIVIDER_HEIGHT = 24.dp
 
 /**
  * Keeps the toolbar and its Post FAB inside a narrow window (nubecita-3aa1.7).
@@ -147,6 +172,12 @@ private fun Modifier.fitWithinNarrowWindow(): Modifier =
         layout(target, placeable.height) { placeable.placeRelative(x, 0) }
     }
 
+/**
+ * How much of the bottom of the composer's body the floating toolbar covers:
+ * the body's bottom padding, and the room kept below a field brought into view.
+ */
+internal val ComposerToolbarClearance = 104.dp
+
 /** Space kept between a narrowed toolbar and each side of the window. */
 private val NARROW_WINDOW_MARGIN = 16.dp
 
@@ -169,6 +200,7 @@ private fun ComposerPostFab(
     isSubmitting: Boolean,
     onClick: () -> Unit,
     isEdit: Boolean,
+    label: String?,
 ) {
     // M3's disabled colors, composited opaque over the canvas: an alpha layer
     // would clip the FAB's shadow to its bounds.
@@ -202,7 +234,8 @@ private fun ComposerPostFab(
             } else {
                 NubecitaIcon(
                     name = if (isEdit) NubecitaIconName.Check else NubecitaIconName.Send,
-                    contentDescription = stringResource(if (isEdit) R.string.composer_edit_save_action else R.string.composer_post_action),
+                    contentDescription =
+                        label ?: stringResource(if (isEdit) R.string.composer_edit_save_action else R.string.composer_post_action),
                 )
             }
         }

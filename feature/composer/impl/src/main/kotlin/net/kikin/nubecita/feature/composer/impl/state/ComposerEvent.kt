@@ -19,8 +19,59 @@ import net.kikin.nubecita.data.models.KlipyMediaUi
  * `snapshotFlow`. There is no `TextChanged(text)` event because the
  * IME never round-trips through the reducer — see `ComposerViewModel`'s
  * Kdoc for the rationale.
+ *
+ * **Which post.** An event raised from a post's own row (its media, card,
+ * quote or alt text) carries that post's `postId`. Toolbar events
+ * ([AddAttachments], [GifPicked], [VideoPicked]) and the typeahead act on
+ * `ComposerState.activePostId`. An event naming a post that is no longer in
+ * the composer is ignored.
  */
 internal sealed interface ComposerEvent : UiEvent {
+    /**
+     * Add another post to the thread, right after the active one. The new post
+     * becomes active and [ComposerEffect.FocusPost] asks the screen to focus it.
+     * Ignored unless `ComposerState.canAddPost`.
+     */
+    data object AddPost : ComposerEvent
+
+    /**
+     * The user asked to delete the post [postId]. An empty post goes at once; a
+     * post with content stays and [ComposerEffect.ShowRemovePostDialog] asks the
+     * user first, whose yes comes back as [ConfirmRemovePost]. The last post
+     * can't be removed.
+     */
+    data class RemovePost(
+        val postId: String,
+    ) : ComposerEvent
+
+    /**
+     * The user confirmed deleting the post [postId]: it goes, with its upload,
+     * its fetches and the copies it owns. When it was active, the post before it
+     * (or the new first post) becomes active with the cursor at the end, and
+     * [ComposerEffect.FocusPost] asks the screen to focus it. The last post can't
+     * be removed.
+     */
+    data class ConfirmRemovePost(
+        val postId: String,
+    ) : ComposerEvent
+
+    /**
+     * Swap the post [postId] with the one above it ([up]) or below it, carrying
+     * everything it holds. Ignored at the ends. The active post stays active.
+     */
+    data class MovePost(
+        val postId: String,
+        val up: Boolean,
+    ) : ComposerEvent
+
+    /**
+     * The text field of the post [postId] gained focus: it becomes the active
+     * post. Switching posts closes the typeahead and cancels its query.
+     */
+    data class PostFocused(
+        val postId: String,
+    ) : ComposerEvent
+
     /**
      * The picker returned URIs. Reducer appends up to the
      * `MAX_ATTACHMENTS` cap; URIs beyond the cap are silently dropped
@@ -41,6 +92,7 @@ internal sealed interface ComposerEvent : UiEvent {
      * object is garbage collected. Null for a clipboard paste.
      */
     data class PasteImages(
+        val postId: String,
         val uris: List<Uri>,
         val grantHolder: Any? = null,
     ) : ComposerEvent
@@ -50,6 +102,7 @@ internal sealed interface ComposerEvent : UiEvent {
      * removes that attachment and shifts the rest down.
      */
     data class RemoveAttachment(
+        val postId: String,
         val index: Int,
     ) : ComposerEvent
 
@@ -60,6 +113,7 @@ internal sealed interface ComposerEvent : UiEvent {
      * single-step crossing during a drag.
      */
     data class MoveAttachment(
+        val postId: String,
         val from: Int,
         val to: Int,
     ) : ComposerEvent
@@ -69,6 +123,7 @@ internal sealed interface ComposerEvent : UiEvent {
      * the per-photo alt editor focused on that index ([ComposerState.altEditTarget]).
      */
     data class OpenAltEditor(
+        val postId: String,
         val index: Int,
     ) : ComposerEvent
 
@@ -80,6 +135,7 @@ internal sealed interface ComposerEvent : UiEvent {
      * Reducer writes [text] onto that attachment's `alt`.
      */
     data class SetAltText(
+        val postId: String,
         val index: Int,
         val text: String,
     ) : ComposerEvent
@@ -103,14 +159,18 @@ internal sealed interface ComposerEvent : UiEvent {
      * In quote mode after a `QuoteLoadStatus.Failed`, the user tapped the inline
      * retry tile. Re-launches the quote fetch.
      */
-    data object RetryQuoteLoad : ComposerEvent
+    data class RetryQuoteLoad(
+        val postId: String,
+    ) : ComposerEvent
 
     /**
      * The user tapped the dismiss (✕) on the quote card. Reducer clears
      * `quotePostUri` + `quotePostLoad`, detaching the quote without touching the
      * reply context or the entered text.
      */
-    data object RemoveQuote : ComposerEvent
+    data class RemoveQuote(
+        val postId: String,
+    ) : ComposerEvent
 
     /**
      * The user tapped the dismiss (✕) on the link-preview card. Reducer clears
@@ -119,7 +179,9 @@ internal sealed interface ComposerEvent : UiEvent {
      * re-pop while it remains in the text (a manual dismiss, unlike the
      * non-memoizing clear when images are added).
      */
-    data object RemoveExternalLink : ComposerEvent
+    data class RemoveExternalLink(
+        val postId: String,
+    ) : ComposerEvent
 
     /**
      * The KLIPY picker returned a chosen GIF/sticker. Reducer sets
@@ -132,7 +194,9 @@ internal sealed interface ComposerEvent : UiEvent {
     ) : ComposerEvent
 
     /** The user tapped the dismiss (✕) on the picked-GIF preview card. */
-    data object RemoveGif : ComposerEvent
+    data class RemoveGif(
+        val postId: String,
+    ) : ComposerEvent
 
     /**
      * A video was chosen from the system picker. Starts the upload immediately
@@ -145,16 +209,23 @@ internal sealed interface ComposerEvent : UiEvent {
     ) : ComposerEvent
 
     /** Detach the video and cancel any in-flight upload. */
-    data object RemoveVideo : ComposerEvent
+    data class RemoveVideo(
+        val postId: String,
+    ) : ComposerEvent
 
     /** Restart the pipeline for the same source after a failure. */
-    data object RetryVideoUpload : ComposerEvent
+    data class RetryVideoUpload(
+        val postId: String,
+    ) : ComposerEvent
 
     /** Open the alt editor for the attached video. */
-    data object OpenVideoAltEditor : ComposerEvent
+    data class OpenVideoAltEditor(
+        val postId: String,
+    ) : ComposerEvent
 
     /** Set the video's accessibility description. */
     data class SetVideoAlt(
+        val postId: String,
         val text: String,
     ) : ComposerEvent
 
