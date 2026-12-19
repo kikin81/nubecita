@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -55,9 +57,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.posting.ComposerAttachment
@@ -287,17 +296,40 @@ private fun ComposerPostField(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val windowInfo = LocalWindowInfo.current
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
     val currentOnFocusRequestComplete by rememberUpdatedState(onFocusRequestComplete)
     // The field's size, for the scroll below. State so the effect can wait for the
     // first measure (a post just added has none yet); read only inside the
     // effect, never in composition, so a growing field doesn't recompose the row.
     var fieldSize by remember { mutableStateOf(IntSize.Zero) }
-    val toolbarClearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
+    val toolbarClearancePx = with(density) { ComposerToolbarClearance.toPx() }
     // The reveal scroll outlives the effect below: completing the request clears
     // it, which restarts that effect on the next frame. It runs in the row's scope
     // instead, so only the row leaving (or a newer reveal) stops it.
     val rowScope = rememberCoroutineScope()
     val reveal = remember(rowScope) { RevealLauncher(rowScope) }
+    val revealField: () -> Unit = {
+        reveal.launch {
+            val measured = awaitMeasured { fieldSize }
+            bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
+        }
+    }
+    // Whether the field has focus, however it got it (a request or a tap). State
+    // read only by the effect below, so a change doesn't recompose the row.
+    var isFieldFocused by remember { mutableStateOf(false) }
+    // While the field has focus, reveal it again whenever the space above the
+    // keyboard changes and has settled: the keyboard opening or closing (it can
+    // finish after a request's reveal, or open for a tap, which makes none) or the
+    // window resizing. The inset and window size are read in the flow only, and
+    // only while focused, so their animation frames recompose nothing. A scroll
+    // changes neither, so the user's own scrolling is left alone.
+    LaunchedEffect(imeInsets, density, windowInfo, reveal) {
+        revealTriggers(
+            focused = snapshotFlow { isFieldFocused },
+            space = snapshotFlow { RevealSpace(imeInsets.getBottom(density), windowInfo.containerSize) },
+        ).collect { revealField() }
+    }
     // Keyed on the request: nothing runs until one is made, and each request (even
     // a repeat for the same post) is a new key. A disabled field can't take focus,
     // so the request waits for it to be enabled; one cancelled before focus lands
@@ -318,10 +350,7 @@ private fun ComposerPostField(
                 // Launched into the row's scope, so it survives this effect being
                 // restarted by the completion just below; the row leaving composition
                 // or a newer reveal for this row cancels it.
-                reveal.launch {
-                    val measured = awaitMeasured { fieldSize }
-                    bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
-                }
+                revealField()
                 // Done once focus has landed: the request never fires twice.
                 currentOnFocusRequestComplete(request)
             }
@@ -344,7 +373,10 @@ private fun ComposerPostField(
                 .onSizeChanged { size -> fieldSize = size }
                 .bringIntoViewRequester(bringIntoViewRequester)
                 .focusRequester(focusRequester)
-                .onFocusChanged { if (it.isFocused && !currentIsActive) actions.onFocused(postId) }
+                .onFocusChanged {
+                    isFieldFocused = it.isFocused
+                    if (it.isFocused && !currentIsActive) actions.onFocused(postId)
+                }
                 // A hint, not a content description: on a text field a description
                 // would be read instead of what has been typed.
                 .then(if (label != null) Modifier.semantics { hintText = label } else Modifier)
@@ -388,6 +420,31 @@ internal class RevealLauncher(
         job = scope.launch { block() }
     }
 }
+
+/** The space a focused field is revealed in: the keyboard's height and the window's size. */
+internal data class RevealSpace(
+    val imeBottomPx: Int,
+    val windowSize: IntSize,
+)
+
+/**
+ * When to reveal a field again: each time [space] settles (no new value for
+ * [settleMillis]) while [focused] is true, including once when focus is gained.
+ * A burst of values (the keyboard's animation frames) gives one reveal, on the
+ * last. Nothing while unfocused, and nothing while [space] doesn't change.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+internal fun <T> revealTriggers(
+    focused: Flow<Boolean>,
+    space: Flow<T>,
+    settleMillis: Long = REVEAL_SETTLE_MILLIS,
+): Flow<T> =
+    focused.distinctUntilChanged().flatMapLatest { isFocused ->
+        if (isFocused) space.distinctUntilChanged().debounce(settleMillis) else emptyFlow()
+    }
+
+/** How long the space above the keyboard must hold still before a field is revealed in it. */
+internal const val REVEAL_SETTLE_MILLIS = 100L
 
 /** Suspends until [size] reports a measured (non-empty) size, and returns it. */
 internal suspend fun awaitMeasured(size: () -> IntSize): IntSize = snapshotFlow(size).first { it.height > 0 }

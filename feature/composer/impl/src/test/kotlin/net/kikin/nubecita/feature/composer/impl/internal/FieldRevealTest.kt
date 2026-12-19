@@ -11,7 +11,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -116,4 +119,118 @@ class FieldRevealTest {
             assertEquals(listOf("newer"), revealed)
             rowScope.cancel()
         }
+
+    @Test
+    fun `gaining focus reveals once, after the space has settled`() =
+        runTest {
+            val focused = MutableStateFlow(false)
+            val space = MutableStateFlow(0)
+            val reveals = mutableListOf<Int>()
+            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            settle()
+            assertEquals(emptyList<Int>(), reveals)
+
+            focused.value = true
+            settle()
+
+            assertEquals(listOf(0), reveals)
+        }
+
+    @Test
+    fun `a focused field is revealed when the keyboard opens`() =
+        runTest {
+            val focused = MutableStateFlow(true)
+            val space = MutableStateFlow(0)
+            val reveals = mutableListOf<Int>()
+            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            settle()
+            reveals.clear()
+
+            space.value = 900
+            settle()
+
+            assertEquals(listOf(900), reveals)
+        }
+
+    @Test
+    fun `a burst of keyboard frames gives one reveal, on the final value`() =
+        runTest {
+            val focused = MutableStateFlow(true)
+            val space = MutableStateFlow(0)
+            val reveals = mutableListOf<Int>()
+            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            settle()
+            reveals.clear()
+
+            for (frame in 1..20) {
+                space.value = frame * 45
+                advanceTimeBy(16)
+            }
+            settle()
+
+            assertEquals(listOf(900), reveals)
+        }
+
+    @Test
+    fun `an unfocused field is never revealed`() =
+        runTest {
+            val focused = MutableStateFlow(false)
+            val space = MutableStateFlow(0)
+            val reveals = mutableListOf<Int>()
+            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+
+            space.value = 900
+            settle()
+            space.value = 0
+            settle()
+
+            assertEquals(emptyList<Int>(), reveals)
+        }
+
+    @Test
+    fun `an unchanged space, as while the user scrolls, reveals nothing more`() =
+        runTest {
+            val focused = MutableStateFlow(true)
+            val space = MutableStateFlow(900)
+            val reveals = mutableListOf<Int>()
+            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            settle()
+            reveals.clear()
+
+            repeat(10) {
+                space.value = 900
+                advanceTimeBy(500)
+            }
+            settle()
+
+            assertEquals(emptyList<Int>(), reveals)
+        }
+
+    @Test
+    fun `losing focus mid-change cancels the pending reveal`() =
+        runTest {
+            val focused = MutableStateFlow(true)
+            val space = MutableStateFlow(0)
+            val reveals = mutableListOf<Int>()
+            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            settle()
+            reveals.clear()
+
+            space.value = 900
+            advanceTimeBy(SETTLE / 2)
+            focused.value = false
+            settle()
+
+            assertEquals(emptyList<Int>(), reveals)
+        }
+
+    // Collectors run in backgroundScope, which advanceUntilIdle doesn't wait on.
+    private fun TestScope.settle() {
+        advanceTimeBy(SETTLE * 10)
+        testScheduler.runCurrent()
+    }
+
+    private companion object {
+        const val SETTLE = 100L
+    }
 }
