@@ -1,0 +1,100 @@
+<journey name="Composer - Write, Post and Save a Thread">
+  <description>
+    Verifies writing a thread in the composer: adding posts, putting an image on one, reordering and
+    deleting posts, posting the thread, and saving a thread as a draft and opening it again.
+
+    Runs offline on the bench build, on a phone-sized device and again at tablet width (an unfolded
+    Nubecita_Bench_Fold_4x3 or Nubecita_Bench_Desktop); run it on a phone first. Start from a clean
+    install:
+      adb shell pm clear net.kikin.nubecita
+      adb shell am start -n net.kikin.nubecita/.MainActivity
+    The bench build sends every post without a network: it keeps the thread in the app's outgoing
+    posts, so the thread shows on screen until the app is closed, and the first post is shown in the
+    Following feed and on the own profile's Posts tab, the rest on the Replies tab. A thread sent
+    on the bench build has no server copy, so opening the first post shows a fixture thread, not
+    the one just sent; this journey does not check the post detail screen.
+    Bench drafts are seeded with a three-post thread ("Notes from the conference, part 1") and a
+    26-post draft ("Post 1 of 26"), one over the thread limit; the first opens, the second is
+    listed but cannot be opened.
+  </description>
+  <actions>
+    <action>Verify that the app is open on the Feed tab with the Following chip selected</action>
+    <action>Tap the Compose Floating Action Button to open the composer</action>
+    <action>Verify that the composer is visible with the text input focused and a single post</action>
+    <action>Type "First post of the thread" into the post text field</action>
+    <action>Tap the "Add another post" button in the composer toolbar</action>
+    <action>Verify that a second post appears below the first, its text field is focused, and the posts are labelled "Post 1 of 2" and "Post 2 of 2"</action>
+    <action>Type "Second post, with an image" into the second post's text field</action>
+    <action>Tap the "Add image" button in the composer toolbar</action>
+    <action>In the system photo picker, select the first photo or video in the grid</action>
+    <action>Tap Done in the photo picker</action>
+    <action>Verify that the composer is visible again and the second post shows an image attachment</action>
+    <action>Tap the "Add another post" button</action>
+    <action>Type "Third post" into the third post's text field</action>
+    <action>Verify that the posts are labelled "Post 1 of 3", "Post 2 of 3" and "Post 3 of 3"</action>
+    <action>Tap the "Post options" button on the third post</action>
+    <action>Verify that the menu shows "Move up", "Move down" and "Delete post", with "Move down" unavailable because it is the last post</action>
+    <action>Tap "Move up"</action>
+    <action>Verify that the order is now "First post of the thread", "Third post", "Second post, with an image"</action>
+    <action>Verify that the image is still attached to "Second post, with an image"</action>
+    <action>Verify that "Third post" is still the active post, with the "Post options" button on it</action>
+    <action>Tap the text field of the last post, "Second post, with an image", to make it the active post</action>
+    <action>Verify that the "Post options" button is now on that post</action>
+    <action>Tap the "Post options" button on that post</action>
+    <action>Tap "Delete post"</action>
+    <action>Verify that a "Delete this post?" dialog appears saying its text and media will be lost</action>
+    <action>Tap "Delete" in the dialog</action>
+    <action>Verify that two posts remain, "First post of the thread" and "Third post", and that no image attachment is shown</action>
+    <action>Verify that focus moved to "Third post" and the keyboard is open</action>
+    <action>Verify that the send button in the floating toolbar at the bottom of the composer is labelled "Post thread of 2" (an accessibility label; the button shows only a send icon)</action>
+    <action>Tap the send button labelled "Post thread of 2"</action>
+    <action>Verify that the composer closes and the Feed tab is visible</action>
+    <action>Verify that "First post of the thread" is at the top of the Following feed</action>
+    <action>Verify that "Third post" is not shown as a separate post in the Following feed</action>
+    <action>Tap the You tab on the main navigation bar</action>
+    <action>Scroll down until the Posts, Replies and Media tabs are near the top</action>
+    <action>Verify that "First post of the thread" is shown on the Posts tab, under the pinned post rather than at the top</action>
+    <action>Tap the Replies tab on the profile header</action>
+    <action>Verify that "Third post" is shown on the Replies tab</action>
+    <action>Tap the Feed tab on the main navigation bar</action>
+    <action>Tap the Compose Floating Action Button to open the composer</action>
+    <action>Type "Draft post one" into the post text field</action>
+    <action>Tap the "Add another post" button</action>
+    <action>Type "Draft post two" into the second post's text field</action>
+    <action>Tap the "Close composer" button</action>
+    <action>Verify that a "Save this post as a draft?" dialog appears</action>
+    <action>Tap "Save draft"</action>
+    <action>Verify that the composer closes and the Feed tab is visible</action>
+    <action>Tap the Compose Floating Action Button to open the composer</action>
+    <action>Verify that the composer is empty with a single post</action>
+    <action>Tap the "Drafts" button in the composer's top bar</action>
+    <action>Verify that the drafts list is shown with "Draft post one" at the top and "Thread · 2 posts" under it</action>
+    <action>Verify that the list also shows "Notes from the conference, part 1" with "Thread · 3 posts", and a draft starting "Post 1 of 26" marked "26 posts, more than a thread can hold" with "Nubecita opens threads of up to 25 posts."</action>
+    <action>Tap the "Post 1 of 26" draft</action>
+    <action>Verify that nothing opens and the drafts list stays on screen</action>
+    <action>Tap the "Draft post one" draft</action>
+    <action>Verify that the composer shows two posts, "Draft post one" and "Draft post two", labelled "Post 1 of 2" and "Post 2 of 2"</action>
+    <action>Verify that the first post is the active one, with the "Post options" button on it</action>
+    <action>Tap the "Close composer" button</action>
+    <action>Verify that the composer closes without a dialog and the Feed tab is visible</action>
+    <action>Tap the Compose Floating Action Button to open the composer</action>
+    <action>Tap the "Drafts" button in the composer's top bar</action>
+    <action>Tap the "Notes from the conference, part 1" draft</action>
+    <action>Verify that the composer shows three posts: "Notes from the conference, part 1", "Part 2: the adaptive layouts talk" and "Part 3: performance"</action>
+    <action>Tap the text field of "Part 3: performance" to make it the active post</action>
+    <action>Tap the "Post options" button and tap "Move up"</action>
+    <action>Tap the "Add another post" button</action>
+    <action>Type "Inserted" into the new post's text field</action>
+    <action>Verify that the order is "Notes from the conference, part 1", "Part 3: performance", "Inserted", "Part 2: the adaptive layouts talk"</action>
+    <action>Tap the "Close composer" button</action>
+    <action>Tap "Save draft"</action>
+    <action>Verify that the composer closes and the Feed tab is visible</action>
+    <action>Tap the Compose Floating Action Button to open the composer</action>
+    <action>Tap the "Drafts" button in the composer's top bar</action>
+    <action>Verify that exactly one row reads "Notes from the conference, part 1" with "Thread · 4 posts"</action>
+    <action>Tap that draft</action>
+    <action>Verify that the order is "Notes from the conference, part 1", "Part 3: performance", "Inserted", "Part 2: the adaptive layouts talk"</action>
+    <action>Tap the "Close composer" button</action>
+    <action>Verify that the composer closes without a dialog and the Feed tab is visible</action>
+  </actions>
+</journey>
