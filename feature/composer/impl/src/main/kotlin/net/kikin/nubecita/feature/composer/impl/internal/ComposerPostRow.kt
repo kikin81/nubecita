@@ -23,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
@@ -281,8 +284,10 @@ private fun ComposerPostField(
     val keyboard = LocalSoftwareKeyboardController.current
     val windowInfo = LocalWindowInfo.current
     val currentOnFocusRequestComplete by rememberUpdatedState(onFocusRequestComplete)
-    // The field's size, for the scroll below. Not state: only the effect reads it.
-    val fieldSize = remember { IntArray(2) }
+    // The field's size, for the scroll below. State so the effect can wait for the
+    // first measure (a post just added has none yet); read only inside the
+    // effect, never in composition, so a growing field doesn't recompose the row.
+    var fieldSize by remember { mutableStateOf(IntSize.Zero) }
     val toolbarClearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
     // Keyed on the request alone: nothing runs until one is made. A disabled field
     // can't take focus, so the request waits for it to be enabled.
@@ -298,10 +303,12 @@ private fun ComposerPostField(
                 // must not leave the request pending to fire again later.
                 currentOnFocusRequestComplete(postId)
                 // The floating toolbar covers the bottom of the body, so bring the
-                // field into view with the toolbar's clearance below it.
-                bringIntoViewRequester.bringIntoView(
-                    Rect(Offset.Zero, Size(fieldSize[0].toFloat(), fieldSize[1] + toolbarClearancePx)),
-                )
+                // field into view with the toolbar's clearance below it. The rect is
+                // fixed when it is passed, so it waits for the field's first measure:
+                // a post just added gets its focus request before its first layout.
+                // Cancelling the effect (the row leaving) ends the wait.
+                val measured = awaitMeasured { fieldSize }
+                bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
             }
         }
     }
@@ -319,10 +326,8 @@ private fun ComposerPostField(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp)
-                .onSizeChanged { size ->
-                    fieldSize[0] = size.width
-                    fieldSize[1] = size.height
-                }.bringIntoViewRequester(bringIntoViewRequester)
+                .onSizeChanged { size -> fieldSize = size }
+                .bringIntoViewRequester(bringIntoViewRequester)
                 .focusRequester(focusRequester)
                 .onFocusChanged { if (it.isFocused && !currentIsActive) actions.onFocused(postId) }
                 // A hint, not a content description: on a text field a description
@@ -337,6 +342,18 @@ private fun ComposerPostField(
                 .testTag(if (position == 0) "composer_text_field" else "composer_text_field_$position"),
     )
 }
+
+/** Suspends until [size] reports a measured (non-empty) size, and returns it. */
+internal suspend fun awaitMeasured(size: () -> IntSize): IntSize = snapshotFlow(size).first { it.height > 0 }
+
+/**
+ * The area to bring into view for a field of [fieldSize]: the field and
+ * [clearancePx] below it, the part of the body the floating toolbar covers.
+ */
+internal fun fieldRevealRect(
+    fieldSize: IntSize,
+    clearancePx: Float,
+): Rect = Rect(Offset.Zero, Size(fieldSize.width.toFloat(), fieldSize.height + clearancePx))
 
 /**
  * The "Post i of n" numbers for the post at [position] (from 0) of [postCount],
