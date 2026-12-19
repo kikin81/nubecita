@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797579975215,
+  "lastUpdate": 1797666811538,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -629,6 +629,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 783,
             "range": "+/- 2.1%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "bdc6fff956eabfbfc4c2dbffabb2d36866d0f5f0",
+          "message": "docs(openspec): add composer threads design, plan and spec deltas (#1402)\n\nDesign and implementation plan for writing a thread in the composer\nand publishing it as one atomic applyWrites batch, plus the OpenSpec\nchange add-composer-threads with deltas for feature-composer,\ncore-posting, core-drafts and post-audience.\n\nRefs: nubecita-mwb8",
+          "timestamp": "2026-12-19T05:05:59Z",
+          "url": "https://github.com/kikin81/nubecita/commit/bdc6fff956eabfbfc4c2dbffabb2d36866d0f5f0"
+        },
+        "date": 1797666809626,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 65,
+            "range": "+/- 8%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 352,
+            "range": "+/- 2%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 44,
+            "range": "+/- 53.6%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1587.234,
+            "range": "+/- 3.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1448.8,
+            "range": "+/- 5.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1163.029,
+            "range": "+/- 16.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1169.359,
+            "range": "+/- 24.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 602,
+            "range": "+/- 3.8%",
             "unit": "frames"
           }
         ]
