@@ -30,7 +30,6 @@ import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.Nsid
 import io.github.kikin81.atproto.runtime.RecordKey
-import io.github.kikin81.atproto.runtime.Tids
 import io.github.kikin81.atproto.runtime.Uri
 import io.github.kikin81.atproto.runtime.XrpcError
 import io.github.kikin81.atproto.runtime.encodeRecord
@@ -147,7 +146,7 @@ internal class DefaultPostingRepository
                 ),
             ).map { it.first() }
 
-        override fun newRkeys(count: Int): List<String> = List(count) { Tids.next().raw }
+        override fun newRkeys(count: Int): List<String> = chainedRkeys(count)
 
         override suspend fun publishThread(submission: ThreadSubmission): Result<List<AtUri>> =
             withContext(dispatcher) {
@@ -257,7 +256,8 @@ internal class DefaultPostingRepository
                     }
                     logCreatePost(submission)
 
-                    Result.success(batch.posts.map { it.uri })
+                    // The server's reference when it returned one, else the computed one.
+                    Result.success(batch.posts.mapIndexed { index, computed -> returned[index]?.uri ?: computed.uri })
                 } catch (cancellation: CancellationException) {
                     Timber.tag(TAG).d("publishThread() — cancelled, re-throwing")
                     throw cancellation

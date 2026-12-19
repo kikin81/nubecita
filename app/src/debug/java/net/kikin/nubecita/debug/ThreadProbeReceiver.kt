@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,6 +61,10 @@ class ThreadProbeReceiver : BroadcastReceiver() {
                 if (again) {
                     log(prefix = "again: ", result = postingRepository.publishThread(submission))
                 }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Timber.tag(TAG).e("probe threw %s: %s", error.javaClass.name, error.message)
             } finally {
                 pending.finish()
             }

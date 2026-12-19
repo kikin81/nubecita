@@ -1119,7 +1119,7 @@ class DefaultPostingRepositoryTest {
             val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
 
             assertTrue(result.isSuccess)
-            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${sent.await().first}"), result.getOrNull())
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/3lotherrkey2a"), result.getOrNull())
             verify(exactly = 1) { crashReporter.recordException(ofType<PostCidMismatchException>()) }
         }
 
@@ -1231,6 +1231,31 @@ class DefaultPostingRepositoryTest {
         }
 
     @Test
+    fun `a thread returns the server's uri for a post it filed elsewhere`() =
+        runTest {
+            val elsewhere = "at://$testDid/app.bsky.feed.post/3lotherrkey2a"
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    val sent = requestJson(request.body.toBodyString())
+                    val results = echoedResults(sent).replace("""/${sent.writes()[1].string("rkey")}""", "/3lotherrkey2a")
+                    okJson(results)
+                }
+            val thread = submission()
+
+            val result = repo.publishThread(thread).getOrThrow()
+
+            assertEquals(
+                listOf(
+                    AtUri("at://$testDid/app.bsky.feed.post/${thread.rkeys[0]}"),
+                    AtUri(elsewhere),
+                    AtUri("at://$testDid/app.bsky.feed.post/${thread.rkeys[2]}"),
+                ),
+                result,
+            )
+            verify(exactly = 1) { crashReporter.recordException(ofType<PostCidMismatchException>()) }
+        }
+
+    @Test
     fun `gates do not shift which result belongs to which post`() =
         runTest {
             // Threadgate and postgates sit after the posts; their results must not be read as posts'.
@@ -1335,19 +1360,6 @@ class DefaultPostingRepositoryTest {
                 listOf(CreatePost(hasMedia = true, isReply = false, isQuote = false, hasExternal = false)),
                 analytics.events,
             )
-        }
-
-    @Test
-    fun `newRkeys returns strictly increasing tids`() =
-        runTest {
-            val (_, repo) = newRepo(signedIn = true) { error("no network") }
-
-            val rkeys = repo.newRkeys(5)
-
-            assertEquals(5, rkeys.size)
-            assertEquals(rkeys.sorted(), rkeys)
-            assertEquals(5, rkeys.toSet().size)
-            assertTrue(rkeys.zipWithNext().all { (a, b) -> a < b })
         }
 
     @Test

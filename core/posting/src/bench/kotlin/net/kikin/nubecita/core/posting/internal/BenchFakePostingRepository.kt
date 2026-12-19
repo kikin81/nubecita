@@ -2,7 +2,6 @@ package net.kikin.nubecita.core.posting.internal
 
 import io.github.kikin81.atproto.com.atproto.repo.StrongRef
 import io.github.kikin81.atproto.runtime.AtUri
-import io.github.kikin81.atproto.runtime.Tids
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerVideoEmbed
 import net.kikin.nubecita.core.posting.EditedPostRecord
@@ -44,7 +43,7 @@ internal class BenchFakePostingRepository
             video: ComposerVideoEmbed?,
         ): Result<AtUri> = Result.success(AtUri("at://did:plc:bench/app.bsky.feed.post/${UUID.randomUUID()}"))
 
-        override fun newRkeys(count: Int): List<String> = List(count) { Tids.next().raw }
+        override fun newRkeys(count: Int): List<String> = chainedRkeys(count)
 
         override suspend fun publishThread(submission: ThreadSubmission): Result<List<AtUri>> = Result.success(submission.rkeys.map { AtUri("at://did:plc:bench/app.bsky.feed.post/$it") })
 
