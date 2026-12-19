@@ -15,6 +15,8 @@ Get a release ready to promote. Four things, in this order, each stopping the ru
 3. the store listing has screenshots for anything new a user will see
 4. the shipped baseline profile matches the code that's shipping
 
+Then a fifth that never stops the run: the release gallery for @nubecita.app's Bluesky post (step 5).
+
 **Announce at start:** "Using the prepare-release skill — journeys first, then notes, screenshots and baselines."
 
 **What this does NOT do.** It never promotes and it never publishes screenshots. Both belong to `promote-to-production`, where the build and its listing are reviewed together. The reason is in step 3 and it matters.
@@ -157,6 +159,26 @@ Open the PR as **`perf:`** — unlike `docs:`, that does cut a release, which is
 
 Finally, post the `StartupBenchmark` numbers to the `nubecita-crmi` epic thread (`bd comments nubecita-crmi`). Same-cell comparison against the last entry is the only way slow drift across releases ever gets noticed.
 
+## Step 5 — release gallery
+
+The release announcement is a Bluesky post from @nubecita.app: up to four slides, a caption, and a reply with the text version. `scripts/release-slides/README.md` has the spec format and the look; keep it Nubecita's own (the listing images' sky, Fraunces, Roboto Flex), never another client's.
+
+1. **Write the spec** from the step 2 notes, in the same voice: a `cover` with up to four features, then a `feature` slide for each of the two or three that a user would notice most. Put it in the scratch directory, not the repo. Ask the user which features get a slide; don't pick for them.
+2. **Screens** come from the bench build or the committed listing images (`screen_crop` cuts a screen out of a framed one). Never from a real account.
+3. **Render** and look at every slide before staging:
+   ```bash
+   python3 scripts/release-slides/render.py <spec.json> <out-dir>
+   ```
+   Read `alt-text.txt` too: it is what screen-reader users get.
+4. **Stage it** only after the promote has reached production, so the post never announces a build people can't install yet:
+   ```bash
+   adb -s <serial> emu avd name     # must print Nubecita_Social
+   python3 scripts/release-slides/stage_post.py <out-dir> --serial <serial>
+   ```
+   It refuses any other AVD and never taps Post. The user reads the post on the emulator and sends it, then replies to it with `reply.txt`. Posting is the user's: a public post under the app's name.
+
+`Nubecita_Social` holds a real session. Never install bench on it or clear its data; boot it with `-no-snapshot-load` and stop it with `adb emu kill`. Its session is a public client's until the confidential flip (`nubecita-xg9g`), so it ends 14 days after sign-in: if the app opens signed out, the user signs in again by hand.
+
 ## Report
 
 Finish with a short written summary the user can act on:
@@ -168,6 +190,7 @@ Journeys     <n> ok, <n> flaky, <n> failed      <names of anything not clean>
 Notes        updated / unchanged                 <commit sha>
 Screenshots  <n> captured, uncommitted           <features they cover>
 Baselines    +<n> / -<n> rules                   <PR link>  <TTID median, CoV>
+Gallery      <n> slides rendered / staged         <out-dir>
 
 Ready to promote: yes / no — <what's blocking>
 ```

@@ -87,6 +87,8 @@ Per-track behavior handled by the lane (both apps): **rollout % and update prior
    ```
    The listing is global (no track) and changing it while a Play review is pending restarts that review, so never dispatch it on its own between promotes. The foldable, desktop and XR sets have no Play API image type: they are uploaded by hand in Play Console from the images committed on `main` (`docs/adaptive-testing.md`, "Store screenshots").
 
+9. **Then the release post.** Once the run succeeds with production in the batch, offer to stage the release gallery that `prepare-release` rendered (its step 5): `scripts/release-slides/stage_post.py` puts it in the @nubecita.app composer on the `Nubecita_Social` emulator and stops before Post. The user sends it.
+
 ## Notes & guardrails
 
 - **Never approve the gate for the user** (no `gh api … /pending_deployments` auto-approve) — surface the "Review deployments" button only.
