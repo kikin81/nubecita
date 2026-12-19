@@ -677,7 +677,16 @@ class ComposerViewModelDraftTest {
 
                 saving.complete(Result.success("d1"))
 
-                // The composer stays open on the picked draft: no DraftSaved, which would close it.
+                // The composer stays open on the picked draft, its first post focused:
+                // no DraftSaved, which would close it.
+                assertEquals(
+                    ComposerEffect.FocusPost(
+                        vm.uiState.value.posts
+                            .first()
+                            .id,
+                    ),
+                    awaitItem(),
+                )
                 expectNoEvents()
             }
             coVerify(exactly = 1) { draftRepository.save(match { it.posts.single().text == "in progress" }, null, false, any()) }
@@ -871,6 +880,39 @@ class ComposerViewModelDraftTest {
         }
 
     @Test
+    fun `opening a draft focuses its first post with the caret at the end`() =
+        runTest {
+            val vm = newVm()
+
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "saved", postCount = 2)))
+
+                val first =
+                    vm.uiState.value.posts
+                        .first()
+                assertEquals(ComposerEffect.FocusPost(first.id), awaitItem())
+                assertEquals("saved".length, vm.textFieldState(first.id).selection.end)
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun `an ignored draft pick focuses nothing`() =
+        runTest {
+            val blocked = newVm()
+            val reply = newVm(replyToUri = "at://did:plc:alice/app.bsky.feed.post/parent")
+
+            blocked.effects.test {
+                blocked.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t1", blocker = DraftBlocker.TooManyPosts, postCount = 26)))
+                expectNoEvents()
+            }
+            reply.effects.test {
+                reply.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "saved")))
+                expectNoEvents()
+            }
+        }
+
+    @Test
     fun `saving sends every post with its origin and the opened post count`() =
         runTest {
             val vm = newVm()
@@ -966,6 +1008,8 @@ class ComposerViewModelDraftTest {
             setComposerText(vm, "saved, edited")
 
             vm.effects.test {
+                // Opening the draft focused its first post.
+                assertTrue(awaitItem() is ComposerEffect.FocusPost)
                 vm.handleEvent(ComposerEvent.SaveDraft)
 
                 assertEquals(ComposerEffect.ShowDraftError(DraftError.ChangedElsewhere), awaitItem())

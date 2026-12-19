@@ -661,6 +661,9 @@ internal class ComposerViewModel
                     editor.start()
                     editor.showDraft(text = post.text, quoteUri = post.state.quotePostUri, restoredLink = post.state.restoredLink)
                 }
+                // The rows that held focus were replaced: focus the first post, caret
+                // at the end of its text, so the keyboard is up to keep writing.
+                this@ComposerViewModel.sendEffect(ComposerEffect.FocusPost(posts.first().state.id))
             }
         }
 

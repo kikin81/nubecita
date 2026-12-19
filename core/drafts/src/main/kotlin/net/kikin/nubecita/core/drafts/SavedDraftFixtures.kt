@@ -36,8 +36,10 @@ fun savedDraftFixture(
         } else {
             null
         },
-): SavedDraft =
-    SavedDraft(
+): SavedDraft {
+    // The mapper blocks anything longer: an openable draft this size can't exist.
+    require(blocker != null || postCount <= DraftRepository.MAX_POSTS) { "An openable draft holds at most ${DraftRepository.MAX_POSTS} posts" }
+    return SavedDraft(
         id = id,
         updatedAt = updatedAt,
         previewText = text,
@@ -48,3 +50,4 @@ fun savedDraftFixture(
         blocker = blocker,
         content = content,
     )
+}

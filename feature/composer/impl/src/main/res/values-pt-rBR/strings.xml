@@ -149,7 +149,7 @@
     <string name="composer_drafts_blocked_hint">Abra no app em que foi salvo.</string>
     <plurals name="composer_drafts_blocked_too_many_posts">
         <item quantity="one">%d post, mais do que cabe em um fio</item>
-        <item quantity="other">%d posts, mais do que cabe em um fio</item>
+        <item quantity="other">%d posts, mais do que cabem em um fio</item>
     </plurals>
     <plurals name="composer_drafts_blocked_too_many_posts_hint">
         <item quantity="one">O Nubecita abre fios de até %d post.</item>
