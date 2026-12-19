@@ -81,6 +81,9 @@ enum class NubecitaIconName(
     PersonAdd("\uEA4D"),
     PictureInPictureAlt("\uE911"),
     PlayArrow("\uE037"),
+
+    // Composer "Add another post" button (nubecita-951m.5).
+    PostAdd("\uEA20"),
     Public("\uE80B"),
     Repeat("\uE040"),
     Replay10("\uE059"),

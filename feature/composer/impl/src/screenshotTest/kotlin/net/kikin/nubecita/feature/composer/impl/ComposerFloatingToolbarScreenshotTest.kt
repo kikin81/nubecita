@@ -18,13 +18,19 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerFloatingToolbar
  * toolbar must sit inside the window with Post fully visible: the tools scroll
  * inside the bar instead. The 360dp fixture is a phone and must look as it always
  * has. The toolbar's only visible label is "GIF", the same in es-419 and pt-BR.
+ *
+ * Every fixture carries the add-post button at the end of the pill, after a
+ * divider, as the composer shows it outside edit mode.
  */
 @Composable
-private fun ToolbarInWindow() {
+private fun ToolbarInWindow(
+    canPost: Boolean = true,
+    canAddPost: Boolean = true,
+) {
     NubecitaCanvasPreviewTheme {
         Box(modifier = Modifier.fillMaxSize()) {
             ComposerFloatingToolbar(
-                canPost = true,
+                canPost = canPost,
                 isSubmitting = false,
                 canAddImage = true,
                 canAddGif = true,
@@ -35,6 +41,8 @@ private fun ToolbarInWindow() {
                 onLanguageClick = {},
                 onAudienceClick = {},
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                canAddPost = canAddPost,
+                showAddPost = true,
             )
         }
     }
@@ -52,4 +60,21 @@ private fun ComposerToolbarNarrowScreenshot() {
 @Composable
 private fun ComposerToolbarPhoneScreenshot() {
     ToolbarInWindow()
+}
+
+// The narrowest window in es-419: the extra button must not push Post out.
+@PreviewTest
+@Preview(name = "composer-toolbar-narrow-280dp-es419", showBackground = true, widthDp = 280, heightDp = 120, locale = "b+es+419")
+@Composable
+private fun ComposerToolbarNarrowLocalizedScreenshot() {
+    ToolbarInWindow()
+}
+
+// At the thread's post limit (or while submitting) the add-post button is disabled;
+// with nothing to post, so is Post.
+@PreviewTest
+@Preview(name = "composer-toolbar-add-post-disabled", showBackground = true, widthDp = 360, heightDp = 120)
+@Composable
+private fun ComposerToolbarAddPostDisabledScreenshot() {
+    ToolbarInWindow(canPost = false, canAddPost = false)
 }

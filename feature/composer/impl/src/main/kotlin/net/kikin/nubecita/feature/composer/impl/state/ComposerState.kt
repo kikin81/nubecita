@@ -137,9 +137,16 @@ internal data class ComposerState(
     val activePost: ComposerPostState
         get() = posts.firstOrNull { it.id == activePostId } ?: posts.first()
 
-    /** Another post can be added: below the thread limit, not editing, nothing in flight. */
+    /**
+     * Another post can be added: below the thread limit, not editing, nothing in
+     * flight, and not already posted (the composer is closing).
+     */
     val canAddPost: Boolean
-        get() = posts.size < PostingRepository.MAX_THREAD_POSTS && !isEditing && !submitStatus.isBusy
+        get() =
+            posts.size < PostingRepository.MAX_THREAD_POSTS &&
+                !isEditing &&
+                !submitStatus.isBusy &&
+                submitStatus !is ComposerSubmitStatus.Success
 
     /** More than one post: the composer is writing a thread. */
     val isThread: Boolean

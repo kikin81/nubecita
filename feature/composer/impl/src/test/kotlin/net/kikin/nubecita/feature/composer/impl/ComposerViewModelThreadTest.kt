@@ -216,6 +216,13 @@ class ComposerViewModelThreadTest {
             assertFalse(saving.uiState.value.canAddPost)
             saving.handleEvent(ComposerEvent.AddPost)
             assertEquals(1, saving.ids().size)
+
+            // Posted: the composer is closing, so the Add button must not come back on.
+            val posted = newVm()
+            type(posted, FIRST_POST_ID, "sent")
+            posted.handleEvent(ComposerEvent.Submit)
+            assertEquals(ComposerSubmitStatus.Success, posted.uiState.value.submitStatus)
+            assertFalse(posted.uiState.value.canAddPost)
         }
 
     // ---- remove -------------------------------------------------------------

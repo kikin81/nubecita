@@ -169,4 +169,7 @@
     <string name="composer_edit_error_not_confirmed">Tu edición se envió, pero Bluesky aún no la muestra. Revisa la publicación en un momento.</string>
     <string name="composer_edit_error_generic">No se pudo guardar la edición. Vuelve a intentarlo.</string>
     <string name="composer_edit_loading">Cargando la publicación…</string>
+
+    <!-- Threads: adding, moving and deleting posts -->
+    <string name="composer_add_post_action">Agregar otra publicación</string>
 </resources>
