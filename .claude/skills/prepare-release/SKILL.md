@@ -161,7 +161,7 @@ Finally, post the `StartupBenchmark` numbers to the `nubecita-crmi` epic thread 
 
 ## Step 5 — release gallery
 
-The release announcement is a Bluesky post from @nubecita.app: up to ten slides (four or fewer post as the classic image embed), a caption, and a reply with the text version. `scripts/release-slides/README.md` has the spec format and the look; keep it Nubecita's own (the listing images' sky, Fraunces, Roboto Flex), never another client's.
+The release announcement is a Bluesky post from @nubecita.app: up to ten slides (four or fewer post as the classic image embed), a caption, and a second post in the same thread with the text version. `scripts/release-slides/README.md` has the spec format and the look; keep it Nubecita's own (the listing images' sky, Fraunces, Roboto Flex), never another client's.
 
 1. **Write the spec** from the step 2 notes, in the same voice: a `cover` with up to four features, then a `feature` slide for each of the two or three that a user would notice most. Put it in the scratch directory, not the repo. Ask the user which features get a slide; don't pick for them.
 2. **Screens** come from the bench build or the committed listing images (`screen_crop` cuts a screen out of a framed one). Never from a real account.
@@ -175,11 +175,11 @@ The release announcement is a Bluesky post from @nubecita.app: up to ten slides 
    adb -s <serial> emu avd name     # must print Nubecita_Social
    python3 scripts/release-slides/stage_post.py <out-dir> --serial <serial>
    ```
-   It refuses any other AVD and never taps Post. The user reads the post on the emulator and sends it. Then stage the text-version reply, which the user sends the same way:
+   It refuses any other AVD and never taps Post. It stages both posts of the thread: the gallery, then the text version. The user reads them on the emulator and taps "Post thread of 2". Posting is the user's: a public thread under the app's name. Afterwards confirm both on the public AppView (`app.bsky.feed.getPostThread` on the gallery's URI: one reply, from @nubecita.app), then remove the slide copies:
    ```bash
-   python3 scripts/release-slides/stage_post.py <out-dir> --reply --serial <serial>
+   python3 scripts/release-slides/stage_post.py <out-dir> --clean --serial <serial>
    ```
-   Posting is the user's: a public post under the app's name. Afterwards confirm both on the public AppView (`app.bsky.feed.getPostThread` on the gallery's URI: one reply, from @nubecita.app).
+   If the script says it staged the gallery alone (the installed release has no thread composer yet), the user posts it and the text version follows with `--reply`, which the user sends the same way.
 
 `Nubecita_Social` holds a real session. Never install bench on it or clear its data; boot it with `-no-snapshot-load` and stop it with `adb emu kill`. Its session is a public client's until the confidential flip (`nubecita-xg9g`), so it ends 14 days after sign-in: if the app opens signed out, the user signs in again by hand.
 
