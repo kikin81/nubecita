@@ -526,8 +526,10 @@ data class InteractFeed(
 }
 
 /**
- * Fired on a successful `DefaultPostingRepository.createPost`. Carries only
- * structural booleans — never the post body, language, or attachment URIs.
+ * Sent once per submission, when a post or thread is published — including when a
+ * retry finds that the earlier attempt had already landed. Carries structural
+ * booleans plus one string bucket, [threadPosts] — never the post body, language,
+ * or attachment URIs.
  *
  * [hasExternal] is true only when an `app.bsky.embed.external` link card
  * actually shipped on the post; images win the media slot, so a post with both

@@ -296,8 +296,8 @@ internal class DefaultPostingRepository
                 }
             }
 
-        // Fire-and-forget create_post for a thread known to be live. Only structural
-        // booleans — never the body, language, or attachment URIs.
+        // Fire-and-forget create_post for a thread known to be live. Structural booleans
+        // plus the thread_posts size bucket — never the body, language, or attachment URIs.
         private fun logCreatePost(submission: ThreadSubmission) {
             analytics.log(
                 CreatePost(
