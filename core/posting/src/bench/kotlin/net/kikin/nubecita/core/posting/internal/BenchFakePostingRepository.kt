@@ -9,6 +9,7 @@ import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.PostingRepository
 import net.kikin.nubecita.core.posting.ReplyRefs
+import net.kikin.nubecita.core.posting.ThreadSubmission
 import java.util.UUID
 import javax.inject.Inject
 
@@ -41,6 +42,13 @@ internal class BenchFakePostingRepository
             external: LinkPreview?,
             video: ComposerVideoEmbed?,
         ): Result<AtUri> = Result.success(AtUri("at://did:plc:bench/app.bsky.feed.post/${UUID.randomUUID()}"))
+
+        override fun newRkeys(count: Int): List<String> = chainedRkeys(count)
+
+        override suspend fun publishThread(submission: ThreadSubmission): Result<List<AtUri>> = Result.success(submission.rkeys.map { AtUri("at://did:plc:bench/app.bsky.feed.post/$it") })
+
+        // The bench never keeps a thread that was lost: a retry always sends it again.
+        override suspend fun confirmPublished(submission: ThreadSubmission): Result<List<AtUri>?> = Result.success(null)
 
         // Keeps the CID: the bench post repository serves fixed fixtures, so a
         // changed CID would never show up and the editor's confirmation wait

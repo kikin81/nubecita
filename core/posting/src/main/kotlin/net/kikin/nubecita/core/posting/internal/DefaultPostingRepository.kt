@@ -30,7 +30,6 @@ import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.Nsid
 import io.github.kikin81.atproto.runtime.RecordKey
-import io.github.kikin81.atproto.runtime.Tids
 import io.github.kikin81.atproto.runtime.Uri
 import io.github.kikin81.atproto.runtime.XrpcError
 import io.github.kikin81.atproto.runtime.encodeRecord
@@ -70,6 +69,8 @@ import net.kikin.nubecita.core.posting.LocaleProvider
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.PostingRepository
 import net.kikin.nubecita.core.posting.ReplyRefs
+import net.kikin.nubecita.core.posting.ThreadPostContent
+import net.kikin.nubecita.core.posting.ThreadSubmission
 import timber.log.Timber
 import java.io.IOException
 import java.util.Locale
@@ -97,12 +98,12 @@ import kotlin.time.ExperimentalTime
  *    (when blob CIDs were collected). Alt text is empty for V1 — the
  *    composer's UI doesn't yet expose alt-text editing (separate
  *    follow-up).
- * 4. Publish through one `com.atproto.repo.applyWrites` batch that holds the
- *    post and, for a top-level post with a limited audience, its threadgate
- *    and postgate — atomic, so a gate is never missing from a live post. The
- *    post's rkey (a TID) and CID are computed on the device from the exact
- *    JSON sent; a CID the server disagrees with is reported as a non-fatal.
- *    Returns the post's AT URI.
+ * 4. Publish through one `com.atproto.repo.applyWrites` batch that holds every
+ *    post of the thread and, for a top-level thread with a limited audience, its
+ *    gates — atomic, so a gate is never missing from a live post. Each post's
+ *    rkey (a TID) and CID are computed on the device from the exact JSON sent;
+ *    a CID the server disagrees with is reported, per post, as a non-fatal.
+ *    Returns the posts' AT URIs. [createPost] is a one-post thread.
  *
  * All I/O is dispatched on [IoDispatcher]. Failures are mapped to
  * typed [ComposerError]s and returned via `kotlin.Result`'s exception
@@ -135,6 +136,19 @@ internal class DefaultPostingRepository
             external: LinkPreview?,
             video: ComposerVideoEmbed?,
         ): Result<AtUri> =
+            publishThread(
+                ThreadSubmission(
+                    posts = listOf(ThreadPostContent(text, attachments, quote, external, video)),
+                    rkeys = newRkeys(1),
+                    replyTo = replyTo,
+                    langs = langs,
+                    audience = audience,
+                ),
+            ).map { it.first() }
+
+        override fun newRkeys(count: Int): List<String> = chainedRkeys(count)
+
+        override suspend fun publishThread(submission: ThreadSubmission): Result<List<AtUri>> =
             withContext(dispatcher) {
                 // `replyTo` is a typed ReplyRefs(parent, root); both
                 // refs carry full AT-URIs containing third-party DIDs.
@@ -147,16 +161,17 @@ internal class DefaultPostingRepository
                 // when network logging is enabled, but we don't need
                 // it on every entry breadcrumb.
                 Timber.tag(TAG).d(
-                    "createPost() entry — text.len=%d, attachments=%d, hasReply=%b",
-                    text.length,
-                    attachments.size,
-                    replyTo != null,
+                    "publishThread() entry — posts=%d, text.len=%d, attachments=%d, hasReply=%b",
+                    submission.posts.size,
+                    submission.posts.sumOf { it.text.length },
+                    submission.posts.sumOf { it.attachments.size },
+                    submission.replyTo != null,
                 )
                 val did =
                     when (val state = sessionStateProvider.state.value) {
                         is SessionState.SignedIn -> state.did
                         else -> {
-                            Timber.tag(TAG).w("createPost() — no signed-in session, returning Unauthorized")
+                            Timber.tag(TAG).w("publishThread() — no signed-in session, returning Unauthorized")
                             return@withContext Result.failure(ComposerError.Unauthorized)
                         }
                     }
@@ -170,78 +185,32 @@ internal class DefaultPostingRepository
                     val client = xrpcClientProvider.authenticated()
                     val repo = RepoService(client)
 
-                    // Phase 1 — parallel blob uploads. The first failure
-                    // throws ComposerError.UploadFailed(index, cause)
-                    // out of the coroutineScope, cancelling siblings.
-                    val uploaded =
-                        if (attachments.isEmpty()) {
-                            Timber.tag(TAG).d("createPost() — no attachments, skipping uploadBlob phase")
-                            emptyList()
-                        } else {
-                            Timber.tag(TAG).d("createPost() — starting %d parallel uploadBlob calls", attachments.size)
-                            coroutineScope {
-                                attachments
-                                    .mapIndexed { index, attachment ->
-                                        async {
-                                            uploadOne(repo, index, attachment)
-                                        }
-                                    }.awaitAll()
-                            }.also {
-                                Timber.tag(TAG).d("createPost() — all %d blob uploads complete", it.size)
-                            }
+                    // Resolved once, so every post of the thread carries the same tags.
+                    val resolvedLangs = resolveLangs(submission.langs)
+                    Timber.tag(TAG).d(
+                        "publishThread() — resolvedLangs=%s (caller=%s)",
+                        resolvedLangs.joinToString(),
+                        if (submission.langs == null) "null/default" else "explicit(${submission.langs.size})",
+                    )
+
+                    // Phases 1-3, per post and in post order: blob uploads, facets,
+                    // embed. Nothing is written until every post is prepared, so one
+                    // failure anywhere sends nothing.
+                    val prepared =
+                        submission.posts.mapIndexed { postIndex, content ->
+                            preparePost(repo, postIndex, content, resolvedLangs)
                         }
 
-                    // Phase 2 — facet extraction. Parses the composer
-                    // text for `@handle` mentions and `https://…` URLs
-                    // and resolves each handle to its canonical DID
-                    // via `com.atproto.identity.resolveHandle`.
-                    // Unresolvable handles are silently dropped per
-                    // the AT Protocol docs — they render as plain text
-                    // on Bluesky's appview rather than failing the
-                    // whole submit.
-                    val facets = facetExtractor.extract(text)
-
-                    // Phase 2b — external link card. Mutually exclusive with images
-                    // (images win the media slot), so only prepared when there are
-                    // none. The thumbnail download + upload is best-effort: any
-                    // failure yields a card with no thumb rather than failing the post.
-                    val preparedExternal =
-                        if (external != null && uploaded.isEmpty()) prepareExternal(repo, external) else null
-
-                    // Phase 3 — record preparation. Only runs after every
-                    // blob upload completed successfully.
-                    val uploadedVideo =
-                        video?.let { UploadedVideo(blob = it.blob, alt = it.alt, aspectRatio = it.aspectRatio) }
-                    val embed =
-                        resolveEmbed(
-                            ComposerEmbedIntent(
-                                images = uploaded,
-                                quote = quote,
-                                external = preparedExternal,
-                                video = uploadedVideo,
-                            ),
-                        )
-                    Timber.tag(TAG).d(
-                        "createPost() — building record with embed=%s (images.size=%d)",
-                        embed::class.simpleName,
-                        uploaded.size,
-                    )
-                    val resolvedLangs = resolveLangs(langs)
-                    Timber.tag(TAG).d(
-                        "createPost() — resolvedLangs=%s (caller=%s)",
-                        resolvedLangs.joinToString(),
-                        if (langs == null) "null/default" else "explicit(${langs.size})",
-                    )
-                    // Phase 4 — one atomic applyWrites batch: the post and its
-                    // audience gates travel in a single request, with the post's
+                    // Phase 4 — one atomic applyWrites batch: every post and its
+                    // audience gates travel in a single request, with each post's
                     // rkey and CID computed here from the exact JSON sent.
                     val batch =
                         buildThreadBatch(
                             did = did,
-                            posts = listOf(PreparedPost(text, facets, embed, resolvedLangs)),
-                            rkeys = listOf(Tids.next().raw),
-                            replyTo = replyTo,
-                            audience = audience,
+                            posts = prepared,
+                            rkeys = submission.rkeys,
+                            replyTo = submission.replyTo,
+                            audience = submission.audience,
                             now = Clock.System.now(),
                         )
                     val response =
@@ -252,60 +221,167 @@ internal class DefaultPostingRepository
                                 writes = batch.writes,
                             ),
                         )
-                    val postRef = batch.posts.single()
-                    // The post is write 0, so its result is the first one. Absent or
-                    // empty results mean there is nothing to compare.
-                    val returned = response.results?.firstOrNull() as? ApplyWritesCreateResult
+                    // The post creates are the first writes, in post order, so post
+                    // `i`'s result is result `i`. Absent or short results mean there is
+                    // nothing to compare for that post.
+                    val returned = batch.posts.indices.map { response.results?.getOrNull(it) as? ApplyWritesCreateResult }
                     // The full AtUri carries the signed-in user's DID
                     // (`at://did:plc:.../app.bsky.feed.post/<rkey>`).
                     // Log just the rkey — same redaction shape used by
                     // :feature:postdetail:impl's PostDetailScreen and
                     // PostThreadRepository. Record CIDs and rkeys are public.
                     Timber.tag(TAG).d(
-                        "createPost() — applyWrites ok, rkey=%s computedCid=%s returnedCid=%s",
-                        postRef.uri.raw.substringAfterLast('/'),
-                        postRef.cid.raw,
-                        returned?.cid?.raw ?: "none",
+                        "publishThread() — applyWrites ok: %s",
+                        batch.posts.indices.joinToString { index ->
+                            "rkey=${batch.posts[index].uri.raw.substringAfterLast('/')} " +
+                                "computedCid=${batch.posts[index].cid.raw} returnedCid=${returned[index]?.cid?.raw ?: "none"}"
+                        },
                     )
                     // A CID the server computed differently means this device's
-                    // CID computation is wrong, which a later thread publish would
-                    // chain onto. The post is live and correct, so report it and
-                    // carry on.
-                    if (returned != null && (returned.cid != postRef.cid || returned.uri != postRef.uri)) {
-                        crashReporter.recordException(
-                            PostCidMismatchException(
-                                position = 0,
-                                computed = postRef.cid.raw,
-                                returned = returned.cid.raw,
-                                embedType = embedTypeOf(batch.writes.first()),
-                            ),
-                        )
+                    // CID computation is wrong, and the next post of the chain
+                    // referenced it. The posts are live and correct, so report each
+                    // one and carry on.
+                    batch.posts.forEachIndexed { index, computed ->
+                        val result = returned[index] ?: return@forEachIndexed
+                        if (result.cid != computed.cid || result.uri != computed.uri) {
+                            crashReporter.recordException(
+                                PostCidMismatchException(
+                                    position = index,
+                                    computed = computed.cid.raw,
+                                    returned = result.cid.raw,
+                                    embedType = embedTypeOf(batch.writes[index]),
+                                ),
+                            )
+                        }
                     }
-                    // Fire-and-forget create_post on a confirmed write. Only
-                    // structural booleans — never the body, language, or
-                    // attachment URIs.
-                    analytics.log(
-                        CreatePost(
-                            hasMedia = attachments.isNotEmpty(),
-                            isReply = replyTo != null,
-                            isQuote = quote != null,
-                            // True only when a link card actually shipped on the embed.
-                            // `preparedExternal` is null when there was no link OR when
-                            // images displaced it (images win the media slot), so this
-                            // measures real link-card adoption, not mere link presence.
-                            hasExternal = preparedExternal != null,
-                        ),
-                    )
+                    logCreatePost(submission)
 
-                    Result.success(postRef.uri)
+                    // The server's reference when it returned one, else the computed one.
+                    Result.success(batch.posts.mapIndexed { index, computed -> returned[index]?.uri ?: computed.uri })
                 } catch (cancellation: CancellationException) {
-                    Timber.tag(TAG).d("createPost() — cancelled, re-throwing")
+                    Timber.tag(TAG).d("publishThread() — cancelled, re-throwing")
                     throw cancellation
                 } catch (throwable: Throwable) {
-                    Timber.tag(TAG).w(throwable, "createPost() — failed in submit pipeline")
+                    Timber.tag(TAG).w(throwable, "publishThread() — failed in submit pipeline")
                     Result.failure(mapToComposerError(throwable))
                 }
             }
+
+        override suspend fun confirmPublished(submission: ThreadSubmission): Result<List<AtUri>?> =
+            withContext(dispatcher) {
+                runCatchingCancellable {
+                    val did =
+                        (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
+                            ?: throw NoSessionException()
+                    val repo = RepoService(xrpcClientProvider.authenticated())
+                    try {
+                        repo.getRecord(
+                            GetRecordRequest(
+                                repo = AtIdentifier(did),
+                                collection = Nsid(POST_NSID),
+                                rkey = RecordKey(submission.rkeys.first()),
+                            ),
+                        )
+                    } catch (error: XrpcError) {
+                        if (error.errorName == ERROR_RECORD_NOT_FOUND) return@runCatchingCancellable null
+                        throw error
+                    }
+                    // The lost attempt could not log create_post; this is the one place
+                    // that knows the thread went out.
+                    logCreatePost(submission)
+                    submission.rkeys.map { AtUri("at://$did/$POST_NSID/$it") }
+                }.recoverCatching { throwable ->
+                    Timber.tag(TAG).w(throwable, "confirmPublished() failed: %s", throwable.javaClass.name)
+                    throw mapToComposerError(throwable)
+                }
+            }
+
+        // Fire-and-forget create_post for a thread known to be live. Only structural
+        // booleans — never the body, language, or attachment URIs.
+        private fun logCreatePost(submission: ThreadSubmission) {
+            analytics.log(
+                CreatePost(
+                    hasMedia = submission.posts.any { it.attachments.isNotEmpty() },
+                    isReply = submission.replyTo != null,
+                    isQuote = submission.posts.any { it.quote != null },
+                    // True only when a link card actually ships on the embed: images
+                    // displace a card (they win the media slot), so this measures real
+                    // link-card adoption, not mere link presence.
+                    hasExternal = submission.posts.any { it.external != null && it.attachments.isEmpty() },
+                ),
+            )
+        }
+
+        /**
+         * Uploads one post's blobs and resolves its facets and embed, ready for
+         * [buildThreadBatch]. An upload failure is thrown as
+         * [ComposerError.UploadFailed] naming [postIndex].
+         */
+        private suspend fun preparePost(
+            repo: RepoService,
+            postIndex: Int,
+            content: ThreadPostContent,
+            resolvedLangs: List<String>,
+        ): PreparedPost {
+            // Phase 1 — parallel blob uploads. The first failure
+            // throws ComposerError.UploadFailed(index, cause)
+            // out of the coroutineScope, cancelling siblings.
+            val uploaded =
+                if (content.attachments.isEmpty()) {
+                    Timber.tag(TAG).d("preparePost(#%d) — no attachments, skipping uploadBlob phase", postIndex)
+                    emptyList()
+                } else {
+                    Timber.tag(TAG).d("preparePost(#%d) — starting %d parallel uploadBlob calls", postIndex, content.attachments.size)
+                    coroutineScope {
+                        content.attachments
+                            .mapIndexed { index, attachment ->
+                                async {
+                                    uploadOne(repo, postIndex, index, attachment)
+                                }
+                            }.awaitAll()
+                    }.also {
+                        Timber.tag(TAG).d("preparePost(#%d) — all %d blob uploads complete", postIndex, it.size)
+                    }
+                }
+
+            // Phase 2 — facet extraction. Parses the composer
+            // text for `@handle` mentions and `https://…` URLs
+            // and resolves each handle to its canonical DID
+            // via `com.atproto.identity.resolveHandle`.
+            // Unresolvable handles are silently dropped per
+            // the AT Protocol docs — they render as plain text
+            // on Bluesky's appview rather than failing the
+            // whole submit.
+            val facets = facetExtractor.extract(content.text)
+
+            // Phase 2b — external link card. Mutually exclusive with images
+            // (images win the media slot), so only prepared when there are
+            // none. The thumbnail download + upload is best-effort: any
+            // failure yields a card with no thumb rather than failing the post.
+            val preparedExternal =
+                if (content.external != null && uploaded.isEmpty()) prepareExternal(repo, content.external) else null
+
+            // Phase 3 — record preparation. Only runs after every
+            // blob upload of this post completed successfully.
+            val uploadedVideo =
+                content.video?.let { UploadedVideo(blob = it.blob, alt = it.alt, aspectRatio = it.aspectRatio) }
+            val embed =
+                resolveEmbed(
+                    ComposerEmbedIntent(
+                        images = uploaded,
+                        quote = content.quote,
+                        external = preparedExternal,
+                        video = uploadedVideo,
+                    ),
+                )
+            Timber.tag(TAG).d(
+                "preparePost(#%d) — building record with embed=%s (images.size=%d)",
+                postIndex,
+                embed::class.simpleName,
+                uploaded.size,
+            )
+            return PreparedPost(content.text, facets, embed, resolvedLangs)
+        }
 
         // The `$type` of the post record's embed, or null when it has none. Only the
         // type name, never content, so it is safe to attach to a crash report.
@@ -317,6 +393,7 @@ internal class DefaultPostingRepository
 
         private suspend fun uploadOne(
             repo: RepoService,
+            postIndex: Int,
             index: Int,
             attachment: ComposerAttachment,
         ) = try {
@@ -361,8 +438,8 @@ internal class DefaultPostingRepository
         } catch (t: Throwable) {
             // Wrap with the attachment index so the UI can highlight
             // which row failed.
-            Timber.tag(TAG).w(t, "uploadOne(#%d) — threw; wrapping as ComposerError.UploadFailed", index)
-            throw ComposerError.UploadFailed(attachmentIndex = index, cause = t)
+            Timber.tag(TAG).w(t, "uploadOne(post #%d, #%d) — threw; wrapping as ComposerError.UploadFailed", postIndex, index)
+            throw ComposerError.UploadFailed(attachmentIndex = index, cause = t, postIndex = postIndex)
         }
 
         /**

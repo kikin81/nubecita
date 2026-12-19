@@ -29,12 +29,14 @@ sealed class ComposerError(
      * One of the parallel `uploadBlob` calls failed. The `attachmentIndex`
      * identifies which attachment (caller-side ordering) failed so the
      * UI can highlight it. The whole submit aborts on the first such
-     * failure — by design, no partial-record creation.
+     * failure — by design, no partial-record creation. [postIndex] is the
+     * post of a thread the attachment belongs to (0 for a single post).
      */
     data class UploadFailed(
         val attachmentIndex: Int,
         override val cause: Throwable,
-    ) : ComposerError("Image upload failed for attachment #$attachmentIndex", cause)
+        val postIndex: Int = 0,
+    ) : ComposerError("Image upload failed for attachment #$attachmentIndex of post #$postIndex", cause)
 
     /**
      * The `app.bsky.feed.post` record creation rejected after blobs

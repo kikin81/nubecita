@@ -60,8 +60,11 @@ import net.kikin.nubecita.core.posting.FacetExtractor
 import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.LocaleProvider
 import net.kikin.nubecita.core.posting.PostAudience
+import net.kikin.nubecita.core.posting.PostingRepository
 import net.kikin.nubecita.core.posting.ReplyAudience
 import net.kikin.nubecita.core.posting.ReplyRefs
+import net.kikin.nubecita.core.posting.ThreadPostContent
+import net.kikin.nubecita.core.posting.ThreadSubmission
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -1116,7 +1119,7 @@ class DefaultPostingRepositoryTest {
             val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
 
             assertTrue(result.isSuccess)
-            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${sent.await().first}"), result.getOrNull())
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/3lotherrkey2a"), result.getOrNull())
             verify(exactly = 1) { crashReporter.recordException(ofType<PostCidMismatchException>()) }
         }
 
@@ -1142,6 +1145,301 @@ class DefaultPostingRepositoryTest {
         uri: String,
         cid: String,
     ) = """{"results":[{"${'$'}type":"com.atproto.repo.applyWrites#createResult","uri":"$uri","cid":"$cid"}]}"""
+
+    // ---------- threads ----------
+
+    private fun submission(
+        count: Int = 3,
+        replyTo: ReplyRefs? = null,
+        langs: List<String>? = null,
+        audience: PostAudience = PostAudience.DEFAULT,
+        contents: List<ThreadPostContent> = List(count) { ThreadPostContent(text = "post ${it + 1}") },
+    ) = ThreadSubmission(
+        posts = contents,
+        rkeys = List(contents.size) { "3lddddddddd2${'a' + it}" },
+        replyTo = replyTo,
+        langs = langs,
+        audience = audience,
+    )
+
+    /** An applyWrites response that confirms every write with the CID of the JSON that was sent. */
+    private fun echoedResults(
+        sent: JsonObject,
+        cidFor: (index: Int, sentCid: Cid) -> String = { _, cid -> cid.raw },
+    ): String =
+        sent
+            .writes()
+            .mapIndexed { index, write ->
+                val uri = "at://$testDid/${write.string("collection")}/${write.string("rkey")}"
+                val cid = cidFor(index, computeRecordCid(write.getValue("value").jsonObject))
+                """{"${'$'}type":"com.atproto.repo.applyWrites#createResult","uri":"$uri","cid":"$cid"}"""
+            }.joinToString(prefix = """{"results":[""", postfix = "]}")
+
+    @Test
+    fun `publishThread sends one applyWrites and returns uris in order`() =
+        runTest {
+            val bodies = CopyOnWriteArrayList<JsonObject>()
+            val (engine, repo) =
+                newRepo(signedIn = true) { request ->
+                    val sent = requestJson(request.body.toBodyString())
+                    bodies += sent
+                    okJson(echoedResults(sent))
+                }
+            val thread = submission()
+
+            val result = repo.publishThread(thread)
+
+            assertEquals(thread.rkeys.map { AtUri("at://$testDid/app.bsky.feed.post/$it") }, result.getOrThrow())
+            assertEquals(1, engine.requestHistory.size)
+            val writes = bodies.single().writes()
+            assertEquals(List(3) { "app.bsky.feed.post" }, writes.map { it.string("collection") })
+            assertEquals(thread.rkeys, writes.map { it.string("rkey") })
+            // Post 3 replies to post 2 and roots at post 1, by CIDs recomputed from the JSON that was sent.
+            val first = writes[0].getValue("value").jsonObject
+            val second = writes[1].getValue("value").jsonObject
+            val reply =
+                writes[2]
+                    .getValue("value")
+                    .jsonObject
+                    .getValue("reply")
+                    .jsonObject
+            assertEquals(computeRecordCid(first).raw, reply.getValue("root").jsonObject.string("cid"))
+            assertEquals(computeRecordCid(second).raw, reply.getValue("parent").jsonObject.string("cid"))
+            assertEquals(
+                "at://$testDid/app.bsky.feed.post/${thread.rkeys[1]}",
+                reply.getValue("parent").jsonObject.string("uri"),
+            )
+            verify(exactly = 0) { crashReporter.recordException(any()) }
+        }
+
+    @Test
+    fun `a mismatch is reported at the position of the post that differs`() =
+        runTest {
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    okJson(echoedResults(requestJson(request.body.toBodyString())) { index, cid -> if (index == 1) otherCid else cid.raw })
+                }
+            val reported = CopyOnWriteArrayList<Throwable>()
+            every { crashReporter.recordException(capture(reported)) } returns Unit
+
+            val result = repo.publishThread(submission())
+
+            assertTrue(result.isSuccess)
+            val mismatch = reported.single() as PostCidMismatchException
+            assertEquals(1, mismatch.position)
+            assertEquals(otherCid, mismatch.returned)
+        }
+
+    @Test
+    fun `a thread returns the server's uri for a post it filed elsewhere`() =
+        runTest {
+            val elsewhere = "at://$testDid/app.bsky.feed.post/3lotherrkey2a"
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    val sent = requestJson(request.body.toBodyString())
+                    val results = echoedResults(sent).replace("""/${sent.writes()[1].string("rkey")}""", "/3lotherrkey2a")
+                    okJson(results)
+                }
+            val thread = submission()
+
+            val result = repo.publishThread(thread).getOrThrow()
+
+            assertEquals(
+                listOf(
+                    AtUri("at://$testDid/app.bsky.feed.post/${thread.rkeys[0]}"),
+                    AtUri(elsewhere),
+                    AtUri("at://$testDid/app.bsky.feed.post/${thread.rkeys[2]}"),
+                ),
+                result,
+            )
+            verify(exactly = 1) { crashReporter.recordException(ofType<PostCidMismatchException>()) }
+        }
+
+    @Test
+    fun `gates do not shift which result belongs to which post`() =
+        runTest {
+            // Threadgate and postgates sit after the posts; their results must not be read as posts'.
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    okJson(echoedResults(requestJson(request.body.toBodyString())))
+                }
+
+            val result = repo.publishThread(submission(audience = PostAudience(ReplyAudience.Nobody, allowQuotes = false)))
+
+            assertTrue(result.isSuccess)
+            verify(exactly = 0) { crashReporter.recordException(any()) }
+        }
+
+    @Test
+    fun `upload failure in a later post sends nothing and names the post`() =
+        runTest {
+            val uploads = AtomicInteger(0)
+            val (engine, repo) =
+                newRepo(signedIn = true) { request ->
+                    when {
+                        request.url.encodedPath.endsWith("uploadBlob") ->
+                            if (uploads.incrementAndGet() < 3) {
+                                okJson(
+                                    """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                                )
+                            } else {
+                                respond(
+                                    ByteReadChannel("""{"error":"BlobTooLarge","message":"too big"}"""),
+                                    HttpStatusCode.BadRequest,
+                                    headersOf("Content-Type", ContentType.Application.Json.toString()),
+                                )
+                            }
+                        else -> error("Unexpected request: ${request.url}")
+                    }
+                }
+            val withImage = ThreadPostContent(text = "pic", attachments = listOf(attachment("image/jpeg")))
+
+            val result = repo.publishThread(submission(contents = listOf(withImage, withImage, withImage)))
+
+            val failure = result.exceptionOrNull() as ComposerError.UploadFailed
+            assertEquals(2, failure.postIndex)
+            assertEquals(0, failure.attachmentIndex)
+            assertTrue(engine.requestHistory.none { it.url.encodedPath.endsWith("applyWrites") })
+        }
+
+    @Test
+    fun `langs are resolved once and written on every post`() =
+        runTest {
+            var localeReads = 0
+            val bodies = CopyOnWriteArrayList<JsonObject>()
+            val (_, repo) =
+                newRepo(
+                    signedIn = true,
+                    localeProvider =
+                        object : LocaleProvider {
+                            override fun primaryLanguageTag(): String {
+                                localeReads++
+                                return "es-MX"
+                            }
+                        },
+                ) { request ->
+                    val sent = requestJson(request.body.toBodyString())
+                    bodies += sent
+                    okJson(echoedResults(sent))
+                }
+
+            repo.publishThread(submission(langs = null))
+
+            assertEquals(1, localeReads)
+            assertEquals(
+                List(3) { """["es-MX"]""" },
+                bodies.single().writes().map {
+                    it
+                        .getValue("value")
+                        .jsonObject
+                        .getValue("langs")
+                        .toString()
+                },
+            )
+        }
+
+    @Test
+    fun `publishThread logs create_post once`() =
+        runTest {
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    if (request.url.encodedPath.endsWith("uploadBlob")) {
+                        okJson(
+                            """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                        )
+                    } else {
+                        okJson(echoedResults(requestJson(request.body.toBodyString())))
+                    }
+                }
+            val withImage = ThreadPostContent(text = "pic", attachments = listOf(attachment("image/jpeg")))
+            val plain = ThreadPostContent(text = "plain")
+
+            repo.publishThread(submission(contents = listOf(plain, withImage, plain)))
+
+            assertEquals(
+                listOf(CreatePost(hasMedia = true, isReply = false, isQuote = false, hasExternal = false)),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `confirmPublished returns the thread uris when post 1 exists and logs create_post`() =
+        runTest {
+            val requested = CopyOnWriteArrayList<String>()
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    requested += request.url.parameters["rkey"].orEmpty() + "@" + request.url.parameters["collection"].orEmpty()
+                    okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafy","value":{}}""")
+                }
+            val thread = submission(replyTo = null)
+
+            val result = repo.confirmPublished(thread)
+
+            assertEquals(thread.rkeys.map { AtUri("at://$testDid/app.bsky.feed.post/$it") }, result.getOrThrow())
+            assertEquals(listOf("${thread.rkeys[0]}@app.bsky.feed.post"), requested)
+            assertEquals(
+                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = false)),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `confirmPublished returns null on RecordNotFound`() =
+        runTest {
+            val (_, repo) =
+                newRepo(signedIn = true) {
+                    respond(
+                        ByteReadChannel("""{"error":"RecordNotFound","message":"Could not locate record"}"""),
+                        HttpStatusCode.BadRequest,
+                        headersOf("Content-Type", ContentType.Application.Json.toString()),
+                    )
+                }
+
+            val result = repo.confirmPublished(submission())
+
+            assertTrue(result.isSuccess)
+            assertEquals(null, result.getOrNull())
+            assertTrue(analytics.events.isEmpty())
+        }
+
+    @Test
+    fun `confirmPublished fails on a network error`() =
+        runTest {
+            val (_, repo) = newRepo(signedIn = true) { throw java.io.IOException("offline") }
+
+            val result = repo.confirmPublished(submission())
+
+            assertTrue(result.exceptionOrNull() is ComposerError.Network)
+            assertTrue(analytics.events.isEmpty())
+        }
+
+    @Test
+    fun `no session is Unauthorized and sends nothing`() =
+        runTest {
+            val (engine, repo) = newRepo(signedIn = false) { error("no network") }
+
+            assertEquals(ComposerError.Unauthorized, repo.publishThread(submission()).exceptionOrNull())
+            assertEquals(ComposerError.Unauthorized, repo.confirmPublished(submission()).exceptionOrNull())
+            assertEquals(0, engine.requestHistory.size)
+        }
+
+    @Test
+    fun `a thread submission is validated`() {
+        val rkeys = listOf("3lddddddddd2a", "3lddddddddd2b")
+        val post = ThreadPostContent(text = "x")
+
+        fun invalid(block: () -> Unit) =
+            org.junit.jupiter.api.Assertions
+                .assertThrows(IllegalArgumentException::class.java, block)
+
+        invalid { ThreadSubmission(posts = emptyList(), rkeys = emptyList()) }
+        invalid { ThreadSubmission(posts = listOf(post, post), rkeys = rkeys.take(1)) }
+        invalid { ThreadSubmission(posts = listOf(post, post), rkeys = rkeys.reversed()) }
+        invalid { ThreadSubmission(posts = listOf(post, post), rkeys = listOf(rkeys[0], rkeys[0])) }
+        val tooMany = PostingRepository.MAX_THREAD_POSTS + 1
+        invalid { ThreadSubmission(posts = List(tooMany) { post }, rkeys = List(tooMany) { "3lddddddd%04d".format(it) }) }
+        ThreadSubmission(posts = List(PostingRepository.MAX_THREAD_POSTS) { post }, rkeys = List(PostingRepository.MAX_THREAD_POSTS) { "3lddddddd%04d".format(it) })
+    }
 
     // ---------- editPost ----------
 

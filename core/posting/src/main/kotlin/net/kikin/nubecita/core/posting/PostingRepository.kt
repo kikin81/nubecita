@@ -109,6 +109,40 @@ interface PostingRepository {
         text: String,
         langs: List<String>,
     ): Result<EditedPostRecord>
+
+    /**
+     * [count] fresh record keys (TIDs), strictly increasing, for a [ThreadSubmission].
+     * Take them once per thread and reuse them for every retry of that thread.
+     */
+    fun newRkeys(count: Int): List<String>
+
+    /**
+     * Publishes [submission] in one atomic `com.atproto.repo.applyWrites` request: all
+     * of its posts and gates are created, or none are. Every post's blobs are uploaded
+     * first, in post order; one failed upload sends nothing and fails with
+     * [ComposerError.UploadFailed] naming the post.
+     *
+     * Each post's record key and CID are computed on the device, so a post can reference
+     * the one before it before the server has seen either.
+     *
+     * @return the posts' AT URIs, in post order.
+     */
+    suspend fun publishThread(submission: ThreadSubmission): Result<List<AtUri>>
+
+    /**
+     * Whether [submission] was published by an earlier [publishThread] whose answer was
+     * lost: reads back the record at the first post's key.
+     *
+     * @return the posts' AT URIs, in post order, when the first post's record exists
+     *   (and logs `create_post`, which the lost attempt could not); `null` when it
+     *   does not, so the thread was not published and can be sent again.
+     */
+    suspend fun confirmPublished(submission: ThreadSubmission): Result<List<AtUri>?>
+
+    companion object {
+        /** The most posts one thread may hold. */
+        const val MAX_THREAD_POSTS = 25
+    }
 }
 
 /**
