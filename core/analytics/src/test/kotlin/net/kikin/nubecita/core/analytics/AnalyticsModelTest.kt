@@ -169,7 +169,7 @@ class AnalyticsModelTest {
 
     @Test
     fun `create_post carries structural booleans and the thread size bucket`() {
-        val event = CreatePost(hasMedia = true, isReply = false, isQuote = true, hasExternal = true, threadPosts = "2-3")
+        val event = CreatePost(hasMedia = true, isReply = false, isQuote = true, hasExternal = true, postCount = 3)
         assertEquals("create_post", event.name)
         assertEquals(
             mapOf(
@@ -181,6 +181,12 @@ class AnalyticsModelTest {
             ),
             event.params,
         )
+    }
+
+    @Test
+    fun `thread_posts buckets a publish's post count`() {
+        val expected = mapOf(0 to "1", 1 to "1", 2 to "2-3", 3 to "2-3", 4 to "4-9", 9 to "4-9", 10 to "10+", 25 to "10+")
+        expected.forEach { (count, bucket) -> assertEquals(bucket, bucketThreadPosts(count), "count $count") }
     }
 
     @Test
