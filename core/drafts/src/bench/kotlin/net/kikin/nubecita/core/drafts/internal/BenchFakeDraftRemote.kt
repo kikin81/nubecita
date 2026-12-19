@@ -30,7 +30,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * doesn't have is swallowed without an error.
  *
  * Seeded with one draft of each kind the list has to show: a link, a quote, a
- * thread (can't be opened) and images saved on another device.
+ * three-post thread (opens as a thread), images saved on another device, and a
+ * 26-post draft, one over the thread limit, which is listed but can't be opened.
  */
 @Singleton
 internal class BenchFakeDraftRemote
@@ -85,6 +86,9 @@ internal class BenchFakeDraftRemote
 
         private companion object {
             val NEXT_PAGE_DELAY = 400.milliseconds
+
+            // One more than a thread can hold (25).
+            const val TOO_MANY_POSTS = 26
         }
 
         private fun seed(): List<DraftView> =
@@ -136,7 +140,6 @@ internal class BenchFakeDraftRemote
                                     DraftPost(text = "Notes from the conference, part 1"),
                                     DraftPost(text = "Part 2: the adaptive layouts talk"),
                                     DraftPost(text = "Part 3: performance"),
-                                    DraftPost(text = "Part 4: what I'd try first"),
                                 ),
                         ),
                 ),
@@ -159,6 +162,11 @@ internal class BenchFakeDraftRemote
                                     ),
                                 ),
                         ),
+                ),
+                view(
+                    id = "bench-seed-too-many",
+                    age = 30.days,
+                    draft = Draft(posts = (1..TOO_MANY_POSTS).map { DraftPost(text = "Post $it of $TOO_MANY_POSTS") }),
                 ),
             )
 

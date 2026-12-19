@@ -58,18 +58,6 @@
             android:name="net.kikin.nubecita.leakcanary.LeakCanaryConfigProvider"
             android:authorities="${applicationId}.leakcanary-config"
             android:exported="false" />
-
-        <!--
-            Debug-only: adb-triggered thread publish probe (nubecita-951m.1).
-            `am broadcast` cannot reach an exported=false receiver from the adb
-            shell on a device that is not rooted, so it is exported — but behind
-            android.permission.DUMP, which only the adb shell holds. No app or
-            other process can send to it. Delete with the receiver.
-        -->
-        <receiver
-            android:name="net.kikin.nubecita.debug.ThreadProbeReceiver"
-            android:exported="true"
-            android:permission="android.permission.DUMP" />
     </application>
 
 </manifest>
