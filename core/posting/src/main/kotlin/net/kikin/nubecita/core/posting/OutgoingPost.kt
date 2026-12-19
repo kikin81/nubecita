@@ -63,6 +63,9 @@ data class ThreadDraft(
  *
  * @property localId Stable client-side id, assigned at submit. Survives retries
  *   and the transition to [OutgoingPostStatus.Sent], so list keys don't change.
+ * @property draft What was submitted for this entry. For entries after the first
+ *   `replyTo` is `null` although the entry is a reply: the chain lives in
+ *   `replyToUri` (the previous entry's `post.id`) and in the thread's submission.
  * @property post What to render. A local projection of [draft] while sending;
  *   once sent, its `id` is the real AT URI, and it's replaced by the server's
  *   copy as soon as the AppView returns it.

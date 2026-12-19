@@ -1383,9 +1383,9 @@ internal class PostDetailViewModelTest {
             // A thread of three sent as a reply to the focus: only A replies to a
             // post the loaded thread holds; B and C reply to the entry before them.
             store.set(
-                outgoingReply("a", replyToUri = "at://focus"),
-                outgoingReply("b", replyToUri = "local:a"),
-                outgoingReply("c", replyToUri = "local:b"),
+                outgoingReply("a", replyToUri = "at://focus", threadId = "chain", threadIndex = 0, threadSize = 3),
+                outgoingReply("b", replyToUri = "local:a", threadId = "chain", threadIndex = 1, threadSize = 3),
+                outgoingReply("c", replyToUri = "local:b", threadId = "chain", threadIndex = 2, threadSize = 3),
                 outgoingReply("elsewhere", replyToUri = "at://ancestor"),
             )
             val vm = newVm(FakeRepo(results = listOf(Result.success(items))), outgoingPostStore = store)
@@ -1623,15 +1623,18 @@ internal class PostDetailViewModelTest {
         localId: String,
         replyToUri: String,
         postId: String = "local:$localId",
+        threadId: String = "thread-$localId",
+        threadIndex: Int = 0,
+        threadSize: Int = 1,
     ): OutgoingPost =
         OutgoingPost(
             localId = localId,
             draft = PostDraft(text = "hi", attachments = emptyList(), replyTo = null, replyToUri = replyToUri),
             post = samplePost(postId),
             status = OutgoingPostStatus.Sending,
-            threadId = localId,
-            threadIndex = 0,
-            threadSize = 1,
+            threadId = threadId,
+            threadIndex = threadIndex,
+            threadSize = threadSize,
         )
 
     private fun samplePost(

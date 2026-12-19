@@ -117,10 +117,10 @@ internal class DefaultOutgoingPostStore
                     )
                 }
             val record = ThreadRecord(threadId, thread, submission, localIds)
-            // Entries before the record: a prune of unknown threads can never see a
-            // record whose entries aren't in the list yet.
-            _posts.update { (entries + it).toImmutableList() }
+            // The record first: an entry must never be visible without it, or its
+            // thread could be retried or discarded with nothing to send.
             threads[threadId] = record
+            _posts.update { (entries + it).toImmutableList() }
             // Count the reply on its parent everywhere right away; undone if the
             // user discards it after a failed send. Once per thread: only its
             // first post replies to the thread's target.
@@ -174,7 +174,9 @@ internal class DefaultOutgoingPostStore
                 .firstOrNull { it.post.id == postUri && it.threadIndex == 0 }
                 ?.replyToUri
                 ?.let(postInteractionsCache::noteReplyDiscarded)
-            forgetEmptyThreads()
+            // The record goes only when this deletion took the thread's last entry.
+            val deleted = before.firstOrNull { it.post.id == postUri } ?: return
+            if (before.none { it.threadId == deleted.threadId && it.post.id != postUri }) threads.remove(deleted.threadId)
         }
 
         /**
@@ -192,7 +194,13 @@ internal class DefaultOutgoingPostStore
             threadId: String,
             isRetry: Boolean,
         ) {
-            val record = threads[threadId] ?: return
+            val record = threads[threadId]
+            if (record == null) {
+                // Nothing to send with: fail the thread so the user can discard it
+                // instead of leaving it Sending for good.
+                markFailed(threadId, IllegalStateException("no record for outgoing thread $threadId"))
+                return
+            }
             scope.launch {
                 // A publish whose answer was lost may have landed. A retry asks
                 // first, and a failed lookup leaves the thread Failed with nothing
@@ -207,14 +215,25 @@ internal class DefaultOutgoingPostStore
                         postingRepository.publishThread(record.submission)
                     }
                 result.fold(
-                    onSuccess = { uris -> markSent(threadId, record, uris.map { it.raw }) },
-                    onFailure = { throwable ->
-                        Timber.tag(TAG).w(throwable, "Sending an outgoing thread failed")
-                        val error = throwable as? ComposerError ?: ComposerError.RecordCreationFailed(throwable)
-                        replaceThread(threadId) { it.copy(status = OutgoingPostStatus.Failed(error)) }
+                    onSuccess = { uris ->
+                        if (uris.size == record.localIds.size) {
+                            markSent(threadId, record, uris.map { it.raw })
+                        } else {
+                            markFailed(threadId, IllegalStateException("expected ${record.localIds.size} uris, got ${uris.size}"))
+                        }
                     },
+                    onFailure = { markFailed(threadId, it) },
                 )
             }
+        }
+
+        private fun markFailed(
+            threadId: String,
+            throwable: Throwable,
+        ) {
+            Timber.tag(TAG).w(throwable, "Sending an outgoing thread failed")
+            val error = throwable as? ComposerError ?: ComposerError.RecordCreationFailed(throwable)
+            replaceThread(threadId) { it.copy(status = OutgoingPostStatus.Failed(error)) }
         }
 
         private fun markSent(
@@ -267,24 +286,28 @@ internal class DefaultOutgoingPostStore
             currentAccountRepository.account.value?.toAuthorUi()
                 ?: AuthorUi(did = "", handle = "", displayName = "", avatarUrl = null)
 
-        /** Keeps the newest [OutgoingPostStore.MAX_SENT] sent threads, each whole. */
+        /**
+         * Keeps the newest [OutgoingPostStore.MAX_SENT] sent threads, each whole,
+         * and forgets exactly the threads it dropped. The dropped ids come from the
+         * list the update replaced, outside the update lambda, which may run twice.
+         */
         private fun trimSent() {
-            _posts.update { list ->
-                val sentThreads = LinkedHashSet<String>()
-                list
-                    .filter { entry ->
-                        if (entry.status !is OutgoingPostStatus.Sent) return@filter true
-                        sentThreads += entry.threadId
-                        sentThreads.size <= OutgoingPostStore.MAX_SENT
-                    }.toImmutableList()
-            }
-            forgetEmptyThreads()
+            val before = _posts.getAndUpdate { it.withoutOldSentThreads() }
+            val kept = before.withoutOldSentThreads().mapTo(HashSet()) { it.threadId }
+            before
+                .map { it.threadId }
+                .filterNot { it in kept }
+                .toSet()
+                .forEach { threads.remove(it) }
         }
 
-        /** Drops the bookkeeping of threads that no longer have an entry in the list. */
-        private fun forgetEmptyThreads() {
-            val live = _posts.value.mapTo(HashSet()) { it.threadId }
-            threads.keys.retainAll(live)
+        private fun ImmutableList<OutgoingPost>.withoutOldSentThreads(): ImmutableList<OutgoingPost> {
+            val sentThreads = LinkedHashSet<String>()
+            return filter { entry ->
+                if (entry.status !is OutgoingPostStatus.Sent) return@filter true
+                sentThreads += entry.threadId
+                sentThreads.size <= OutgoingPostStore.MAX_SENT
+            }.toImmutableList()
         }
 
         private fun deleteOwnedCopies(copies: List<Uri>) {

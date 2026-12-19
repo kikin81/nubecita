@@ -886,6 +886,100 @@ internal class DefaultOutgoingPostStoreTest {
             assertEquals(listOf("es"), submissions.single().langs)
         }
 
+    @Test
+    fun `a result with the wrong number of uris fails the thread`() =
+        runTest {
+            coEvery { postingRepository.publishThread(any()) } returns Result.success(threadUris(1))
+            coEvery { postingRepository.confirmPublished(any()) } returns Result.success(threadUris(3))
+            val store = store()
+            store.submitThread(thread("one", "two"))
+            advanceUntilIdle()
+
+            assertTrue(store.posts.value.all { (it.status as? OutgoingPostStatus.Failed)?.error is ComposerError.RecordCreationFailed })
+            assertEquals(2, store.posts.value.size)
+
+            store.retry(
+                store.posts.value
+                    .first()
+                    .localId,
+            )
+            advanceUntilIdle()
+
+            assertTrue(store.posts.value.all { it.status is OutgoingPostStatus.Failed })
+        }
+
+    @Test
+    fun `trimming forgets only the threads it removed`() =
+        runTest {
+            var calls = 0
+            coEvery { postingRepository.publishThread(any()) } answers
+                {
+                    val n = calls++
+                    if (n == 0) Result.failure(ComposerError.Network(RuntimeException())) else Result.success(listOf(AtUri("at://$did/app.bsky.feed.post/$n")))
+                }
+            coEvery { postingRepository.confirmPublished(any()) } returns Result.success(null)
+            coEvery { postRepository.getPost(any()) } returns Result.failure(RuntimeException())
+            val store = store()
+            // A failed thread stays in the list while 21 sent ones push the oldest out.
+            store.submitThread(thread("failed"))
+            advanceUntilIdle()
+            repeat(OutgoingPostStore.MAX_SENT + 1) {
+                store.submitThread(thread("sent $it"))
+                advanceUntilIdle()
+            }
+            assertEquals(OutgoingPostStore.MAX_SENT + 1, store.posts.value.size)
+
+            store.retry(
+                store.posts.value
+                    .last()
+                    .localId,
+            )
+            advanceUntilIdle()
+
+            assertTrue(
+                store.posts.value
+                    .last()
+                    .status is OutgoingPostStatus.Sent,
+            )
+            coVerify(exactly = OutgoingPostStore.MAX_SENT + 3) { postingRepository.publishThread(any()) }
+        }
+
+    @Test
+    fun `a thread submitted while another finishes keeps working`() =
+        runTest {
+            val first = CompletableDeferred<Result<List<AtUri>>>()
+            var calls = 0
+            coEvery { postingRepository.publishThread(any()) } coAnswers
+                {
+                    when (calls++) {
+                        0 -> first.await()
+                        1 -> Result.failure(ComposerError.Network(RuntimeException()))
+                        else -> Result.success(threadUris(1))
+                    }
+                }
+            coEvery { postingRepository.confirmPublished(any()) } returns Result.success(null)
+            noServerCopy()
+            val store = store()
+            store.submitThread(thread("a"))
+            runCurrent()
+            store.submitThread(thread("b"))
+            runCurrent()
+
+            first.complete(Result.success(listOf(AtUri("at://$did/app.bsky.feed.post/a"))))
+            advanceUntilIdle()
+
+            val b = store.posts.value.first { it.post.text == "b" }
+            assertTrue(b.status is OutgoingPostStatus.Failed)
+            store.retry(b.localId)
+            advanceUntilIdle()
+            assertEquals(
+                OutgoingPostStatus.Sent(threadUri(0)),
+                store.posts.value
+                    .first { it.post.text == "b" }
+                    .status,
+            )
+        }
+
     private fun TestScope.store(scope: CoroutineScope = this) =
         DefaultOutgoingPostStore(
             postingRepository = postingRepository,
