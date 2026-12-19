@@ -19,8 +19,13 @@ import net.kikin.nubecita.data.models.KlipyMediaUi
  * @property graphemeCount Grapheme-cluster count of the post's text — what the
  *   counter renders. NOT `text.length` (UTF-16 code units) and NOT
  *   `text.codePointCount` (codepoints): both miscount emoji ZWJ sequences.
+ * @property byteCount UTF-8 byte length of the post's text exactly as it is
+ *   sent. The server rejects text over 3,000 bytes even when it is within 300
+ *   graphemes (emoji sequences run to 25+ bytes per grapheme), so this is
+ *   limited separately. Written with [graphemeCount] in one update.
  * @property isOverLimit `true` iff [graphemeCount] is over the AT Protocol post
- *   limit of 300. The collector keeps both consistent on every update.
+ *   limit of 300 or [byteCount] is over 3,000. The collector keeps all three
+ *   consistent on every update.
  * @property attachments Up to 10 image attachments (a gallery above 4). Cap
  *   enforced by the editor; the picker also caps via `maxItems`.
  * @property video The single attached video, or null. Mutually exclusive with
@@ -46,6 +51,7 @@ import net.kikin.nubecita.data.models.KlipyMediaUi
 internal data class ComposerPostState(
     val id: String,
     val graphemeCount: Int = 0,
+    val byteCount: Int = 0,
     val isOverLimit: Boolean = false,
     val attachments: ImmutableList<ComposerAttachment> = persistentListOf(),
     val video: ComposerVideo? = null,

@@ -375,6 +375,36 @@ class ComposerVideoTest {
             )
         }
 
+    @Test
+    fun `a video-only post can be submitted`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.VideoPicked(uri()))
+            uploadStates.emit(readyState)
+
+            vm.handleEvent(ComposerEvent.Submit)
+
+            val post =
+                outgoingPostStore.threads
+                    .single()
+                    .posts
+                    .single()
+            assertEquals("", post.text)
+            assertNotNull(post.video)
+        }
+
+    @Test
+    fun `a video still uploading cannot be submitted`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.VideoPicked(uri()))
+            uploadStates.emit(VideoUploadState.Uploading(progress = 0.5f))
+
+            vm.handleEvent(ComposerEvent.Submit)
+
+            assertTrue(outgoingPostStore.threads.isEmpty())
+        }
+
     // ---- mutual exclusion ------------------------------------------------
 
     @Test

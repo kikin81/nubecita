@@ -216,7 +216,16 @@ internal class ComposerPostEditor(
         snapshotFlow { textFieldState.text.toString() to textFieldState.selection.end }
             .onEach { (text, cursor) ->
                 val count = GraphemeCounter.count(text)
-                update { copy(graphemeCount = count, isOverLimit = count > ComposerViewModel.MAX_GRAPHEMES) }
+                // Counted from the same string as the graphemes, which is also the
+                // string submit sends, so the two limits describe one text.
+                val bytes = text.encodeToByteArray().size
+                update {
+                    copy(
+                        graphemeCount = count,
+                        byteCount = bytes,
+                        isOverLimit = count > ComposerViewModel.MAX_GRAPHEMES || bytes > ComposerViewModel.MAX_TEXT_BYTES,
+                    )
+                }
 
                 val tokenStart = findActiveMentionStart(text, cursor)
                 host.onMentionQuery(tokenStart?.let { text.substring(it + 1, cursor) })

@@ -108,6 +108,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerSuggestionList
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerSummaryLine
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerTextField
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerVideoCard
+import net.kikin.nubecita.feature.composer.impl.internal.CounterAnnouncement
 import net.kikin.nubecita.feature.composer.impl.internal.DraftMediaNotice
 import net.kikin.nubecita.feature.composer.impl.internal.DraftsPicker
 import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
@@ -115,6 +116,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
 import net.kikin.nubecita.feature.composer.impl.internal.composerInContainer
+import net.kikin.nubecita.feature.composer.impl.internal.counterAnnouncement
 import net.kikin.nubecita.feature.composer.impl.internal.draftsOpenAsPage
 import net.kikin.nubecita.feature.composer.impl.internal.editBlockedMessage
 import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
@@ -1286,16 +1288,17 @@ internal fun canPost(
 private fun counterContentDescription(state: ComposerState): String {
     val limit = ComposerViewModel.MAX_GRAPHEMES
     val post = state.activePost
-    return if (post.isOverLimit) {
-        val offset = post.graphemeCount - limit
-        stringResource(R.string.composer_chars_over_limit, offset)
-    } else {
-        val remaining = max(0, limit - post.graphemeCount)
-        // `pluralStringResource` selects the right grammatical form per
-        // locale's CLDR rules ("1 character remaining" vs "N characters
-        // remaining"). The first int is the quantity used for selection;
-        // the second is the formatted argument substituted into `%1$d`.
-        pluralStringResource(R.plurals.composer_chars_remaining, remaining, remaining)
+    return when (counterAnnouncement(post.graphemeCount, limit, post.isOverLimit)) {
+        CounterAnnouncement.OverGraphemes -> stringResource(R.string.composer_chars_over_limit, post.graphemeCount - limit)
+        CounterAnnouncement.TextTooLong -> stringResource(R.string.composer_text_too_long)
+        CounterAnnouncement.Remaining -> {
+            val remaining = max(0, limit - post.graphemeCount)
+            // `pluralStringResource` selects the right grammatical form per
+            // locale's CLDR rules ("1 character remaining" vs "N characters
+            // remaining"). The first int is the quantity used for selection;
+            // the second is the formatted argument substituted into `%1$d`.
+            pluralStringResource(R.plurals.composer_chars_remaining, remaining, remaining)
+        }
     }
 }
 

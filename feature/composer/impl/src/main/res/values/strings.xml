@@ -23,6 +23,7 @@
         <item quantity="other">%1$d characters remaining</item>
     </plurals>
     <string name="composer_chars_over_limit">Over the 300 character limit by %1$d</string>
+    <string name="composer_text_too_long">Text is too long to post</string>
 
     <!-- Submission progress (a11y) -->
     <string name="composer_submitting">Submitting your post</string>
