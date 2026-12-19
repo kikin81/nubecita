@@ -23,7 +23,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
@@ -109,9 +111,11 @@ class DefaultPostingRepositoryTest {
     @Test
     fun textOnlyPost_succeeds_andHitsApplyWritesOnce() =
         runTest {
+            val sentRkey = CompletableDeferred<String>()
             val (engine, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
+                        sentRkey.complete(requestJson(request.body.toBodyString()).writes().single().string("rkey"))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -121,7 +125,7 @@ class DefaultPostingRepositoryTest {
             val result = repo.createPost(text = "hello world", attachments = emptyList(), replyTo = null)
 
             assertTrue(result.isSuccess)
-            assertTrue(result.getOrNull()?.raw?.startsWith("at://$testDid/app.bsky.feed.post/") == true)
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${sentRkey.await()}"), result.getOrNull())
             assertEquals(1, engine.requestHistory.size)
             assertTrue(
                 engine.requestHistory
@@ -438,7 +442,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -476,7 +480,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -516,7 +520,7 @@ class DefaultPostingRepositoryTest {
                                 """{"blob":{"ref":{"${'$'}link":"bafkreic4aoh34pqhcynz7tm5ukbtk67rrrs5z2s7e4kuwhly6no3unyc3y"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                             )
                         request.url.encodedPath.endsWith("applyWrites") -> {
-                            capturedBody.complete(request.body.toBodyString())
+                            capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                             okJson(applyWritesOk)
                         }
                         else -> error("Unexpected request: ${request.url}")
@@ -550,7 +554,7 @@ class DefaultPostingRepositoryTest {
                                 """{"blob":{"ref":{"${'$'}link":"bafkreihdmha2tv6bxh5ofqdcv7ph25baihlvwylzkvw6nxhiq3gb6pvvwu"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                             )
                         request.url.encodedPath.endsWith("applyWrites") -> {
-                            capturedBody.complete(request.body.toBodyString())
+                            capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                             okJson(applyWritesOk)
                         }
                         else -> error("Unexpected request: ${request.url}")
@@ -633,7 +637,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -664,7 +668,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -742,7 +746,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true, facetExtractor = capturingExtractor) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -774,7 +778,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -878,6 +882,13 @@ class DefaultPostingRepositoryTest {
     // reuses the post's rkey, which the repository now generates (a TID).
 
     private val applyWritesOk = "{}"
+
+    /** Every captured request must target the signed-in repo and ask the PDS to validate. */
+    private fun assertRequestShape(body: String) {
+        val request = requestJson(body)
+        assertEquals(testDid, request.string("repo"))
+        assertEquals(JsonPrimitive(true), request.getValue("validate"))
+    }
 
     private fun JsonObject.writes(): List<JsonObject> = getValue("writes").jsonArray.map { it.jsonObject }
 
@@ -1070,17 +1081,46 @@ class DefaultPostingRepositoryTest {
     @Test
     fun mismatchingReturnedCid_isReported_andThePostStillSucceeds() =
         runTest {
+            val sentCid = CompletableDeferred<Cid>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     val write = requestJson(request.body.toBodyString()).writes().first()
-                    okJson(createResponse("at://$testDid/app.bsky.feed.post/${write.string("rkey")}", "bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"))
+                    sentCid.complete(computeRecordCid(write.getValue("value").jsonObject))
+                    okJson(createResponse("at://$testDid/app.bsky.feed.post/${write.string("rkey")}", otherCid))
+                }
+            val reported = slot<Throwable>()
+            every { crashReporter.recordException(capture(reported)) } returns Unit
+
+            val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
+
+            assertTrue(result.isSuccess)
+            val mismatch = reported.captured as PostCidMismatchException
+            assertEquals(0, mismatch.position)
+            assertEquals(sentCid.await().raw, mismatch.computed)
+            assertEquals(otherCid, mismatch.returned)
+            assertEquals(null, mismatch.embedType)
+        }
+
+    @Test
+    fun aResultUnderADifferentUri_isReported_andThePostStillSucceeds() =
+        runTest {
+            val sent = CompletableDeferred<Pair<String, Cid>>()
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    val write = requestJson(request.body.toBodyString()).writes().first()
+                    sent.complete(write.string("rkey") to computeRecordCid(write.getValue("value").jsonObject))
+                    // Same CID the device computed, but filed under another record.
+                    okJson(createResponse("at://$testDid/app.bsky.feed.post/3lotherrkey2a", sent.await().second.raw))
                 }
 
             val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
 
             assertTrue(result.isSuccess)
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${sent.await().first}"), result.getOrNull())
             verify(exactly = 1) { crashReporter.recordException(ofType<PostCidMismatchException>()) }
         }
+
+    private val otherCid = "bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
 
     @Test
     fun absentResults_returnsTheComputedUri() =
@@ -1358,7 +1398,7 @@ class DefaultPostingRepositoryTest {
                     localeProvider = fixedLocaleProvider("ja-JP"),
                 ) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1384,7 +1424,7 @@ class DefaultPostingRepositoryTest {
                     localeProvider = fixedLocaleProvider("en-US"),
                 ) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1412,7 +1452,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1442,7 +1482,7 @@ class DefaultPostingRepositoryTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1476,7 +1516,7 @@ class DefaultPostingRepositoryTest {
                     localeProvider = fixedLocaleProvider("en-US"),
                 ) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1514,7 +1554,7 @@ class DefaultPostingRepositoryTest {
                     localeProvider = fixedLocaleProvider("es-MX"),
                 ) { request ->
                     if (request.url.encodedPath.endsWith("applyWrites")) {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1663,7 +1703,7 @@ class DefaultPostingRepositoryTest {
     /**
      * Capture the applyWrites body for a post carrying an [external] link card.
      * [thumb] is what the fake [ExternalLinkMetadataRepository.downloadThumb]
-     * returns (`null` ⇒ no thumbnail); the `uploadBlob` stub returns a `bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy`
+     * returns (`null` ⇒ no thumbnail); the `uploadBlob` stub returns a canned blob
      * ref so an uploaded thumb is observable in the body.
      */
     private suspend fun captureExternalRecordBody(
@@ -1681,7 +1721,7 @@ class DefaultPostingRepositoryTest {
                             """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                         )
                     request.url.encodedPath.endsWith("applyWrites") -> {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     }
                     else -> error("Unexpected request: ${request.url}")
@@ -1712,7 +1752,7 @@ class DefaultPostingRepositoryTest {
                             """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                         )
                     request.url.encodedPath.endsWith("applyWrites") -> {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     }
                     else -> error("Unexpected request: ${request.url}")
@@ -1760,7 +1800,7 @@ class DefaultPostingRepositoryTest {
                             """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                         )
                     request.url.encodedPath.endsWith("applyWrites") -> {
-                        capturedBody.complete(request.body.toBodyString())
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
                         okJson(applyWritesOk)
                     }
                     else -> error("Unexpected request: ${request.url}")

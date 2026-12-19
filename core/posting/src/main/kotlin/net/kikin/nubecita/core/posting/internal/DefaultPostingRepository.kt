@@ -14,8 +14,10 @@ import io.github.kikin81.atproto.app.bsky.embed.Video
 import io.github.kikin81.atproto.app.bsky.feed.Post
 import io.github.kikin81.atproto.app.bsky.feed.PostEmbedUnion
 import io.github.kikin81.atproto.app.bsky.richtext.Facet
+import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesCreate
 import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesCreateResult
 import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesRequest
+import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesRequestWritesUnion
 import io.github.kikin81.atproto.com.atproto.repo.GetRecordRequest
 import io.github.kikin81.atproto.com.atproto.repo.PutRecordRequest
 import io.github.kikin81.atproto.com.atproto.repo.RepoService
@@ -42,6 +44,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.CreatePost
 import net.kikin.nubecita.core.auth.NoSessionException
@@ -250,11 +253,9 @@ internal class DefaultPostingRepository
                             ),
                         )
                     val postRef = batch.posts.single()
-                    val returnedCid =
-                        response.results
-                            ?.filterIsInstance<ApplyWritesCreateResult>()
-                            ?.firstOrNull { it.uri == postRef.uri }
-                            ?.cid
+                    // The post is write 0, so its result is the first one. Absent or
+                    // empty results mean there is nothing to compare.
+                    val returned = response.results?.firstOrNull() as? ApplyWritesCreateResult
                     // The full AtUri carries the signed-in user's DID
                     // (`at://did:plc:.../app.bsky.feed.post/<rkey>`).
                     // Log just the rkey — same redaction shape used by
@@ -264,14 +265,21 @@ internal class DefaultPostingRepository
                         "createPost() — applyWrites ok, rkey=%s computedCid=%s returnedCid=%s",
                         postRef.uri.raw.substringAfterLast('/'),
                         postRef.cid.raw,
-                        returnedCid?.raw ?: "none",
+                        returned?.cid?.raw ?: "none",
                     )
                     // A CID the server computed differently means this device's
                     // CID computation is wrong, which a later thread publish would
                     // chain onto. The post is live and correct, so report it and
                     // carry on.
-                    if (returnedCid != null && returnedCid != postRef.cid) {
-                        crashReporter.recordException(PostCidMismatchException(position = 0))
+                    if (returned != null && (returned.cid != postRef.cid || returned.uri != postRef.uri)) {
+                        crashReporter.recordException(
+                            PostCidMismatchException(
+                                position = 0,
+                                computed = postRef.cid.raw,
+                                returned = returned.cid.raw,
+                                embedType = embedTypeOf(batch.writes.first()),
+                            ),
+                        )
                     }
                     // Fire-and-forget create_post on a confirmed write. Only
                     // structural booleans — never the body, language, or
@@ -298,6 +306,14 @@ internal class DefaultPostingRepository
                     Result.failure(mapToComposerError(throwable))
                 }
             }
+
+        // The `$type` of the post record's embed, or null when it has none. Only the
+        // type name, never content, so it is safe to attach to a crash report.
+        private fun embedTypeOf(postWrite: ApplyWritesRequestWritesUnion): String? =
+            ((postWrite as? ApplyWritesCreate)?.value?.get("embed") as? JsonObject)
+                ?.get("\$type")
+                ?.jsonPrimitive
+                ?.content
 
         private suspend fun uploadOne(
             repo: RepoService,
