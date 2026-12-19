@@ -90,17 +90,22 @@ internal class DefaultDraftRepository
             content: DraftContent,
             draftId: String?,
             dropOtherDeviceMedia: Boolean,
+            openedPostCount: Int?,
         ): Result<String> =
             draftResult("save") { did ->
-                if (GraphemeCounter.count(content.text) > DraftRepository.MAX_GRAPHEMES) throw DraftError.TooLong
+                if (content.posts.any { GraphemeCounter.count(it.text) > DraftRepository.MAX_GRAPHEMES }) throw DraftError.TooLong
                 val device = deviceIdentity.get()
                 val base = draftId?.let { known[it] ?: find(it) }
+                // The copy the save builds on is the one it must agree with: a
+                // draft with a different post count was changed elsewhere, and
+                // writing posts by origin onto it would mix the two versions.
+                if (base != null && openedPostCount != null && base.posts.size != openedPostCount) throw DraftError.ChangedElsewhere
                 val written = mutableListOf<String>()
                 val refs =
                     if (base != null && base.keepsOtherDeviceMedia(device, dropOtherDeviceMedia)) {
                         emptyList()
                     } else {
-                        writeImages(did, content.attachments, written)
+                        content.posts.map { writeImages(did, it.attachments, written) }
                     }
                 val wire = content.toWireDraft(base = base, device = device, imageRefs = refs, dropOtherDeviceMedia = dropOtherDeviceMedia)
 

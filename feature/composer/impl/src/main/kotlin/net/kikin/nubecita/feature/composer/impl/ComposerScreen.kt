@@ -459,7 +459,8 @@ internal fun ComposerScreen(
                         when (effect.error) {
                             DraftError.LimitReached -> draftLimitMessage
                             DraftError.TooLong -> draftTooLongMessage
-                            is DraftError.Failed -> draftErrorMessage
+                            // TODO(nubecita-951m.7): tell the user another device changed the draft.
+                            is DraftError.Failed, DraftError.ChangedElsewhere -> draftErrorMessage
                         }
                     snackbarHostState.currentSnackbarData?.dismiss()
                     launch { snackbarHostState.showSnackbar(message = message) }

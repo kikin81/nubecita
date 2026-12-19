@@ -208,7 +208,7 @@ class ComposerViewModelThreadTest {
             assertEquals(1, editing.ids().size)
 
             // A draft save in flight is the composer's busy state outside edit mode.
-            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { awaitCancellation() }
+            coEvery { draftRepository.save(any(), any(), any(), any()) } coAnswers { awaitCancellation() }
             val saving = newVm()
             type(saving, FIRST_POST_ID, "keep me")
             saving.handleEvent(ComposerEvent.SaveDraft)

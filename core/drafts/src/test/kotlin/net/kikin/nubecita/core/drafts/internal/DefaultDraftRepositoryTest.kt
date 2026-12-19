@@ -13,6 +13,7 @@ import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.Tid
 import io.github.kikin81.atproto.runtime.XrpcError
 import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.PostAudience
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -406,6 +408,103 @@ internal class DefaultDraftRepositoryTest {
             assertThrows<CancellationException> { repo().save(content("x")) }
         }
 
+    // ---- threads -----------------------------------------------------------
+
+    @Test
+    fun `save fails with ChangedElsewhere when the base has a different post count than opened, and sends nothing`() =
+        runTest {
+            remote.seed("d1", twoPostDraft())
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            remote.calls.clear()
+            images.calls.clear()
+
+            val result = repo.save(content("edited", attachment()), draftId = "d1", openedPostCount = 1)
+
+            assertEquals(DraftError.ChangedElsewhere, result.exceptionOrNull())
+            assertEquals(emptyList<String>(), remote.calls.toList())
+            assertEquals(emptyList<String>(), images.calls.toList())
+        }
+
+    @Test
+    fun `save with a matching count updates`() =
+        runTest {
+            remote.seed("d1", twoPostDraft())
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+
+            val id =
+                repo
+                    .save(
+                        thread(DraftPostContent(text = "one!", origin = 0), DraftPostContent(text = "two!", origin = 1)),
+                        draftId = "d1",
+                        openedPostCount = 2,
+                    ).getOrThrow()
+
+            assertEquals("d1", id)
+            assertEquals(
+                listOf("one!", "two!"),
+                remote.updated
+                    .single()
+                    .second.posts
+                    .map { it.text },
+            )
+        }
+
+    @Test
+    fun `TooLong is checked on every post`() =
+        runTest {
+            val result = repo().save(thread(DraftPostContent(text = "fine"), DraftPostContent(text = "a".repeat(1001))))
+
+            assertEquals(DraftError.TooLong, result.exceptionOrNull())
+            assertEquals(emptyList<String>(), remote.calls)
+        }
+
+    @Test
+    fun `a new thread draft is created with every post's images written`() =
+        runTest {
+            repo()
+                .save(
+                    thread(
+                        DraftPostContent(text = "one", attachments = persistentListOf(attachment("a"))),
+                        DraftPostContent(text = "two"),
+                        DraftPostContent(text = "three", attachments = persistentListOf(attachment("b"), attachment("c"))),
+                    ),
+                ).getOrThrow()
+
+            assertEquals(listOf("write(1)", "write(2)", "write(3)", "create"), log())
+            val posts =
+                remote.drafts
+                    .single()
+                    .draft.posts
+            assertEquals(listOf(listOf("img-1.jpg"), null, listOf("img-2.jpg", "img-3.jpg")), posts.map { post -> post.embedImages?.map { it.localRef.path } })
+        }
+
+    @Test
+    fun `images dropped from any post are deleted after an update`() =
+        runTest {
+            val kept = attachment()
+            images.adopt(kept.uri, "a.jpg")
+            images.adopt(mockk(), "b.jpg")
+            remote.seed("d1", twoPostDraft(first = "a.jpg", second = "b.jpg"))
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            images.calls.clear()
+
+            repo
+                .save(
+                    thread(
+                        DraftPostContent(text = "one", attachments = persistentListOf(kept), origin = 0),
+                        DraftPostContent(text = "two", origin = 1),
+                    ),
+                    draftId = "d1",
+                    openedPostCount = 2,
+                ).getOrThrow()
+
+            assertEquals(listOf("delete[b.jpg]"), images.calls)
+            assertEquals(setOf("a.jpg"), images.stored)
+        }
+
     // ---- images ------------------------------------------------------------
 
     @Test
@@ -696,7 +795,14 @@ internal class DefaultDraftRepositoryTest {
                     .drafts
                     .single()
 
-            assertEquals(listOf(here), draft.content?.attachments?.map { it.uri })
+            assertEquals(
+                listOf(here),
+                draft.content
+                    ?.posts
+                    ?.single()
+                    ?.attachments
+                    ?.map { it.uri },
+            )
             assertEquals(DraftMedia.OnThisDevice(imageCount = 1, missingCount = 1), draft.media)
         }
 
@@ -873,12 +979,24 @@ internal class DefaultDraftRepositoryTest {
         text: String,
         vararg attachments: ComposerAttachment,
     ) = DraftContent(
-        text = text,
+        posts = persistentListOf(DraftPostContent(text = text, attachments = attachments.toList().toImmutableList(), origin = 0)),
         langs = null,
         audience = PostAudience.DEFAULT,
-        quote = null,
-        linkUri = null,
-        attachments = attachments.toList().toImmutableList(),
+    )
+
+    private fun thread(vararg posts: DraftPostContent) = DraftContent(posts = posts.toList().toImmutableList(), langs = null, audience = PostAudience.DEFAULT)
+
+    private fun twoPostDraft(
+        first: String? = null,
+        second: String? = null,
+    ) = Draft(
+        deviceId = DEVICE.id,
+        deviceName = DEVICE.name,
+        posts =
+            listOf(
+                DraftPost(text = "one", embedImages = first?.let { listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef(it))) }),
+                DraftPost(text = "two", embedImages = second?.let { listOf(DraftEmbedImage(localRef = DraftEmbedLocalRef(it))) }),
+            ),
     )
 
     private fun attachment(alt: String = "") = ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg", alt = alt)

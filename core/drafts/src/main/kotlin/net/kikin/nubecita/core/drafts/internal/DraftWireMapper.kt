@@ -20,6 +20,8 @@ import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.drafts.DraftBlocker
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.DraftPostContent
+import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.PostAudience
@@ -57,66 +59,71 @@ private fun DraftView.read(
     resolveImage: (String) -> Uri?,
 ): SavedDraft {
     val updated = Instant.parse(updatedAt.raw)
-    val post = draft.posts.firstOrNull()
+    val posts = draft.posts
+    val first = posts.firstOrNull()
     val blocker =
         when {
-            post == null -> DraftBlocker.Unreadable
-            draft.posts.size > 1 -> DraftBlocker.Thread
-            post.labels != null -> DraftBlocker.ContentWarning
-            draft.hasUnreadableShape(post) -> DraftBlocker.Unreadable
+            first == null -> DraftBlocker.Unreadable
+            posts.size > DraftRepository.MAX_POSTS -> DraftBlocker.TooManyPosts
+            posts.any { it.labels != null } -> DraftBlocker.ContentWarning
+            draft.hasUnreadableShape() -> DraftBlocker.Unreadable
             draft.threadgateAllow.orEmpty().any { it is ThreadgateListRule } -> DraftBlocker.ListReplyRule
             else -> null
         }
-    if (post == null || blocker != null) return blocked(blocker ?: DraftBlocker.Unreadable, updated)
+    if (first == null || blocker != null) return blocked(blocker ?: DraftBlocker.Unreadable, updated)
 
-    val images = post.imageRefs()
-    val videoCount = post.embedVideos.orEmpty().size
-    val attachments: List<ComposerAttachment>
-    val media: DraftMedia
-    when {
-        images.isEmpty() && videoCount == 0 -> {
-            attachments = emptyList()
-            media = DraftMedia.None
+    val imageCount = posts.sumOf { it.imageRefs().size }
+    val videoCount = posts.sumOf { it.embedVideos.orEmpty().size }
+    val ours = draft.deviceId == ourDeviceId
+    // Another device's references are never resolved: the files aren't here.
+    val attachments: List<List<ComposerAttachment>> =
+        posts.map { post -> if (ours) post.imageRefs().mapNotNull { it.toAttachmentOrNull(resolveImage) } else emptyList() }
+    val media: DraftMedia =
+        when {
+            imageCount == 0 && videoCount == 0 -> DraftMedia.None
+            ours -> {
+                val found = attachments.sumOf { it.size }
+                DraftMedia.OnThisDevice(imageCount = found, missingCount = imageCount - found)
+            }
+            else -> DraftMedia.OnOtherDevice(imageCount = imageCount, videoCount = videoCount, deviceName = draft.deviceName)
         }
-        draft.deviceId == ourDeviceId -> {
-            attachments = images.mapNotNull { it.toAttachmentOrNull(resolveImage) }
-            media = DraftMedia.OnThisDevice(imageCount = attachments.size, missingCount = images.size - attachments.size)
-        }
-        else -> {
-            attachments = emptyList()
-            media = DraftMedia.OnOtherDevice(imageCount = images.size, videoCount = videoCount, deviceName = draft.deviceName)
-        }
-    }
-    val quote = post.embedRecords?.firstOrNull()?.record
-    val link =
-        post.embedExternals
-            ?.firstOrNull()
-            ?.uri
-            ?.raw
+    val contents = posts.mapIndexed { index, post -> post.toContent(origin = index, attachments = attachments[index]) }
     return SavedDraft(
         id = id.raw,
         updatedAt = updated,
-        previewText = post.text,
-        postCount = 1,
-        hasQuote = quote != null,
-        linkUri = link,
+        previewText = first.text,
+        postCount = posts.size,
+        hasQuote = contents.first().quote != null,
+        linkUri = contents.first().linkUri,
         media = media,
         blocker = null,
         content =
             DraftContent(
-                text = post.text,
+                posts = contents.toImmutableList(),
                 langs =
                     draft.langs
                         ?.takeIf { it.isNotEmpty() }
                         ?.map { it.raw }
                         ?.toImmutableList(),
                 audience = PostAudience(reply = draft.replyAudience(), allowQuotes = draft.postgateEmbeddingRules.isNullOrEmpty()),
-                quote = quote,
-                linkUri = link,
-                attachments = attachments.toImmutableList(),
             ),
     )
 }
+
+private fun DraftPost.toContent(
+    origin: Int,
+    attachments: List<ComposerAttachment>,
+) = DraftPostContent(
+    text = text,
+    quote = embedRecords?.firstOrNull()?.record,
+    linkUri =
+        embedExternals
+            ?.firstOrNull()
+            ?.uri
+            ?.raw,
+    attachments = attachments.toImmutableList(),
+    origin = origin,
+)
 
 private fun DraftView.blocked(
     blocker: DraftBlocker,
@@ -141,13 +148,16 @@ private fun DraftView.blocked(
     )
 }
 
-/** Anything the composer couldn't hold, short of the named blockers. */
-private fun Draft.hasUnreadableShape(post: DraftPost): Boolean =
+/** Anything the composer couldn't hold, in the draft or on any of its posts, short of the named blockers. */
+private fun Draft.hasUnreadableShape(): Boolean =
     threadgateAllow.orEmpty().any { !it.isKnownReplyRule() } ||
         postgateEmbeddingRules.orEmpty().any { it !is PostgateDisableRule } ||
-        post.embedRecords.orEmpty().size > 1 ||
-        post.embedExternals.orEmpty().size > 1 ||
-        post.embedGallery
+        posts.any { it.hasUnreadableShape() }
+
+private fun DraftPost.hasUnreadableShape(): Boolean =
+    embedRecords.orEmpty().size > 1 ||
+        embedExternals.orEmpty().size > 1 ||
+        embedGallery
             ?.items
             .orEmpty()
             .any { it !is DraftEmbedImage }
@@ -180,7 +190,7 @@ internal fun DraftPost.hasMedia(): Boolean = imageRefs().isNotEmpty() || !embedV
 internal fun Draft.keepsOtherDeviceMedia(
     device: DeviceIdentity,
     dropOtherDeviceMedia: Boolean,
-): Boolean = !dropOtherDeviceMedia && deviceId != device.id && posts.firstOrNull()?.hasMedia() == true
+): Boolean = !dropOtherDeviceMedia && deviceId != device.id && posts.any { it.hasMedia() }
 
 /** The image files this device wrote for the draft, across all its posts. Empty for a draft another device saved. */
 internal fun Draft.ourImageNames(device: DeviceIdentity): Set<String> = if (deviceId == device.id) posts.flatMap { it.imageRefs() }.map { it.localRef.path }.toSet() else emptySet()
@@ -200,45 +210,53 @@ private fun parseInstantOrNull(raw: String): Instant? =
     }
 
 /**
- * The draft to send for [this] content. An update starts from [base], the
- * server's copy, and replaces only what the composer owns: text, languages,
- * the reply and quote rules, the quoted post, the link and this device's
- * images. Everything else on [base] goes back as it came.
+ * The draft to send for [this] content. An update starts each post from
+ * [base]'s post at that post's origin, the server's copy, and replaces only
+ * what the composer owns: text, the quote, the link and this device's images.
+ * Everything else on that base post (`topic`, other fields) goes back as it
+ * came, and moves with the post when it was reordered. A post with no origin
+ * starts empty; a base post no post points at is dropped. The languages and the
+ * reply and quote rules apply to the thread and are written once.
  *
  * Media another device saved is kept, with that device's id and name, unless
  * [dropOtherDeviceMedia] is set. The draft is stamped with [device] when it is
  * new or when it now carries this device's images.
+ *
+ * @param imageRefs One list per post, in post order; a post with no entry has none.
  */
 internal fun DraftContent.toWireDraft(
     base: Draft?,
     device: DeviceIdentity,
-    imageRefs: List<DraftEmbedImage>,
+    imageRefs: List<List<DraftEmbedImage>>,
     dropOtherDeviceMedia: Boolean,
 ): Draft {
-    val basePost = base?.posts?.firstOrNull()
     val keepOtherDeviceMedia = base != null && base.keepsOtherDeviceMedia(device, dropOtherDeviceMedia)
-    val post =
-        (basePost ?: DraftPost(text = text)).copy(
-            text = text,
-            embedRecords = quote?.let { listOf(DraftEmbedRecord(it)) },
-            embedExternals = linkUri?.let { listOf(DraftEmbedExternal(WireUri(it))) },
-            embedImages = if (keepOtherDeviceMedia) basePost?.embedImages else imageRefs.takeIf { it.size in 1..MAX_IMAGES_EMBED },
-            embedGallery =
-                if (keepOtherDeviceMedia) {
-                    basePost?.embedGallery
-                } else {
-                    imageRefs.takeIf { it.size > MAX_IMAGES_EMBED }?.let { DraftEmbedGallery(it) }
-                },
-            embedVideos = if (keepOtherDeviceMedia) basePost?.embedVideos else null,
-        )
-    val stampOurs = !keepOtherDeviceMedia && (base == null || imageRefs.isNotEmpty())
+    val wirePosts =
+        posts.mapIndexed { index, content ->
+            val basePost = content.origin?.let { base?.posts?.getOrNull(it) }
+            val refs = imageRefs.getOrElse(index) { emptyList() }
+            (basePost ?: DraftPost(text = content.text)).copy(
+                text = content.text,
+                embedRecords = content.quote?.let { listOf(DraftEmbedRecord(it)) },
+                embedExternals = content.linkUri?.let { listOf(DraftEmbedExternal(WireUri(it))) },
+                embedImages = if (keepOtherDeviceMedia) basePost?.embedImages else refs.takeIf { it.size in 1..MAX_IMAGES_EMBED },
+                embedGallery =
+                    if (keepOtherDeviceMedia) {
+                        basePost?.embedGallery
+                    } else {
+                        refs.takeIf { it.size > MAX_IMAGES_EMBED }?.let { DraftEmbedGallery(it) }
+                    },
+                embedVideos = if (keepOtherDeviceMedia) basePost?.embedVideos else null,
+            )
+        }
+    val stampOurs = !keepOtherDeviceMedia && (base == null || imageRefs.any { it.isNotEmpty() })
     return (base ?: Draft(posts = emptyList())).copy(
         deviceId = if (stampOurs) device.id else base?.deviceId,
         deviceName = if (stampOurs) device.name else base?.deviceName,
         langs = langs?.takeIf { it.isNotEmpty() }?.take(MAX_DRAFT_LANGS)?.map(::Language),
         threadgateAllow = audience.reply.toThreadgateAllow(),
         postgateEmbeddingRules = if (audience.allowQuotes) null else listOf<DraftPostgateEmbeddingRulesUnion>(PostgateDisableRule()),
-        posts = listOf(post),
+        posts = wirePosts,
     )
 }
 

@@ -14,6 +14,7 @@ import io.github.kikin81.atproto.app.bsky.draft.DraftPost
 import io.github.kikin81.atproto.app.bsky.draft.DraftPostgateEmbeddingRulesUnion
 import io.github.kikin81.atproto.app.bsky.draft.DraftThreadgateAllowUnion
 import io.github.kikin81.atproto.app.bsky.draft.DraftView
+import io.github.kikin81.atproto.app.bsky.feed.PostTopic
 import io.github.kikin81.atproto.app.bsky.feed.PostgateDisableRule
 import io.github.kikin81.atproto.app.bsky.feed.ThreadgateFollowerRule
 import io.github.kikin81.atproto.app.bsky.feed.ThreadgateFollowingRule
@@ -34,6 +35,7 @@ import kotlinx.serialization.json.JsonObject
 import net.kikin.nubecita.core.drafts.DraftBlocker
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.ReplyAudience
@@ -58,11 +60,12 @@ internal class DraftWireMapperTest {
         assertEquals("hi", saved.previewText)
         assertEquals(1, saved.postCount)
         val content = saved.content ?: fail("expected openable content")
-        assertEquals("hi", content.text)
+        assertEquals("hi", content.posts.single().text)
         assertEquals(listOf("en"), content.langs)
         assertEquals(PostAudience.DEFAULT, content.audience)
-        assertNull(content.quote)
-        assertNull(content.linkUri)
+        assertNull(content.posts.single().quote)
+        assertNull(content.posts.single().linkUri)
+        assertEquals(0, content.posts.single().origin)
         assertEquals(DraftMedia.None, saved.media)
     }
 
@@ -113,20 +116,125 @@ internal class DraftWireMapperTest {
                 ),
             ).read()
 
-        assertEquals(QUOTE, saved.content?.quote)
-        assertEquals(LINK, saved.content?.linkUri)
+        assertEquals(
+            QUOTE,
+            saved.content
+                ?.posts
+                ?.single()
+                ?.quote,
+        )
+        assertEquals(
+            LINK,
+            saved.content
+                ?.posts
+                ?.single()
+                ?.linkUri,
+        )
         assertTrue(saved.hasQuote)
         assertEquals(LINK, saved.linkUri)
     }
 
     @Test
-    fun `two posts is a thread`() {
-        val saved = view(Draft(posts = listOf(DraftPost(text = "one"), DraftPost(text = "two")))).read()
+    fun `a three-post draft reads as three posts with origins 0,1,2`() {
+        val saved =
+            view(
+                Draft(
+                    langs = listOf(Language("en")),
+                    posts = listOf(DraftPost(text = "one"), DraftPost(text = "two"), DraftPost(text = "three")),
+                ),
+            ).read()
 
-        assertEquals(DraftBlocker.Thread, saved.blocker)
-        assertEquals(2, saved.postCount)
-        assertNull(saved.content)
+        assertNull(saved.blocker)
+        assertEquals(3, saved.postCount)
         assertEquals("one", saved.previewText)
+        val content = saved.content ?: fail("expected openable content")
+        assertEquals(listOf("one", "two", "three"), content.posts.map { it.text })
+        assertEquals(listOf(0, 1, 2), content.posts.map { it.origin })
+        assertEquals(listOf("en"), content.langs)
+    }
+
+    @Test
+    fun `26 posts is TooManyPosts, 25 opens`() {
+        fun draftOf(count: Int) = view(Draft(posts = List(count) { DraftPost(text = "p$it") })).read()
+
+        val tooMany = draftOf(26)
+        val atLimit = draftOf(25)
+
+        assertEquals(DraftBlocker.TooManyPosts, tooMany.blocker)
+        assertEquals(26, tooMany.postCount)
+        assertNull(tooMany.content)
+        assertEquals("p0", tooMany.previewText)
+        assertNull(atLimit.blocker)
+        assertEquals(25, atLimit.content?.posts?.size)
+    }
+
+    @Test
+    fun `a content warning on the third post blocks the draft`() {
+        val saved =
+            view(
+                Draft(
+                    posts =
+                        listOf(
+                            DraftPost(text = "one"),
+                            DraftPost(text = "two"),
+                            DraftPost(text = "three", labels = SelfLabels(listOf(SelfLabel("porn")))),
+                        ),
+                ),
+            ).read()
+
+        assertEquals(DraftBlocker.ContentWarning, saved.blocker)
+        assertEquals(3, saved.postCount)
+        assertNull(saved.content)
+    }
+
+    @Test
+    fun `an unreadable shape on a later post blocks the draft`() {
+        val twoQuotes = listOf(DraftEmbedRecord(QUOTE), DraftEmbedRecord(QUOTE))
+        val saved =
+            view(Draft(posts = listOf(DraftPost(text = "one"), DraftPost(text = "two", embedRecords = twoQuotes)))).read()
+
+        assertEquals(DraftBlocker.Unreadable, saved.blocker)
+        assertNull(saved.content)
+    }
+
+    @Test
+    fun `media counts are summed across posts`() {
+        val here = mockk<Uri>()
+        val saved =
+            view(
+                Draft(
+                    deviceId = OURS,
+                    posts =
+                        listOf(
+                            DraftPost(text = "one", embedImages = listOf(image("a.jpg"), image("b.jpg"))),
+                            DraftPost(text = "two"),
+                            DraftPost(text = "three", embedImages = listOf(image("c.jpg"), image("gone.jpg"))),
+                        ),
+                ),
+            ).read { name -> here.takeIf { name != "gone.jpg" } }
+
+        assertEquals(DraftMedia.OnThisDevice(imageCount = 3, missingCount = 1), saved.media)
+        assertEquals(listOf(2, 0, 1), saved.content?.posts?.map { it.attachments.size })
+    }
+
+    @Test
+    fun `another device's media on any post locks the draft`() {
+        val saved =
+            view(
+                Draft(
+                    deviceId = "dev-other",
+                    deviceName = "Google Pixel 8",
+                    posts =
+                        listOf(
+                            DraftPost(text = "one"),
+                            DraftPost(text = "two", embedImages = listOf(image("a.jpg"))),
+                            DraftPost(text = "three", embedVideos = listOf(DraftEmbedVideo(localRef = DraftEmbedLocalRef("v.mp4")))),
+                        ),
+                ),
+            ).read { fail("another device's reference must not be resolved: $it") }
+
+        assertEquals(DraftMedia.OnOtherDevice(imageCount = 1, videoCount = 1, deviceName = "Google Pixel 8"), saved.media)
+        assertEquals(listOf(0, 0, 0), saved.content?.posts?.map { it.attachments.size })
     }
 
     @Test
@@ -217,7 +325,13 @@ internal class DraftWireMapperTest {
                 ),
             ).read { name -> here.takeIf { name == "a.jpg" } }
 
-        assertEquals(listOf(ComposerAttachment(uri = here, mimeType = "image/jpeg", alt = "first")), saved.content?.attachments)
+        assertEquals(
+            listOf(ComposerAttachment(uri = here, mimeType = "image/jpeg", alt = "first")),
+            saved.content
+                ?.posts
+                ?.single()
+                ?.attachments,
+        )
         assertEquals(DraftMedia.OnThisDevice(imageCount = 1, missingCount = 1), saved.media)
     }
 
@@ -233,10 +347,19 @@ internal class DraftWireMapperTest {
             ).read { uris[it] }
 
         assertEquals(DraftMedia.OnThisDevice(imageCount = 6, missingCount = 0), saved.media)
-        assertEquals(uris.values.toList(), saved.content?.attachments?.map { it.uri })
+        assertEquals(
+            uris.values.toList(),
+            saved.content
+                ?.posts
+                ?.single()
+                ?.attachments
+                ?.map { it.uri },
+        )
         assertEquals(
             setOf("image/webp"),
             saved.content
+                ?.posts
+                ?.single()
                 ?.attachments
                 ?.map { it.mimeType }
                 ?.toSet(),
@@ -254,7 +377,14 @@ internal class DraftWireMapperTest {
                 ),
             ).read { uri }
 
-        assertEquals(listOf("image/heic", "image/heif", "image/avif"), saved.content?.attachments?.map { it.mimeType })
+        assertEquals(
+            listOf("image/heic", "image/heif", "image/avif"),
+            saved.content
+                ?.posts
+                ?.single()
+                ?.attachments
+                ?.map { it.mimeType },
+        )
         assertEquals(DraftMedia.OnThisDevice(imageCount = 3, missingCount = 1), saved.media)
     }
 
@@ -278,7 +408,13 @@ internal class DraftWireMapperTest {
 
         assertNull(saved.blocker)
         assertEquals(DraftMedia.OnOtherDevice(imageCount = 2, videoCount = 1, deviceName = "Google Pixel 8"), saved.media)
-        assertEquals(emptyList<ComposerAttachment>(), saved.content?.attachments)
+        assertEquals(
+            emptyList<ComposerAttachment>(),
+            saved.content
+                ?.posts
+                ?.single()
+                ?.attachments,
+        )
     }
 
     @Test
@@ -480,6 +616,112 @@ internal class DraftWireMapperTest {
         assertNull(content(langs = null).write(base = Draft(langs = listOf(Language("es")), posts = listOf(DraftPost(text = "t")))).langs)
     }
 
+    @Test
+    fun `posts are written from the base post at their origin`() {
+        val base =
+            Draft(
+                deviceId = "dev-other",
+                deviceName = "Google Pixel 8",
+                posts =
+                    listOf(
+                        DraftPost(text = "zero"),
+                        DraftPost(text = "one", topic = PostTopic("kotlin"), embedVideos = listOf(DraftEmbedVideo(localRef = DraftEmbedLocalRef("v.mp4")))),
+                    ),
+            )
+        val reordered =
+            DraftContent(
+                posts = persistentListOf(DraftPostContent(text = "one, moved", origin = 1), DraftPostContent(text = "zero, moved", origin = 0)),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+
+        val wire = reordered.write(base = base, refsPerPost = listOf(emptyList(), emptyList()))
+
+        assertEquals(listOf("one, moved", "zero, moved"), wire.posts.map { it.text })
+        assertEquals(PostTopic("kotlin"), wire.posts[0].topic)
+        assertEquals(base.posts[1].embedVideos, wire.posts[0].embedVideos)
+        assertNull(wire.posts[1].topic)
+        assertNull(wire.posts[1].embedVideos)
+    }
+
+    @Test
+    fun `a new post starts from an empty base`() {
+        val base = Draft(posts = listOf(DraftPost(text = "zero", topic = PostTopic("kotlin"))))
+        val grown =
+            DraftContent(
+                posts = persistentListOf(DraftPostContent(text = "zero", origin = 0), DraftPostContent(text = "added", origin = null)),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+
+        val wire = grown.write(base = base, refsPerPost = listOf(emptyList(), emptyList()))
+
+        assertEquals(PostTopic("kotlin"), wire.posts[0].topic)
+        assertEquals(DraftPost(text = "added"), wire.posts[1])
+    }
+
+    @Test
+    fun `a base post nobody points at is dropped`() {
+        val base = Draft(posts = listOf(DraftPost(text = "zero"), DraftPost(text = "one", topic = PostTopic("gone")), DraftPost(text = "two")))
+        val shrunk =
+            DraftContent(
+                posts = persistentListOf(DraftPostContent(text = "zero", origin = 0), DraftPostContent(text = "two", origin = 2)),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+
+        val wire = shrunk.write(base = base, refsPerPost = listOf(emptyList(), emptyList()))
+
+        assertEquals(listOf("zero", "two"), wire.posts.map { it.text })
+        assertTrue(wire.posts.none { it.topic == PostTopic("gone") })
+    }
+
+    @Test
+    fun `empty middle post round-trips at its own origin`() {
+        val base = Draft(posts = listOf(DraftPost(text = "a"), DraftPost(text = ""), DraftPost(text = "c")))
+        val opened = view(base).read().content ?: fail("expected openable content")
+
+        val wire = opened.write(base = base, refsPerPost = listOf(emptyList(), emptyList(), emptyList()))
+
+        assertEquals(listOf(0, 1, 2), opened.posts.map { it.origin })
+        assertEquals(listOf("a", "", "c"), wire.posts.map { it.text })
+    }
+
+    @Test
+    fun `langs and gates are written once on the draft`() {
+        val thread =
+            DraftContent(
+                posts = persistentListOf(DraftPostContent(text = "a"), DraftPostContent(text = "b"), DraftPostContent(text = "c")),
+                langs = persistentListOf("en", "pt"),
+                audience = PostAudience(ReplyAudience.Nobody, allowQuotes = false),
+            )
+
+        val wire = thread.write(base = null, refsPerPost = listOf(emptyList(), emptyList(), emptyList()))
+
+        assertEquals(3, wire.posts.size)
+        assertEquals(listOf(Language("en"), Language("pt")), wire.langs)
+        assertEquals(emptyList<DraftThreadgateAllowUnion>(), wire.threadgateAllow)
+        assertEquals(listOf(PostgateDisableRule::class), wire.postgateEmbeddingRules?.map { it::class })
+    }
+
+    @Test
+    fun `each post gets its own image refs`() {
+        val thread =
+            DraftContent(
+                posts = persistentListOf(DraftPostContent(text = "a"), DraftPostContent(text = "b")),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+        val first = listOf(image("1.jpg"))
+        val second = (1..5).map { image("s$it.jpg") }
+
+        val wire = thread.write(base = null, refsPerPost = listOf(first, second))
+
+        assertEquals(first, wire.posts[0].embedImages)
+        assertEquals(second, wire.posts[1].embedGallery?.items)
+        assertEquals(OURS, wire.deviceId)
+    }
+
     // ---- helpers -----------------------------------------------------------
 
     private fun DraftView.read(resolve: (String) -> Uri? = { null }) = toSavedDraft(ourDeviceId = OURS, resolveImage = resolve)
@@ -487,8 +729,9 @@ internal class DraftWireMapperTest {
     private fun DraftContent.write(
         base: Draft?,
         imageRefs: List<DraftEmbedImage> = emptyList(),
+        refsPerPost: List<List<DraftEmbedImage>> = listOf(imageRefs),
         dropOtherDeviceMedia: Boolean = false,
-    ) = toWireDraft(base = base, device = DEVICE, imageRefs = imageRefs, dropOtherDeviceMedia = dropOtherDeviceMedia)
+    ) = toWireDraft(base = base, device = DEVICE, imageRefs = refsPerPost, dropOtherDeviceMedia = dropOtherDeviceMedia)
 
     private fun view(draft: Draft) = DraftView(createdAt = Datetime(UPDATED), draft = draft, id = Tid("d1"), updatedAt = Datetime(UPDATED))
 
@@ -530,12 +773,9 @@ internal class DraftWireMapperTest {
         quote: StrongRef? = null,
         linkUri: String? = null,
     ) = DraftContent(
-        text = text,
+        posts = persistentListOf(DraftPostContent(text = text, quote = quote, linkUri = linkUri, origin = 0)),
         langs = langs?.toImmutableList(),
         audience = audience,
-        quote = quote,
-        linkUri = linkUri,
-        attachments = persistentListOf(),
     )
 
     private companion object {

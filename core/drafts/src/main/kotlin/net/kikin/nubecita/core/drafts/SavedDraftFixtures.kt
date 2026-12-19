@@ -21,12 +21,9 @@ fun savedDraftFixture(
     content: DraftContent? =
         if (blocker == null) {
             DraftContent(
-                text = text,
+                posts = persistentListOf(DraftPostContent(text = text, linkUri = linkUri, origin = 0)),
                 langs = null,
                 audience = PostAudience.DEFAULT,
-                quote = null,
-                linkUri = linkUri,
-                attachments = persistentListOf(),
             )
         } else {
             null

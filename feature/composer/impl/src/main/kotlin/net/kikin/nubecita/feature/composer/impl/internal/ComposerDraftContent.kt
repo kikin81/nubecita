@@ -1,7 +1,9 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
+import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
@@ -10,8 +12,15 @@ import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
 
 /**
- * What saving this composer as a draft would store: the active post's
- * content. [text] comes from its text field, which lives outside [ComposerState].
+ * What saving this composer as a draft would store: the active post's content,
+ * as a one-post draft. [text] comes from its text field, which lives outside
+ * [ComposerState].
+ *
+ * The post's `origin` is always 0: a one-post composer only ever updates the
+ * draft's first post, and a save with no draft to update ignores it. Keeping
+ * it constant also keeps a saved draft equal to what the composer rebuilds
+ * from it, which [isUnchangedDraft] relies on.
+ * TODO(nubecita-951m.7): the composer saves and opens the whole thread.
  *
  * Two choices keep a reopened draft from losing content it was saved with:
  * - A quote that is still loading has no ref of its own yet. If it is the
@@ -23,19 +32,30 @@ import net.kikin.nubecita.feature.composer.impl.state.isEditing
 internal fun ComposerState.toDraftContent(text: String): DraftContent {
     val post = activePost
     val loadedQuote = (post.quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref
-    val restoredQuote = loadedDraft?.quote?.takeIf { it.uri.raw == post.quotePostUri }
+    val restoredQuote =
+        loadedDraft
+            ?.posts
+            ?.firstOrNull()
+            ?.quote
+            ?.takeIf { it.uri.raw == post.quotePostUri }
     val link =
         post.pickedGif?.toExternalEmbedUri()
             ?: post.restoredLink?.uri
             ?: (post.externalLink as? ExternalLinkStatus.Loaded)?.preview?.uri
             ?: (post.externalLink as? ExternalLinkStatus.Loading)?.url
     return DraftContent(
-        text = text,
+        posts =
+            persistentListOf(
+                DraftPostContent(
+                    text = text,
+                    quote = loadedQuote ?: restoredQuote,
+                    linkUri = link,
+                    attachments = post.attachments,
+                    origin = 0,
+                ),
+            ),
         langs = selectedLangs,
         audience = audience,
-        quote = loadedQuote ?: restoredQuote,
-        linkUri = link,
-        attachments = post.attachments,
     )
 }
 

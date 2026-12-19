@@ -4,12 +4,14 @@ import io.github.kikin81.atproto.com.atproto.repo.StrongRef
 import io.github.kikin81.atproto.runtime.AtUri
 import io.github.kikin81.atproto.runtime.Cid
 import io.github.kikin81.atproto.runtime.XrpcError
+import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.bookmarks.BookmarkRepository
 import net.kikin.nubecita.core.bookmarks.BookmarksPage
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.DraftsPage
 import net.kikin.nubecita.core.posting.PostAudience
@@ -140,7 +142,11 @@ internal class NubecitaAppFunctions
                     StrongRef(uri = AtUri(resolved.id), cid = Cid(resolved.cid))
                 }
             val content =
-                DraftContent(text = text, langs = null, audience = PostAudience.DEFAULT, quote = quote, linkUri = null)
+                DraftContent(
+                    posts = persistentListOf(DraftPostContent(text = text, quote = quote)),
+                    langs = null,
+                    audience = PostAudience.DEFAULT,
+                )
             return draftRepository.save(content, draftId = null).getOrElse { cause ->
                 throw when (cause) {
                     DraftError.TooLong -> AppFunctionFailure.InvalidArgument("The draft text is too long: Bluesky drafts hold up to 1,000 characters.")

@@ -9,27 +9,41 @@ import net.kikin.nubecita.core.posting.PostAudience
 import kotlin.time.Instant
 
 /**
- * What the composer saves into a draft and gets back from one.
+ * One post of a draft.
  *
- * @property langs `null` when no language was chosen.
  * @property linkUri The link card's or GIF's URL, exactly as saved.
  * @property attachments Images on this device, in order. A reopened draft's
  *   attachments point at files the draft owns, not at the composer's own copies.
+ * @property origin The index of this post in the draft as it was opened, so a
+ *   save can build it from the server's copy of that post. `null` for a post
+ *   added since.
+ */
+@Immutable
+data class DraftPostContent(
+    val text: String,
+    val quote: StrongRef? = null,
+    val linkUri: String? = null,
+    val attachments: ImmutableList<ComposerAttachment> = persistentListOf(),
+    val origin: Int? = null,
+)
+
+/**
+ * What the composer saves into a draft and gets back from one: the thread's
+ * posts, in order, and the settings that apply to the thread as a whole.
+ *
+ * @property langs `null` when no language was chosen.
  */
 @Immutable
 data class DraftContent(
-    val text: String,
+    val posts: ImmutableList<DraftPostContent>,
     val langs: ImmutableList<String>?,
     val audience: PostAudience,
-    val quote: StrongRef?,
-    val linkUri: String?,
-    val attachments: ImmutableList<ComposerAttachment> = persistentListOf(),
 )
 
 /** Why a draft can be listed and deleted but not opened in Nubecita's composer. */
 enum class DraftBlocker {
-    /** More than one post; the composer writes one. */
-    Thread,
+    /** More posts than a thread can hold ([DraftRepository.MAX_POSTS]). */
+    TooManyPosts,
 
     /** Self-labels the composer can't carry; the post would go out unlabelled. */
     ContentWarning,
@@ -66,6 +80,7 @@ sealed interface DraftMedia {
 /**
  * One draft from the account's list.
  *
+ * @property postCount How many posts the draft holds.
  * @property previewText The first post's text; empty for [DraftBlocker.Unreadable].
  * @property blocker `null` when the draft can be opened here.
  * @property content Non-null exactly when [blocker] is `null`.
