@@ -13,17 +13,11 @@ import io.github.kikin81.atproto.app.bsky.embed.RecordWithMediaMediaUnion
 import io.github.kikin81.atproto.app.bsky.embed.Video
 import io.github.kikin81.atproto.app.bsky.feed.Post
 import io.github.kikin81.atproto.app.bsky.feed.PostEmbedUnion
-import io.github.kikin81.atproto.app.bsky.feed.PostReplyRef
-import io.github.kikin81.atproto.app.bsky.feed.Postgate
-import io.github.kikin81.atproto.app.bsky.feed.PostgateDisableRule
-import io.github.kikin81.atproto.app.bsky.feed.PostgateEmbeddingRulesUnion
-import io.github.kikin81.atproto.app.bsky.feed.Threadgate
-import io.github.kikin81.atproto.app.bsky.feed.ThreadgateAllowUnion
-import io.github.kikin81.atproto.app.bsky.feed.ThreadgateFollowerRule
-import io.github.kikin81.atproto.app.bsky.feed.ThreadgateFollowingRule
-import io.github.kikin81.atproto.app.bsky.feed.ThreadgateMentionRule
 import io.github.kikin81.atproto.app.bsky.richtext.Facet
-import io.github.kikin81.atproto.com.atproto.repo.CreateRecordRequest
+import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesCreate
+import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesCreateResult
+import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesRequest
+import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesRequestWritesUnion
 import io.github.kikin81.atproto.com.atproto.repo.GetRecordRequest
 import io.github.kikin81.atproto.com.atproto.repo.PutRecordRequest
 import io.github.kikin81.atproto.com.atproto.repo.RepoService
@@ -36,6 +30,7 @@ import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
 import io.github.kikin81.atproto.runtime.Nsid
 import io.github.kikin81.atproto.runtime.RecordKey
+import io.github.kikin81.atproto.runtime.Tids
 import io.github.kikin81.atproto.runtime.Uri
 import io.github.kikin81.atproto.runtime.XrpcError
 import io.github.kikin81.atproto.runtime.encodeRecord
@@ -49,6 +44,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.CreatePost
 import net.kikin.nubecita.core.auth.NoSessionException
@@ -61,6 +57,7 @@ import net.kikin.nubecita.core.image.ImageByteSource
 import net.kikin.nubecita.core.image.ImageDimensionDecoder
 import net.kikin.nubecita.core.image.ImageDimensions
 import net.kikin.nubecita.core.image.ImageEncoder
+import net.kikin.nubecita.core.logging.CrashReporter
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.ComposerVideoEmbed
@@ -72,7 +69,6 @@ import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.LocaleProvider
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.PostingRepository
-import net.kikin.nubecita.core.posting.ReplyAudience
 import net.kikin.nubecita.core.posting.ReplyRefs
 import timber.log.Timber
 import java.io.IOException
@@ -96,13 +92,17 @@ import kotlin.time.ExperimentalTime
  *    the sum. The first upload failure cancels its siblings and
  *    aborts the whole submit with `ComposerError.UploadFailed(index, cause)`
  *    — no partial-record creation.
- * 3. Construct the `app.bsky.feed.post` record with optional `reply`
+ * 3. Prepare the `app.bsky.feed.post` record with optional `reply`
  *    (when [ReplyRefs] is non-null) and optional `embed.images`
  *    (when blob CIDs were collected). Alt text is empty for V1 — the
  *    composer's UI doesn't yet expose alt-text editing (separate
  *    follow-up).
- * 4. Submit via `RepoService.createRecord(...)` and return the
- *    response's `uri`.
+ * 4. Publish through one `com.atproto.repo.applyWrites` batch that holds the
+ *    post and, for a top-level post with a limited audience, its threadgate
+ *    and postgate — atomic, so a gate is never missing from a live post. The
+ *    post's rkey (a TID) and CID are computed on the device from the exact
+ *    JSON sent; a CID the server disagrees with is reported as a non-fatal.
+ *    Returns the post's AT URI.
  *
  * All I/O is dispatched on [IoDispatcher]. Failures are mapped to
  * typed [ComposerError]s and returned via `kotlin.Result`'s exception
@@ -122,6 +122,7 @@ internal class DefaultPostingRepository
         private val localeProvider: LocaleProvider,
         private val externalLinkMetadataRepository: ExternalLinkMetadataRepository,
         private val analytics: AnalyticsClient,
+        private val crashReporter: CrashReporter,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) : PostingRepository {
         override suspend fun createPost(
@@ -142,7 +143,7 @@ internal class DefaultPostingRepository
                 // postdetail logging), don't put the raw refs on a
                 // Timber surface — log a presence boolean instead. If
                 // a reply submission fails, the parent identity is
-                // recoverable from the createRecord request payload
+                // recoverable from the applyWrites request payload
                 // when network logging is enabled, but we don't need
                 // it on every entry breadcrumb.
                 Timber.tag(TAG).d(
@@ -207,7 +208,7 @@ internal class DefaultPostingRepository
                     val preparedExternal =
                         if (external != null && uploaded.isEmpty()) prepareExternal(repo, external) else null
 
-                    // Phase 3 — record creation. Only runs after every
+                    // Phase 3 — record preparation. Only runs after every
                     // blob upload completed successfully.
                     val uploadedVideo =
                         video?.let { UploadedVideo(blob = it.blob, alt = it.alt, aspectRatio = it.aspectRatio) }
@@ -231,48 +232,55 @@ internal class DefaultPostingRepository
                         resolvedLangs.joinToString(),
                         if (langs == null) "null/default" else "explicit(${langs.size})",
                     )
-                    val record =
-                        Post(
-                            text = text,
-                            createdAt = Datetime(Clock.System.now().toString()),
-                            reply =
-                                replyTo
-                                    ?.let { AtField.Defined(PostReplyRef(parent = it.parent, root = it.root)) }
-                                    ?: AtField.Missing,
-                            embed = embed,
-                            facets =
-                                if (facets.isEmpty()) {
-                                    AtField.Missing
-                                } else {
-                                    AtField.Defined(facets)
-                                },
-                            langs =
-                                if (resolvedLangs.isEmpty()) {
-                                    AtField.Missing
-                                } else {
-                                    AtField.Defined(resolvedLangs.map(::Language))
-                                },
+                    // Phase 4 — one atomic applyWrites batch: the post and its
+                    // audience gates travel in a single request, with the post's
+                    // rkey and CID computed here from the exact JSON sent.
+                    val batch =
+                        buildThreadBatch(
+                            did = did,
+                            posts = listOf(PreparedPost(text, facets, embed, resolvedLangs)),
+                            rkeys = listOf(Tids.next().raw),
+                            replyTo = replyTo,
+                            audience = audience,
+                            now = Clock.System.now(),
                         )
-
                     val response =
-                        repo.createRecord(
-                            CreateRecordRequest(
+                        repo.applyWrites(
+                            ApplyWritesRequest(
                                 repo = AtIdentifier(did),
-                                collection = Nsid("app.bsky.feed.post"),
-                                record = encodeRecord(Post.serializer(), record, "app.bsky.feed.post"),
+                                validate = AtField.Defined(true),
+                                writes = batch.writes,
                             ),
                         )
+                    val postRef = batch.posts.single()
+                    // The post is write 0, so its result is the first one. Absent or
+                    // empty results mean there is nothing to compare.
+                    val returned = response.results?.firstOrNull() as? ApplyWritesCreateResult
                     // The full AtUri carries the signed-in user's DID
                     // (`at://did:plc:.../app.bsky.feed.post/<rkey>`).
                     // Log just the rkey — same redaction shape used by
                     // :feature:postdetail:impl's PostDetailScreen and
-                    // PostThreadRepository. The rkey alone identifies
-                    // the just-created post within the user's repo for
-                    // diagnostics; the DID isn't needed on this path.
+                    // PostThreadRepository. Record CIDs and rkeys are public.
                     Timber.tag(TAG).d(
-                        "createPost() — createRecord ok, rkey=%s",
-                        response.uri.raw.substringAfterLast('/'),
+                        "createPost() — applyWrites ok, rkey=%s computedCid=%s returnedCid=%s",
+                        postRef.uri.raw.substringAfterLast('/'),
+                        postRef.cid.raw,
+                        returned?.cid?.raw ?: "none",
                     )
+                    // A CID the server computed differently means this device's
+                    // CID computation is wrong, which a later thread publish would
+                    // chain onto. The post is live and correct, so report it and
+                    // carry on.
+                    if (returned != null && (returned.cid != postRef.cid || returned.uri != postRef.uri)) {
+                        crashReporter.recordException(
+                            PostCidMismatchException(
+                                position = 0,
+                                computed = postRef.cid.raw,
+                                returned = returned.cid.raw,
+                                embedType = embedTypeOf(batch.writes.first()),
+                            ),
+                        )
+                    }
                     // Fire-and-forget create_post on a confirmed write. Only
                     // structural booleans — never the body, language, or
                     // attachment URIs.
@@ -289,18 +297,7 @@ internal class DefaultPostingRepository
                         ),
                     )
 
-                    // Best-effort audience gates — TOP-LEVEL posts only. A
-                    // threadgate's rkey must match the thread ROOT's rkey, so it's
-                    // meaningless to attach one to a reply (whose rkey is its own,
-                    // not the root's); we skip gates entirely on replies.
-                    // [applyAudienceGates] self-handles each gate's failure (the post
-                    // is already live; a write failure must never fail it); only
-                    // cancellation propagates, into the main catch below.
-                    if (replyTo == null) {
-                        applyAudienceGates(repo, did, response.uri, audience)
-                    }
-
-                    Result.success(response.uri)
+                    Result.success(postRef.uri)
                 } catch (cancellation: CancellationException) {
                     Timber.tag(TAG).d("createPost() — cancelled, re-throwing")
                     throw cancellation
@@ -310,119 +307,13 @@ internal class DefaultPostingRepository
                 }
             }
 
-        /**
-         * Write the [audience]'s `app.bsky.feed.threadgate` / `app.bsky.feed.postgate`
-         * records at the new post's rkey (both records must share the post's rkey,
-         * per the lexicon). [PostAudience.DEFAULT] writes neither. Following the
-         * lexicon: [ReplyAudience.Everyone] omits the threadgate entirely (anyone
-         * replies), [ReplyAudience.Nobody] writes an **empty** `allow` (no one), a
-         * combination writes the matching rules; quotes-off writes a postgate with
-         * the disable-embedding rule.
-         *
-         * The two writes run in PARALLEL and are **independently** best-effort: a
-         * failure of one is logged (error identity only) and swallowed so it neither
-         * skips the other nor fails the already-live post. Only cancellation escapes.
-         */
-        private suspend fun applyAudienceGates(
-            repo: RepoService,
-            did: String,
-            postUri: AtUri,
-            audience: PostAudience,
-        ) {
-            val needsThreadgate = audience.reply != ReplyAudience.Everyone
-            val needsPostgate = !audience.allowQuotes
-            if (!needsThreadgate && !needsPostgate) return
-
-            val repoId = AtIdentifier(did)
-            val rkey = AtField.Defined(RecordKey(postUri.raw.substringAfterLast('/')))
-            val createdAt = Datetime(Clock.System.now().toString())
-
-            coroutineScope {
-                val threadgate =
-                    if (needsThreadgate) {
-                        async {
-                            bestEffortGate("threadgate") {
-                                val record =
-                                    Threadgate(
-                                        allow = AtField.Defined(threadgateAllowRules(audience.reply)),
-                                        createdAt = createdAt,
-                                        post = postUri,
-                                    )
-                                repo.createRecord(
-                                    CreateRecordRequest(
-                                        repo = repoId,
-                                        collection = Nsid("app.bsky.feed.threadgate"),
-                                        rkey = rkey,
-                                        record = encodeRecord(Threadgate.serializer(), record, "app.bsky.feed.threadgate"),
-                                    ),
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    }
-                val postgate =
-                    if (needsPostgate) {
-                        async {
-                            bestEffortGate("postgate") {
-                                val record =
-                                    Postgate(
-                                        createdAt = createdAt,
-                                        embeddingRules =
-                                            AtField.Defined(listOf<PostgateEmbeddingRulesUnion>(PostgateDisableRule())),
-                                        post = postUri,
-                                    )
-                                repo.createRecord(
-                                    CreateRecordRequest(
-                                        repo = repoId,
-                                        collection = Nsid("app.bsky.feed.postgate"),
-                                        rkey = rkey,
-                                        record = encodeRecord(Postgate.serializer(), record, "app.bsky.feed.postgate"),
-                                    ),
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    }
-                threadgate?.await()
-                postgate?.await()
-            }
-        }
-
-        // Runs one gate write, swallowing a failure (logged by error identity only,
-        // per the repo's redaction policy) so it can't fail the live post or skip a
-        // sibling gate. Cancellation still propagates.
-        private suspend fun bestEffortGate(
-            name: String,
-            write: suspend () -> Unit,
-        ) {
-            try {
-                write()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (throwable: Throwable) {
-                Timber.tag(TAG).w(
-                    "createPost() — %s write failed (post still created): %s",
-                    name,
-                    throwable.javaClass.name,
-                )
-            }
-        }
-
-        // Maps the reply audience to threadgate allow rules. Nobody → empty list
-        // (no one); a combination → exactly the checked groups' rules. Everyone is
-        // unreachable here (the caller omits the threadgate entirely).
-        private fun threadgateAllowRules(reply: ReplyAudience): List<ThreadgateAllowUnion> =
-            when (reply) {
-                ReplyAudience.Everyone, ReplyAudience.Nobody -> emptyList()
-                is ReplyAudience.Combination ->
-                    buildList {
-                        if (reply.followers) add(ThreadgateFollowerRule())
-                        if (reply.following) add(ThreadgateFollowingRule())
-                        if (reply.mentioned) add(ThreadgateMentionRule())
-                    }
-            }
+        // The `$type` of the post record's embed, or null when it has none. Only the
+        // type name, never content, so it is safe to attach to a crash report.
+        private fun embedTypeOf(postWrite: ApplyWritesRequestWritesUnion): String? =
+            ((postWrite as? ApplyWritesCreate)?.value?.get("embed") as? JsonObject)
+                ?.get("\$type")
+                ?.jsonPrimitive
+                ?.content
 
         private suspend fun uploadOne(
             repo: RepoService,
