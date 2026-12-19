@@ -263,4 +263,13 @@
 
     <!-- Threads: adding, moving and deleting posts -->
     <string name="composer_add_post_action">Add another post</string>
+    <string name="composer_post_position">Post %1$d of %2$d</string>
+    <string name="composer_post_thread_action">Post thread of %1$d</string>
+    <string name="composer_post_menu_action">Post options</string>
+    <string name="composer_post_move_up">Move up</string>
+    <string name="composer_post_move_down">Move down</string>
+    <string name="composer_post_delete">Delete post</string>
+    <string name="composer_remove_post_title">Delete this post?</string>
+    <string name="composer_remove_post_message">Its text and media will be lost.</string>
+    <string name="composer_remove_post_confirm">Delete</string>
 </resources>

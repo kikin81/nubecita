@@ -1,6 +1,5 @@
 package net.kikin.nubecita.feature.composer.impl
 
-import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -8,12 +7,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.exclude
@@ -23,11 +20,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,13 +47,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,17 +57,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalNavHostWidth
 import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.drafts.SavedDraft
-import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.image.PickedImage
 import net.kikin.nubecita.core.image.rememberImagePicker
 import net.kikin.nubecita.core.posting.BLUESKY_LANGUAGE_TAGS
@@ -87,40 +74,32 @@ import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.EditBlockReason
 import net.kikin.nubecita.data.models.ActorUi
-import net.kikin.nubecita.designsystem.component.NubecitaAvatar
-import net.kikin.nubecita.designsystem.component.avatarFallbackFor
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.composer.impl.internal.AltEditorLayer
 import net.kikin.nubecita.feature.composer.impl.internal.AudiencePicker
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerAttachmentChip
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerCharacterCounter
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerCloseAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDialogAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialog
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerEditNotice
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerFloatingToolbar
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerGifCard
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerLinkCard
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerQuoteSection
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostActions
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostRow
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerReplyParentSection
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerSuggestionList
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerSummaryLine
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerTextField
-import net.kikin.nubecita.feature.composer.impl.internal.ComposerVideoCard
-import net.kikin.nubecita.feature.composer.impl.internal.CounterAnnouncement
 import net.kikin.nubecita.feature.composer.impl.internal.DraftMediaNotice
 import net.kikin.nubecita.feature.composer.impl.internal.DraftsPicker
-import net.kikin.nubecita.feature.composer.impl.internal.ImagePasteReceiver
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
 import net.kikin.nubecita.feature.composer.impl.internal.composerInContainer
-import net.kikin.nubecita.feature.composer.impl.internal.counterAnnouncement
+import net.kikin.nubecita.feature.composer.impl.internal.counterContentDescription
 import net.kikin.nubecita.feature.composer.impl.internal.draftsOpenAsPage
 import net.kikin.nubecita.feature.composer.impl.internal.editBlockedMessage
 import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
 import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
+import net.kikin.nubecita.feature.composer.impl.internal.removePostDialogActions
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
@@ -133,10 +112,7 @@ import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
 import net.kikin.nubecita.feature.composer.impl.state.canPost
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.Locale
-import kotlin.math.max
 
 /**
  * Hilt-aware composer screen. Owns:
@@ -147,12 +123,11 @@ import kotlin.math.max
  * 2. The single `effects` collector (one [LaunchedEffect]) that
  *    surfaces snackbars + dismissal callbacks — per the MVI
  *    convention every screen has exactly one collector.
- * 3. The `LaunchedEffect(Unit)` that requests text-field focus on
- *    first composition so the IME opens automatically without a
- *    user tap. This is non-negotiable per the spec — composer-then-
- *    tap-to-focus is friction we will not ship.
- * 4. The `FocusRequester` instance, [remember]-d so it survives
- *    recompositions but doesn't leak across navigations.
+ * 3. The post the ViewModel asked to focus ([ComposerEffect.FocusPost]),
+ *    held until that post's row has focused it, and the post waiting on
+ *    the delete-post confirmation ([ComposerEffect.ShowRemovePostDialog]).
+ *    On entry [ComposerScreenContent] focuses the active post itself, so
+ *    the IME opens without a tap.
  *
  * Delegates rendering to [ComposerScreenContent] which previews and
  * screenshot tests can call directly with fixture inputs (no
@@ -249,31 +224,13 @@ internal fun ComposerScreen(
                 )
             }
         }
-    val onPasteImages =
-        remember(viewModel) {
-            { uris: List<Uri>, grantHolder: Any? ->
-                viewModel.handleEvent(ComposerEvent.PasteImages(viewModel.activePostId(), uris, grantHolder))
-            }
-        }
-    val onRemoveAttachment =
-        remember(viewModel) {
-            { index: Int -> viewModel.handleEvent(ComposerEvent.RemoveAttachment(viewModel.activePostId(), index)) }
-        }
-    val onMoveAttachment =
-        remember(viewModel) {
-            { from: Int, to: Int -> viewModel.handleEvent(ComposerEvent.MoveAttachment(viewModel.activePostId(), from, to)) }
-        }
-    val onOpenAltEditor =
-        remember(viewModel) {
-            { index: Int -> viewModel.handleEvent(ComposerEvent.OpenAltEditor(viewModel.activePostId(), index)) }
-        }
     val onCloseAltEditor =
         remember(viewModel) {
             { viewModel.handleEvent(ComposerEvent.CloseAltEditor) }
         }
     val onSetAltText =
         remember(viewModel) {
-            { index: Int, text: String -> viewModel.handleEvent(ComposerEvent.SetAltText(viewModel.altEditPostId(), index, text)) }
+            { postId: String, index: Int, text: String -> viewModel.handleEvent(ComposerEvent.SetAltText(postId, index, text)) }
         }
     val onSuggestionClick =
         remember(viewModel) {
@@ -285,38 +242,46 @@ internal fun ComposerScreen(
         remember(viewModel) {
             { viewModel.handleEvent(ComposerEvent.RetryParentLoad) }
         }
-    val onRetryQuoteLoad =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RetryQuoteLoad(viewModel.activePostId())) }
-        }
-    val onRemoveQuote =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveQuote(viewModel.activePostId())) }
-        }
-    val onRemoveExternalLink =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveExternalLink(viewModel.activePostId())) }
-        }
-    val onRemoveGif =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveGif(viewModel.activePostId())) }
-        }
-    val onRemoveVideo =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveVideo(viewModel.activePostId())) }
-        }
-    val onRetryVideoUpload =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RetryVideoUpload(viewModel.activePostId())) }
-        }
-    val onEditVideoAlt =
-        remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.OpenVideoAltEditor(viewModel.activePostId())) }
-        }
     val onSetVideoAlt =
         remember(viewModel) {
-            { text: String -> viewModel.handleEvent(ComposerEvent.SetVideoAlt(viewModel.altEditPostId(), text)) }
+            { postId: String, text: String -> viewModel.handleEvent(ComposerEvent.SetVideoAlt(postId, text)) }
         }
+    val onAddPost =
+        remember(viewModel) {
+            { viewModel.handleEvent(ComposerEvent.AddPost) }
+        }
+    // Each post's row names itself in what it sends, so one set serves every row.
+    val postActions =
+        remember(viewModel) {
+            ComposerPostActions(
+                onFocused = { postId -> viewModel.handleEvent(ComposerEvent.PostFocused(postId)) },
+                onMove = { postId, up -> viewModel.handleEvent(ComposerEvent.MovePost(postId, up)) },
+                onRemove = { postId -> viewModel.handleEvent(ComposerEvent.RemovePost(postId)) },
+                onPasteImages = { postId, uris, grantHolder ->
+                    viewModel.handleEvent(ComposerEvent.PasteImages(postId, uris, grantHolder))
+                },
+                onRemoveAttachment = { postId, index -> viewModel.handleEvent(ComposerEvent.RemoveAttachment(postId, index)) },
+                onMoveAttachment = { postId, from, to -> viewModel.handleEvent(ComposerEvent.MoveAttachment(postId, from, to)) },
+                onOpenAltEditor = { postId, index -> viewModel.handleEvent(ComposerEvent.OpenAltEditor(postId, index)) },
+                onRetryQuoteLoad = { postId -> viewModel.handleEvent(ComposerEvent.RetryQuoteLoad(postId)) },
+                onRemoveQuote = { postId -> viewModel.handleEvent(ComposerEvent.RemoveQuote(postId)) },
+                onRemoveExternalLink = { postId -> viewModel.handleEvent(ComposerEvent.RemoveExternalLink(postId)) },
+                onRemoveGif = { postId -> viewModel.handleEvent(ComposerEvent.RemoveGif(postId)) },
+                onRemoveVideo = { postId -> viewModel.handleEvent(ComposerEvent.RemoveVideo(postId)) },
+                onRetryVideoUpload = { postId -> viewModel.handleEvent(ComposerEvent.RetryVideoUpload(postId)) },
+                onEditVideoAlt = { postId -> viewModel.handleEvent(ComposerEvent.OpenVideoAltEditor(postId)) },
+            )
+        }
+    val textFieldStateOf = remember(viewModel) { { postId: String -> viewModel.textFieldState(postId) } }
+    val videoProgressOf = remember(viewModel) { { postId: String -> viewModel.videoProgress(postId) } }
+    // The post whose field the ViewModel asked to focus (FocusPost), until its
+    // row has done it. State, not a one-off call: the row may not be composed
+    // yet when the request arrives (a post just added).
+    var focusPostId by remember { mutableStateOf<String?>(null) }
+    val onFocusPostComplete = remember { { postId: String -> if (focusPostId == postId) focusPostId = null } }
+    // The post waiting on the delete-post confirmation. rememberSaveable like the
+    // other dialogs, so recreation keeps it up.
+    var postAwaitingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Discard-confirmation gate. The composer is a transient, in-progress
     // surface — leaving it (back-press or toolbar X) while the draft has
@@ -420,6 +385,7 @@ internal fun ComposerScreen(
             // As a page the drafts list has no window of its own to catch back.
             showDraftsPicker -> showDraftsPicker = false
             showDiscardDialog -> showDiscardDialog = false
+            postAwaitingRemoval != null -> postAwaitingRemoval = null
             else -> attemptClose()
         }
     }
@@ -494,9 +460,8 @@ internal fun ComposerScreen(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     launch { snackbarHostState.showSnackbar(message = videoReplacedMediaMessage) }
                 }
-                // Thread effects: this screen renders one post and offers no way
-                // to add or delete one yet, so neither can arrive here.
-                is ComposerEffect.FocusPost, is ComposerEffect.ShowRemovePostDialog -> Unit
+                is ComposerEffect.FocusPost -> focusPostId = effect.postId
+                is ComposerEffect.ShowRemovePostDialog -> postAwaitingRemoval = effect.postId
                 is ComposerEffect.PasteNotAdded -> {
                     val message =
                         when (effect.reason) {
@@ -558,34 +523,27 @@ internal fun ComposerScreen(
             } else {
                 ComposerScreenContent(
                     state = state,
-                    textFieldState = viewModel.textFieldState,
+                    textFieldStateOf = textFieldStateOf,
                     snackbarHostState = snackbarHostState,
                     deviceLocaleTag = viewModel.deviceLocaleTag,
                     onSubmit = onSubmit,
                     onCloseClick = attemptClose,
                     onAddImageClick = onAddImageClick,
-                    onRemoveAttachment = onRemoveAttachment,
-                    onPasteImages = onPasteImages,
-                    onMoveAttachment = onMoveAttachment,
-                    onOpenAltEditor = onOpenAltEditor,
-                    onCloseAltEditor = onCloseAltEditor,
-                    onSetAltText = onSetAltText,
                     onSuggestionClick = onSuggestionClick,
                     onRetryParentLoad = onRetryParentLoad,
-                    onRetryQuoteLoad = onRetryQuoteLoad,
-                    onRemoveQuote = onRemoveQuote,
-                    onRemoveExternalLink = onRemoveExternalLink,
-                    onRemoveGif = onRemoveGif,
-                    videoProgress = viewModel.videoProgress,
-                    onRemoveVideo = onRemoveVideo,
-                    onRetryVideoUpload = onRetryVideoUpload,
-                    onEditVideoAlt = onEditVideoAlt,
-                    onSetVideoAlt = onSetVideoAlt,
                     onLanguageChipClick = { showPicker = true },
                     onAudienceChipClick = { showAudiencePicker = true },
                     onGifChipClick = { showGifPicker = true },
                     onDraftsClick = { showDraftsPicker = true },
                     onRemoveDraftMedia = { viewModel.handleEvent(ComposerEvent.RemoveDraftMedia) },
+                    postActions = postActions,
+                    videoProgressOf = videoProgressOf,
+                    onAddPost = onAddPost,
+                    focusPostId = focusPostId,
+                    onFocusPostComplete = onFocusPostComplete,
+                    onCloseAltEditor = onCloseAltEditor,
+                    onSetAltText = onSetAltText,
+                    onSetVideoAlt = onSetVideoAlt,
                 )
             }
         }
@@ -697,6 +655,23 @@ internal fun ComposerScreen(
             )
         }
 
+        postAwaitingRemoval?.let { postId ->
+            ComposerDiscardDialog(
+                actions =
+                    removePostDialogActions(
+                        onCancel = { postAwaitingRemoval = null },
+                        onConfirm = {
+                            postAwaitingRemoval = null
+                            viewModel.handleEvent(ComposerEvent.ConfirmRemovePost(postId))
+                        },
+                    ),
+                onDismiss = { postAwaitingRemoval = null },
+                inContainer = inContainer,
+                title = R.string.composer_remove_post_title,
+                message = R.string.composer_remove_post_message,
+            )
+        }
+
         if (showDiscardDialog) {
             val cancel =
                 ComposerDialogAction(
@@ -748,22 +723,27 @@ internal fun ComposerScreen(
  * Pure rendering function for the composer screen. Takes flat
  * inputs, dispatches via lambdas — no ViewModel, no Hilt, no
  * effects collection. Drives previews + screenshot fixtures.
+ *
+ * The body is the thread: one [ComposerPostRow] per post, keyed on the
+ * post's id, with the reply parent above the first.
+ *
+ * @param textFieldStateOf The text field of the post with the given id (the
+ *   editor exception: text lives there, not on [state]).
+ * @param focusPostId The post whose field to focus and bring into view, until
+ *   [onFocusPostComplete] says it is done.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ComposerScreenContent(
     state: ComposerState,
-    textFieldState: TextFieldState,
+    textFieldStateOf: (postId: String) -> TextFieldState,
     snackbarHostState: SnackbarHostState,
     deviceLocaleTag: String,
     onSubmit: () -> Unit,
     onCloseClick: () -> Unit,
     onAddImageClick: () -> Unit,
-    onRemoveAttachment: (Int) -> Unit,
     onSuggestionClick: (ActorUi) -> Unit,
     onRetryParentLoad: () -> Unit,
-    onRetryQuoteLoad: () -> Unit,
-    onRemoveQuote: () -> Unit,
     onLanguageChipClick: () -> Unit,
     onAudienceChipClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -771,29 +751,21 @@ internal fun ComposerScreenContent(
     onDraftsClick: () -> Unit = {},
     onRemoveDraftMedia: () -> Unit = {},
     // Optional (defaulted) so static previews / screenshot fixtures need not
-    // thread them — they never reorder or edit alt. The live screen passes the
-    // real VM callbacks. Placed after `modifier` per the Compose param-order rule.
-    onMoveAttachment: (Int, Int) -> Unit = { _, _ -> },
-    onOpenAltEditor: (Int) -> Unit = {},
+    // thread them — they never act on a post. The live screen passes the real
+    // VM callbacks. Placed after `modifier` per the Compose param-order rule.
+    postActions: ComposerPostActions = ComposerPostActions.None,
+    videoProgressOf: (postId: String) -> StateFlow<Float?> = NoVideoProgress,
+    onAddPost: () -> Unit = {},
+    focusPostId: String? = null,
+    onFocusPostComplete: (postId: String) -> Unit = {},
     onCloseAltEditor: () -> Unit = {},
-    onSetAltText: (Int, String) -> Unit = { _, _ -> },
-    onRemoveExternalLink: () -> Unit = {},
-    onRemoveGif: () -> Unit = {},
-    // remember: a default-parameter expression is evaluated in composition
-    // scope, so a bare MutableStateFlow(null) would allocate on every
-    // recomposition of this composable.
-    videoProgress: StateFlow<Float?> = remember { MutableStateFlow(null) },
-    onRemoveVideo: () -> Unit = {},
-    onRetryVideoUpload: () -> Unit = {},
-    onEditVideoAlt: () -> Unit = {},
-    onSetVideoAlt: (String) -> Unit = {},
-    onPasteImages: (List<Uri>, Any?) -> Unit = { _, _ -> },
+    onSetAltText: (postId: String, index: Int, text: String) -> Unit = { _, _, _ -> },
+    onSetVideoAlt: (postId: String, text: String) -> Unit = { _, _ -> },
 ) {
-    val imagePasteReceiver = remember(onPasteImages) { ImagePasteReceiver(onPasteImages) }
     // Alt editor is a layer within the composer's own surface: when a photo is
     // being described, it replaces the composer body (full-screen on phone, or
     // within the composer's dialog card on tablet — inherited, no second route).
-    // The composer body's text lives on the VM's TextFieldState, so swapping the
+    // The posts' text lives on the VM's TextFieldStates, so swapping the
     // subtree out and back loses nothing.
     val altTarget = state.altEditTarget
     val altPost = altTarget?.let { target -> state.posts.firstOrNull { it.id == target.postId } }
@@ -812,6 +784,8 @@ internal fun ComposerScreenContent(
             altVideo?.let {
                 persistentListOf(ComposerAttachment(uri = it.uri, mimeType = VIDEO_ALT_MIME, alt = it.alt))
             } ?: altPost.attachments
+        // The alt text goes to the post that opened the editor, whichever is active.
+        val altPostId = altPost.id
         AltEditorLayer(
             attachments = entries,
             initialIndex = if (altVideo != null) 0 else altTarget.index,
@@ -821,39 +795,34 @@ internal fun ComposerScreenContent(
                 } else {
                     R.string.composer_alt_editor_field_label
                 },
-            onSetAlt = if (altVideo != null) { _, text -> onSetVideoAlt(text) } else onSetAltText,
+            onSetAlt =
+                if (altVideo != null) {
+                    { _, text -> onSetVideoAlt(altPostId, text) }
+                } else {
+                    { index, text -> onSetAltText(altPostId, index, text) }
+                },
             onClose = onCloseAltEditor,
             modifier = modifier.fillMaxSize(),
         )
         return
     }
 
-    val focusRequester = remember { FocusRequester() }
-    // Mention suggestions render inline under the text; near the bottom of a long
-    // draft they'd open below the keyboard, so scroll them into view on appearing.
-    val suggestionsRequester = remember { BringIntoViewRequester() }
-    val showingSuggestions =
-        state.typeahead is TypeaheadStatus.Suggestions || state.typeahead is TypeaheadStatus.NoResults
-    LaunchedEffect(showingSuggestions) {
-        if (showingSuggestions) suggestionsRequester.bringIntoView()
-    }
-    val keyboard = LocalSoftwareKeyboardController.current
-
-    // IME auto-focus on first composition. The spec mandates this —
-    // no manual tap to start typing. `LaunchedEffect(Unit)` runs
-    // once per screen entry; on configuration change Compose's
-    // saveable state preserves the focus, so this doesn't fire
-    // again unwanted.
-    //
-    // Edit mode keys on the load instead: the field stays disabled (and can't
-    // take focus) until the post being edited has loaded.
-    val fieldReady = !state.isEditing || state.editLoad is EditLoadStatus.Ready
-    LaunchedEffect(fieldReady) {
-        if (fieldReady) {
-            focusRequester.requestFocus()
-            keyboard?.show()
+    // IME auto-focus on screen entry: the active post's field takes focus with no
+    // tap. The spec mandates this — composer-then-tap-to-focus is friction we
+    // will not ship. It waits for the field to be enabled: in edit mode, until
+    // the post being edited has loaded. After that, focus moves only on the
+    // ViewModel's request (focusPostId) or the user's tap.
+    var entryFocusPending by remember { mutableStateOf(true) }
+    val focusTarget = focusPostId ?: state.activePostId.takeIf { entryFocusPending }
+    val onFocusComplete =
+        remember(onFocusPostComplete) {
+            { postId: String ->
+                entryFocusPending = false
+                onFocusPostComplete(postId)
+            }
         }
-    }
+    val fieldReady = !state.isEditing || state.editLoad is EditLoadStatus.Ready
+    val isSubmitting = state.submitStatus.isBusy
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -888,7 +857,7 @@ internal fun ComposerScreenContent(
                         // confirmation is wtq.8's scope.
                         IconButton(
                             onClick = onCloseClick,
-                            enabled = !state.submitStatus.isBusy,
+                            enabled = !isSubmitting,
                         ) {
                             NubecitaIcon(
                                 name = NubecitaIconName.Close,
@@ -902,17 +871,20 @@ internal fun ComposerScreenContent(
                         // toolbar. A reply has no drafts: a draft can't hold the
                         // post it replies to.
                         if (state.replyToUri == null && !state.isEditing) {
-                            IconButton(onClick = onDraftsClick, enabled = !state.submitStatus.isBusy) {
+                            IconButton(onClick = onDraftsClick, enabled = !isSubmitting) {
                                 NubecitaIcon(
                                     name = NubecitaIconName.Article,
                                     contentDescription = stringResource(R.string.composer_drafts_action),
                                 )
                             }
                         }
+                        // The post being typed in; any other post over the limit
+                        // shows its own count under its text.
+                        val activePost = state.activePost
                         ComposerCharacterCounter(
-                            graphemeCount = state.activePost.graphemeCount,
-                            isOverLimit = state.activePost.isOverLimit,
-                            contentDescription = counterContentDescription(state),
+                            graphemeCount = activePost.graphemeCount,
+                            isOverLimit = activePost.isOverLimit,
+                            contentDescription = counterContentDescription(activePost.graphemeCount, activePost.isOverLimit),
                             modifier = Modifier.padding(end = 12.dp),
                         )
                     },
@@ -962,181 +934,36 @@ internal fun ComposerScreenContent(
                     status = state.replyParentLoad,
                     onRetryClick = onRetryParentLoad,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NubecitaAvatar(
-                        model = state.author?.avatarUrl,
-                        // Decorative: the name line beside it already says who is posting.
-                        contentDescription = null,
-                        size = AUTHOR_AVATAR_SIZE,
-                        fallback =
-                            state.author?.let {
-                                avatarFallbackFor(did = it.did, handle = it.handle, displayName = it.displayName)
-                            },
-                    )
-                    // Everything after the avatar lines up with the text column.
-                    Column(modifier = Modifier.weight(1f)) {
-                        state.author?.let { author ->
-                            Text(
-                                text = author.displayName.ifBlank { author.handle },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ComposerTextField(
-                            textFieldState = textFieldState,
-                            // In edit mode, only once the post is loaded and editable.
-                            enabled = !state.submitStatus.isBusy && fieldReady,
-                            // Until then the field stays blank: its "what's on your mind"
-                            // prompt would read as a new post while the old one loads.
-                            showPlaceholder = fieldReady,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 2.dp)
-                                    .focusRequester(focusRequester)
-                                    // Accepts pasted / keyboard-inserted images as
-                                    // attachments; text still pastes as text.
-                                    .contentReceiver(imagePasteReceiver)
-                                    // Stable tag (surfaced as a bare resource-id via
-                                    // testTagsAsResourceId) so the baseline-profile journey
-                                    // can focus + type into the composer (nubecita-ioe5).
-                                    .testTag("composer_text_field"),
-                        )
-                        ComposerSummaryLine(
-                            selectedLangs = state.selectedLangs,
-                            deviceLocaleTag = deviceLocaleTag,
-                            // An edit can't change who may reply.
-                            audience = state.audience.takeIf { state.replyToUri == null && !state.isEditing },
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        ComposerEditNotice(
-                            status = state.editLoad,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        // `@`-mention typeahead surface — renders only on
-                        // Suggestions / NoResults, hidden in Idle / Querying.
-                        // Sits between the text field and the attachment row
-                        // so the IME's inset push naturally keeps it visible
-                        // above the keyboard without explicit anchoring.
-                        //
-                        // Hidden entirely while submitting: the VM gates
-                        // TypeaheadResultClicked on submitInFlight, so a
-                        // tap during submit is a no-op. Rendering the rows
-                        // would be a visible control that does nothing —
-                        // hide them to match the actual behavior.
-                        if (!state.submitStatus.isBusy) {
-                            ComposerSuggestionList(
-                                typeahead = state.typeahead,
-                                onSuggestionClick = onSuggestionClick,
-                                modifier = Modifier.bringIntoViewRequester(suggestionsRequester),
-                            )
-                        }
-                        // A reopened draft whose images aren't all here says so
-                        // where the images would be. Renders nothing otherwise.
-                        DraftMediaNotice(
-                            media = state.draftMedia,
-                            onRemove = onRemoveDraftMedia,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        // Horizontally-scrolling strip of the picked attachments
-                        // (thumbnail, ALT badge, remove; drag to reorder). Adding
-                        // photos is the floating toolbar's job.
-                        ComposerAttachmentRow(
-                            attachments = state.activePost.attachments,
-                            isSubmitting = state.submitStatus.isBusy,
-                            onRemoveAttachment = onRemoveAttachment,
-                            onMoveAttachment = onMoveAttachment,
-                            onChipClick = onOpenAltEditor,
-                        )
-                        // Gallery required-alt hint: explains why Post is disabled when a
-                        // >4-image gallery still has an undescribed photo. The chip ALT
-                        // badges + the editor filmstrip show which ones.
-                        if (state.activePost.isGalleryMissingAlt) {
-                            Text(
-                                text = stringResource(R.string.composer_alt_required_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                        // External link-preview card — renders nothing when Idle. Below the
-                        // attachment row (mutually exclusive with images) and above the quote
-                        // section (a card may coexist with a quote).
-                        ComposerLinkCard(
-                            status = state.activePost.externalLink,
-                            onRemove = onRemoveExternalLink,
-                            modifier = Modifier.padding(top = 8.dp),
-                            restoredUri =
-                                state.activePost.restoredLink
-                                    ?.takeUnless { it.isGif }
-                                    ?.uri,
-                        )
-                        // Picked-GIF preview — mutually exclusive with images + the link card
-                        // (the scanner is suppressed while a GIF is set), so at most one of
-                        // these two cards renders.
-                        state.activePost.pickedGif?.let { gif ->
-                            ComposerGifCard(
-                                gif = gif,
-                                onRemove = onRemoveGif,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        // A GIF saved with a draft: only its URL survives, so it
-                        // renders straight from that.
-                        state.activePost.restoredLink?.takeIf { it.isGif && state.activePost.pickedGif == null }?.let { gif ->
-                            ComposerGifCard(
-                                gifUrl = gif.uri,
-                                aspectRatio = gifAspectRatioOrNull(gif.uri),
-                                alt = null,
-                                onRemove = onRemoveGif,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        // Attached video — mutually exclusive with images, GIF and the
-                        // link card, so at most one media card renders.
-                        state.activePost.video?.let { video ->
-                            ComposerVideoCard(
-                                video = video,
-                                // The flow, not a collected value: the screen must not read
-                                // the fraction or it recomposes four times a second.
-                                progressFlow = videoProgress,
-                                onRemove = onRemoveVideo,
-                                onRetry = onRetryVideoUpload,
-                                onEditAlt = onEditVideoAlt,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        // Quote-mode section — renders nothing when not quoting
-                        // (quotePostLoad == null). Sits at the bottom (below text +
-                        // attachments), matching the reader's stacked layout: reply
-                        // context on top, your text, then the quoted post.
-                        ComposerQuoteSection(
-                            status = state.activePost.quotePostLoad,
-                            onRetryClick = onRetryQuoteLoad,
-                            onRemoveClick = onRemoveQuote,
-                        )
-                    }
-                }
+                ComposerThread(
+                    state = state,
+                    textFieldStateOf = textFieldStateOf,
+                    videoProgressOf = videoProgressOf,
+                    deviceLocaleTag = deviceLocaleTag,
+                    fieldReady = fieldReady,
+                    focusTarget = focusTarget,
+                    postActions = postActions,
+                    onSuggestionClick = onSuggestionClick,
+                    onRemoveDraftMedia = onRemoveDraftMedia,
+                    onFocusComplete = onFocusComplete,
+                )
             }
-            val isSubmitting = state.submitStatus.isBusy
             // An edit adds no media: the embed stays as posted.
             val mediaLocked = state.draftMedia is DraftMedia.OnOtherDevice || state.isEditing
+            val activePost = state.activePost
             ComposerFloatingToolbar(
-                // One field until the screen renders every post: it is the active post's.
-                canPost = state.canPost { textFieldState.text },
+                // Every post's text: the same gate the ViewModel applies on submit.
+                canPost = state.canPost { postId -> textFieldStateOf(postId).text },
                 isSubmitting = isSubmitting,
                 // GIF XOR photos: they share the single embed slot. Photos also
-                // stop at the attachment cap.
+                // stop at the attachment cap. Both act on the active post.
                 // A draft holding another device's media takes none from this
                 // one until that media is removed (the notice offers it).
                 canAddImage =
                     !isSubmitting &&
                         !mediaLocked &&
-                        !state.activePost.hasGif &&
-                        state.activePost.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
-                canAddGif = !isSubmitting && !mediaLocked && state.activePost.attachments.isEmpty(),
+                        !activePost.hasGif &&
+                        activePost.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
+                canAddGif = !isSubmitting && !mediaLocked && activePost.attachments.isEmpty(),
                 showAudience = state.replyToUri == null && !state.isEditing,
                 onPostClick = onSubmit,
                 onAddImageClick = onAddImageClick,
@@ -1149,6 +976,91 @@ internal fun ComposerScreenContent(
                         .imePadding()
                         .padding(bottom = 16.dp),
                 isEdit = state.isEditing,
+                canAddPost = state.canAddPost,
+                // An edit is one post.
+                showAddPost = !state.isEditing,
+                onAddPostClick = onAddPost,
+                postLabel =
+                    if (state.isThread) stringResource(R.string.composer_post_thread_action, state.posts.size) else null,
+            )
+        }
+    }
+}
+
+/**
+ * The thread's posts, one [ComposerPostRow] each, keyed on the post's id so
+ * a row keeps its field, focus and remembered state when posts are added,
+ * removed or moved.
+ *
+ * Each row is given only its own post and values that don't change as the
+ * user types, so typing in one post recomposes that row alone.
+ */
+@Composable
+private fun ComposerThread(
+    state: ComposerState,
+    textFieldStateOf: (postId: String) -> TextFieldState,
+    videoProgressOf: (postId: String) -> StateFlow<Float?>,
+    deviceLocaleTag: String,
+    fieldReady: Boolean,
+    focusTarget: String?,
+    postActions: ComposerPostActions,
+    onSuggestionClick: (ActorUi) -> Unit,
+    onRemoveDraftMedia: () -> Unit,
+    onFocusComplete: (postId: String) -> Unit,
+) {
+    val isSubmitting = state.submitStatus.isBusy
+    val postCount = state.posts.size
+    // The ⋮ menu: on the active post of a thread, never while editing (one post).
+    val showMenu = state.isThread && !state.isEditing
+    // The thread-wide notes under the first post. Read into locals so the slot
+    // captures these values, not the whole state, and the first row can skip.
+    val selectedLangs = state.selectedLangs
+    // An edit can't change who may reply, and a reply's audience is its thread's.
+    val audience = state.audience.takeIf { state.replyToUri == null && !state.isEditing }
+    val editLoad = state.editLoad
+    val draftMedia = state.draftMedia
+    val firstPostNotes: @Composable ColumnScope.() -> Unit = {
+        ComposerSummaryLine(
+            selectedLangs = selectedLangs,
+            deviceLocaleTag = deviceLocaleTag,
+            audience = audience,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        ComposerEditNotice(
+            status = editLoad,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        // A reopened draft whose images aren't all here says so where the
+        // images would be. Renders nothing otherwise.
+        DraftMediaNotice(
+            media = draftMedia,
+            onRemove = onRemoveDraftMedia,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    state.posts.forEachIndexed { index, post ->
+        key(post.id) {
+            val isActive = post.id == state.activePostId
+            ComposerPostRow(
+                post = post,
+                position = index,
+                postCount = postCount,
+                isActive = isActive,
+                textFieldState = remember(textFieldStateOf) { textFieldStateOf(post.id) },
+                videoProgress = remember(videoProgressOf) { videoProgressOf(post.id) },
+                author = state.author,
+                // In edit mode, only once the post is loaded and editable.
+                enabled = !isSubmitting && fieldReady,
+                showPlaceholder = fieldReady,
+                isSubmitting = isSubmitting,
+                showMenu = showMenu && isActive,
+                // The typeahead follows the active post.
+                typeahead = if (isActive) state.typeahead else TypeaheadStatus.Idle,
+                requestFocus = focusTarget == post.id,
+                actions = postActions,
+                onSuggestionClick = onSuggestionClick,
+                onFocusRequestComplete = onFocusComplete,
+                belowText = if (index == 0) firstPostNotes else null,
             )
         }
     }
@@ -1157,112 +1069,12 @@ internal fun ComposerScreenContent(
 /** Bottom padding that lets the body's last element scroll clear of the floating toolbar. */
 private val TOOLBAR_CLEARANCE = 104.dp
 
-/**
- * Horizontally-scrolling `LazyRow` of [ComposerAttachmentChip]s for the
- * picked attachments, beneath the composer's text. Adding photos is the
- * floating toolbar's job.
- *
- * The LazyRow uses each attachment's URI string as its stable key so
- * Compose can survive list reorderings without re-laying-out the
- * surviving chips. The remove-button on each chip is gated off
- * during submission — once the upload pipeline starts reading the list,
- * mutations would race the parallel `awaitAll()` in the repository.
- */
-@Composable
-private fun ComposerAttachmentRow(
-    attachments: ImmutableList<ComposerAttachment>,
-    isSubmitting: Boolean,
-    onRemoveAttachment: (Int) -> Unit,
-    onMoveAttachment: (Int, Int) -> Unit,
-    onChipClick: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val attachmentCount = attachments.size
-    // LazyRow item indices map 1:1 to attachment indices, so onMove can forward
-    // them as-is.
-    val listState = rememberLazyListState()
-    val reorderableState =
-        rememberReorderableLazyListState(listState) { from, to ->
-            onMoveAttachment(from.index, to.index)
-        }
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (attachmentCount > 0) {
-            LazyRow(
-                state = listState,
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                itemsIndexed(
-                    items = attachments,
-                    // URI strings are unique within a single composer
-                    // session — the picker doesn't return the same URI
-                    // twice and the reducer doesn't dedup beyond that.
-                    key = { _, item -> item.uri.toString() },
-                ) { index, attachment ->
-                    ReorderableItem(reorderableState, key = attachment.uri.toString()) { _ ->
-                        ComposerAttachmentChip(
-                            attachment = attachment,
-                            enabled = !isSubmitting,
-                            // Inline lambda capture is fine here — the
-                            // LazyRow item subcomposition is bounded and
-                            // `onRemoveAttachment` is already stable
-                            // (hoisted via `remember(viewModel)` upstream).
-                            onRemoveClick = { onRemoveAttachment(index) },
-                            // Tap the chip to describe it (alt editor); long-press
-                            // starts a drag-to-reorder; the X tap removes. Tap is
-                            // gated off while submitting, matching remove/drag.
-                            onClick = if (isSubmitting) null else ({ onChipClick(index) }),
-                            // Disabled while submitting (the upload pipeline
-                            // reads the list — mutations would race awaitAll).
-                            modifier = Modifier.longPressDraggableHandle(enabled = !isSubmitting),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The active post's id, read when an event is sent: the event lambdas are
- * remembered once per ViewModel, so they can't capture a `state` snapshot.
- */
-private fun ComposerViewModel.activePostId(): String = uiState.value.activePostId
-
-/** The post whose alt text the alt editor is editing (the active post's, when it's closed). */
-private fun ComposerViewModel.altEditPostId(): String = uiState.value.altEditTarget?.postId ?: uiState.value.activePostId
-
-@Composable
-private fun counterContentDescription(state: ComposerState): String {
-    val limit = ComposerViewModel.MAX_GRAPHEMES
-    val post = state.activePost
-    return when (counterAnnouncement(post.graphemeCount, limit, post.isOverLimit)) {
-        CounterAnnouncement.OverGraphemes -> stringResource(R.string.composer_chars_over_limit, post.graphemeCount - limit)
-        CounterAnnouncement.TextTooLong -> stringResource(R.string.composer_text_too_long)
-        CounterAnnouncement.Remaining -> {
-            val remaining = max(0, limit - post.graphemeCount)
-            // `pluralStringResource` selects the right grammatical form per
-            // locale's CLDR rules ("1 character remaining" vs "N characters
-            // remaining"). The first int is the quantity used for selection;
-            // the second is the formatted argument substituted into `%1$d`.
-            pluralStringResource(R.plurals.composer_chars_remaining, remaining, remaining)
-        }
-    }
-}
+/** No upload progress for any post: previews and screenshot fixtures. */
+private val NO_VIDEO_PROGRESS: StateFlow<Float?> = MutableStateFlow<Float?>(null).asStateFlow()
+private val NoVideoProgress: (postId: String) -> StateFlow<Float?> = { NO_VIDEO_PROGRESS }
 
 /** MIME for the synthesized single-item alt entry. Never uploaded — the video already has a blob. */
 private const val VIDEO_ALT_MIME = "video/mp4"
 
 /** [ComposerScreen]'s own width before its first measure. */
 private const val UNMEASURED_WIDTH = -1
-
-/** Posting-identity avatar beside the text field. */
-private val AUTHOR_AVATAR_SIZE = 40.dp

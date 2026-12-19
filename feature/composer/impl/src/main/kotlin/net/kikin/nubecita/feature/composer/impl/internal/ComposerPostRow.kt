@@ -1,0 +1,494 @@
+package net.kikin.nubecita.feature.composer.impl.internal
+
+import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.StateFlow
+import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
+import net.kikin.nubecita.core.posting.ComposerAttachment
+import net.kikin.nubecita.data.models.ActorUi
+import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.designsystem.component.NubecitaAvatar
+import net.kikin.nubecita.designsystem.component.avatarFallbackFor
+import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
+import net.kikin.nubecita.feature.composer.impl.R
+import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
+import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+
+/**
+ * What a post's own row can ask for. Every callback names the post it is about,
+ * so a row never has to know which post is active.
+ *
+ * One instance is built per ViewModel and shared by every row, so the rows
+ * can skip: a row's other inputs are its own post's state.
+ */
+@Immutable
+internal class ComposerPostActions(
+    val onFocused: (postId: String) -> Unit = {},
+    val onMove: (postId: String, up: Boolean) -> Unit = { _, _ -> },
+    val onRemove: (postId: String) -> Unit = {},
+    val onPasteImages: (postId: String, uris: List<Uri>, grantHolder: Any?) -> Unit = { _, _, _ -> },
+    val onRemoveAttachment: (postId: String, index: Int) -> Unit = { _, _ -> },
+    val onMoveAttachment: (postId: String, from: Int, to: Int) -> Unit = { _, _, _ -> },
+    val onOpenAltEditor: (postId: String, index: Int) -> Unit = { _, _ -> },
+    val onRetryQuoteLoad: (postId: String) -> Unit = {},
+    val onRemoveQuote: (postId: String) -> Unit = {},
+    val onRemoveExternalLink: (postId: String) -> Unit = {},
+    val onRemoveGif: (postId: String) -> Unit = {},
+    val onRemoveVideo: (postId: String) -> Unit = {},
+    val onRetryVideoUpload: (postId: String) -> Unit = {},
+    val onEditVideoAlt: (postId: String) -> Unit = {},
+) {
+    companion object {
+        /** Does nothing: previews and screenshot fixtures, which never act on a post. */
+        val None = ComposerPostActions()
+    }
+}
+
+/**
+ * One post of the composer: the avatar rail, then the post's text and its
+ * media, card or quote. A line on the rail joins this post to the next.
+ *
+ * The row reads only its own post, so typing in one post leaves the other
+ * rows alone. The post that isn't [isActive] draws its text in
+ * `onSurfaceVariant` (never reduced alpha, so the text keeps its contrast),
+ * and shows its own count under the text when it is over the limit: the top
+ * bar's counter is the active post's.
+ *
+ * @param position The post's place in the thread, from 0.
+ * @param author The posting account; its name shows on the first post only.
+ * @param enabled Whether the text field takes input (off while submitting, and
+ *   in edit mode until the post has loaded).
+ * @param requestFocus Focus this post's field and bring it into view, then
+ *   call [onFocusRequestComplete]. Stays true until handled, so a request made
+ *   before this row was composed still lands.
+ * @param belowText Shown under the text: the first post carries the
+ *   thread-wide notes (languages and audience, the edit notice, a draft's media).
+ */
+@Composable
+internal fun ComposerPostRow(
+    post: ComposerPostState,
+    position: Int,
+    postCount: Int,
+    isActive: Boolean,
+    textFieldState: TextFieldState,
+    videoProgress: StateFlow<Float?>,
+    author: AuthorUi?,
+    enabled: Boolean,
+    showPlaceholder: Boolean,
+    isSubmitting: Boolean,
+    showMenu: Boolean,
+    typeahead: TypeaheadStatus,
+    requestFocus: Boolean,
+    actions: ComposerPostActions,
+    onSuggestionClick: (ActorUi) -> Unit,
+    onFocusRequestComplete: (postId: String) -> Unit,
+    modifier: Modifier = Modifier,
+    belowText: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val postId = post.id
+    val isFirst = position == 0
+    val hasNext = position < postCount - 1
+    val railColor = MaterialTheme.colorScheme.outlineVariant
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    if (hasNext) {
+                        val x = AUTHOR_AVATAR_SIZE.toPx() / 2
+                        val railX = if (layoutDirection == LayoutDirection.Ltr) x else size.width - x
+                        drawLine(
+                            color = railColor,
+                            start = Offset(railX, (AUTHOR_AVATAR_SIZE + RAIL_GAP).toPx()),
+                            end = Offset(railX, size.height - RAIL_GAP.toPx()),
+                            strokeWidth = RAIL_WIDTH.toPx(),
+                        )
+                    }
+                }
+                // Inside the line's bounds, so the line runs on to the next avatar.
+                .padding(bottom = if (hasNext) POST_SPACING else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        NubecitaAvatar(
+            model = author?.avatarUrl,
+            // Decorative: the name line on the first post already says who is posting.
+            contentDescription = null,
+            size = AUTHOR_AVATAR_SIZE,
+            fallback = author?.let { avatarFallbackFor(did = it.did, handle = it.handle, displayName = it.displayName) },
+        )
+        // Everything after the avatar lines up with the text column.
+        Column(modifier = Modifier.weight(1f)) {
+            if (isFirst && author != null) {
+                Text(
+                    text = author.displayName.ifBlank { author.handle },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ComposerPostField(
+                postId = postId,
+                position = position,
+                postCount = postCount,
+                isActive = isActive,
+                textFieldState = textFieldState,
+                enabled = enabled,
+                showPlaceholder = showPlaceholder,
+                requestFocus = requestFocus,
+                actions = actions,
+                onFocusRequestComplete = onFocusRequestComplete,
+            )
+            if (!isActive && post.isOverLimit) {
+                InactivePostCount(
+                    graphemeCount = post.graphemeCount,
+                    modifier = Modifier.align(Alignment.End).padding(top = 4.dp),
+                )
+            }
+            belowText?.invoke(this)
+            // `@`-mention typeahead, under the post being typed in. Renders only on
+            // Suggestions / NoResults. Hidden while submitting: the VM ignores a
+            // suggestion tap then, so the rows would be controls that do nothing.
+            if (isActive && !isSubmitting) {
+                ComposerPostSuggestions(typeahead = typeahead, onSuggestionClick = onSuggestionClick)
+            }
+            ComposerPostMedia(
+                post = post,
+                videoProgress = videoProgress,
+                isSubmitting = isSubmitting,
+                actions = actions,
+            )
+        }
+        if (showMenu) {
+            ComposerPostMenu(
+                canMoveUp = position > 0,
+                canMoveDown = hasNext,
+                enabled = !isSubmitting,
+                onMove = { up -> actions.onMove(postId, up) },
+                onDelete = { actions.onRemove(postId) },
+            )
+        }
+    }
+}
+
+/**
+ * The post's text field. Gaining focus makes the post active; a focus request
+ * ([requestFocus]) focuses it, shows the keyboard and scrolls it into view.
+ * In a thread it is announced as "Post i of n".
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ComposerPostField(
+    postId: String,
+    position: Int,
+    postCount: Int,
+    isActive: Boolean,
+    textFieldState: TextFieldState,
+    enabled: Boolean,
+    showPlaceholder: Boolean,
+    requestFocus: Boolean,
+    actions: ComposerPostActions,
+    onFocusRequestComplete: (postId: String) -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val currentOnFocusRequestComplete by rememberUpdatedState(onFocusRequestComplete)
+    // Keyed on the request alone: nothing runs until one is made. A disabled field
+    // can't take focus, so the request waits for it to be enabled.
+    LaunchedEffect(requestFocus, enabled) {
+        if (requestFocus && enabled) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+            bringIntoViewRequester.bringIntoView()
+            currentOnFocusRequestComplete(postId)
+        }
+    }
+    val currentIsActive by rememberUpdatedState(isActive)
+    val pasteReceiver = remember(actions, postId) { ImagePasteReceiver { uris, grant -> actions.onPasteImages(postId, uris, grant) } }
+    val label = threadPositionLabel(position, postCount)?.let { (index, count) -> stringResource(R.string.composer_post_position, index, count) }
+    ComposerTextField(
+        textFieldState = textFieldState,
+        enabled = enabled,
+        // Until the field is ready its "what's on your mind" prompt would read as
+        // a new post while an edit's post loads.
+        showPlaceholder = showPlaceholder,
+        active = isActive,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .focusRequester(focusRequester)
+                .onFocusChanged { if (it.isFocused && !currentIsActive) actions.onFocused(postId) }
+                // A hint, not a content description: on a text field a description
+                // would be read instead of what has been typed.
+                .then(if (label != null) Modifier.semantics { hintText = label } else Modifier)
+                // Accepts pasted / keyboard-inserted images as attachments; text
+                // still pastes as text.
+                .contentReceiver(pasteReceiver)
+                // Stable tag (surfaced as a bare resource-id via testTagsAsResourceId)
+                // so the baseline-profile journey can focus + type into the composer
+                // (nubecita-ioe5). The first post keeps the tag it always had.
+                .testTag(if (position == 0) "composer_text_field" else "composer_text_field_$position"),
+    )
+}
+
+/**
+ * The "Post i of n" numbers for the post at [position] (from 0) of [postCount],
+ * or null for a single post, which needs no number.
+ */
+internal fun threadPositionLabel(
+    position: Int,
+    postCount: Int,
+): Pair<Int, Int>? = if (postCount > 1) (position + 1) to postCount else null
+
+/**
+ * An inactive post's count, when it is over the limit: the top bar's counter
+ * shows only the active post, so a blocking post elsewhere says why here.
+ */
+@Composable
+private fun InactivePostCount(
+    graphemeCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val limit = ComposerViewModel.MAX_GRAPHEMES
+    val description = counterContentDescription(graphemeCount = graphemeCount, isOverLimit = true)
+    val text =
+        when (counterAnnouncement(graphemeCount, limit, isOverLimit = true)) {
+            CounterAnnouncement.OverGraphemes -> labelFor(graphemeCount, limit, isOverLimit = true)
+            // Over the byte limit alone there is no number to show.
+            else -> description
+        }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+    )
+}
+
+/** The typeahead's suggestions, brought into view when they appear (they may open below the keyboard). */
+@Composable
+private fun ComposerPostSuggestions(
+    typeahead: TypeaheadStatus,
+    onSuggestionClick: (ActorUi) -> Unit,
+) {
+    val requester = remember { BringIntoViewRequester() }
+    val showing = typeahead is TypeaheadStatus.Suggestions || typeahead is TypeaheadStatus.NoResults
+    LaunchedEffect(showing) {
+        if (showing) requester.bringIntoView()
+    }
+    ComposerSuggestionList(
+        typeahead = typeahead,
+        onSuggestionClick = onSuggestionClick,
+        modifier = Modifier.bringIntoViewRequester(requester),
+    )
+}
+
+/** The post's images, link card, GIF, video and quote, in that order. */
+@Composable
+private fun ComposerPostMedia(
+    post: ComposerPostState,
+    videoProgress: StateFlow<Float?>,
+    isSubmitting: Boolean,
+    actions: ComposerPostActions,
+    modifier: Modifier = Modifier,
+) {
+    val postId = post.id
+    Column(modifier = modifier) {
+        // Horizontally-scrolling strip of the picked attachments (thumbnail, ALT
+        // badge, remove; drag to reorder). Adding photos is the floating toolbar's job.
+        ComposerAttachmentRow(
+            attachments = post.attachments,
+            isSubmitting = isSubmitting,
+            onRemoveAttachment = { index -> actions.onRemoveAttachment(postId, index) },
+            onMoveAttachment = { from, to -> actions.onMoveAttachment(postId, from, to) },
+            onChipClick = { index -> actions.onOpenAltEditor(postId, index) },
+        )
+        // Gallery required-alt hint: explains why Post is disabled when a >4-image
+        // gallery still has an undescribed photo. The chip ALT badges + the editor
+        // filmstrip show which ones.
+        if (post.isGalleryMissingAlt) {
+            Text(
+                text = stringResource(R.string.composer_alt_required_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        // External link-preview card — renders nothing when Idle. Below the
+        // attachment row (mutually exclusive with images) and above the quote
+        // section (a card may coexist with a quote).
+        ComposerLinkCard(
+            status = post.externalLink,
+            onRemove = { actions.onRemoveExternalLink(postId) },
+            modifier = Modifier.padding(top = 8.dp),
+            restoredUri = post.restoredLink?.takeUnless { it.isGif }?.uri,
+        )
+        // Picked-GIF preview — mutually exclusive with images + the link card (the
+        // scanner is suppressed while a GIF is set), so at most one of these two
+        // cards renders.
+        post.pickedGif?.let { gif ->
+            ComposerGifCard(
+                gif = gif,
+                onRemove = { actions.onRemoveGif(postId) },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        // A GIF saved with a draft: only its URL survives, so it renders straight from that.
+        post.restoredLink?.takeIf { it.isGif && post.pickedGif == null }?.let { gif ->
+            ComposerGifCard(
+                gifUrl = gif.uri,
+                aspectRatio = gifAspectRatioOrNull(gif.uri),
+                alt = null,
+                onRemove = { actions.onRemoveGif(postId) },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        // Attached video — mutually exclusive with images, GIF and the link card,
+        // so at most one media card renders.
+        post.video?.let { video ->
+            ComposerVideoCard(
+                video = video,
+                // The flow, not a collected value: the row must not read the
+                // fraction or it recomposes four times a second.
+                progressFlow = videoProgress,
+                onRemove = { actions.onRemoveVideo(postId) },
+                onRetry = { actions.onRetryVideoUpload(postId) },
+                onEditAlt = { actions.onEditVideoAlt(postId) },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        // Quote section — renders nothing when not quoting. Sits at the bottom
+        // (below text + attachments), matching the reader's stacked layout.
+        ComposerQuoteSection(
+            status = post.quotePostLoad,
+            onRetryClick = { actions.onRetryQuoteLoad(postId) },
+            onRemoveClick = { actions.onRemoveQuote(postId) },
+        )
+    }
+}
+
+/**
+ * Horizontally-scrolling `LazyRow` of [ComposerAttachmentChip]s for the
+ * picked attachments, beneath the post's text. Adding photos is the
+ * floating toolbar's job.
+ *
+ * The LazyRow uses each attachment's URI string as its stable key so
+ * Compose can survive list reorderings without re-laying-out the
+ * surviving chips. The remove-button on each chip is gated off
+ * during submission — once the upload pipeline starts reading the list,
+ * mutations would race the parallel `awaitAll()` in the repository.
+ */
+@Composable
+private fun ComposerAttachmentRow(
+    attachments: ImmutableList<ComposerAttachment>,
+    isSubmitting: Boolean,
+    onRemoveAttachment: (Int) -> Unit,
+    onMoveAttachment: (Int, Int) -> Unit,
+    onChipClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val attachmentCount = attachments.size
+    // LazyRow item indices map 1:1 to attachment indices, so onMove can forward
+    // them as-is.
+    val listState = rememberLazyListState()
+    val reorderableState =
+        rememberReorderableLazyListState(listState) { from, to ->
+            onMoveAttachment(from.index, to.index)
+        }
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (attachmentCount > 0) {
+            LazyRow(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                itemsIndexed(
+                    items = attachments,
+                    // URI strings are unique within a single composer
+                    // session — the picker doesn't return the same URI
+                    // twice and the reducer doesn't dedup beyond that.
+                    key = { _, item -> item.uri.toString() },
+                ) { index, attachment ->
+                    ReorderableItem(reorderableState, key = attachment.uri.toString()) { _ ->
+                        ComposerAttachmentChip(
+                            attachment = attachment,
+                            enabled = !isSubmitting,
+                            onRemoveClick = { onRemoveAttachment(index) },
+                            // Tap the chip to describe it (alt editor); long-press
+                            // starts a drag-to-reorder; the X tap removes. Tap is
+                            // gated off while submitting, matching remove/drag.
+                            onClick = if (isSubmitting) null else ({ onChipClick(index) }),
+                            // Disabled while submitting (the upload pipeline
+                            // reads the list — mutations would race awaitAll).
+                            modifier = Modifier.longPressDraggableHandle(enabled = !isSubmitting),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Posting-identity avatar at the head of each post's rail. */
+private val AUTHOR_AVATAR_SIZE = 40.dp
+
+/** Space between one post and the next; the rail line crosses it. */
+private val POST_SPACING = 16.dp
+
+/** The rail line between avatars. */
+private val RAIL_WIDTH = 2.dp
+
+/** Space between the rail line and the avatars it joins. */
+private val RAIL_GAP = 4.dp

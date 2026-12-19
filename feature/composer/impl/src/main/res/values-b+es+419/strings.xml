@@ -172,4 +172,13 @@
 
     <!-- Threads: adding, moving and deleting posts -->
     <string name="composer_add_post_action">Agregar otra publicación</string>
+    <string name="composer_post_position">Publicación %1$d de %2$d</string>
+    <string name="composer_post_thread_action">Publicar hilo de %1$d</string>
+    <string name="composer_post_menu_action">Opciones de la publicación</string>
+    <string name="composer_post_move_up">Subir</string>
+    <string name="composer_post_move_down">Bajar</string>
+    <string name="composer_post_delete">Eliminar publicación</string>
+    <string name="composer_remove_post_title">¿Eliminar esta publicación?</string>
+    <string name="composer_remove_post_message">Se perderán su texto y su contenido multimedia.</string>
+    <string name="composer_remove_post_confirm">Eliminar</string>
 </resources>
