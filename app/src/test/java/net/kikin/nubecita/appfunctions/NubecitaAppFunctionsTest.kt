@@ -356,7 +356,7 @@ class NubecitaAppFunctionsTest {
                     drafts =
                         persistentListOf(
                             savedDraftFixture(id = "a"),
-                            savedDraftFixture(id = "b", postCount = 3, blocker = DraftBlocker.TooManyPosts),
+                            savedDraftFixture(id = "b", postCount = 26, blocker = DraftBlocker.TooManyPosts),
                         ),
                     cursor = "next",
                 )

@@ -1,13 +1,14 @@
 package net.kikin.nubecita.core.drafts
 
-import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.posting.PostAudience
 import kotlin.time.Instant
 
 /**
  * A [SavedDraft] for tests and previews. With no [blocker] it carries openable
- * [DraftContent] built from [text]; with one, [content] is `null`, as the
- * repository returns it.
+ * [DraftContent] of [postCount] posts, the first one built from [text] and
+ * [linkUri], each with its own index as its origin; with one, [content] is
+ * `null`, as the repository returns it.
  */
 fun savedDraftFixture(
     id: String = "draft-1",
@@ -21,7 +22,14 @@ fun savedDraftFixture(
     content: DraftContent? =
         if (blocker == null) {
             DraftContent(
-                posts = persistentListOf(DraftPostContent(text = text, linkUri = linkUri, origin = 0)),
+                posts =
+                    List(postCount) { index ->
+                        if (index == 0) {
+                            DraftPostContent(text = text, linkUri = linkUri, origin = 0)
+                        } else {
+                            DraftPostContent(text = "$text, part ${index + 1}", origin = index)
+                        }
+                    }.toImmutableList(),
                 langs = null,
                 audience = PostAudience.DEFAULT,
             )
