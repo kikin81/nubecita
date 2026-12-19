@@ -1,0 +1,21 @@
+{
+  "version": "1.398.3",
+  "caption": "Nubecita 1.398.3 is rolling out on Google Play: read Bluesky without an account, sign in right at the moment you need it, and edit your own posts. Alt text on every slide.",
+  "reply": "Text version of what's new in 1.398.3:\n- Read Bluesky without an account: the Discover feed opens right away.\n- Like, follow or reply and Nubecita asks you to sign in, then finishes the action.\n- Back from a thread keeps your place in the feed.\n- Edit your own posts from the three-dot menu.",
+  "slides": [
+    {"kind": "cover", "title": "What's new in Nubecita",
+     "items": ["Browse without an account", "Sign in right when you need it", "Back keeps your place", "Edit your own posts"]},
+    {"kind": "feature", "kicker": "No account needed",
+     "headline": "Open the app and start reading.",
+     "body": "The Discover feed, threads and profiles all work signed out. Sign in only when you want to like, follow or reply.",
+     "screen": "../../fastlane/metadata/android/en-US/images/phoneScreenshots/01_feed_framed.jpg",
+     "screen_crop": [186, 382, 894, 1878],
+     "screen_alt": "The Discover feed: a post with a mountain photo, then more posts below, and the navigation bar at the bottom."},
+    {"kind": "feature", "kicker": "Keep your place",
+     "headline": "Back takes you right where you were.",
+     "body": "Open a thread, read the replies, go back: the feed is still at the post you tapped.",
+     "screen": "../../fastlane/metadata/android/en-US/images/phoneScreenshots/04_thread_framed.jpg",
+     "screen_crop": [186, 382, 894, 1878],
+     "screen_alt": "A thread: a post with a four-photo gallery, its like and repost counts, and replies below."}
+  ]
+}
