@@ -46,8 +46,8 @@
     <action>Tap "Delete" in the dialog</action>
     <action>Verify that two posts remain, "First post of the thread" and "Third post", and that no image attachment is shown</action>
     <action>Verify that focus moved to "Third post" and the keyboard is open</action>
-    <action>Verify that the post button in the top bar reads "Post thread of 2"</action>
-    <action>Tap the "Post thread of 2" button</action>
+    <action>Verify that the send button in the floating toolbar at the bottom of the composer is labelled "Post thread of 2" (an accessibility label; the button shows only a send icon)</action>
+    <action>Tap the send button labelled "Post thread of 2"</action>
     <action>Verify that the composer closes and the Feed tab is visible</action>
     <action>Verify that "First post of the thread" is at the top of the Following feed</action>
     <action>Verify that "Third post" is not shown as a separate post in the Following feed</action>
