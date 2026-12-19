@@ -5,6 +5,8 @@ A Bluesky post for each release: up to four 1080×1350 slides with alt text, a s
 ```bash
 python3 scripts/release-slides/render.py scripts/release-slides/example.json /tmp/gallery
 python3 scripts/release-slides/stage_post.py /tmp/gallery --serial <Nubecita_Social serial>
+# after the gallery is posted:
+python3 scripts/release-slides/stage_post.py /tmp/gallery --reply --serial <Nubecita_Social serial>
 ```
 
 ## The look
@@ -19,7 +21,7 @@ One JSON file per release. Paths are relative to the file. `example.json` is the
 |---|---|
 | `version` | Shown on every slide and in the alt text |
 | `caption` | The post text, at most 300 characters |
-| `reply` | The text version, posted as a reply to the gallery, at most 300 characters |
+| `reply` | The text version, posted as a reply to the gallery, at most 300 characters. Printable ASCII and line breaks only, because it is typed with `adb shell input text`: bullets are `- `, not `•` |
 | `slides` | At most four (the Bluesky image limit) |
 
 Each slide has a `kind`:
@@ -38,6 +40,10 @@ Screens come from the bench build or the committed listing images, never from a 
 
 ## Staging the post
 
-`stage_post.py` runs only on the `Nubecita_Social` AVD (Play Store image, Play-installed production build, signed in as @nubecita.app). It copies the slides to the emulator, opens the composer with the caption through the share intent, attaches the slides in order, fills in each alt text, and stops. It never taps Post: a person reads the post on the emulator and sends it, then posts `reply.txt` as a reply.
+`stage_post.py` runs only on the `Nubecita_Social` AVD (Play Store image, Play-installed production build, signed in as @nubecita.app). It copies the slides to the emulator, opens the composer with the caption through the share intent, attaches the slides in order, fills in each alt text, and stops. It never taps Post: a person reads the post on the emulator and sends it.
+
+`--reply` then finds the gallery on @nubecita.app (the newest post whose text is the caption, read from the public AppView), opens it in the app from its `bsky.app` link, opens the reply composer, checks it is replying to that post, and types `reply.txt` line by line. It warns if the gallery already has a reply, removes the slide copies from the emulator, and again stops before Post.
+
+The reply is a plain self-reply, so the app does not number it as a thread ("1/2"). Composer thread support would post both together.
 
 That AVD holds a real session. Never install the bench build on it or clear its data, and stop it with `adb emu kill`.

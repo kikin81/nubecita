@@ -175,7 +175,11 @@ The release announcement is a Bluesky post from @nubecita.app: up to four slides
    adb -s <serial> emu avd name     # must print Nubecita_Social
    python3 scripts/release-slides/stage_post.py <out-dir> --serial <serial>
    ```
-   It refuses any other AVD and never taps Post. The user reads the post on the emulator and sends it, then replies to it with `reply.txt`. Posting is the user's: a public post under the app's name.
+   It refuses any other AVD and never taps Post. The user reads the post on the emulator and sends it. Then stage the text-version reply, which the user sends the same way:
+   ```bash
+   python3 scripts/release-slides/stage_post.py <out-dir> --reply --serial <serial>
+   ```
+   Posting is the user's: a public post under the app's name. Afterwards confirm both on the public AppView (`app.bsky.feed.getPostThread` on the gallery's URI: one reply, from @nubecita.app).
 
 `Nubecita_Social` holds a real session. Never install bench on it or clear its data; boot it with `-no-snapshot-load` and stop it with `adb emu kill`. Its session is a public client's until the confidential flip (`nubecita-xg9g`), so it ends 14 days after sign-in: if the app opens signed out, the user signs in again by hand.
 

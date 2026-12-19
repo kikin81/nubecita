@@ -16,10 +16,12 @@ Slide kinds (the "kind" key):
   feature  kicker, headline, body, screen (path to an app capture), screen_alt,
            optional screen_crop [left, top, right, bottom] to cut the screen out of a
            framed listing image
-  stat     kicker, value, label, body, before/after {label, value}
+  stat     kicker, value, label, body, before/after {label, value}; each value
+           starts with a number ("412 ms", "95%"), which sizes its bar
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -89,14 +91,14 @@ def header(img, index, total, version):
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, 63, 63], 18, fill=255)
     icon.putalpha(mask)
     img.paste(icon, (MARGIN, 64), icon)
-    d.text((MARGIN + 84, 72), "nubecita", font=font("fraunces.ttf", 40, b"SemiBold"), fill=WHITE)
+    d.text((MARGIN + 84, 72), "nubecita", font=font("fraunces.ttf", 40, "SemiBold"), fill=WHITE)
     tag = f"{version}  ·  {index}/{total}"
-    f = font("roboto_flex.ttf", 30, b"Regular")
+    f = font("roboto_flex.ttf", 30, "Regular")
     d.text((W - MARGIN - d.textlength(tag, font=f), 82), tag, font=f, fill=SOFT)
 
 
 def kicker(d, y, text):
-    f = font("roboto_flex.ttf", 28, b"SemiBold")
+    f = font("roboto_flex.ttf", 28, "SemiBold")
     label = text.upper()
     w = d.textlength(label, font=f) + 44
     d.rounded_rectangle([MARGIN, y, MARGIN + w, y + 52], 26, fill=(255, 255, 255, 46), outline=(255, 255, 255, 120), width=2)
@@ -127,10 +129,10 @@ def cover(s, version):
     img = sky()
     d = ImageDraw.Draw(img, "RGBA")
     y = 250
-    y = text_block(d, (MARGIN, y), s["title"], font("fraunces.ttf", 112, b"Bold"), WHITE, W - 2 * MARGIN, 118) + 10
-    d.text((MARGIN, y), version, font=font("fraunces.ttf", 60, b"Regular"), fill=SOFT)
+    y = text_block(d, (MARGIN, y), s["title"], font("fraunces.ttf", 112, "Bold"), WHITE, W - 2 * MARGIN, 118) + 10
+    d.text((MARGIN, y), version, font=font("fraunces.ttf", 60, "Regular"), fill=SOFT)
     y += 140
-    num_f, item_f = font("fraunces.ttf", 56, b"Bold"), font("roboto_flex.ttf", 42, b"Medium")
+    num_f, item_f = font("fraunces.ttf", 56, "Bold"), font("roboto_flex.ttf", 42, "Medium")
     for i, item in enumerate(s["items"], 1):
         d.rounded_rectangle([MARGIN, y, W - MARGIN, y + 128], 40, fill=(255, 255, 255, 235))
         d.text((MARGIN + 36, y + 26), str(i), font=num_f, fill=SKY_TOP)
@@ -143,8 +145,8 @@ def feature(s):
     img = sky()
     d = ImageDraw.Draw(img, "RGBA")
     y = kicker(d, 190, s["kicker"]) + 34
-    y = text_block(d, (MARGIN, y), s["headline"], font("fraunces.ttf", 88, b"Bold"), WHITE, W - 2 * MARGIN, 96) + 30
-    y = text_block(d, (MARGIN, y), s["body"], font("roboto_flex.ttf", 38, b"Regular"), SOFT, W - 2 * MARGIN, 52) + 44
+    y = text_block(d, (MARGIN, y), s["headline"], font("fraunces.ttf", 88, "Bold"), WHITE, W - 2 * MARGIN, 96) + 30
+    y = text_block(d, (MARGIN, y), s["body"], font("roboto_flex.ttf", 38, "Regular"), SOFT, W - 2 * MARGIN, 52) + 44
     if s.get("screen"):
         screen_card(img, s["screen"], y, s.get("screen_crop"))
     return img
@@ -154,15 +156,16 @@ def stat(s):
     img = sky()
     d = ImageDraw.Draw(img, "RGBA")
     y = kicker(d, 190, s["kicker"]) + 40
-    d.text((MARGIN - 8, y), s["value"], font=font("fraunces.ttf", 260, b"Bold"), fill=WHITE)
+    d.text((MARGIN - 8, y), s["value"], font=font("fraunces.ttf", 260, "Bold"), fill=WHITE)
     y += 300
-    y = text_block(d, (MARGIN, y), s["label"], font("fraunces.ttf", 72, b"SemiBold"), WHITE, W - 2 * MARGIN, 80) + 20
-    y = text_block(d, (MARGIN, y), s["body"], font("roboto_flex.ttf", 38, b"Regular"), SOFT, W - 2 * MARGIN, 52) + 60
-    lab_f, val_f = font("roboto_flex.ttf", 34, b"Medium"), font("roboto_flex.ttf", 34, b"SemiBold")
+    y = text_block(d, (MARGIN, y), s["label"], font("fraunces.ttf", 72, "SemiBold"), WHITE, W - 2 * MARGIN, 80) + 20
+    y = text_block(d, (MARGIN, y), s["body"], font("roboto_flex.ttf", 38, "Regular"), SOFT, W - 2 * MARGIN, 52) + 60
+    lab_f, val_f = font("roboto_flex.ttf", 34, "Medium"), font("roboto_flex.ttf", 34, "SemiBold")
     rows = [s["before"], s["after"]]
-    longest = max(float(r["value"].split()[0]) for r in rows)
+    numbers = [leading_number(r["value"]) for r in rows]
+    longest = max(numbers)
     for i, r in enumerate(rows):
-        frac = float(r["value"].split()[0]) / longest
+        frac = numbers[i] / longest if longest > 0 else 0.0
         bar_w = int((W - 2 * MARGIN) * frac)
         d.text((MARGIN, y), r["label"], font=lab_f, fill=SOFT)
         y += 50
@@ -170,6 +173,14 @@ def stat(s):
         d.text((MARGIN + 28, y + 12), r["value"], font=val_f, fill=INK if i else WHITE)
         y += 100
     return img
+
+
+def leading_number(value):
+    """The number a before/after value starts with: "412 ms", "95%" and "0" all work."""
+    match = re.match(r"\s*(\d+(?:\.\d+)?)", value)
+    if not match:
+        sys.exit(f"stat value {value!r} must start with a number")
+    return float(match.group(1))
 
 
 def alt_text(s, version):
@@ -208,6 +219,11 @@ def main():
         if len(text) > 300:
             sys.exit(f"{key} is {len(text)} characters; a Bluesky post holds 300")
         (out / f"{key}.txt").write_text(text + "\n")
+    # The reply is typed on the emulator with `adb shell input text`, which takes
+    # printable ASCII only: write bullets as "- ", not "•".
+    odd = sorted({c for c in spec.get("reply", "") if c != "\n" and not (" " <= c <= "~")})
+    if odd:
+        sys.exit(f"reply has characters adb cannot type: {''.join(odd)!r}; use plain ASCII")
     print(f"wrote {len(slides)} slides and alt-text.txt to {out}")
 
 

@@ -1,7 +1,7 @@
 {
   "version": "1.398.3",
   "caption": "Nubecita 1.398.3 is rolling out on Google Play: read Bluesky without an account, sign in right at the moment you need it, and edit your own posts. Alt text on every slide.",
-  "reply": "Text version of what's new in 1.398.3:\n• Read Bluesky without an account: the Discover feed opens right away.\n• Like, follow or reply and Nubecita asks you to sign in, then finishes the action.\n• Back from a thread keeps your place in the feed.\n• Edit your own posts from the ⋯ menu.",
+  "reply": "Text version of what's new in 1.398.3:\n- Read Bluesky without an account: the Discover feed opens right away.\n- Like, follow or reply and Nubecita asks you to sign in, then finishes the action.\n- Back from a thread keeps your place in the feed.\n- Edit your own posts from the three-dot menu.",
   "slides": [
     {"kind": "cover", "title": "What's new in Nubecita",
      "items": ["Browse without an account", "Sign in right when you need it", "Back keeps your place", "Edit your own posts"]},
