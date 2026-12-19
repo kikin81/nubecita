@@ -16,8 +16,9 @@ import io.github.kikin81.atproto.runtime.AtUri
  * 3. Constructing the `app.bsky.feed.post` record with optional
  *    `reply` (when [ReplyRefs] is non-null) and optional `embed.images`
  *    (when attachments are non-empty).
- * 4. Submitting the record via `RepoService.createRecord(...)` and
- *    returning the resulting AT URI.
+ * 4. Publishing the record — together with its audience gates, when it has
+ *    any — in one atomic `com.atproto.repo.applyWrites` batch, and returning
+ *    the post's AT URI.
  *
  * The contract is "all-or-nothing": if any blob upload fails, the
  * record is **not** created and the call returns
@@ -55,13 +56,10 @@ interface PostingRepository {
      * @param audience Who may reply / quote the post — **top-level posts only**.
      *   For [PostAudience.DEFAULT] (anyone replies, quotes allowed) nothing extra
      *   is written. Otherwise the matching `app.bsky.feed.threadgate` /
-     *   `app.bsky.feed.postgate` records are created at the new post's rkey
-     *   **best-effort** — a gate-write failure is logged and does NOT fail the post
-     *   (the post is already live). **Ignored on replies** ([replyTo] non-null): a
-     *   threadgate's rkey must match the thread root's, not a reply's. A gate-write
-     *   failure is currently swallowed (not surfaced to the user); routing it to a
-     *   "couldn't apply audience" snackbar needs this return type to carry the gate
-     *   outcome and is tracked as nubecita-33bw.8.
+     *   `app.bsky.feed.postgate` records are created at the new post's rkey **in the
+     *   same atomic `applyWrites` request as the post**, so the post and its gates
+     *   succeed or fail together. **Ignored on replies** ([replyTo] non-null): a
+     *   threadgate's rkey must match the thread root's, not a reply's.
      * @param quote The quoted post's
      *   [io.github.kikin81.atproto.com.atproto.repo.StrongRef] (`uri` + `cid`), or
      *   `null` for a non-quote post. When non-null the record carries an

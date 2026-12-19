@@ -11,6 +11,7 @@ import io.github.kikin81.atproto.runtime.Cid
 import io.github.kikin81.atproto.runtime.Did
 import io.github.kikin81.atproto.runtime.NoAuth
 import io.github.kikin81.atproto.runtime.XrpcClient
+import io.github.kikin81.atproto.runtime.computeRecordCid
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -22,7 +23,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,6 +34,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import net.kikin.nubecita.core.analytics.CreatePost
 import net.kikin.nubecita.core.auth.NoSessionException
 import net.kikin.nubecita.core.auth.SessionState
@@ -40,6 +50,7 @@ import net.kikin.nubecita.core.image.ImageByteSource
 import net.kikin.nubecita.core.image.ImageDimensionDecoder
 import net.kikin.nubecita.core.image.ImageDimensions
 import net.kikin.nubecita.core.image.ImageEncoder
+import net.kikin.nubecita.core.logging.CrashReporter
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.ComposerVideoEmbed
@@ -65,7 +76,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Strategy: stand up a real [XrpcClient] backed by a Ktor [MockEngine]
  * so the SDK's full `RepoService.uploadBlob(...)` →
- * `RepoService.createRecord(...)` codepath runs end-to-end against
+ * `RepoService.applyWrites(...)` codepath runs end-to-end against
  * deterministic responses. Asserts work on the recorded HTTP request
  * history (`engine.requestHistory`) and on captured request bodies.
  *
@@ -75,10 +86,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * constructor.
  *
  * Coverage:
- *   - Happy path with text only (no blob uploads, single createRecord)
+ *   - Happy path with text only (no blob uploads, single applyWrites)
  *   - Parallel-then-serial ordering (3 attachments → all 3 uploadBlob
- *     calls complete before createRecord begins)
- *   - Blob upload failure aborts before createRecord (no createRecord
+ *     calls complete before applyWrites begins)
+ *   - Blob upload failure aborts before applyWrites (no applyWrites
  *     call made; ComposerError.UploadFailed surfaced with the failing
  *     attachment index)
  *   - Reply mode carries both parent and root refs into the record's
@@ -95,13 +106,17 @@ class DefaultPostingRepositoryTest {
     // test) keeps `events` isolated between cases.
     private val analytics = RecordingAnalyticsClient()
 
+    private val crashReporter = mockk<CrashReporter>(relaxed = true)
+
     @Test
-    fun textOnlyPost_succeeds_andHitsCreateRecordOnce() =
+    fun textOnlyPost_succeeds_andHitsApplyWritesOnce() =
         runTest {
+            val sentRkey = CompletableDeferred<String>()
             val (engine, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/abc","cid":"bafyfeed"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        sentRkey.complete(requestJson(request.body.toBodyString()).writes().single().string("rkey"))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -110,22 +125,22 @@ class DefaultPostingRepositoryTest {
             val result = repo.createPost(text = "hello world", attachments = emptyList(), replyTo = null)
 
             assertTrue(result.isSuccess)
-            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/abc"), result.getOrNull())
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${sentRkey.await()}"), result.getOrNull())
             assertEquals(1, engine.requestHistory.size)
             assertTrue(
                 engine.requestHistory
                     .single()
                     .url.encodedPath
-                    .endsWith("createRecord"),
+                    .endsWith("applyWrites"),
             )
         }
 
     @Test
-    fun threeAttachments_allUploadsCompleteBeforeCreateRecord() =
+    fun threeAttachments_allUploadsCompleteBeforeApplyWrites() =
         runTest {
             // Verifies the ordering contract from the spec: every
-            // uploadBlob completes before createRecord begins. The
-            // createRecord handler asserts the gate has fired, which
+            // uploadBlob completes before applyWrites begins. The
+            // applyWrites handler asserts the gate has fired, which
             // only happens once all 3 uploads have responded.
             //
             // Note on strict wall-clock parallelism: this test does
@@ -135,12 +150,12 @@ class DefaultPostingRepositoryTest {
             // scheduler, so a `testScheduler.runCurrent()`-style sync
             // point can't observe their concurrent suspension
             // deterministically. The implementation contract that
-            // matters is "uploads complete before createRecord" — i.e.
+            // matters is "uploads complete before applyWrites" — i.e.
             // record creation never receives a partial blob set.
             // Whether the uploads physically overlap on the wire is an
             // implementation detail of `coroutineScope { ... awaitAll() }`
             // that the SDK's own tests cover.
-            val createRecordGate = CompletableDeferred<Unit>()
+            val applyWritesGate = CompletableDeferred<Unit>()
             val uploadCount = AtomicInteger(0)
 
             val (engine, repo) =
@@ -148,17 +163,17 @@ class DefaultPostingRepositoryTest {
                     when {
                         request.url.encodedPath.endsWith("uploadBlob") -> {
                             val n = uploadCount.incrementAndGet()
-                            if (n == 3) createRecordGate.complete(Unit)
+                            if (n == 3) applyWritesGate.complete(Unit)
                             okJson(
-                                """{"blob":{"ref":{"${'$'}link":"bafblob$n"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                                """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                             )
                         }
-                        request.url.encodedPath.endsWith("createRecord") -> {
+                        request.url.encodedPath.endsWith("applyWrites") -> {
                             assertTrue(
-                                createRecordGate.isCompleted,
-                                "createRecord ran before all uploadBlobs finished",
+                                applyWritesGate.isCompleted,
+                                "applyWrites ran before all uploadBlobs finished",
                             )
-                            okJson("""{"uri":"at://$testDid/app.bsky.feed.post/multi","cid":"bafmulti"}""")
+                            okJson(applyWritesOk)
                         }
                         else -> error("Unexpected request: ${request.url}")
                     }
@@ -178,13 +193,13 @@ class DefaultPostingRepositoryTest {
 
             assertTrue(result.isSuccess)
             assertEquals(3, uploadCount.get())
-            // 3 uploads + 1 createRecord
+            // 3 uploads + 1 applyWrites
             assertEquals(4, engine.requestHistory.size)
             assertTrue(
                 engine.requestHistory
                     .last()
                     .url.encodedPath
-                    .endsWith("createRecord"),
+                    .endsWith("applyWrites"),
             )
             assertEquals(
                 3,
@@ -232,7 +247,7 @@ class DefaultPostingRepositoryTest {
             val quote =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/quoted"),
-                    cid = Cid("bafquoted"),
+                    cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"),
                 )
             val body = captureCreatedRecordBody(attachmentCount = 5, quote = quote)
             assertTrue(body.contains("app.bsky.embed.recordWithMedia"), "expected recordWithMedia: $body")
@@ -245,7 +260,7 @@ class DefaultPostingRepositoryTest {
         runTest {
             val body = captureVideoRecordBody(aVideo())
             assertTrue(body.contains("app.bsky.embed.video"), "expected video embed: $body")
-            assertTrue(body.contains("bafvideoblob"), "video blob missing: $body")
+            assertTrue(body.contains("bafkreibb2l73sdvefo4huucn736bo2hst6pht7kebmj4ubxalf55h7jd3e"), "video blob missing: $body")
         }
 
     @Test
@@ -254,7 +269,7 @@ class DefaultPostingRepositoryTest {
             val quote =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/quoted"),
-                    cid = Cid("bafquoted"),
+                    cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"),
                 )
             val body = captureVideoRecordBody(aVideo(), quote = quote)
             assertTrue(body.contains("app.bsky.embed.recordWithMedia"), "expected recordWithMedia: $body")
@@ -377,7 +392,7 @@ class DefaultPostingRepositoryTest {
         }
 
     @Test
-    fun blobUploadFailure_abortsBeforeCreateRecord() =
+    fun blobUploadFailure_abortsBeforeApplyWrites() =
         runTest {
             val (engine, repo) =
                 newRepo(signedIn = true) { request ->
@@ -388,8 +403,8 @@ class DefaultPostingRepositoryTest {
                                 HttpStatusCode.BadRequest,
                                 headersOf("Content-Type", ContentType.Application.Json.toString()),
                             )
-                        request.url.encodedPath.endsWith("createRecord") ->
-                            error("createRecord must not run after a blob upload failure")
+                        request.url.encodedPath.endsWith("applyWrites") ->
+                            error("applyWrites must not run after a blob upload failure")
                         else -> error("Unexpected request: ${request.url}")
                     }
                 }
@@ -405,8 +420,8 @@ class DefaultPostingRepositoryTest {
             val cause = result.exceptionOrNull() as? ComposerError.UploadFailed
             assertNotNull(cause, "Expected ComposerError.UploadFailed, got: ${result.exceptionOrNull()}")
             assertEquals(0, cause!!.attachmentIndex)
-            // Critically: no createRecord call was made.
-            assertTrue(engine.requestHistory.none { it.url.encodedPath.endsWith("createRecord") })
+            // Critically: no applyWrites call was made.
+            assertTrue(engine.requestHistory.none { it.url.encodedPath.endsWith("applyWrites") })
         }
 
     @Test
@@ -415,20 +430,20 @@ class DefaultPostingRepositoryTest {
             val parentRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/parent"),
-                    cid = Cid("bafparent"),
+                    cid = Cid("bafyreifg47lkv4zc3jg3aio7uyqbobagdysdowon73ctv5s5eer2rowedi"),
                 )
             val rootRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/root"),
-                    cid = Cid("bafroot"),
+                    cid = Cid("bafyreibd3g457jxlsrr52oimcrehebyxdvgyrstmzlnfmdgfxhtcmfzide"),
                 )
             val capturedBody = CompletableDeferred<String>()
 
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/reply","cid":"bafreply"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -449,8 +464,8 @@ class DefaultPostingRepositoryTest {
             // exact serializer output shape.)
             assertTrue(body.contains("at://did:plc:alice/app.bsky.feed.post/parent"), "parent uri missing: $body")
             assertTrue(body.contains("at://did:plc:alice/app.bsky.feed.post/root"), "root uri missing: $body")
-            assertTrue(body.contains("bafparent"), "parent cid missing: $body")
-            assertTrue(body.contains("bafroot"), "root cid missing: $body")
+            assertTrue(body.contains("bafyreifg47lkv4zc3jg3aio7uyqbobagdysdowon73ctv5s5eer2rowedi"), "parent cid missing: $body")
+            assertTrue(body.contains("bafyreibd3g457jxlsrr52oimcrehebyxdvgyrstmzlnfmdgfxhtcmfzide"), "root cid missing: $body")
         }
 
     @Test
@@ -459,14 +474,14 @@ class DefaultPostingRepositoryTest {
             val quoteRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"),
-                    cid = Cid("bafquoted"),
+                    cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"),
                 )
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/q","cid":"bafq"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -485,7 +500,7 @@ class DefaultPostingRepositoryTest {
             assertTrue(body.contains("app.bsky.embed.record"), "record embed missing: $body")
             assertTrue(!body.contains("recordWithMedia"), "plain record, not recordWithMedia: $body")
             assertTrue(body.contains("at://did:plc:bob/app.bsky.feed.post/quoted"), "quoted uri missing: $body")
-            assertTrue(body.contains("bafquoted"), "quoted cid missing: $body")
+            assertTrue(body.contains("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"), "quoted cid missing: $body")
         }
 
     @Test
@@ -494,7 +509,7 @@ class DefaultPostingRepositoryTest {
             val quoteRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"),
-                    cid = Cid("bafquoted"),
+                    cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"),
                 )
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
@@ -502,11 +517,11 @@ class DefaultPostingRepositoryTest {
                     when {
                         request.url.encodedPath.endsWith("uploadBlob") ->
                             okJson(
-                                """{"blob":{"ref":{"${'$'}link":"bafblobq"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                                """{"blob":{"ref":{"${'$'}link":"bafkreic4aoh34pqhcynz7tm5ukbtk67rrrs5z2s7e4kuwhly6no3unyc3y"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                             )
-                        request.url.encodedPath.endsWith("createRecord") -> {
-                            capturedBody.complete(request.body.toBodyString())
-                            okJson("""{"uri":"at://$testDid/app.bsky.feed.post/qm","cid":"bafqm"}""")
+                        request.url.encodedPath.endsWith("applyWrites") -> {
+                            capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                            okJson(applyWritesOk)
                         }
                         else -> error("Unexpected request: ${request.url}")
                     }
@@ -524,7 +539,7 @@ class DefaultPostingRepositoryTest {
             val body = capturedBody.await()
             assertTrue(body.contains("app.bsky.embed.recordWithMedia"), "recordWithMedia embed missing: $body")
             assertTrue(body.contains("at://did:plc:bob/app.bsky.feed.post/quoted"), "quoted uri missing: $body")
-            assertTrue(body.contains("bafblobq"), "image blob missing from media: $body")
+            assertTrue(body.contains("bafkreic4aoh34pqhcynz7tm5ukbtk67rrrs5z2s7e4kuwhly6no3unyc3y"), "image blob missing from media: $body")
         }
 
     @Test
@@ -536,11 +551,11 @@ class DefaultPostingRepositoryTest {
                     when {
                         request.url.encodedPath.endsWith("uploadBlob") ->
                             okJson(
-                                """{"blob":{"ref":{"${'$'}link":"bafblob1"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                                """{"blob":{"ref":{"${'$'}link":"bafkreihdmha2tv6bxh5ofqdcv7ph25baihlvwylzkvw6nxhiq3gb6pvvwu"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                             )
-                        request.url.encodedPath.endsWith("createRecord") -> {
-                            capturedBody.complete(request.body.toBodyString())
-                            okJson("""{"uri":"at://$testDid/app.bsky.feed.post/img","cid":"bafimg"}""")
+                        request.url.encodedPath.endsWith("applyWrites") -> {
+                            capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                            okJson(applyWritesOk)
                         }
                         else -> error("Unexpected request: ${request.url}")
                     }
@@ -574,7 +589,7 @@ class DefaultPostingRepositoryTest {
     @Test
     fun externalPlusQuote_writesRecordWithMedia() =
         runTest {
-            val quote = StrongRef(uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"), cid = Cid("bafquoted"))
+            val quote = StrongRef(uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"), cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"))
             val body = captureExternalRecordBody(aLinkPreview(imageUrl = null), quote = quote)
             assertTrue(body.contains("app.bsky.embed.recordWithMedia"), "recordWithMedia missing: $body")
             assertTrue(body.contains("app.bsky.embed.external"), "external media missing: $body")
@@ -602,7 +617,7 @@ class DefaultPostingRepositoryTest {
                 )
             assertTrue(body.contains("app.bsky.embed.external"), "external embed missing: $body")
             assertTrue(body.contains("thumb"), "thumb blob missing: $body")
-            assertTrue(body.contains("bafblob"), "uploaded thumb blob ref missing: $body")
+            assertTrue(body.contains("bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"), "uploaded thumb blob ref missing: $body")
         }
 
     @Test
@@ -621,9 +636,9 @@ class DefaultPostingRepositoryTest {
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/t","cid":"baft"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -642,19 +657,19 @@ class DefaultPostingRepositoryTest {
             val parentRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/parent"),
-                    cid = Cid("bafparent"),
+                    cid = Cid("bafyreifg47lkv4zc3jg3aio7uyqbobagdysdowon73ctv5s5eer2rowedi"),
                 )
             val quoteRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"),
-                    cid = Cid("bafquoted"),
+                    cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"),
                 )
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/rq","cid":"bafrq"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -681,8 +696,8 @@ class DefaultPostingRepositoryTest {
         runTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/q","cid":"bafq"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -695,7 +710,7 @@ class DefaultPostingRepositoryTest {
                 quote =
                     StrongRef(
                         uri = AtUri("at://did:plc:bob/app.bsky.feed.post/quoted"),
-                        cid = Cid("bafquoted"),
+                        cid = Cid("bafyreialw3w5cx4hf53erswahepy4uh4e3ejvvypn7a5vchqmianmdfiei"),
                     ),
             )
 
@@ -706,11 +721,11 @@ class DefaultPostingRepositoryTest {
         }
 
     @Test
-    fun facetExtractor_nonEmptyResult_reachesCreateRecordBody() =
+    fun facetExtractor_nonEmptyResult_reachesApplyWritesBody() =
         runTest {
             // Wire-through assertion: a non-empty FacetExtractor output
             // must land in the serialized Post.facets field that goes
-            // out on createRecord. The FacetExtractor's own parsing /
+            // out on applyWrites. The FacetExtractor's own parsing /
             // resolution is exercised by DefaultFacetExtractorTest;
             // here we just prove the orchestration plumbs the result.
             val capturingExtractor =
@@ -730,9 +745,9 @@ class DefaultPostingRepositoryTest {
 
             val (_, repo) =
                 newRepo(signedIn = true, facetExtractor = capturingExtractor) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -762,9 +777,9 @@ class DefaultPostingRepositoryTest {
 
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -778,11 +793,11 @@ class DefaultPostingRepositoryTest {
         }
 
     @Test
-    fun ioErrorOnCreateRecord_mapsToNetworkVariant() =
+    fun ioErrorOnApplyWrites_mapsToNetworkVariant() =
         runTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
                         throw java.io.IOException("simulated socket failure")
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -832,6 +847,7 @@ class DefaultPostingRepositoryTest {
                     localeProvider = fixedLocaleProvider("en-US"),
                     externalLinkMetadataRepository = fakeExternalLinkMetadata(),
                     analytics = analytics,
+                    crashReporter = crashReporter,
                     dispatcher = UnconfinedTestDispatcher(),
                 )
 
@@ -861,153 +877,116 @@ class DefaultPostingRepositoryTest {
 
     // ---- Audience gates (nubecita-33bw.3) ----
     //
-    // Threadgate/postgate writes go through the same `createRecord` endpoint as
-    // the post, so they're distinguished by the `collection` (and the record's
-    // `$type`) in the captured request body. The post response carries rkey "abc";
-    // the gate records must reuse it.
+    // The post and its gates travel in ONE `applyWrites` request, so they are
+    // distinguished by the `collection` of each entry in `writes`. Every entry
+    // reuses the post's rkey, which the repository now generates (a TID).
 
-    private val postOkUri = """{"uri":"at://$testDid/app.bsky.feed.post/abc","cid":"bafx"}"""
+    private val applyWritesOk = "{}"
+
+    /** Every captured request must target the signed-in repo and ask the PDS to validate. */
+    private fun assertRequestShape(body: String) {
+        val request = requestJson(body)
+        assertEquals(testDid, request.string("repo"))
+        assertEquals(JsonPrimitive(true), request.getValue("validate"))
+    }
+
+    private fun JsonObject.writes(): List<JsonObject> = getValue("writes").jsonArray.map { it.jsonObject }
+
+    private fun JsonObject.collections(): List<String> = writes().map { it.string("collection") }
+
+    /** The request body parsed back to JSON, so assertions read the wire shape rather than substrings. */
+    private fun requestJson(body: String): JsonObject = Json.parseToJsonElement(body).jsonObject
+
+    private suspend fun createWithAudience(
+        audience: PostAudience,
+        replyTo: ReplyRefs? = null,
+    ): Pair<List<JsonObject>, Result<AtUri>> {
+        val requests = CopyOnWriteArrayList<JsonObject>()
+        val (engine, repo) =
+            newRepo(signedIn = true) { request ->
+                if (request.url.encodedPath.endsWith("applyWrites")) {
+                    requests.add(requestJson(request.body.toBodyString()))
+                    okJson(applyWritesOk)
+                } else {
+                    error("Unexpected request: ${request.url}")
+                }
+            }
+        val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = replyTo, audience = audience)
+        assertTrue(engine.requestHistory.none { it.url.encodedPath.endsWith("createRecord") }, "no createRecord on the create path")
+        return requests to result
+    }
 
     @Test
-    fun defaultAudience_writesNoGateRecords() =
+    fun defaultAudience_sendsOnePostWriteAndNoGates() =
         runTest {
-            val bodies = CopyOnWriteArrayList<String>()
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(text = "hi", attachments = emptyList(), replyTo = null, audience = PostAudience.DEFAULT)
+            val (requests, result) = createWithAudience(PostAudience.DEFAULT)
 
             assertTrue(result.isSuccess)
-            assertEquals(1, bodies.size, "only the post record should be written")
-            assertTrue(bodies.none { it.contains("threadgate") || it.contains("postgate") })
+            val request = requests.single()
+            assertEquals(testDid, request.string("repo"))
+            assertEquals(JsonPrimitive(true), request.getValue("validate"))
+            assertEquals(listOf("app.bsky.feed.post"), request.collections())
         }
 
     @Test
-    fun nobodyAudience_writesThreadgateWithEmptyAllowAtPostRkey() =
+    fun gatesTravelInTheSameRequestAsThePost() =
         runTest {
-            val bodies = CopyOnWriteArrayList<String>()
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(
-                    text = "hi",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = true),
-                )
+            val (requests, result) = createWithAudience(PostAudience(ReplyAudience.Nobody, allowQuotes = false))
 
             assertTrue(result.isSuccess)
-            val threadgate = bodies.single { it.contains("app.bsky.feed.threadgate") }
-            assertTrue(threadgate.contains("\"rkey\":\"abc\""), "threadgate must reuse the post rkey: $threadgate")
-            assertTrue(threadgate.contains("\"allow\":[]"), "Nobody == empty allow: $threadgate")
-            assertTrue(bodies.none { it.contains("postgate") }, "quotes-on must not write a postgate")
+            val request = requests.single()
+            assertEquals(
+                listOf("app.bsky.feed.post", "app.bsky.feed.threadgate", "app.bsky.feed.postgate"),
+                request.collections(),
+            )
+            // All three records share the post's rkey, and the result is the post's URI at that rkey.
+            val rkeys = request.writes().map { it.string("rkey") }.toSet()
+            assertEquals(1, rkeys.size, "post and gates must share one rkey: $rkeys")
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${rkeys.single()}"), result.getOrNull())
+            val threadgate = request.writes()[1].getValue("value").jsonObject
+            assertEquals(result.getOrNull()?.raw, threadgate.string("post"))
+            assertEquals(JsonArray(emptyList()), threadgate.getValue("allow"))
+            val postgate = request.writes()[2].getValue("value").jsonObject
+            assertEquals(result.getOrNull()?.raw, postgate.string("post"))
+            assertEquals(
+                listOf("app.bsky.feed.postgate#disableRule"),
+                postgate.getValue("embeddingRules").jsonArray.map { it.jsonObject.string("\$type") },
+            )
         }
 
     @Test
     fun combinationAudience_writesOnlyTheCheckedThreadgateRules() =
         runTest {
-            val bodies = CopyOnWriteArrayList<String>()
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(
-                    text = "hi",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience =
-                        PostAudience(
-                            ReplyAudience.Combination(followers = true, following = false, mentioned = true),
-                            allowQuotes = true,
-                        ),
+            val (requests, result) =
+                createWithAudience(
+                    PostAudience(
+                        ReplyAudience.Combination(followers = true, following = false, mentioned = true),
+                        allowQuotes = true,
+                    ),
                 )
 
             assertTrue(result.isSuccess)
-            val threadgate = bodies.single { it.contains("app.bsky.feed.threadgate") }
-            assertTrue(threadgate.contains("followerRule"), "followers checked: $threadgate")
-            assertTrue(threadgate.contains("mentionRule"), "mentioned checked: $threadgate")
-            assertTrue(!threadgate.contains("followingRule"), "following unchecked: $threadgate")
+            val allow =
+                requests
+                    .single()
+                    .writes()[1]
+                    .getValue("value")
+                    .jsonObject
+                    .getValue("allow")
+                    .jsonArray
+            assertEquals(
+                listOf("app.bsky.feed.threadgate#followerRule", "app.bsky.feed.threadgate#mentionRule"),
+                allow.map { it.jsonObject.string("\$type") },
+            )
         }
 
     @Test
-    fun quotesDisabled_writesPostgateDisableRuleAndNoThreadgate() =
+    fun quotesDisabled_writesPostgateAndNoThreadgate() =
         runTest {
-            val bodies = CopyOnWriteArrayList<String>()
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(
-                    text = "hi",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience = PostAudience(ReplyAudience.Everyone, allowQuotes = false),
-                )
+            val (requests, result) = createWithAudience(PostAudience(ReplyAudience.Everyone, allowQuotes = false))
 
             assertTrue(result.isSuccess)
-            assertTrue(bodies.none { it.contains("threadgate") }, "Everyone must not write a threadgate")
-            val postgate = bodies.single { it.contains("app.bsky.feed.postgate") }
-            assertTrue(postgate.contains("\"rkey\":\"abc\""), "postgate must reuse the post rkey: $postgate")
-            assertTrue(postgate.contains("disableRule"), "quotes-off == postgate disable rule: $postgate")
-        }
-
-    @Test
-    fun gateWriteFailure_doesNotFailThePost() =
-        runTest {
-            // The threadgate write throws; the post is already live, so createPost
-            // must still report success with the post URI.
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        if (request.body.toBodyString().contains("app.bsky.feed.threadgate")) {
-                            throw java.io.IOException("simulated threadgate write failure")
-                        }
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(
-                    text = "hi",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = true),
-                )
-
-            assertTrue(result.isSuccess, "a gate-write failure must not fail the post")
-            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/abc"), result.getOrNull())
+            assertEquals(listOf("app.bsky.feed.post", "app.bsky.feed.postgate"), requests.single().collections())
         }
 
     @Test
@@ -1018,89 +997,17 @@ class DefaultPostingRepositoryTest {
             val ref =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/root"),
-                    cid = Cid("bafroot"),
+                    cid = Cid("bafyreibd3g457jxlsrr52oimcrehebyxdvgyrstmzlnfmdgfxhtcmfzide"),
                 )
-            val bodies = CopyOnWriteArrayList<String>()
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
 
-            val result =
-                repo.createPost(
-                    text = "a reply",
-                    attachments = emptyList(),
+            val (requests, result) =
+                createWithAudience(
+                    PostAudience(ReplyAudience.Nobody, allowQuotes = false),
                     replyTo = ReplyRefs(parent = ref, root = ref),
-                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = false),
                 )
 
             assertTrue(result.isSuccess)
-            assertEquals(1, bodies.size, "a reply must write only the post record")
-            assertTrue(bodies.none { it.contains("threadgate") || it.contains("postgate") })
-        }
-
-    @Test
-    fun nobodyAndQuotesDisabled_writesBothGatesAtPostRkey() =
-        runTest {
-            val bodies = CopyOnWriteArrayList<String>()
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(
-                    text = "lock it down",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = false),
-                )
-
-            assertTrue(result.isSuccess)
-            assertEquals(3, bodies.size, "post + threadgate + postgate")
-            val threadgate = bodies.single { it.contains("app.bsky.feed.threadgate") }
-            assertTrue(threadgate.contains("\"rkey\":\"abc\"") && threadgate.contains("\"allow\":[]"))
-            val postgate = bodies.single { it.contains("app.bsky.feed.postgate") }
-            assertTrue(postgate.contains("\"rkey\":\"abc\"") && postgate.contains("disableRule"))
-        }
-
-    @Test
-    fun postgateWriteFailure_doesNotFailThePost() =
-        runTest {
-            // Threadgate succeeds, postgate throws — the post (already live) must
-            // still succeed, even with a partially-applied gate set.
-            val (_, repo) =
-                newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        if (request.body.toBodyString().contains("app.bsky.feed.postgate")) {
-                            throw java.io.IOException("simulated postgate write failure")
-                        }
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
-                }
-
-            val result =
-                repo.createPost(
-                    text = "lock it down",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = false),
-                )
-
-            assertTrue(result.isSuccess, "a postgate-write failure must not fail the post")
-            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/abc"), result.getOrNull())
+            assertEquals(listOf("app.bsky.feed.post"), requests.single().collections())
         }
 
     @Test
@@ -1108,12 +1015,34 @@ class DefaultPostingRepositoryTest {
         runTest {
             // The picker prevents an all-false combination, but the repository is
             // defensive: it degenerates to an empty allow (== Nobody).
-            val bodies = CopyOnWriteArrayList<String>()
+            val (requests, result) =
+                createWithAudience(
+                    PostAudience(
+                        ReplyAudience.Combination(followers = false, following = false, mentioned = false),
+                        allowQuotes = true,
+                    ),
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(
+                JsonArray(emptyList()),
+                requests
+                    .single()
+                    .writes()[1]
+                    .getValue("value")
+                    .jsonObject
+                    .getValue("allow"),
+            )
+        }
+
+    @Test
+    fun failedBatch_failsTheWholePublish() =
+        runTest {
+            // The batch is atomic: if applyWrites fails, the post and its gates all failed.
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        bodies.add(request.body.toBodyString())
-                        okJson(postOkUri)
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        throw java.io.IOException("simulated failure")
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1124,53 +1053,95 @@ class DefaultPostingRepositoryTest {
                     text = "hi",
                     attachments = emptyList(),
                     replyTo = null,
-                    audience =
-                        PostAudience(
-                            ReplyAudience.Combination(followers = false, following = false, mentioned = false),
-                            allowQuotes = true,
-                        ),
+                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = true),
                 )
 
+            assertTrue(result.exceptionOrNull() is ComposerError.Network)
+        }
+
+    // ---- Computed CID (record references) ----
+
+    @Test
+    fun matchingReturnedCid_isNotReported() =
+        runTest {
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    val sent = requestJson(request.body.toBodyString())
+                    val write = sent.writes().first()
+                    val cid = computeRecordCid(write.getValue("value").jsonObject)
+                    okJson(createResponse("at://$testDid/app.bsky.feed.post/${write.string("rkey")}", cid.raw))
+                }
+
+            val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
+
             assertTrue(result.isSuccess)
-            val threadgate = bodies.single { it.contains("app.bsky.feed.threadgate") }
-            assertTrue(threadgate.contains("\"allow\":[]"), "all-false combination == empty allow: $threadgate")
+            verify(exactly = 0) { crashReporter.recordException(any()) }
         }
 
     @Test
-    fun threadgateFailure_stillAttemptsPostgate() =
+    fun mismatchingReturnedCid_isReported_andThePostStillSucceeds() =
         runTest {
-            // Independent best-effort: a threadgate write failure must NOT prevent
-            // the postgate write (Nobody + quotes-off wants both gates).
-            val bodies = CopyOnWriteArrayList<String>()
+            val sentCid = CompletableDeferred<Cid>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        val body = request.body.toBodyString()
-                        bodies.add(body)
-                        if (body.contains("app.bsky.feed.threadgate")) {
-                            throw java.io.IOException("simulated threadgate write failure")
-                        }
-                        okJson(postOkUri)
-                    } else {
-                        error("Unexpected request: ${request.url}")
-                    }
+                    val write = requestJson(request.body.toBodyString()).writes().first()
+                    sentCid.complete(computeRecordCid(write.getValue("value").jsonObject))
+                    okJson(createResponse("at://$testDid/app.bsky.feed.post/${write.string("rkey")}", otherCid))
                 }
+            val reported = slot<Throwable>()
+            every { crashReporter.recordException(capture(reported)) } returns Unit
 
-            val result =
-                repo.createPost(
-                    text = "lock it down",
-                    attachments = emptyList(),
-                    replyTo = null,
-                    audience = PostAudience(ReplyAudience.Nobody, allowQuotes = false),
-                )
+            val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
 
             assertTrue(result.isSuccess)
-            assertTrue(bodies.any { it.contains("app.bsky.feed.threadgate") }, "threadgate attempted")
-            assertTrue(
-                bodies.any { it.contains("app.bsky.feed.postgate") },
-                "postgate must still be attempted despite the threadgate failure",
-            )
+            val mismatch = reported.captured as PostCidMismatchException
+            assertEquals(0, mismatch.position)
+            assertEquals(sentCid.await().raw, mismatch.computed)
+            assertEquals(otherCid, mismatch.returned)
+            assertEquals(null, mismatch.embedType)
         }
+
+    @Test
+    fun aResultUnderADifferentUri_isReported_andThePostStillSucceeds() =
+        runTest {
+            val sent = CompletableDeferred<Pair<String, Cid>>()
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    val write = requestJson(request.body.toBodyString()).writes().first()
+                    sent.complete(write.string("rkey") to computeRecordCid(write.getValue("value").jsonObject))
+                    // Same CID the device computed, but filed under another record.
+                    okJson(createResponse("at://$testDid/app.bsky.feed.post/3lotherrkey2a", sent.await().second.raw))
+                }
+
+            val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
+
+            assertTrue(result.isSuccess)
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${sent.await().first}"), result.getOrNull())
+            verify(exactly = 1) { crashReporter.recordException(ofType<PostCidMismatchException>()) }
+        }
+
+    private val otherCid = "bafyreigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+
+    @Test
+    fun absentResults_returnsTheComputedUri() =
+        runTest {
+            val rkeys = CopyOnWriteArrayList<String>()
+            val (_, repo) =
+                newRepo(signedIn = true) { request ->
+                    rkeys.add(requestJson(request.body.toBodyString()).writes().first().string("rkey"))
+                    okJson("""{"commit":{"cid":"bafcommit","rev":"r"}}""")
+                }
+
+            val result = repo.createPost(text = "hi", attachments = emptyList(), replyTo = null)
+
+            assertEquals(AtUri("at://$testDid/app.bsky.feed.post/${rkeys.single()}"), result.getOrNull())
+            verify(exactly = 0) { crashReporter.recordException(any()) }
+        }
+
+    private fun createResponse(
+        uri: String,
+        cid: String,
+    ) = """{"results":[{"${'$'}type":"com.atproto.repo.applyWrites#createResult","uri":"$uri","cid":"$cid"}]}"""
 
     // ---------- editPost ----------
 
@@ -1180,7 +1151,7 @@ class DefaultPostingRepositoryTest {
     private val storedRecord =
         """{"${'$'}type":"app.bsky.feed.post","text":"helo","createdAt":"2026-12-17T10:00:00.000Z",""" +
             """"langs":["en"],"futureField":{"shape":["not","modeled"]},"topic":"not-the-modeled-shape",""" +
-            """"reply":{"root":{"uri":"at://did:plc:x/app.bsky.feed.post/r","cid":"bafroot"},"parent":{"uri":"at://did:plc:x/app.bsky.feed.post/r","cid":"bafroot"}},""" +
+            """"reply":{"root":{"uri":"at://did:plc:x/app.bsky.feed.post/r","cid":"bafyreibd3g457jxlsrr52oimcrehebyxdvgyrstmzlnfmdgfxhtcmfzide"},"parent":{"uri":"at://did:plc:x/app.bsky.feed.post/r","cid":"bafyreibd3g457jxlsrr52oimcrehebyxdvgyrstmzlnfmdgfxhtcmfzide"}},""" +
             """"embed":{"${'$'}type":"app.bsky.embed.external","external":{"uri":"https://example.com","title":"t","description":"d"}}}"""
 
     @Test
@@ -1347,9 +1318,9 @@ class DefaultPostingRepositoryTest {
                 ) { request ->
                     when {
                         request.url.encodedPath.endsWith("uploadBlob") ->
-                            okJson("""{"blob":{"ref":{"${'$'}link":"bafblob1"},"mimeType":"image/webp","size":3,"${'$'}type":"blob"}}""")
-                        request.url.encodedPath.endsWith("createRecord") ->
-                            okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                            okJson("""{"blob":{"ref":{"${'$'}link":"bafkreihdmha2tv6bxh5ofqdcv7ph25baihlvwylzkvw6nxhiq3gb6pvvwu"},"mimeType":"image/webp","size":3,"${'$'}type":"blob"}}""")
+                        request.url.encodedPath.endsWith("applyWrites") ->
+                            okJson(applyWritesOk)
                         else -> error("Unexpected request: ${request.url}")
                     }
                 }
@@ -1392,10 +1363,10 @@ class DefaultPostingRepositoryTest {
                     when {
                         request.url.encodedPath.endsWith("uploadBlob") ->
                             okJson(
-                                """{"blob":{"ref":{"${'$'}link":"bafblob"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                                """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                             )
-                        request.url.encodedPath.endsWith("createRecord") ->
-                            okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                        request.url.encodedPath.endsWith("applyWrites") ->
+                            okJson(applyWritesOk)
                         else -> error("Unexpected request: ${request.url}")
                     }
                 }
@@ -1426,9 +1397,9 @@ class DefaultPostingRepositoryTest {
                     signedIn = true,
                     localeProvider = fixedLocaleProvider("ja-JP"),
                 ) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/lang","cid":"baflang"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1452,9 +1423,9 @@ class DefaultPostingRepositoryTest {
                     signedIn = true,
                     localeProvider = fixedLocaleProvider("en-US"),
                 ) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/lang","cid":"baflang"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1480,9 +1451,9 @@ class DefaultPostingRepositoryTest {
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/lang","cid":"baflang"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1510,9 +1481,9 @@ class DefaultPostingRepositoryTest {
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/lang","cid":"baflang"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1544,9 +1515,9 @@ class DefaultPostingRepositoryTest {
                     signedIn = true,
                     localeProvider = fixedLocaleProvider("en-US"),
                 ) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/lang","cid":"baflang"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1574,7 +1545,7 @@ class DefaultPostingRepositoryTest {
             val parentRef =
                 StrongRef(
                     uri = AtUri("at://did:plc:alice/app.bsky.feed.post/parent"),
-                    cid = Cid("bafparent"),
+                    cid = Cid("bafyreifg47lkv4zc3jg3aio7uyqbobagdysdowon73ctv5s5eer2rowedi"),
                 )
             val capturedBody = CompletableDeferred<String>()
             val (_, repo) =
@@ -1582,9 +1553,9 @@ class DefaultPostingRepositoryTest {
                     signedIn = true,
                     localeProvider = fixedLocaleProvider("es-MX"),
                 ) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/r","cid":"bafr"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1608,8 +1579,8 @@ class DefaultPostingRepositoryTest {
         runTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/abc","cid":"bafyfeed"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1628,8 +1599,8 @@ class DefaultPostingRepositoryTest {
         runTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/abc","cid":"bafyfeed"}""")
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
+                        okJson(applyWritesOk)
                     } else {
                         error("Unexpected request: ${request.url}")
                     }
@@ -1639,12 +1610,12 @@ class DefaultPostingRepositoryTest {
                     parent =
                         StrongRef(
                             uri = AtUri("at://did:plc:alice/app.bsky.feed.post/parent"),
-                            cid = Cid("bafyparent"),
+                            cid = Cid("bafyreiel2zgueq63wols56elf75sbr3x642zdhixvhv3orxw2m5vufxdga"),
                         ),
                     root =
                         StrongRef(
                             uri = AtUri("at://did:plc:alice/app.bsky.feed.post/parent"),
-                            cid = Cid("bafyparent"),
+                            cid = Cid("bafyreiel2zgueq63wols56elf75sbr3x642zdhixvhv3orxw2m5vufxdga"),
                         ),
                 )
 
@@ -1692,7 +1663,7 @@ class DefaultPostingRepositoryTest {
         runTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
-                    if (request.url.encodedPath.endsWith("createRecord")) {
+                    if (request.url.encodedPath.endsWith("applyWrites")) {
                         throw java.io.IOException("simulated socket failure")
                     } else {
                         error("Unexpected request: ${request.url}")
@@ -1712,7 +1683,7 @@ class DefaultPostingRepositoryTest {
 
     /**
      * Runs `createPost` with [attachmentCount] dummy attachments (jpeg, blank
-     * alt) and returns the serialized `createRecord` request body. uploadBlob
+     * alt) and returns the serialized `applyWrites` request body. uploadBlob
      * is stubbed with a canned blob; the embed shape is asserted from the body.
      */
     private suspend fun captureCreatedRecordBody(
@@ -1730,9 +1701,9 @@ class DefaultPostingRepositoryTest {
         )
 
     /**
-     * Capture the createRecord body for a post carrying an [external] link card.
+     * Capture the applyWrites body for a post carrying an [external] link card.
      * [thumb] is what the fake [ExternalLinkMetadataRepository.downloadThumb]
-     * returns (`null` ⇒ no thumbnail); the `uploadBlob` stub returns a `bafblob`
+     * returns (`null` ⇒ no thumbnail); the `uploadBlob` stub returns a canned blob
      * ref so an uploaded thumb is observable in the body.
      */
     private suspend fun captureExternalRecordBody(
@@ -1747,11 +1718,11 @@ class DefaultPostingRepositoryTest {
                 when {
                     request.url.encodedPath.endsWith("uploadBlob") ->
                         okJson(
-                            """{"blob":{"ref":{"${'$'}link":"bafblob"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                            """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                         )
-                    request.url.encodedPath.endsWith("createRecord") -> {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                    request.url.encodedPath.endsWith("applyWrites") -> {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     }
                     else -> error("Unexpected request: ${request.url}")
                 }
@@ -1763,7 +1734,7 @@ class DefaultPostingRepositoryTest {
     }
 
     /**
-     * Capture the createRecord body for a post carrying a [video]. Unlike
+     * Capture the applyWrites body for a post carrying a [video]. Unlike
      * images there is no uploadBlob leg — the blob arrives already transcoded
      * by the video service, so the composer hands over a finished result.
      */
@@ -1778,11 +1749,11 @@ class DefaultPostingRepositoryTest {
                 when {
                     request.url.encodedPath.endsWith("uploadBlob") ->
                         okJson(
-                            """{"blob":{"ref":{"${'$'}link":"bafblob"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                            """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                         )
-                    request.url.encodedPath.endsWith("createRecord") -> {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                    request.url.encodedPath.endsWith("applyWrites") -> {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     }
                     else -> error("Unexpected request: ${request.url}")
                 }
@@ -1807,7 +1778,7 @@ class DefaultPostingRepositoryTest {
             io.github.kikin81.atproto.runtime.Blob(
                 ref =
                     io.github.kikin81.atproto.runtime
-                        .CidLink(link = "bafvideoblob"),
+                        .CidLink(link = "bafkreibb2l73sdvefo4huucn736bo2hst6pht7kebmj4ubxalf55h7jd3e"),
                 mimeType = "video/mp4",
                 size = 4_096L,
             ),
@@ -1826,11 +1797,11 @@ class DefaultPostingRepositoryTest {
                 when {
                     request.url.encodedPath.endsWith("uploadBlob") ->
                         okJson(
-                            """{"blob":{"ref":{"${'$'}link":"bafblob"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
+                            """{"blob":{"ref":{"${'$'}link":"bafkreifwvj5cfooldvzkfch3mbfpivey7zf3n5yxv6cyezjpqs7paloqwy"},"mimeType":"image/jpeg","size":3,"${'$'}type":"blob"}}""",
                         )
-                    request.url.encodedPath.endsWith("createRecord") -> {
-                        capturedBody.complete(request.body.toBodyString())
-                        okJson("""{"uri":"at://$testDid/app.bsky.feed.post/x","cid":"bafx"}""")
+                    request.url.encodedPath.endsWith("applyWrites") -> {
+                        capturedBody.complete(request.body.toBodyString().also(::assertRequestShape))
+                        okJson(applyWritesOk)
                     }
                     else -> error("Unexpected request: ${request.url}")
                 }
@@ -1892,6 +1863,7 @@ class DefaultPostingRepositoryTest {
                 localeProvider = localeProvider,
                 externalLinkMetadataRepository = externalLinkMetadata,
                 analytics = analytics,
+                crashReporter = crashReporter,
                 dispatcher = UnconfinedTestDispatcher(),
             )
         return engine to repo

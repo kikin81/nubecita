@@ -16,7 +16,7 @@ import javax.inject.Singleton
  *
  * AGP source-set selection picks exactly one of the two per variant:
  * - `productionDebug` / `productionRelease` → production module
- *   (binds `DefaultPostingRepository`, real `createRecord` XRPC).
+ *   (binds `DefaultPostingRepository`, real `applyWrites` XRPC).
  * - `benchDebug` / `benchRelease` → this module (binds
  *   [BenchFakePostingRepository], a network-free synthetic success).
  *
