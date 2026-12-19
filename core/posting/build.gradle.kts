@@ -9,7 +9,7 @@ android {
     namespace = "net.kikin.nubecita.core.posting"
 
     // The `environment` flavor dimension splits the production PostingRepository
-    // binding (real `createRecord` XRPC via `DefaultPostingRepository`) from a
+    // binding (real `applyWrites` XRPC via `DefaultPostingRepository`) from a
     // bench-flavor parallel that binds a network-free `BenchFakePostingRepository`
     // (returns a synthetic AtUri). The `:app` bench flavor consumes the matching
     // variant via the missingDimensionStrategy plumbing in
@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":core:analytics"))
     implementation(project(":core:auth"))
     implementation(project(":core:common"))
+    implementation(project(":core:logging"))
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
