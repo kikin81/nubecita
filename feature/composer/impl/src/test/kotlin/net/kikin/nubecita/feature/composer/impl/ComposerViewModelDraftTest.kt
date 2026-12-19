@@ -11,6 +11,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,7 @@ import net.kikin.nubecita.core.drafts.DraftBlocker
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftMedia
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.core.drafts.savedDraftFixture
@@ -88,7 +90,7 @@ class ComposerViewModelDraftTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        coEvery { draftRepository.save(any(), any(), any()) } returns Result.success("d-new")
+        coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.success("d-new")
         // A quote that never finishes loading unless a test says otherwise.
         coEvery { quotePostFetcher.fetchQuote(any()) } coAnswers { CompletableDeferred<Result<QuotePostUi>>().await() }
         coEvery { externalLinkMetadataRepository.fetch(any()) } returns null
@@ -105,7 +107,7 @@ class ComposerViewModelDraftTest {
     fun `SaveDraft creates and emits DraftSaved`() =
         runTest {
             val saving = CompletableDeferred<Result<String>>()
-            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { saving.await() }
+            coEvery { draftRepository.save(any(), any(), any(), any()) } coAnswers { saving.await() }
             val vm = newVm()
             setComposerText(vm, "a thought")
 
@@ -120,7 +122,7 @@ class ComposerViewModelDraftTest {
                 assertEquals(ComposerEffect.DraftSaved, awaitItem())
             }
             coVerify(exactly = 1) {
-                draftRepository.save(match { it.text == "a thought" && it.audience == PostAudience.DEFAULT }, null, false)
+                draftRepository.save(match { it.posts.single().text == "a thought" && it.audience == PostAudience.DEFAULT }, null, false, any())
             }
             assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
             assertEquals("d1", vm.uiState.value.draftId)
@@ -135,26 +137,26 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 1) { draftRepository.save(match { it.text == "saved, then edited" }, "d1", false) }
+            coVerify(exactly = 1) { draftRepository.save(match { it.posts.single().text == "saved, then edited" }, "d1", false, any()) }
         }
 
     @Test
     fun `a second SaveDraft while saving is ignored`() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { CompletableDeferred<Result<String>>().await() }
+            coEvery { draftRepository.save(any(), any(), any(), any()) } coAnswers { CompletableDeferred<Result<String>>().await() }
             val vm = newVm()
             setComposerText(vm, "a thought")
 
             vm.handleEvent(ComposerEvent.SaveDraft)
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 1) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 1) { draftRepository.save(any(), any(), any(), any()) }
         }
 
     @Test
     fun `Submit while saving is ignored`() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { CompletableDeferred<Result<String>>().await() }
+            coEvery { draftRepository.save(any(), any(), any(), any()) } coAnswers { CompletableDeferred<Result<String>>().await() }
             val vm = newVm()
             setComposerText(vm, "a thought")
 
@@ -168,7 +170,7 @@ class ComposerViewModelDraftTest {
     @Test
     fun `edits while saving are ignored`() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { CompletableDeferred<Result<String>>().await() }
+            coEvery { draftRepository.save(any(), any(), any(), any()) } coAnswers { CompletableDeferred<Result<String>>().await() }
             val vm = newVm()
             setComposerText(vm, "a thought")
 
@@ -189,7 +191,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
             assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
         }
 
@@ -201,7 +203,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
         }
 
     @Test
@@ -215,7 +217,7 @@ class ComposerViewModelDraftTest {
 
                 assertEquals(ComposerEffect.ShowDraftError(DraftError.TooLong), awaitItem())
             }
-            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
             assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
         }
 
@@ -227,13 +229,13 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 1) { draftRepository.save(any(), null, false) }
+            coVerify(exactly = 1) { draftRepository.save(any(), null, false, any()) }
         }
 
     @Test
     fun `a failed save keeps everything and reports the error`() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
             val vm = newVm()
             setComposerText(vm, "a thought")
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
@@ -299,12 +301,24 @@ class ComposerViewModelDraftTest {
         }
 
     @Test
+    fun `DraftPicked for a readable thread draft is ignored until threads open`() =
+        runTest {
+            val vm = newVm()
+            setComposerText(vm, "mine")
+
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t2", postCount = 3)))
+
+            assertEquals("mine", vm.textFieldState.text.toString())
+            assertNull(vm.uiState.value.draftId)
+        }
+
+    @Test
     fun `DraftPicked for a draft that can't be opened is ignored`() =
         runTest {
             val vm = newVm()
             setComposerText(vm, "mine")
 
-            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t1", blocker = DraftBlocker.Thread, postCount = 4)))
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t1", blocker = DraftBlocker.TooManyPosts, postCount = 4)))
 
             assertEquals("mine", vm.textFieldState.text.toString())
             assertNull(vm.uiState.value.draftId)
@@ -381,6 +395,8 @@ class ComposerViewModelDraftTest {
                 LINK,
                 vm.uiState.value
                     .toDraftContent("read this")
+                    .posts
+                    .single()
                     .linkUri,
             )
         }
@@ -396,7 +412,7 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.SaveDraft)
 
             assertEquals(ExternalLinkStatus.Loaded(rewritten), vm.uiState.value.activePost.externalLink)
-            coVerify { draftRepository.save(match { it.linkUri == LINK }, "d1", false) }
+            coVerify { draftRepository.save(match { it.posts.single().linkUri == LINK }, "d1", false, any()) }
         }
 
     @Test
@@ -439,6 +455,8 @@ class ComposerViewModelDraftTest {
             assertNull(
                 vm.uiState.value
                     .toDraftContent("read this")
+                    .posts
+                    .single()
                     .linkUri,
             )
         }
@@ -638,6 +656,8 @@ class ComposerViewModelDraftTest {
             assertNull(
                 vm.uiState.value
                     .toDraftContent("no quote in this one")
+                    .posts
+                    .single()
                     .quote,
             )
         }
@@ -657,7 +677,7 @@ class ComposerViewModelDraftTest {
     fun `SaveDraftThenOpen saves then loads the picked draft`() =
         runTest {
             val saving = CompletableDeferred<Result<String>>()
-            coEvery { draftRepository.save(any(), any(), any()) } coAnswers { saving.await() }
+            coEvery { draftRepository.save(any(), any(), any(), any()) } coAnswers { saving.await() }
             val vm = newVm()
             setComposerText(vm, "in progress")
 
@@ -672,7 +692,7 @@ class ComposerViewModelDraftTest {
                 // The composer stays open on the picked draft: no DraftSaved, which would close it.
                 expectNoEvents()
             }
-            coVerify(exactly = 1) { draftRepository.save(match { it.text == "in progress" }, null, false) }
+            coVerify(exactly = 1) { draftRepository.save(match { it.posts.single().text == "in progress" }, null, false, any()) }
             assertEquals("the other one", vm.textFieldState.text.toString())
             assertEquals("d2", vm.uiState.value.draftId)
             assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
@@ -681,7 +701,7 @@ class ComposerViewModelDraftTest {
     @Test
     fun `SaveDraftThenOpen keeps the composer as it was when the save fails`() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
             val vm = newVm()
             setComposerText(vm, "in progress")
 
@@ -701,7 +721,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraftThenOpen(draft(id = "d2", text = "the other one")))
 
-            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
             assertEquals("d2", vm.uiState.value.draftId)
         }
 
@@ -736,7 +756,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 1) { draftRepository.save(match { it.text == "trip, edited" }, "d1", false) }
+            coVerify(exactly = 1) { draftRepository.save(match { it.posts.single().text == "trip, edited" }, "d1", false, any()) }
         }
 
     @Test
@@ -768,7 +788,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 1) { draftRepository.save(any(), "d1", true) }
+            coVerify(exactly = 1) { draftRepository.save(any(), "d1", true, any()) }
             assertFalse(vm.uiState.value.dropOtherDeviceMedia)
         }
 
@@ -814,7 +834,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            coVerify(exactly = 1) { draftRepository.save(match { it.attachments == listOf(kept) }, "d1", false) }
+            coVerify(exactly = 1) { draftRepository.save(match { it.posts.single().attachments == listOf(kept) }, "d1", false, any()) }
             assertEquals(DraftMedia.OnThisDevice(imageCount = 1, missingCount = 0), vm.uiState.value.draftMedia)
         }
 
@@ -851,12 +871,18 @@ class ComposerViewModelDraftTest {
             media = media,
             content =
                 DraftContent(
-                    text = text,
+                    posts =
+                        persistentListOf(
+                            DraftPostContent(
+                                text = text,
+                                quote = quote,
+                                linkUri = linkUri,
+                                attachments = attachments.toImmutableList(),
+                                origin = 0,
+                            ),
+                        ),
                     langs = langs?.toImmutableList(),
                     audience = audience,
-                    quote = quote,
-                    linkUri = linkUri,
-                    attachments = attachments.toImmutableList(),
                 ),
         )
 

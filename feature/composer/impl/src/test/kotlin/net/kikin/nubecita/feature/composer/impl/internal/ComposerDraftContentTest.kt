@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.drafts.DraftContent
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.PostAudience
@@ -35,25 +36,39 @@ internal class ComposerDraftContentTest {
         val content =
             ComposerState(selectedLangs = persistentListOf("en", "es"), audience = audience).toDraftContent("hello")
 
-        assertEquals("hello", content.text)
+        assertEquals("hello", content.posts.single().text)
+        assertEquals(0, content.posts.single().origin)
         assertEquals(listOf("en", "es"), content.langs)
         assertEquals(audience, content.audience)
-        assertNull(content.quote)
-        assertNull(content.linkUri)
+        assertNull(content.posts.single().quote)
+        assertNull(content.posts.single().linkUri)
     }
 
     @Test
     fun `a loaded quote contributes its ref`() {
         val state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loaded(quotePost(QUOTE)))))
 
-        assertEquals(QUOTE, state.toDraftContent("q").quote)
+        assertEquals(
+            QUOTE,
+            state
+                .toDraftContent("q")
+                .posts
+                .single()
+                .quote,
+        )
     }
 
     @Test
     fun `a quote still loading is left out of a new draft`() {
         val state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loading)))
 
-        assertNull(state.toDraftContent("q").quote)
+        assertNull(
+            state
+                .toDraftContent("q")
+                .posts
+                .single()
+                .quote,
+        )
     }
 
     @Test
@@ -71,14 +86,27 @@ internal class ComposerDraftContentTest {
                 loadedDraft = draft(quote = QUOTE),
             )
 
-        assertEquals(QUOTE, state.toDraftContent("t").quote)
+        assertEquals(
+            QUOTE,
+            state
+                .toDraftContent("t")
+                .posts
+                .single()
+                .quote,
+        )
     }
 
     @Test
     fun `a restored quote the user removed is not kept`() {
         val state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", quotePostUri = null, quotePostLoad = null)), loadedDraft = draft(quote = QUOTE))
 
-        assertNull(state.toDraftContent("t").quote)
+        assertNull(
+            state
+                .toDraftContent("t")
+                .posts
+                .single()
+                .quote,
+        )
     }
 
     @Test
@@ -87,7 +115,11 @@ internal class ComposerDraftContentTest {
 
         assertEquals(
             GIF.toExternalEmbedUri(),
-            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", pickedGif = GIF, restoredLink = RestoredLink("https://saved.example", isGif = false)))).toDraftContent("").linkUri,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", pickedGif = GIF, restoredLink = RestoredLink("https://saved.example", isGif = false))))
+                .toDraftContent("")
+                .posts
+                .single()
+                .linkUri,
         )
         assertEquals(
             "https://saved.example",
@@ -100,14 +132,31 @@ internal class ComposerDraftContentTest {
                             externalLink = ExternalLinkStatus.Loaded(preview),
                         ),
                     ),
-            ).toDraftContent("").linkUri,
+            ).toDraftContent("").posts.single().linkUri,
         )
-        assertEquals(preview.uri, ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loaded(preview)))).toDraftContent("").linkUri)
+        assertEquals(
+            preview.uri,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loaded(preview))))
+                .toDraftContent("")
+                .posts
+                .single()
+                .linkUri,
+        )
         assertEquals(
             "https://loading.example",
-            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loading("https://loading.example")))).toDraftContent("").linkUri,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loading("https://loading.example"))))
+                .toDraftContent("")
+                .posts
+                .single()
+                .linkUri,
         )
-        assertNull(ComposerState().toDraftContent("").linkUri)
+        assertNull(
+            ComposerState()
+                .toDraftContent("")
+                .posts
+                .single()
+                .linkUri,
+        )
     }
 
     @Test
@@ -117,7 +166,11 @@ internal class ComposerDraftContentTest {
 
         assertEquals(
             listOf(first, second),
-            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", attachments = persistentListOf(first, second)))).toDraftContent("").attachments,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", attachments = persistentListOf(first, second))))
+                .toDraftContent("")
+                .posts
+                .single()
+                .attachments,
         )
     }
 
@@ -168,10 +221,23 @@ internal class ComposerDraftContentTest {
                 persistentListOf(
                     ComposerPostState(
                         id = "p1",
-                        quotePostUri = loaded.quote?.uri?.raw,
-                        quotePostLoad = loaded.quote?.let { QuoteLoadStatus.Loading },
-                        restoredLink = loaded.linkUri?.let { RestoredLink(it, isGif = false) },
-                        attachments = loaded.attachments,
+                        quotePostUri =
+                            loaded.posts
+                                .single()
+                                .quote
+                                ?.uri
+                                ?.raw,
+                        quotePostLoad =
+                            loaded.posts
+                                .single()
+                                .quote
+                                ?.let { QuoteLoadStatus.Loading },
+                        restoredLink =
+                            loaded.posts
+                                .single()
+                                .linkUri
+                                ?.let { RestoredLink(it, isGif = false) },
+                        attachments = loaded.posts.single().attachments,
                     ),
                 ),
             selectedLangs = loaded.langs,
@@ -187,11 +253,9 @@ internal class ComposerDraftContentTest {
         quote: StrongRef? = null,
         linkUri: String? = null,
     ) = DraftContent(
-        text = text,
+        posts = persistentListOf(DraftPostContent(text = text, quote = quote, linkUri = linkUri, origin = 0)),
         langs = langs?.toImmutableList(),
         audience = PostAudience.DEFAULT,
-        quote = quote,
-        linkUri = linkUri,
     )
 
     private fun quotePost(ref: StrongRef) = QuotePostUi(ref = ref, authorHandle = "alice.test", authorDisplayName = "Alice", text = "quoted")

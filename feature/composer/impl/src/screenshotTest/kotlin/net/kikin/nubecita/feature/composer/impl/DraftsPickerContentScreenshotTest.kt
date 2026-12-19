@@ -71,7 +71,7 @@ private val FixtureDrafts =
             text = "Notes from the conference, part 1",
             updatedAt = Instant.parse("2026-11-09T12:00:00Z"),
             postCount = 4,
-            blocker = DraftBlocker.Thread,
+            blocker = DraftBlocker.TooManyPosts,
         ),
         savedDraftFixture(
             id = "warning",

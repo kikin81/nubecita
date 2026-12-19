@@ -62,6 +62,7 @@ import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.composer.impl.data.ParentFetchSource
 import net.kikin.nubecita.feature.composer.impl.data.QuotePostFetcher
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostEditor
+import net.kikin.nubecita.feature.composer.impl.internal.canBeOpenedHere
 import net.kikin.nubecita.feature.composer.impl.internal.toDraftContent
 import net.kikin.nubecita.feature.composer.impl.state.AltEditTarget
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
@@ -927,7 +928,7 @@ internal class ComposerViewModel
                                 // The save applied the removal, and dropped any
                                 // image the draft named that is no longer here.
                                 dropOtherDeviceMedia = false,
-                                draftMedia = draftMedia.afterSave(content.attachments.size),
+                                draftMedia = draftMedia.afterSave(content.posts.sumOf { it.attachments.size }),
                             )
                         }
                         // Saved on the way to another draft: stay open and load
@@ -950,19 +951,22 @@ internal class ComposerViewModel
          */
         private fun handleDraftPicked(draft: SavedDraft) {
             val content = draft.content ?: return
+            // TODO(nubecita-951m.7): open the whole thread.
+            if (!draft.canBeOpenedHere) return
+            val post = content.posts.firstOrNull() ?: return
             if (uiState.value.replyToUri != null) return
 
             val editor = activeEditor
             editor.clearForDraft()
 
-            val restoredLink = content.linkUri?.let { RestoredLink(uri = it, isGif = isGifExternalUri(it)) }
+            val restoredLink = post.linkUri?.let { RestoredLink(uri = it, isGif = isGifExternalUri(it)) }
             // State before text: the text change runs the link scanners, which
             // must already see the draft's quote and link as taken.
             setState {
                 updatePost(editor.id) {
                     it.copy(
-                        attachments = content.attachments,
-                        quotePostUri = content.quote?.uri?.raw,
+                        attachments = post.attachments,
+                        quotePostUri = post.quote?.uri?.raw,
                         quotePostLoad = null,
                         externalLink = ExternalLinkStatus.Idle,
                         pickedGif = null,
@@ -980,7 +984,7 @@ internal class ComposerViewModel
                     dropOtherDeviceMedia = false,
                 )
             }
-            editor.showDraft(text = content.text, quoteUri = content.quote?.uri?.raw, restoredLink = restoredLink)
+            editor.showDraft(text = post.text, quoteUri = post.quote?.uri?.raw, restoredLink = restoredLink)
         }
 
         /**
@@ -994,7 +998,12 @@ internal class ComposerViewModel
                 // The draft's image files were deleted with it. An attachment
                 // still pointing at one could be neither saved nor posted, so
                 // those go too; images picked in this session stay.
-                val deletedWithDraft = loadedDraft?.attachments.orEmpty()
+                val deletedWithDraft =
+                    loadedDraft
+                        ?.posts
+                        ?.firstOrNull()
+                        ?.attachments
+                        .orEmpty()
                 updatePost(activePostId) {
                     it.copy(attachments = it.attachments.filterNot { attachment -> attachment in deletedWithDraft }.toImmutableList())
                 }.copy(
@@ -1027,7 +1036,7 @@ internal class ComposerViewModel
             }
 
         /** Something a draft can actually hold; a video alone is not saved. */
-        private fun DraftContent.hasSomethingToSave(): Boolean = text.isNotBlank() || attachments.isNotEmpty() || quote != null || linkUri != null
+        private fun DraftContent.hasSomethingToSave(): Boolean = posts.any { it.text.isNotBlank() || it.attachments.isNotEmpty() || it.quote != null || it.linkUri != null }
 
         /**
          * What a link that came with a draft posts as: its preview when one

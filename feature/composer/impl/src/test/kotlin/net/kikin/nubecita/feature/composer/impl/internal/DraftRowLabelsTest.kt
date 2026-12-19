@@ -5,6 +5,8 @@ import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.drafts.savedDraftFixture
 import net.kikin.nubecita.feature.composer.impl.internal.DraftRowLabel.Kind
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 internal class DraftRowLabelsTest {
@@ -66,8 +68,18 @@ internal class DraftRowLabelsTest {
     }
 
     @Test
+    fun `a readable thread draft shows its post count and is not openable yet`() {
+        val draft = savedDraftFixture(postCount = 3, hasQuote = true)
+
+        assertEquals(listOf(DraftRowLabel(Kind.Thread, count = 3)), draft.rowLabels())
+        assertFalse(draft.canBeOpenedHere)
+        assertTrue(savedDraftFixture().canBeOpenedHere)
+        assertFalse(savedDraftFixture(blocker = DraftBlocker.Unreadable).canBeOpenedHere)
+    }
+
+    @Test
     fun `a thread shows only its post count`() {
-        val draft = savedDraftFixture(blocker = DraftBlocker.Thread, postCount = 4, hasQuote = true)
+        val draft = savedDraftFixture(blocker = DraftBlocker.TooManyPosts, postCount = 4, hasQuote = true)
 
         assertEquals(listOf(DraftRowLabel(Kind.Thread, count = 4)), draft.rowLabels())
     }

@@ -281,7 +281,7 @@ private fun DraftSummary(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    val canOpen = draft.blocker == null && !isDeleting
+    val canOpen = draft.canBeOpenedHere && !isDeleting
     Row(
         modifier =
             Modifier
@@ -305,7 +305,7 @@ private fun DraftSummary(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (draft.blocker != null) {
+            if (!draft.canBeOpenedHere) {
                 Text(
                     text = stringResource(R.string.composer_drafts_blocked_hint),
                     style = MaterialTheme.typography.bodyMedium,

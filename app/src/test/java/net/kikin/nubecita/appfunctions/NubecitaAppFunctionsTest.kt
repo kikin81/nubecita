@@ -18,6 +18,7 @@ import net.kikin.nubecita.core.bookmarks.BookmarksPage
 import net.kikin.nubecita.core.drafts.DraftBlocker
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftError
+import net.kikin.nubecita.core.drafts.DraftPostContent
 import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.DraftsPage
 import net.kikin.nubecita.core.drafts.savedDraftFixture
@@ -270,28 +271,32 @@ class NubecitaAppFunctionsTest {
     private fun draftOf(
         text: String,
         quote: StrongRef? = null,
-    ) = DraftContent(text = text, langs = null, audience = PostAudience.DEFAULT, quote = quote, linkUri = null)
+    ) = DraftContent(
+        posts = persistentListOf(DraftPostContent(text = text, quote = quote)),
+        langs = null,
+        audience = PostAudience.DEFAULT,
+    )
 
     @Test
     fun saveDraftAlwaysCreatesANewDraft() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.success("draft1")
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.success("draft1")
 
             assertEquals("draft1", functions.saveDraft(text = "hi", quotePost = null))
 
             // No draftId: an agent must never overwrite a draft the user wrote.
-            coVerify { draftRepository.save(draftOf("hi"), draftId = null, dropOtherDeviceMedia = false) }
+            coVerify { draftRepository.save(draftOf("hi"), draftId = null, dropOtherDeviceMedia = false, openedPostCount = null) }
         }
 
     @Test
     fun saveDraftQuotesTheResolvedPost() =
         runTest {
             coEvery { postRepository.getPost(didUri) } returns Result.success(post)
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.success("draft1")
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.success("draft1")
 
             functions.saveDraft(text = "look", quotePost = didUri)
 
-            coVerify { draftRepository.save(draftOf("look", quote = strongRef), draftId = null, dropOtherDeviceMedia = false) }
+            coVerify { draftRepository.save(draftOf("look", quote = strongRef), draftId = null, dropOtherDeviceMedia = false, openedPostCount = null) }
         }
 
     @Test
@@ -300,20 +305,20 @@ class NubecitaAppFunctionsTest {
             coEvery { postRepository.getPost(didUri) } returns Result.failure(PostNotFoundException(didUri))
 
             assertThrows<AppFunctionFailure.PostNotFound> { functions.saveDraft(text = "look", quotePost = didUri) }
-            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
         }
 
     @Test
     fun saveDraftRejectsBlankText() =
         runTest {
             assertThrows<AppFunctionFailure.InvalidArgument> { functions.saveDraft(text = "   ", quotePost = null) }
-            coVerify(exactly = 0) { draftRepository.save(any(), any(), any()) }
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
         }
 
     @Test
     fun saveDraftReportsTextThatIsTooLong() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.TooLong)
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.failure(DraftError.TooLong)
 
             assertThrows<AppFunctionFailure.InvalidArgument> { functions.saveDraft(text = "hi", quotePost = null) }
         }
@@ -321,7 +326,7 @@ class NubecitaAppFunctionsTest {
     @Test
     fun saveDraftReportsTheDraftLimit() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.failure(DraftError.LimitReached)
 
             val failure = assertThrows<AppFunctionFailure.Failed> { functions.saveDraft(text = "hi", quotePost = null) }
 
@@ -334,7 +339,7 @@ class NubecitaAppFunctionsTest {
     @Test
     fun saveDraftReportsAnyOtherFailure() =
         runTest {
-            coEvery { draftRepository.save(any(), any(), any()) } returns Result.failure(DraftError.Failed(IOException("offline")))
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.failure(DraftError.Failed(IOException("offline")))
 
             val failure = assertThrows<AppFunctionFailure.Failed> { functions.saveDraft(text = "hi", quotePost = null) }
 
@@ -351,7 +356,7 @@ class NubecitaAppFunctionsTest {
                     drafts =
                         persistentListOf(
                             savedDraftFixture(id = "a"),
-                            savedDraftFixture(id = "b", postCount = 3, blocker = DraftBlocker.Thread),
+                            savedDraftFixture(id = "b", postCount = 3, blocker = DraftBlocker.TooManyPosts),
                         ),
                     cursor = "next",
                 )
