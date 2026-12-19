@@ -572,7 +572,7 @@ class ComposerViewModelTest {
         runTest {
             val vm = newVm(replyToUri = null)
             // 300 graphemes of 11 bytes each (a letter + five combining accents): within
-            // the grapheme limit, 3,300 bytes. (The JVM can't cluster ZWJ emoji.)
+            // the grapheme limit, 3,300 bytes. (Not the family emoji: the JVM BreakIterator splits ZWJ sequences.)
             setComposerText(vm, "a\u0301\u0301\u0301\u0301\u0301".repeat(300))
             assertEquals(300, vm.uiState.value.activePost.graphemeCount)
             assertEquals(true, vm.uiState.value.activePost.isOverLimit)

@@ -30,8 +30,13 @@ import kotlin.math.max
  *   exactly how much over they are.
  *
  * The numeric label inside the arc shows characters remaining (300
- * minus current count) when within the limit. When over-limit it
- * shows the negative offset (e.g. `-12`).
+ * minus current count) when within the limit. When over 300 graphemes it
+ * shows the negative offset (e.g. `-12`). When the text is within 300
+ * graphemes but over the 3,000-byte limit ([isOverLimit] is true, no
+ * grapheme overshoot) there is no meaningful negative number: the label
+ * keeps the remaining grapheme count, the arc is full and the colour is
+ * the error tone, and TalkBack says the text is too long
+ * ([CounterAnnouncement.TextTooLong]).
  *
  * Compose-perf notes:
  * - Color is animated via [animateColorAsState] so band transitions
@@ -63,7 +68,8 @@ internal fun ComposerCharacterCounter(
     // overflow state is communicated via color + the negative numeric
     // label inside the arc, not by a > 1.0 progress fraction (which
     // CircularProgressIndicator would render as a double-loop).
-    val progress = (graphemeCount.toFloat() / limit.toFloat()).coerceAtMost(1f)
+    // Over the byte limit alone the arc is full too, so it never reads as having room.
+    val progress = if (isOverLimit) 1f else (graphemeCount.toFloat() / limit.toFloat()).coerceAtMost(1f)
 
     val targetColor =
         when {
@@ -98,12 +104,12 @@ internal fun ComposerCharacterCounter(
     }
 }
 
-private fun labelFor(
+internal fun labelFor(
     graphemeCount: Int,
     limit: Int,
     isOverLimit: Boolean,
 ): String =
-    if (isOverLimit) {
+    if (isOverLimit && graphemeCount > limit) {
         // Negative — "you're over the limit by N". Glance affords
         // immediate-fix understanding.
         "-${graphemeCount - limit}"
@@ -111,4 +117,28 @@ private fun labelFor(
         // Show remaining — same convention as Twitter / X, easier to
         // glance at than the running count when approaching the limit.
         max(0, limit - graphemeCount).toString()
+    }
+
+/** Which phrase TalkBack announces for the counter. */
+internal enum class CounterAnnouncement {
+    /** Within both limits: "N characters remaining". */
+    Remaining,
+
+    /** Over 300 graphemes: "Over the 300 character limit by N". */
+    OverGraphemes,
+
+    /** Within 300 graphemes but over the 3,000-byte limit: no number is meaningful. */
+    TextTooLong,
+}
+
+/** Picks the [CounterAnnouncement] for the counter's current state. */
+internal fun counterAnnouncement(
+    graphemeCount: Int,
+    limit: Int,
+    isOverLimit: Boolean,
+): CounterAnnouncement =
+    when {
+        !isOverLimit -> CounterAnnouncement.Remaining
+        graphemeCount > limit -> CounterAnnouncement.OverGraphemes
+        else -> CounterAnnouncement.TextTooLong
     }

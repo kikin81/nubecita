@@ -159,6 +159,7 @@ class ComposerPostEditorTest {
         runTest {
             val harness = newEditor()
 
+            // Not the family emoji: the JVM BreakIterator splits ZWJ sequences (see MANY_BYTE_GRAPHEME).
             type(harness, MANY_BYTE_GRAPHEME.repeat(300))
 
             assertEquals(300, harness.host.post?.graphemeCount)

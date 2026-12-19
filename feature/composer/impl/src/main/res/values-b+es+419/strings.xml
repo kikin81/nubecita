@@ -12,6 +12,7 @@
         <item quantity="other">Quedan %1$d caracteres</item>
     </plurals>
     <string name="composer_chars_over_limit">Superas el límite de 300 caracteres por %1$d</string>
+    <string name="composer_text_too_long">El texto es demasiado largo para publicarlo</string>
     <string name="composer_submitting">Enviando tu publicación</string>
     <string name="composer_error_generic">No se pudo publicar. Inténtalo de nuevo.</string>
     <string name="composer_error_network">Sin conexión. Revisa tu red e inténtalo de nuevo.</string>
