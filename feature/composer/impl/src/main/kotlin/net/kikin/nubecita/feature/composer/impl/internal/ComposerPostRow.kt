@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -53,8 +54,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.data.models.ActorUi
@@ -112,8 +116,8 @@ internal class ComposerPostActions(
  * @param author The posting account; its name shows on the first post only.
  * @param enabled Whether the text field takes input (off while submitting, and
  *   in edit mode until the post has loaded).
- * @param requestFocus Focus this post's field and bring it into view, then
- *   call [onFocusRequestComplete]. Stays true until handled, so a request made
+ * @param focusRequest A request to focus this post's field and bring it into
+ *   view, then call [onFocusRequestComplete] with it. Stays set until handled, so a request made
  *   before this row was composed still lands.
  * @param belowText Shown under the text: the first post carries the
  *   thread-wide notes (languages and audience, the edit notice).
@@ -135,10 +139,10 @@ internal fun ComposerPostRow(
     isSubmitting: Boolean,
     menuSlot: PostMenuSlot,
     typeahead: TypeaheadStatus,
-    requestFocus: Boolean,
+    focusRequest: ComposerFocusRequest?,
     actions: ComposerPostActions,
     onSuggestionClick: (ActorUi) -> Unit,
-    onFocusRequestComplete: (postId: String) -> Unit,
+    onFocusRequestComplete: (ComposerFocusRequest) -> Unit,
     modifier: Modifier = Modifier,
     belowText: (@Composable ColumnScope.() -> Unit)? = null,
     belowSuggestions: (@Composable ColumnScope.() -> Unit)? = null,
@@ -193,7 +197,7 @@ internal fun ComposerPostRow(
                 textFieldState = textFieldState,
                 enabled = enabled,
                 showPlaceholder = showPlaceholder,
-                requestFocus = requestFocus,
+                focusRequest = focusRequest,
                 actions = actions,
                 onFocusRequestComplete = onFocusRequestComplete,
             )
@@ -262,7 +266,7 @@ internal fun postMenuSlot(
 
 /**
  * The post's text field. Gaining focus makes the post active; a focus request
- * ([requestFocus]) focuses it, shows the keyboard and scrolls it into view.
+ * ([focusRequest]) focuses it, shows the keyboard and scrolls it into view.
  * In a thread it is announced as "Post i of n".
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -275,9 +279,9 @@ private fun ComposerPostField(
     textFieldState: TextFieldState,
     enabled: Boolean,
     showPlaceholder: Boolean,
-    requestFocus: Boolean,
+    focusRequest: ComposerFocusRequest?,
     actions: ComposerPostActions,
-    onFocusRequestComplete: (postId: String) -> Unit,
+    onFocusRequestComplete: (ComposerFocusRequest) -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -289,26 +293,37 @@ private fun ComposerPostField(
     // effect, never in composition, so a growing field doesn't recompose the row.
     var fieldSize by remember { mutableStateOf(IntSize.Zero) }
     val toolbarClearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
-    // Keyed on the request alone: nothing runs until one is made. A disabled field
-    // can't take focus, so the request waits for it to be enabled.
-    LaunchedEffect(requestFocus, enabled) {
-        if (requestFocus && enabled) {
+    // The reveal scroll outlives the effect below: completing the request clears
+    // it, which restarts that effect on the next frame. It runs in the row's scope
+    // instead, so only the row leaving (or a newer reveal) stops it.
+    val rowScope = rememberCoroutineScope()
+    val reveal = remember(rowScope) { RevealLauncher(rowScope) }
+    // Keyed on the request: nothing runs until one is made, and each request (even
+    // a repeat for the same post) is a new key. A disabled field can't take focus,
+    // so the request waits for it to be enabled; one cancelled before focus lands
+    // stays pending and runs again when the keys come back.
+    LaunchedEffect(focusRequest, enabled) {
+        val request = focusRequest
+        if (request != null && enabled) {
             // The request can come while a dialog or the ⋮ menu's popup still has
             // the window focus (deleting a post); the keyboard opens only for the
             // focused window, so wait for it to come back.
             snapshotFlow { windowInfo.isWindowFocused }.first { it }
             if (focusRequester.requestFocus(FocusDirection.Enter)) {
                 keyboard?.show()
-                // Done once focus has landed, before the scroll: a cancelled scroll
-                // must not leave the request pending to fire again later.
-                currentOnFocusRequestComplete(postId)
                 // The floating toolbar covers the bottom of the body, so bring the
                 // field into view with the toolbar's clearance below it. The rect is
                 // fixed when it is passed, so it waits for the field's first measure:
                 // a post just added gets its focus request before its first layout.
-                // Cancelling the effect (the row leaving) ends the wait.
-                val measured = awaitMeasured { fieldSize }
-                bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
+                // Launched into the row's scope, so it survives this effect being
+                // restarted by the completion just below; the row leaving composition
+                // or a newer reveal for this row cancels it.
+                reveal.launch {
+                    val measured = awaitMeasured { fieldSize }
+                    bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
+                }
+                // Done once focus has landed: the request never fires twice.
+                currentOnFocusRequestComplete(request)
             }
         }
     }
@@ -341,6 +356,37 @@ private fun ComposerPostField(
                 // (nubecita-ioe5). The first post keeps the tag it always had.
                 .testTag(if (position == 0) "composer_text_field" else "composer_text_field_$position"),
     )
+}
+
+/**
+ * One focus request for a post's field. Each request is a new value (its
+ * [serial]), so asking again for the same post restarts the row's focus effect
+ * even when the previous request has only just completed.
+ */
+@Immutable
+internal data class ComposerFocusRequest(
+    val postId: String,
+    val serial: Int,
+) {
+    companion object {
+        /** The serial of the screen-entry request for the active post. */
+        const val ENTRY = -1
+    }
+}
+
+/**
+ * Runs a row's reveal scroll in the row's [scope], one at a time: launching a
+ * newer reveal cancels the one still in flight rather than stacking scrolls.
+ */
+internal class RevealLauncher(
+    private val scope: CoroutineScope,
+) {
+    private var job: Job? = null
+
+    fun launch(block: suspend () -> Unit) {
+        job?.cancel()
+        job = scope.launch { block() }
+    }
 }
 
 /** Suspends until [size] reports a measured (non-empty) size, and returns it. */

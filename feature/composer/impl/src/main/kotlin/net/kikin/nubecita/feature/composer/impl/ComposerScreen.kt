@@ -84,6 +84,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerDialogAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialog
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerEditNotice
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerFloatingToolbar
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerFocusRequest
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostActions
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostRow
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerReplyParentSection
@@ -280,8 +281,12 @@ internal fun ComposerScreen(
     // The post whose field the ViewModel asked to focus (FocusPost), until its
     // row has done it. State, not a one-off call: the row may not be composed
     // yet when the request arrives (a post just added).
-    var focusPostId by remember { mutableStateOf<String?>(null) }
-    val onFocusPostComplete = remember { { postId: String -> if (focusPostId == postId) focusPostId = null } }
+    var focusRequest by remember { mutableStateOf<ComposerFocusRequest?>(null) }
+    // Every request is new, so a repeat for the same post restarts the row's
+    // effect. Read only by the effect collector, never in composition.
+    var focusSerial by remember { mutableIntStateOf(0) }
+    val onFocusPostComplete =
+        remember { { request: ComposerFocusRequest -> if (focusRequest == request) focusRequest = null } }
     // The post waiting on the delete-post confirmation. rememberSaveable like the
     // other dialogs, so recreation keeps it up.
     var postAwaitingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
@@ -463,7 +468,7 @@ internal fun ComposerScreen(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     launch { snackbarHostState.showSnackbar(message = videoReplacedMediaMessage) }
                 }
-                is ComposerEffect.FocusPost -> focusPostId = effect.postId
+                is ComposerEffect.FocusPost -> focusRequest = ComposerFocusRequest(effect.postId, ++focusSerial)
                 is ComposerEffect.ShowRemovePostDialog -> postAwaitingRemoval = effect.postId
                 is ComposerEffect.PasteNotAdded -> {
                     val message =
@@ -542,7 +547,7 @@ internal fun ComposerScreen(
                     postActions = postActions,
                     videoProgressOf = videoProgressOf,
                     onAddPost = onAddPost,
-                    focusPostId = focusPostId,
+                    focusRequest = focusRequest,
                     onFocusPostComplete = onFocusPostComplete,
                     onCloseAltEditor = onCloseAltEditor,
                     onSetAltText = onSetAltText,
@@ -732,7 +737,7 @@ internal fun ComposerScreen(
  *
  * @param textFieldStateOf The text field of the post with the given id (the
  *   editor exception: text lives there, not on [state]).
- * @param focusPostId The post whose field to focus and bring into view, until
+ * @param focusRequest The post whose field to focus and bring into view, until
  *   [onFocusPostComplete] says it is done.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -759,8 +764,8 @@ internal fun ComposerScreenContent(
     postActions: ComposerPostActions = ComposerPostActions.None,
     videoProgressOf: (postId: String) -> StateFlow<Float?> = NoVideoProgress,
     onAddPost: () -> Unit = {},
-    focusPostId: String? = null,
-    onFocusPostComplete: (postId: String) -> Unit = {},
+    focusRequest: ComposerFocusRequest? = null,
+    onFocusPostComplete: (ComposerFocusRequest) -> Unit = {},
     onCloseAltEditor: () -> Unit = {},
     onSetAltText: (postId: String, index: Int, text: String) -> Unit = { _, _, _ -> },
     onSetVideoAlt: (postId: String, text: String) -> Unit = { _, _ -> },
@@ -814,14 +819,14 @@ internal fun ComposerScreenContent(
     // tap. The spec mandates this — composer-then-tap-to-focus is friction we
     // will not ship. It waits for the field to be enabled: in edit mode, until
     // the post being edited has loaded. After that, focus moves only on the
-    // ViewModel's request (focusPostId) or the user's tap.
+    // ViewModel's request (focusRequest) or the user's tap.
     var entryFocusPending by remember { mutableStateOf(true) }
-    val focusTarget = composerFocusTarget(focusPostId, state.posts, state.activePostId, entryFocusPending)
+    val focusTarget = composerFocusTarget(focusRequest, state.posts, state.activePostId, entryFocusPending)
     val onFocusComplete =
         remember(onFocusPostComplete) {
-            { postId: String ->
+            { request: ComposerFocusRequest ->
                 entryFocusPending = false
-                onFocusPostComplete(postId)
+                onFocusPostComplete(request)
             }
         }
     val fieldReady = !state.isEditing || state.editLoad is EditLoadStatus.Ready
@@ -1005,11 +1010,11 @@ private fun ComposerThread(
     videoProgressOf: (postId: String) -> StateFlow<Float?>,
     deviceLocaleTag: String,
     fieldReady: Boolean,
-    focusTarget: String?,
+    focusTarget: ComposerFocusRequest?,
     postActions: ComposerPostActions,
     onSuggestionClick: (ActorUi) -> Unit,
     onRemoveDraftMedia: () -> Unit,
-    onFocusComplete: (postId: String) -> Unit,
+    onFocusComplete: (ComposerFocusRequest) -> Unit,
 ) {
     val isSubmitting = state.submitStatus.isBusy
     val postCount = state.posts.size
@@ -1061,7 +1066,7 @@ private fun ComposerThread(
                 menuSlot = postMenuSlot(isThread = state.isThread, isEditing = state.isEditing, isActive = isActive),
                 // The typeahead follows the active post.
                 typeahead = if (isActive) state.typeahead else TypeaheadStatus.Idle,
-                requestFocus = focusTarget == post.id,
+                focusRequest = focusTarget?.takeIf { it.postId == post.id },
                 actions = postActions,
                 onSuggestionClick = onSuggestionClick,
                 onFocusRequestComplete = onFocusComplete,
@@ -1079,13 +1084,13 @@ private fun ComposerThread(
  * row was composed is ignored rather than left to block the entry focus.
  */
 internal fun composerFocusTarget(
-    requested: String?,
+    requested: ComposerFocusRequest?,
     posts: List<ComposerPostState>,
     activePostId: String,
     entryPending: Boolean,
-): String? =
-    requested?.takeIf { id -> posts.any { it.id == id } }
-        ?: activePostId.takeIf { entryPending }
+): ComposerFocusRequest? =
+    requested?.takeIf { request -> posts.any { it.id == request.postId } }
+        ?: ComposerFocusRequest(activePostId, ComposerFocusRequest.ENTRY).takeIf { entryPending }
 
 /** No upload progress for any post: previews and screenshot fixtures. */
 private val NO_VIDEO_PROGRESS: StateFlow<Float?> = MutableStateFlow<Float?>(null).asStateFlow()

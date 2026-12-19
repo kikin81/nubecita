@@ -6,7 +6,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -40,5 +45,75 @@ class FieldRevealTest {
         runTest {
             val size by mutableStateOf(IntSize(300, 56))
             assertEquals(IntSize(300, 56), awaitMeasured { size })
+        }
+
+    @Test
+    fun `a reveal outlives the focus effect that launched it`() =
+        runTest {
+            val rowScope = CoroutineScope(coroutineContext + Job())
+            val launcher = RevealLauncher(rowScope)
+            val measured = CompletableDeferred<Unit>()
+            var revealed = false
+            // The focus effect launches the reveal, then is restarted (cancelled)
+            // when its completed request clears.
+            val effect =
+                launch {
+                    launcher.launch {
+                        measured.await()
+                        revealed = true
+                    }
+                }
+            testScheduler.runCurrent()
+            effect.cancel()
+
+            measured.complete(Unit)
+            testScheduler.runCurrent()
+
+            assertTrue(revealed)
+            rowScope.cancel()
+        }
+
+    @Test
+    fun `a reveal ends when the row leaves`() =
+        runTest {
+            val rowScope = CoroutineScope(coroutineContext + Job())
+            val launcher = RevealLauncher(rowScope)
+            val measured = CompletableDeferred<Unit>()
+            var revealed = false
+            launcher.launch {
+                measured.await()
+                revealed = true
+            }
+            testScheduler.runCurrent()
+
+            rowScope.cancel()
+            measured.complete(Unit)
+            testScheduler.runCurrent()
+
+            assertFalse(revealed)
+        }
+
+    @Test
+    fun `a newer reveal replaces one still in flight`() =
+        runTest {
+            val rowScope = CoroutineScope(coroutineContext + Job())
+            val launcher = RevealLauncher(rowScope)
+            val measured = CompletableDeferred<Unit>()
+            val revealed = mutableListOf<String>()
+            launcher.launch {
+                measured.await()
+                revealed += "older"
+            }
+            testScheduler.runCurrent()
+            launcher.launch {
+                measured.await()
+                revealed += "newer"
+            }
+
+            measured.complete(Unit)
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("newer"), revealed)
+            rowScope.cancel()
         }
 }
