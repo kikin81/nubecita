@@ -46,7 +46,7 @@ anything.
   makes the Admin API reject the call with 400, and the script's dry run does
   not catch it.
 
-**Slots in use (2026-12-17):** 39 of 50 event-scoped, 5 of 25 user-scoped.
+**Slots in use (2026-12-19):** 40 of 50 event-scoped, 5 of 25 user-scoped.
 
 ## Registered dimensions
 
@@ -93,6 +93,7 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 | `content_type` | Content Type | share | What gets shared (only `post` so far) | Catalog §2. Hard-coded to `post`, so it never varies; archive when a slot is needed. |
 | `search_scope` | Search Scope | search_perform | Which search tab people use | Catalog §2 |
 | `is_reply` | Post Is Reply | create_post, dm_send | Share of posts that are replies | Nothing yet. Kept for a posting-mix question. |
+| `thread_posts` | Thread Posts | create_post | Do people write threads, and how long (`1`, `2-3`, `4-9`, `10+`)? | Nothing yet. **Not registered in GA4 yet**: register it before the release that first sends it is promoted. |
 | `autoplay` | Video Autoplay | video_play | Autoplayed versus tapped plays | Nothing yet. Kept for an autoplay-value question. |
 | `notification_source` | Notification Source | notification_tap | Push, DM poll or in-app tab | Catalog §6 |
 | `notification_type` | Notification Type | notification_tap | Which notification types bring people back | Catalog §6 |

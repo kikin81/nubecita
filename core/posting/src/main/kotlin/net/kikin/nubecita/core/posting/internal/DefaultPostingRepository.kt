@@ -296,8 +296,9 @@ internal class DefaultPostingRepository
                 }
             }
 
-        // Fire-and-forget create_post for a thread known to be live. Only structural
-        // booleans — never the body, language, or attachment URIs.
+        // Fire-and-forget create_post for a thread known to be live. Structural booleans
+        // plus the post count, which the event buckets — never the body, language, or
+        // attachment URIs.
         private fun logCreatePost(submission: ThreadSubmission) {
             analytics.log(
                 CreatePost(
@@ -308,6 +309,7 @@ internal class DefaultPostingRepository
                     // displace a card (they win the media slot), so this measures real
                     // link-card adoption, not mere link presence.
                     hasExternal = submission.posts.any { it.external != null && it.attachments.isEmpty() },
+                    postCount = submission.posts.size,
                 ),
             )
         }

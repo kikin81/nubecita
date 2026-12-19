@@ -718,7 +718,7 @@ class DefaultPostingRepositoryTest {
             )
 
             assertEquals(
-                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = true, hasExternal = false)),
+                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = true, hasExternal = false, postCount = 1)),
                 analytics.events,
             )
         }
@@ -1339,7 +1339,7 @@ class DefaultPostingRepositoryTest {
         }
 
     @Test
-    fun `publishThread logs create_post once`() =
+    fun `a thread logs one create_post`() =
         runTest {
             val (_, repo) =
                 newRepo(signedIn = true) { request ->
@@ -1357,7 +1357,7 @@ class DefaultPostingRepositoryTest {
             repo.publishThread(submission(contents = listOf(plain, withImage, plain)))
 
             assertEquals(
-                listOf(CreatePost(hasMedia = true, isReply = false, isQuote = false, hasExternal = false)),
+                listOf(CreatePost(hasMedia = true, isReply = false, isQuote = false, hasExternal = false, postCount = 3)),
                 analytics.events,
             )
         }
@@ -1378,7 +1378,7 @@ class DefaultPostingRepositoryTest {
             assertEquals(thread.rkeys.map { AtUri("at://$testDid/app.bsky.feed.post/$it") }, result.getOrThrow())
             assertEquals(listOf("${thread.rkeys[0]}@app.bsky.feed.post"), requested)
             assertEquals(
-                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = false)),
+                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = false, postCount = 3)),
                 analytics.events,
             )
         }
@@ -1887,7 +1887,7 @@ class DefaultPostingRepositoryTest {
             repo.createPost(text = "hello world", attachments = emptyList(), replyTo = null)
 
             assertEquals(
-                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = false)),
+                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = false, postCount = 1)),
                 analytics.events,
             )
         }
@@ -1920,7 +1920,7 @@ class DefaultPostingRepositoryTest {
             repo.createPost(text = "a reply", attachments = emptyList(), replyTo = parentRef)
 
             assertEquals(
-                listOf(CreatePost(hasMedia = false, isReply = true, isQuote = false, hasExternal = false)),
+                listOf(CreatePost(hasMedia = false, isReply = true, isQuote = false, hasExternal = false, postCount = 1)),
                 analytics.events,
             )
         }
@@ -1934,7 +1934,7 @@ class DefaultPostingRepositoryTest {
             captureExternalRecordBody(aLinkPreview(imageUrl = null))
 
             assertEquals(
-                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = true)),
+                listOf(CreatePost(hasMedia = false, isReply = false, isQuote = false, hasExternal = true, postCount = 1)),
                 analytics.events,
             )
         }
@@ -1951,7 +1951,7 @@ class DefaultPostingRepositoryTest {
             )
 
             assertEquals(
-                listOf(CreatePost(hasMedia = true, isReply = false, isQuote = false, hasExternal = false)),
+                listOf(CreatePost(hasMedia = true, isReply = false, isQuote = false, hasExternal = false, postCount = 1)),
                 analytics.events,
             )
         }

@@ -526,8 +526,10 @@ data class InteractFeed(
 }
 
 /**
- * Fired on a successful `DefaultPostingRepository.createPost`. Carries only
- * structural booleans — never the post body, language, or attachment URIs.
+ * Sent once per submission, when a post or thread is published — including when a
+ * retry finds that the earlier attempt had already landed. Carries structural
+ * booleans plus one size bucket from [postCount] — never the post body, language,
+ * or attachment URIs.
  *
  * [hasExternal] is true only when an `app.bsky.embed.external` link card
  * actually shipped on the post; images win the media slot, so a post with both
@@ -535,12 +537,17 @@ data class InteractFeed(
  * measure link-card adoption separately from image posts. Surfaces in GA4
  * reports only once `has_external` is registered as a custom dimension
  * (forward-only) — see nubecita-049f.10.
+ *
+ * A thread is one event, not one per post. [postCount] is how many posts the
+ * publish held; it is sent as the `thread_posts` string bucket (see
+ * [bucketThreadPosts]). The booleans describe the thread as a whole.
  */
 data class CreatePost(
     val hasMedia: Boolean,
     val isReply: Boolean,
     val isQuote: Boolean,
     val hasExternal: Boolean,
+    val postCount: Int,
 ) : AnalyticsEvent {
     override val name: String = "create_post"
     override val params: Map<String, AnalyticsValue> =
@@ -549,8 +556,23 @@ data class CreatePost(
             "is_reply" to BoolVal(isReply),
             "is_quote" to BoolVal(isQuote),
             "has_external" to BoolVal(hasExternal),
+            "thread_posts" to Str(bucketThreadPosts(postCount)),
         )
 }
+
+/**
+ * Buckets a publish's post count for the `thread_posts` dimension (`"1"`,
+ * `"2-3"`, `"4-9"`, `"10+"`). A string, not a number: GA4 event-scoped custom
+ * dimensions are text-only. `"1"` is a single post; a count below one cannot be
+ * published and falls in the same bucket rather than minting a junk one.
+ */
+internal fun bucketThreadPosts(count: Int): String =
+    when {
+        count <= 1 -> "1"
+        count <= 3 -> "2-3"
+        count <= 9 -> "4-9"
+        else -> "10+"
+    }
 
 /** Which search tab/sort the query ran against — the query text is never sent. */
 enum class SearchScope(
