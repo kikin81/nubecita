@@ -55,6 +55,7 @@ def nodes(serial):
         text = html.unescape(re.search(r' text="([^"]*)"', node).group(1))
         desc = html.unescape(re.search(r'content-desc="([^"]*)"', node).group(1))
         l, t, r, b = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        # The dump carries no "editable" attribute: a text field is known by its class.
         found.append({"text": text, "desc": desc, "center": ((l + r) // 2, (t + b) // 2), "left": l, "top": t,
                       "editable": 'class="android.widget.EditText"' in node})
     return found
@@ -147,7 +148,7 @@ def stage_second_post(serial, caption, reply):
     fields = sorted((n for n in on_screen if n["editable"]), key=lambda n: n["top"])
     if len(fields) != 2 or fields[0]["text"].strip() != caption or fields[1]["text"].strip() != reply:
         sys.exit("the two posts do not read as caption.txt and reply.txt: read the composer before posting anything")
-    if not any(n["desc"] == "Post thread of 2" for n in on_screen):
+    if not any("Post thread of 2" in (n["desc"], n["text"]) for n in on_screen):
         sys.exit("the composer does not offer to post a thread of 2: read it before posting anything")
     return True
 
