@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
@@ -32,6 +33,7 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -88,6 +90,14 @@ class ComposerPostEditorTest {
         }
     }
 
+    private val scopes = mutableListOf<CoroutineScope>()
+
+    @AfterEach
+    fun cancelHarnessScopes() {
+        scopes.forEach { it.cancel() }
+        scopes.clear()
+    }
+
     private class Harness(
         val editor: ComposerPostEditor,
         val host: FakeHost,
@@ -97,6 +107,7 @@ class ComposerPostEditorTest {
     private fun TestScope.newEditor(initial: ComposerPostState = ComposerPostState(id = "p1")): Harness {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        scopes += scope
         val host = FakeHost(initial)
         val editor =
             ComposerPostEditor(
@@ -141,6 +152,30 @@ class ComposerPostEditorTest {
 
             assertEquals(301, harness.host.post?.graphemeCount)
             assertEquals(true, harness.host.post?.isOverLimit)
+        }
+
+    @Test
+    fun `emoji text within 300 graphemes but over 3000 bytes is over limit`() =
+        runTest {
+            val harness = newEditor()
+
+            type(harness, MANY_BYTE_GRAPHEME.repeat(300))
+
+            assertEquals(300, harness.host.post?.graphemeCount)
+            assertEquals(3300, harness.host.post?.byteCount)
+            assertEquals(true, harness.host.post?.isOverLimit)
+        }
+
+    @Test
+    fun `ascii text at 300 graphemes is within limit`() =
+        runTest {
+            val harness = newEditor()
+
+            type(harness, "a".repeat(300))
+
+            assertEquals(300, harness.host.post?.graphemeCount)
+            assertEquals(300, harness.host.post?.byteCount)
+            assertEquals(false, harness.host.post?.isOverLimit)
         }
 
     @Test
@@ -240,6 +275,13 @@ class ComposerPostEditorTest {
         )
 
     private companion object {
+        /**
+         * One grapheme of 11 UTF-8 bytes: "a" plus five combining acute accents.
+         * Stands in for a ZWJ emoji family (1 grapheme, 25 bytes on a device) because
+         * the JVM's `BreakIterator` splits ZWJ sequences, so a unit test cannot count
+         * them as one grapheme; combining marks it does cluster.
+         */
+        const val MANY_BYTE_GRAPHEME = "a\u0301\u0301\u0301\u0301\u0301"
         const val QUOTE_URI = "at://did:plc:bob/app.bsky.feed.post/quoted"
         const val QUOTE_WEB_URL = "https://bsky.app/profile/did:plc:bob/post/quoted"
         const val EXTERNAL_URL = "https://example.com/article"

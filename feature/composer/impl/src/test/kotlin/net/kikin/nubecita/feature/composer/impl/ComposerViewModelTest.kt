@@ -568,6 +568,22 @@ class ComposerViewModelTest {
         }
 
     @Test
+    fun `post is disabled while over the byte limit`() =
+        runTest {
+            val vm = newVm(replyToUri = null)
+            // 300 graphemes of 11 bytes each (a letter + five combining accents): within
+            // the grapheme limit, 3,300 bytes. (The JVM can't cluster ZWJ emoji.)
+            setComposerText(vm, "a\u0301\u0301\u0301\u0301\u0301".repeat(300))
+            assertEquals(300, vm.uiState.value.activePost.graphemeCount)
+            assertEquals(true, vm.uiState.value.activePost.isOverLimit)
+
+            vm.handleEvent(ComposerEvent.Submit)
+
+            assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
+            coVerify(exactly = 0) { postingRepository.createPost(any(), any(), any()) }
+        }
+
+    @Test
     fun submit_isNoOp_whenReplyParentNotLoaded() =
         runTest {
             val gate = CompletableDeferred<Result<ParentPostUi>>()

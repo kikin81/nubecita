@@ -905,7 +905,7 @@ internal class ComposerViewModel
          * Submit is allowed iff:
          * - There's content (text, attachments, or a loaded quote — an empty-text
          *   quote post is valid because the embed itself is the content).
-         * - We're not over the grapheme limit.
+         * - We're not over the grapheme or byte limit.
          * - Submission is currently `Idle` or `Error` (not in flight,
          *   not already succeeded).
          * - In reply mode, the parent has fully loaded and is replyable.
@@ -917,12 +917,11 @@ internal class ComposerViewModel
             text: String,
         ): Boolean {
             val post = state.activePost
-            val hasContent =
-                text.isNotBlank() ||
-                    post.attachments.isNotEmpty() ||
-                    post.hasGif ||
-                    post.quotePostLoad is QuoteLoadStatus.Loaded
-            if (!hasContent) return false
+            if (!post.hasContent(text)) return false
+            // An attached video must finish uploading first — mirrors `canPost`. With
+            // video counted as content, a video-only post still uploading would
+            // otherwise be created empty.
+            post.video?.let { if (!it.isReady) return false }
             if (post.isOverLimit) return false
             // Posting deletes the draft, which would orphan images that only
             // exist on the device that saved them.
@@ -973,6 +972,13 @@ internal class ComposerViewModel
 
             /** AT Protocol post-text limit per `app.bsky.richtext.facet.MAX_GRAPHEMES`. */
             const val MAX_GRAPHEMES = 300
+
+            /**
+             * AT Protocol post-text limit in UTF-8 bytes (`app.bsky.feed.post` `text`
+             * maxLength), enforced alongside [MAX_GRAPHEMES]: a post of emoji can be
+             * within 300 graphemes and still over 3,000 bytes.
+             */
+            const val MAX_TEXT_BYTES = 3000
 
             /**
              * Soft authoring cap on image attachments. Posts with 1–4 images
