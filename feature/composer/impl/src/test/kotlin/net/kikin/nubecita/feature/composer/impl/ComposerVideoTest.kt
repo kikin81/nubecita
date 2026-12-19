@@ -32,6 +32,7 @@ import net.kikin.nubecita.feature.composer.impl.data.QuotePostFetcher
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideoStage
+import net.kikin.nubecita.feature.composer.impl.state.FIRST_POST_ID
 import net.kikin.nubecita.feature.composer.impl.state.readyEmbed
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -187,7 +188,7 @@ class ComposerVideoTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
 
-            vm.handleEvent(ComposerEvent.RemoveVideo)
+            vm.handleEvent(ComposerEvent.RemoveVideo(FIRST_POST_ID))
 
             assertNull(vm.uiState.value.activePost.video)
         }
@@ -202,7 +203,7 @@ class ComposerVideoTest {
         runTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
-            vm.handleEvent(ComposerEvent.RemoveVideo)
+            vm.handleEvent(ComposerEvent.RemoveVideo(FIRST_POST_ID))
 
             uploadStates.emit(readyState)
 
@@ -217,7 +218,7 @@ class ComposerVideoTest {
             vm.handleEvent(ComposerEvent.VideoPicked(picked))
             uploadStates.emit(VideoUploadState.Failed(VideoUploadError.Network("dropped")))
 
-            vm.handleEvent(ComposerEvent.RetryVideoUpload)
+            vm.handleEvent(ComposerEvent.RetryVideoUpload(FIRST_POST_ID))
 
             assertEquals(listOf(picked, picked), uploadedUris, "retry must reuse the same uri")
             assertFalse(
@@ -233,7 +234,7 @@ class ComposerVideoTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
 
-            vm.handleEvent(ComposerEvent.SetVideoAlt("a cat knocking over a glass"))
+            vm.handleEvent(ComposerEvent.SetVideoAlt(FIRST_POST_ID, "a cat knocking over a glass"))
 
             assertEquals(
                 "a cat knocking over a glass",
@@ -329,7 +330,7 @@ class ComposerVideoTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
 
-            vm.handleEvent(ComposerEvent.OpenVideoAltEditor)
+            vm.handleEvent(ComposerEvent.OpenVideoAltEditor(FIRST_POST_ID))
 
             assertEquals(
                 ComposerViewModel.VIDEO_ALT_EDIT_TARGET,
@@ -352,7 +353,7 @@ class ComposerVideoTest {
         runTest {
             val vm = newVm()
 
-            vm.handleEvent(ComposerEvent.OpenVideoAltEditor)
+            vm.handleEvent(ComposerEvent.OpenVideoAltEditor(FIRST_POST_ID))
 
             assertNull(vm.uiState.value.altEditTarget)
         }
@@ -365,7 +366,7 @@ class ComposerVideoTest {
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
             uploadStates.emit(readyState)
 
-            vm.handleEvent(ComposerEvent.SetVideoAlt("described after upload"))
+            vm.handleEvent(ComposerEvent.SetVideoAlt(FIRST_POST_ID, "described after upload"))
 
             assertEquals(
                 "described after upload",
@@ -521,7 +522,7 @@ class ComposerVideoTest {
         runTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
-            vm.handleEvent(ComposerEvent.SetVideoAlt("described"))
+            vm.handleEvent(ComposerEvent.SetVideoAlt(FIRST_POST_ID, "described"))
 
             uploadStates.emit(readyState)
 

@@ -80,6 +80,24 @@ internal sealed interface ComposerEffect : UiEffect {
 
     data object ShowAudienceSaveError : ComposerEffect
 
+    /**
+     * Move the keyboard focus to the post [postId]'s text field and bring it
+     * into view: a post was added, or the active post was removed and another
+     * took its place. Focus belongs to the screen, so the ViewModel asks.
+     */
+    data class FocusPost(
+        val postId: String,
+    ) : ComposerEffect
+
+    /**
+     * Deleting the post [postId] would throw away what it holds: ask first.
+     * The screen shows the confirmation and sends
+     * [ComposerEvent.ConfirmRemovePost] on yes.
+     */
+    data class ShowRemovePostDialog(
+        val postId: String,
+    ) : ComposerEffect
+
     /** The draft is on the account; the screen closes the composer. */
     data object DraftSaved : ComposerEffect
 

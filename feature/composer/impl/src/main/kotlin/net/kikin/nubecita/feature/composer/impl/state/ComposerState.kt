@@ -6,6 +6,7 @@ import net.kikin.nubecita.core.common.mvi.UiState
 import net.kikin.nubecita.core.drafts.DraftContent
 import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.posting.PostAudience
+import net.kikin.nubecita.core.posting.PostingRepository
 import net.kikin.nubecita.data.models.AuthorUi
 
 /**
@@ -13,8 +14,8 @@ import net.kikin.nubecita.data.models.AuthorUi
  *
  * The composer holds a thread: [posts] is a non-empty list of per-post state
  * ([ComposerPostState]), and everything else here is thread-wide (languages,
- * audience, reply target, drafts, submit status, typeahead, edit mode). Until
- * threads can be written there is exactly one post.
+ * audience, reply target, drafts, submit status, typeahead, edit mode). Edit
+ * mode always holds exactly one post.
  *
  * Per the repo's MVI conventions:
  * - **Independent flags** live as flat fields. Composables read them
@@ -127,9 +128,22 @@ internal data class ComposerState(
     /** Edit mode's load lifecycle; `null` outside edit mode. */
     val editLoad: EditLoadStatus? = null,
 ) : UiState {
-    /** The post toolbar events act on. */
+    /**
+     * The post toolbar events act on. Every reducer keeps [activePostId] naming
+     * a post in the same write that changes [posts]; should a composable ever
+     * see the two out of step anyway, this falls back to the first post rather
+     * than throwing.
+     */
     val activePost: ComposerPostState
-        get() = posts.first { it.id == activePostId }
+        get() = posts.firstOrNull { it.id == activePostId } ?: posts.first()
+
+    /** Another post can be added: below the thread limit, not editing, nothing in flight. */
+    val canAddPost: Boolean
+        get() = posts.size < PostingRepository.MAX_THREAD_POSTS && !isEditing && !submitStatus.isBusy
+
+    /** More than one post: the composer is writing a thread. */
+    val isThread: Boolean
+        get() = posts.size > 1
 }
 
 /** The id of the composer's first post. */

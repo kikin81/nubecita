@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.composer.impl
 
 import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -19,7 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.mapLatest
@@ -74,10 +77,13 @@ import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
+import net.kikin.nubecita.feature.composer.impl.state.canPost
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
 import net.kikin.nubecita.feature.composer.impl.state.readyEmbed
 import timber.log.Timber
+import java.util.Collections
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -87,7 +93,7 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * # Text-input ownership exception
  *
- * The composer holds a list of posts (one, for now); each post's text
+ * The composer holds a list of posts, a thread; each post's text
  * and selection live in that post's [ComposerPostEditor] as a Compose
  * `TextFieldState`, reached through [textFieldState]. The screen
  * Composable wires the `OutlinedTextField(state = ...)` overload
@@ -104,7 +110,11 @@ import kotlin.time.Duration.Companion.milliseconds
  * card and quote, and the jobs that serve them — lives in its
  * [ComposerPostEditor]. This VM keeps the thread-wide logic (languages,
  * audience, reply target, drafts, edit mode, submit, typeahead, the
- * alt-editor target) and routes events to the active post's editor.
+ * alt-editor target), the list of editors (add, remove, move, which post is
+ * active) and routes events: toolbar events to the active post's editor,
+ * events from a post's own row to that post's. `editors` and
+ * [ComposerState.posts] always hold the same ids in the same order, and
+ * [ComposerState.activePostId] always names one of them.
  *
  * This is a deliberate, **editor-only** departure from the repo's
  * MVI baseline (which says the VM owns canonical state and the UI
@@ -224,7 +234,7 @@ internal class ComposerViewModel
         private val editors = mutableListOf<ComposerPostEditor>()
 
         private val activeEditor: ComposerPostEditor
-            get() = editor(uiState.value.activePostId)
+            get() = editor(uiState.value.activePost.id)
 
         /**
          * The active post's text and selection. The first post's field is
@@ -242,8 +252,12 @@ internal class ComposerViewModel
         val textFieldState: TextFieldState
             get() = activeEditor.textFieldState
 
-        /** The text and selection of the post [postId]. */
-        fun textFieldState(postId: String): TextFieldState = editor(postId).textFieldState
+        /**
+         * The text and selection of the post [postId]. A post that is already gone
+         * (a frame composed from state a step behind the ViewModel's) gets a
+         * detached empty field rather than a crash.
+         */
+        fun textFieldState(postId: String): TextFieldState = editorOrNull(postId)?.textFieldState ?: TextFieldState()
 
         /**
          * The active post's video-stage completion fraction, or null for
@@ -252,6 +266,9 @@ internal class ComposerViewModel
          */
         val videoProgress: StateFlow<Float?>
             get() = activeEditor.videoProgress
+
+        /** [videoProgress] for the post [postId]; null throughout once that post is gone. */
+        fun videoProgress(postId: String): StateFlow<Float?> = editorOrNull(postId)?.videoProgress ?: NO_PROGRESS
 
         /**
          * BCP-47 tag for the device's primary locale, captured once at
@@ -378,7 +395,7 @@ internal class ComposerViewModel
             // they posted the new content. Block draft mutations
             // (attachments, typeahead inserts) and parent-fetch
             // retries while submitting; only Submit itself is allowed
-            // through (and is gated by canSubmit, which itself
+            // through (and is gated by canPost, which itself
             // rejects when submitInFlight). Text input is gated at
             // the UI layer via OutlinedTextField's `enabled = false`
             // — the IME can't write to a disabled field, so no
@@ -394,25 +411,30 @@ internal class ComposerViewModel
             val editing = uiState.value.isEditing
             val mediaLocked = uiState.value.draftMedia is DraftMedia.OnOtherDevice || editing
             when (event) {
+                ComposerEvent.AddPost -> if (!submitInFlight) handleAddPost()
+                is ComposerEvent.RemovePost -> if (!submitInFlight) handleRemovePost(event.postId)
+                is ComposerEvent.ConfirmRemovePost -> if (!submitInFlight) removePost(event.postId)
+                is ComposerEvent.MovePost -> if (!submitInFlight) handleMovePost(event.postId, event.up)
+                is ComposerEvent.PostFocused -> activatePost(event.postId)
                 is ComposerEvent.AddAttachments -> if (!submitInFlight && !mediaLocked) activeEditor.addAttachments(event.attachments)
-                is ComposerEvent.PasteImages -> if (!submitInFlight && !mediaLocked) activeEditor.pasteImages(event)
-                is ComposerEvent.RemoveAttachment -> if (!submitInFlight) activeEditor.removeAttachment(event.index)
-                is ComposerEvent.MoveAttachment -> if (!submitInFlight) activeEditor.moveAttachment(event.from, event.to)
-                is ComposerEvent.OpenAltEditor -> if (!submitInFlight) handleOpenAltEditor(event.index)
+                is ComposerEvent.PasteImages -> if (!submitInFlight && !mediaLocked) editorOrNull(event.postId)?.pasteImages(event)
+                is ComposerEvent.RemoveAttachment -> if (!submitInFlight) editorOrNull(event.postId)?.removeAttachment(event.index)
+                is ComposerEvent.MoveAttachment -> if (!submitInFlight) editorOrNull(event.postId)?.moveAttachment(event.from, event.to)
+                is ComposerEvent.OpenAltEditor -> if (!submitInFlight) handleOpenAltEditor(event.postId, event.index)
                 ComposerEvent.CloseAltEditor -> handleCloseAltEditor()
-                is ComposerEvent.SetAltText -> if (!submitInFlight) activeEditor.setAltText(event.index, event.text)
+                is ComposerEvent.SetAltText -> if (!submitInFlight) editorOrNull(event.postId)?.setAltText(event.index, event.text)
                 ComposerEvent.Submit -> handleSubmit()
                 ComposerEvent.RetryParentLoad -> if (!submitInFlight) handleRetryParentLoad()
-                ComposerEvent.RetryQuoteLoad -> if (!submitInFlight) activeEditor.retryQuoteLoad()
-                ComposerEvent.RemoveQuote -> if (!submitInFlight) activeEditor.removeQuote()
-                ComposerEvent.RemoveExternalLink -> if (!submitInFlight) activeEditor.removeExternalLink()
+                is ComposerEvent.RetryQuoteLoad -> if (!submitInFlight) editorOrNull(event.postId)?.retryQuoteLoad()
+                is ComposerEvent.RemoveQuote -> if (!submitInFlight) editorOrNull(event.postId)?.removeQuote()
+                is ComposerEvent.RemoveExternalLink -> if (!submitInFlight) editorOrNull(event.postId)?.removeExternalLink()
                 is ComposerEvent.GifPicked -> if (!submitInFlight && !mediaLocked) activeEditor.pickGif(event.media)
-                ComposerEvent.RemoveGif -> if (!submitInFlight) activeEditor.removeGif()
+                is ComposerEvent.RemoveGif -> if (!submitInFlight) editorOrNull(event.postId)?.removeGif()
                 is ComposerEvent.VideoPicked -> if (!submitInFlight && !mediaLocked) handleVideoPicked(event.uri)
-                ComposerEvent.RemoveVideo -> if (!submitInFlight) activeEditor.removeVideo()
-                ComposerEvent.RetryVideoUpload -> if (!submitInFlight) activeEditor.retryVideoUpload()
-                ComposerEvent.OpenVideoAltEditor -> if (!submitInFlight) handleOpenVideoAltEditor()
-                is ComposerEvent.SetVideoAlt -> if (!submitInFlight) activeEditor.setVideoAlt(event.text)
+                is ComposerEvent.RemoveVideo -> if (!submitInFlight) editorOrNull(event.postId)?.removeVideo()
+                is ComposerEvent.RetryVideoUpload -> if (!submitInFlight) editorOrNull(event.postId)?.retryVideoUpload()
+                is ComposerEvent.OpenVideoAltEditor -> if (!submitInFlight) handleOpenVideoAltEditor(event.postId)
+                is ComposerEvent.SetVideoAlt -> if (!submitInFlight) editorOrNull(event.postId)?.setVideoAlt(event.text)
                 is ComposerEvent.TypeaheadResultClicked ->
                     if (!submitInFlight) activeEditor.insertMention(event.actor)
                 is ComposerEvent.LanguageSelectionConfirmed ->
@@ -426,6 +448,116 @@ internal class ComposerViewModel
                 ComposerEvent.RemoveDraftMedia -> if (!submitInFlight) handleRemoveDraftMedia()
             }
         }
+
+        /**
+         * Add an empty post right after the active one, make it active and ask the
+         * screen to focus it. `editors` and `posts` change together, in the same order.
+         */
+        private fun handleAddPost() {
+            val current = uiState.value
+            if (!current.canAddPost) return
+            val index = current.posts.indexOfFirst { it.id == current.activePost.id } + 1
+            val postId = UUID.randomUUID().toString()
+            val editor = newEditor(postId = postId, initialText = "")
+            editors.add(index, editor)
+            setState {
+                copy(
+                    posts = posts.toMutableList().apply { add(index, ComposerPostState(id = postId)) }.toImmutableList(),
+                    activePostId = postId,
+                    typeahead = TypeaheadStatus.Idle,
+                )
+            }
+            cancelTypeaheadQuery()
+            editor.start()
+            sendEffect(ComposerEffect.FocusPost(postId))
+        }
+
+        /** Delete the post [postId] at once when it is empty; otherwise ask first. */
+        private fun handleRemovePost(postId: String) {
+            val current = uiState.value
+            if (current.posts.size <= 1) return
+            val post = current.posts.firstOrNull { it.id == postId } ?: return
+            val text = editorOrNull(postId)?.textFieldState?.text ?: ""
+            if (post.hasContent(text)) {
+                sendEffect(ComposerEffect.ShowRemovePostDialog(postId))
+            } else {
+                removePost(postId)
+            }
+        }
+
+        /**
+         * Drop the post [postId] and close its editor, which cancels its upload and
+         * fetches and deletes the copies it owns. The one state write keeps
+         * `activePostId` naming a post and the alt editor off a removed post. When
+         * the active post goes, the one before it (or the new first post) takes
+         * over with the cursor at the end. The last post stays.
+         */
+        private fun removePost(postId: String) {
+            val current = uiState.value
+            if (current.posts.size <= 1) return
+            val index = current.posts.indexOfFirst { it.id == postId }
+            if (index < 0) return
+            val removed = editors.removeAt(index)
+            val wasActive = current.activePost.id == postId
+            val remaining =
+                current.posts
+                    .toMutableList()
+                    .apply { removeAt(index) }
+                    .toImmutableList()
+            val nextActiveId = if (wasActive) remaining[(index - 1).coerceAtLeast(0)].id else current.activePost.id
+            setState {
+                copy(
+                    posts = remaining,
+                    activePostId = nextActiveId,
+                    altEditTarget = altEditTarget?.takeUnless { it.postId == postId },
+                    typeahead = if (wasActive) TypeaheadStatus.Idle else typeahead,
+                )
+            }
+            removed.close()
+            if (wasActive) {
+                cancelTypeaheadQuery()
+                editor(nextActiveId).textFieldState.edit { placeCursorAtEnd() }
+                sendEffect(ComposerEffect.FocusPost(nextActiveId))
+            }
+        }
+
+        /** Swap the post [postId] with its neighbour above ([up]) or below. Ignored at the ends. */
+        private fun handleMovePost(
+            postId: String,
+            up: Boolean,
+        ) {
+            val posts = uiState.value.posts
+            val index = posts.indexOfFirst { it.id == postId }
+            if (index < 0) return
+            val target = if (up) index - 1 else index + 1
+            if (target !in posts.indices) return
+            Collections.swap(editors, index, target)
+            setState {
+                copy(
+                    posts =
+                        this.posts
+                            .toMutableList()
+                            .apply { Collections.swap(this, index, target) }
+                            .toImmutableList(),
+                )
+            }
+        }
+
+        /** Make the post [postId] active. Switching posts closes the typeahead and cancels its query. */
+        private fun activatePost(postId: String) {
+            val current = uiState.value
+            if (current.activePostId == postId || current.posts.none { it.id == postId }) return
+            setState { copy(activePostId = postId, typeahead = TypeaheadStatus.Idle) }
+            cancelTypeaheadQuery()
+        }
+
+        /** The "" sentinel: `mapLatest` drops any query in flight and the pipeline settles on Idle. */
+        private fun cancelTypeaheadQuery() {
+            queryFlow.tryEmit("")
+        }
+
+        /** The live text of the post [postId]; empty once it is gone. */
+        private fun postText(postId: String): CharSequence = editorOrNull(postId)?.textFieldState?.text ?: ""
 
         /** A fresh editor for the post [postId], bound to it through its own [ComposerPostEditor.Host]. */
         private fun newEditor(
@@ -442,7 +574,14 @@ internal class ComposerViewModel
 
         private fun editor(postId: String): ComposerPostEditor = editors.first { it.id == postId }
 
-        /** One post's window on the composer: its own state, plus the thread-wide facts its editor needs. */
+        /** The editor of the post [postId], or null once that post is gone. */
+        private fun editorOrNull(postId: String): ComposerPostEditor? = editors.firstOrNull { it.id == postId }
+
+        /**
+         * One post's window on the composer: its own state, plus the thread-wide
+         * facts its editor needs. Finds its post by id on every call, never by a
+         * position captured earlier: posts move.
+         */
         private inner class PostHost(
             private val postId: String,
         ) : ComposerPostEditor.Host {
@@ -490,9 +629,13 @@ internal class ComposerViewModel
             editors.forEach { it.close() }
         }
 
-        private fun handleOpenAltEditor(index: Int) {
+        private fun handleOpenAltEditor(
+            postId: String,
+            index: Int,
+        ) {
             setState {
-                if (index in activePost.attachments.indices) copy(altEditTarget = AltEditTarget(activePostId, index)) else this
+                val post = posts.firstOrNull { it.id == postId }
+                if (post != null && index in post.attachments.indices) copy(altEditTarget = AltEditTarget(postId, index)) else this
             }
         }
 
@@ -553,9 +696,6 @@ internal class ComposerViewModel
                 return
             }
             val current = uiState.value
-            val post = current.activePost
-            val editor = activeEditor
-            val text = editor.textFieldState.text.toString()
             // `replyToUri` is a full parent AT-URI carrying a third-
             // party DID. Per the repo's redaction policy (see
             // :core:auth DefaultXrpcClientProvider.redactDid + the
@@ -565,65 +705,62 @@ internal class ComposerViewModel
             // sufficient — the parent identity is recoverable from
             // the navigation route argument if needed.
             Timber.tag(TAG).d(
-                "handleSubmit() — text.len=%d, attachments=%d, replyToRkey=%s, submitStatus=%s",
-                text.length,
-                post.attachments.size,
+                "handleSubmit() — posts=%d, replyToRkey=%s, submitStatus=%s",
+                current.posts.size,
                 current.replyToUri?.substringAfterLast('/') ?: "null",
                 current.submitStatus::class.simpleName,
             )
-            if (!canSubmit(current, text)) {
-                Timber.tag(TAG).w("handleSubmit() blocked by canSubmit gate — no-op")
+            if (!current.canPost(::postText)) {
+                Timber.tag(TAG).w("handleSubmit() blocked by canPost gate — no-op")
                 return
             }
 
-            // Resolve reply refs upfront — `Loaded` is required by canSubmit
-            // when replyToUri is set, so the cast is safe.
-            // canSubmit guarantees Loaded when replyToUri/quotePostUri is set; the
+            // canPost guarantees Loaded when replyToUri/quotePostUri is set; the
             // `as?` keeps these safe (and concise) against any future state-ordering
             // change — a non-Loaded status resolves to null rather than throwing.
             val replyTo: ReplyRefs? =
                 (current.replyParentLoad as? ParentLoadStatus.Loaded)?.post?.let {
                     ReplyRefs(parent = it.parentRef, root = it.rootRef)
                 }
-            val quote = (post.quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref
-            // A picked GIF is posted through the external-embed slot (a KLIPY GIF
-            // *is* an app.bsky.embed.external), taking precedence over any
-            // auto-detected link card. It's mutually exclusive with attachments.
-            val external =
-                post.pickedGif?.toLinkPreview()
-                    ?: post.restoredLink?.toLinkPreview(post.externalLink)
-                    ?: (post.externalLink as? ExternalLinkStatus.Loaded)?.preview
 
-            // Hand the post to the app-scoped store and close: it uploads in the
-            // application scope, so the post appears in the feed, the profile and
-            // its thread right away, and a failure surfaces there (Retry / Discard)
-            // rather than holding the composer open.
-            // The store owns these now and deletes them once the post is sent or
-            // discarded; onCleared must not delete media the upload still needs.
-            val ownedCopies = editor.takeOwnedCopies()
+            // Hand the thread to the app-scoped store and close: it uploads in the
+            // application scope, so the posts appear in the feed, the profile and
+            // their thread right away, and a failure surfaces there (Retry /
+            // Discard) rather than holding the composer open.
             outgoingPostStore.submitThread(
                 ThreadDraft(
-                    posts =
-                        listOf(
-                            ThreadPostContent(
-                                text = text,
-                                attachments = post.attachments.toList(),
-                                quote = quote,
-                                external = external,
-                                video = post.video?.readyEmbed(),
-                            ),
-                        ),
+                    posts = current.posts.map { post -> post.toThreadPostContent(postText(post.id).toString()) },
                     replyTo = replyTo,
                     replyToUri = route.replyToUri,
                     langs = current.selectedLangs,
-                    audience = current.audience,
-                    ownedCopyUris = ownedCopies,
+                    // Gates are for a new thread only: a reply carries none.
+                    audience = if (current.replyToUri == null) current.audience else PostAudience.DEFAULT,
+                    // The store owns these now and deletes them once the thread is
+                    // sent or discarded; onCleared must not delete media the upload
+                    // still needs. In post order.
+                    ownedCopyUris = editors.flatMap { it.takeOwnedCopies() },
                     draftId = current.draftId,
                 ),
             )
             setState { copy(submitStatus = ComposerSubmitStatus.Success) }
             sendEffect(ComposerEffect.Submitted)
         }
+
+        /** What this post sends, with [text] as its text. */
+        private fun ComposerPostState.toThreadPostContent(text: String): ThreadPostContent =
+            ThreadPostContent(
+                text = text,
+                attachments = attachments.toList(),
+                quote = (quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref,
+                // A picked GIF is posted through the external-embed slot (a KLIPY GIF
+                // *is* an app.bsky.embed.external), taking precedence over any
+                // auto-detected link card. It's mutually exclusive with attachments.
+                external =
+                    pickedGif?.toLinkPreview()
+                        ?: restoredLink?.toLinkPreview(externalLink)
+                        ?: (externalLink as? ExternalLinkStatus.Loaded)?.preview,
+                video = video?.readyEmbed(),
+            )
 
         /**
          * Open the post at [uri] for editing: the editor checks it can still be
@@ -658,11 +795,8 @@ internal class ComposerViewModel
         private fun handleSaveEdit() {
             val current = uiState.value
             val post = (current.editLoad as? EditLoadStatus.Ready)?.post ?: return
+            if (!current.canPost(::postText)) return
             val text = activeEditor.textFieldState.text.toString()
-            val inFlight = current.submitStatus.isBusy || current.submitStatus is ComposerSubmitStatus.Success
-            if (inFlight || current.activePost.isOverLimit) return
-            // A post with media, a link card or a quote may have no text.
-            if (text.isBlank() && !post.hasEmbed) return
             setState { copy(submitStatus = ComposerSubmitStatus.Submitting) }
             viewModelScope.launch {
                 postEditor
@@ -748,9 +882,14 @@ internal class ComposerViewModel
          * sentinel index rather than growing a second editor. One editor, one
          * set of behaviours to keep working.
          */
-        private fun handleOpenVideoAltEditor() {
-            if (uiState.value.activePost.video == null) return
-            setState { copy(altEditTarget = AltEditTarget(activePostId, VIDEO_ALT_EDIT_TARGET)) }
+        private fun handleOpenVideoAltEditor(postId: String) {
+            if (uiState.value.posts
+                    .firstOrNull { it.id == postId }
+                    ?.video == null
+            ) {
+                return
+            }
+            setState { copy(altEditTarget = AltEditTarget(postId, VIDEO_ALT_EDIT_TARGET)) }
         }
 
         /**
@@ -901,54 +1040,6 @@ internal class ComposerViewModel
                 else -> (status as? ExternalLinkStatus.Loaded)?.preview ?: LinkPreview(uri = uri, title = uri, description = "", imageUrl = null)
             }
 
-        /**
-         * Submit is allowed iff:
-         * - There's content (text, attachments, or a loaded quote — an empty-text
-         *   quote post is valid because the embed itself is the content).
-         * - We're not over the grapheme or byte limit.
-         * - Submission is currently `Idle` or `Error` (not in flight,
-         *   not already succeeded).
-         * - In reply mode, the parent has fully loaded and is replyable.
-         * - In quote mode, the quote has fully loaded and is quotable.
-         * - The post didn't come from a draft whose media is on another device.
-         */
-        private fun canSubmit(
-            state: ComposerState,
-            text: String,
-        ): Boolean {
-            val post = state.activePost
-            if (!post.hasContent(text)) return false
-            // An attached video must finish uploading first — mirrors `canPost`. With
-            // video counted as content, a video-only post still uploading would
-            // otherwise be created empty.
-            post.video?.let { if (!it.isReady) return false }
-            if (post.isOverLimit) return false
-            // Posting deletes the draft, which would orphan images that only
-            // exist on the device that saved them.
-            if (state.draftMedia is DraftMedia.OnOtherDevice) return false
-            // Gallery (>4 images, emitted as app.bsky.embed.gallery) requires
-            // alt text on every photo. Images embeds (≤4) stay optional — no
-            // regression to the existing image-post flow.
-            if (post.isGalleryMissingAlt) return false
-            val submitInFlight =
-                state.submitStatus.isBusy ||
-                    state.submitStatus is ComposerSubmitStatus.Success
-            if (submitInFlight) return false
-            // Reply mode requires the parent to be Loaded.
-            val parentLoad = state.replyParentLoad
-            if (state.replyToUri != null && parentLoad !is ParentLoadStatus.Loaded) return false
-            // …and the threadgate must permit this viewer to reply. The appview
-            // would reject the submit anyway; blocking here avoids the confusing
-            // round-trip failure the launch gate exists to prevent.
-            if (parentLoad is ParentLoadStatus.Loaded && !parentLoad.post.canViewerReply) return false
-            // Quote mode requires the quote to be Loaded (the embed ref needs the
-            // CID) and the postgate to permit this viewer to quote.
-            val quoteLoad = post.quotePostLoad
-            if (post.quotePostUri != null && quoteLoad !is QuoteLoadStatus.Loaded) return false
-            if (quoteLoad is QuoteLoadStatus.Loaded && !quoteLoad.post.canViewerQuote) return false
-            return true
-        }
-
         /** Build the `app.bsky.embed.external` inputs for a picked KLIPY GIF. */
         private fun KlipyMediaUi.toLinkPreview(): LinkPreview =
             LinkPreview(
@@ -968,6 +1059,9 @@ internal class ComposerViewModel
             const val VIDEO_ALT_EDIT_TARGET = -1
 
             private const val TAG = "ComposerVM"
+
+            /** The progress of a post that is gone: none. */
+            private val NO_PROGRESS: StateFlow<Float?> = MutableStateFlow<Float?>(null).asStateFlow()
             private const val GIF_EMBED_TITLE = "GIF"
 
             /** AT Protocol post-text limit per `app.bsky.richtext.facet.MAX_GRAPHEMES`. */

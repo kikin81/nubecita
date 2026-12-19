@@ -58,6 +58,7 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
+import net.kikin.nubecita.feature.composer.impl.state.FIRST_POST_ID
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
 import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
@@ -359,7 +360,7 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "pics", attachments = listOf(image))))
 
-            vm.handleEvent(ComposerEvent.RemoveAttachment(0))
+            vm.handleEvent(ComposerEvent.RemoveAttachment(FIRST_POST_ID, 0))
 
             coVerify(exactly = 0) { sharedMediaStore.delete(any()) }
         }
@@ -432,7 +433,7 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "read this", linkUri = LINK)))
 
-            vm.handleEvent(ComposerEvent.RemoveExternalLink)
+            vm.handleEvent(ComposerEvent.RemoveExternalLink(FIRST_POST_ID))
 
             assertNull(vm.uiState.value.activePost.restoredLink)
             assertNull(
@@ -448,7 +449,7 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "lol", linkUri = GIF_LINK)))
 
-            vm.handleEvent(ComposerEvent.RemoveGif)
+            vm.handleEvent(ComposerEvent.RemoveGif(FIRST_POST_ID))
 
             assertNull(vm.uiState.value.activePost.restoredLink)
         }
@@ -716,7 +717,7 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
             vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media()))
             vm.handleEvent(ComposerEvent.VideoPicked(mockk(relaxed = true)))
-            vm.handleEvent(ComposerEvent.PasteImages(listOf(mockk(relaxed = true))))
+            vm.handleEvent(ComposerEvent.PasteImages(FIRST_POST_ID, listOf(mockk(relaxed = true))))
 
             val state = vm.uiState.value
             assertTrue(state.activePost.attachments.isEmpty())

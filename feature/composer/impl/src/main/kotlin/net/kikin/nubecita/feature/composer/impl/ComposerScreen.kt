@@ -127,10 +127,10 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
-import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
+import net.kikin.nubecita.feature.composer.impl.state.canPost
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
 import sh.calvin.reorderable.ReorderableItem
@@ -252,20 +252,20 @@ internal fun ComposerScreen(
     val onPasteImages =
         remember(viewModel) {
             { uris: List<Uri>, grantHolder: Any? ->
-                viewModel.handleEvent(ComposerEvent.PasteImages(uris, grantHolder))
+                viewModel.handleEvent(ComposerEvent.PasteImages(viewModel.activePostId(), uris, grantHolder))
             }
         }
     val onRemoveAttachment =
         remember(viewModel) {
-            { index: Int -> viewModel.handleEvent(ComposerEvent.RemoveAttachment(index)) }
+            { index: Int -> viewModel.handleEvent(ComposerEvent.RemoveAttachment(viewModel.activePostId(), index)) }
         }
     val onMoveAttachment =
         remember(viewModel) {
-            { from: Int, to: Int -> viewModel.handleEvent(ComposerEvent.MoveAttachment(from, to)) }
+            { from: Int, to: Int -> viewModel.handleEvent(ComposerEvent.MoveAttachment(viewModel.activePostId(), from, to)) }
         }
     val onOpenAltEditor =
         remember(viewModel) {
-            { index: Int -> viewModel.handleEvent(ComposerEvent.OpenAltEditor(index)) }
+            { index: Int -> viewModel.handleEvent(ComposerEvent.OpenAltEditor(viewModel.activePostId(), index)) }
         }
     val onCloseAltEditor =
         remember(viewModel) {
@@ -273,7 +273,7 @@ internal fun ComposerScreen(
         }
     val onSetAltText =
         remember(viewModel) {
-            { index: Int, text: String -> viewModel.handleEvent(ComposerEvent.SetAltText(index, text)) }
+            { index: Int, text: String -> viewModel.handleEvent(ComposerEvent.SetAltText(viewModel.altEditPostId(), index, text)) }
         }
     val onSuggestionClick =
         remember(viewModel) {
@@ -287,35 +287,35 @@ internal fun ComposerScreen(
         }
     val onRetryQuoteLoad =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RetryQuoteLoad) }
+            { viewModel.handleEvent(ComposerEvent.RetryQuoteLoad(viewModel.activePostId())) }
         }
     val onRemoveQuote =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveQuote) }
+            { viewModel.handleEvent(ComposerEvent.RemoveQuote(viewModel.activePostId())) }
         }
     val onRemoveExternalLink =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveExternalLink) }
+            { viewModel.handleEvent(ComposerEvent.RemoveExternalLink(viewModel.activePostId())) }
         }
     val onRemoveGif =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveGif) }
+            { viewModel.handleEvent(ComposerEvent.RemoveGif(viewModel.activePostId())) }
         }
     val onRemoveVideo =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RemoveVideo) }
+            { viewModel.handleEvent(ComposerEvent.RemoveVideo(viewModel.activePostId())) }
         }
     val onRetryVideoUpload =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.RetryVideoUpload) }
+            { viewModel.handleEvent(ComposerEvent.RetryVideoUpload(viewModel.activePostId())) }
         }
     val onEditVideoAlt =
         remember(viewModel) {
-            { viewModel.handleEvent(ComposerEvent.OpenVideoAltEditor) }
+            { viewModel.handleEvent(ComposerEvent.OpenVideoAltEditor(viewModel.activePostId())) }
         }
     val onSetVideoAlt =
         remember(viewModel) {
-            { text: String -> viewModel.handleEvent(ComposerEvent.SetVideoAlt(text)) }
+            { text: String -> viewModel.handleEvent(ComposerEvent.SetVideoAlt(viewModel.altEditPostId(), text)) }
         }
 
     // Discard-confirmation gate. The composer is a transient, in-progress
@@ -494,6 +494,9 @@ internal fun ComposerScreen(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     launch { snackbarHostState.showSnackbar(message = videoReplacedMediaMessage) }
                 }
+                // Thread effects: this screen renders one post and offers no way
+                // to add or delete one yet, so neither can arrive here.
+                is ComposerEffect.FocusPost, is ComposerEffect.ShowRemovePostDialog -> Unit
                 is ComposerEffect.PasteNotAdded -> {
                     val message =
                         when (effect.reason) {
@@ -1121,7 +1124,8 @@ internal fun ComposerScreenContent(
             // An edit adds no media: the embed stays as posted.
             val mediaLocked = state.draftMedia is DraftMedia.OnOtherDevice || state.isEditing
             ComposerFloatingToolbar(
-                canPost = canPost(state, textFieldState),
+                // One field until the screen renders every post: it is the active post's.
+                canPost = state.canPost { textFieldState.text },
                 isSubmitting = isSubmitting,
                 // GIF XOR photos: they share the single embed slot. Photos also
                 // stop at the attachment cap.
@@ -1228,61 +1232,13 @@ private fun ComposerAttachmentRow(
 }
 
 /**
- * Submit allowed iff: there's content, not over-limit, not in flight,
- * not already succeeded. Reply-mode parent-loaded gate is enforced
- * by the VM's `canSubmit`; this UI gate is a strict subset so the
- * button stays disabled in those cases too.
- *
- * Reads the live text from [textFieldState] rather than mirroring
- * it onto state — see ComposerViewModel's text-ownership exception
- * Kdoc.
+ * The active post's id, read when an event is sent: the event lambdas are
+ * remembered once per ViewModel, so they can't capture a `state` snapshot.
  */
-internal fun canPost(
-    state: ComposerState,
-    textFieldState: TextFieldState,
-): Boolean {
-    if (state.isEditing) {
-        val post = (state.editLoad as? EditLoadStatus.Ready)?.post ?: return false
-        // A post with media, a link card or a quote may have no text — mirrors
-        // the VM's save gate.
-        return (textFieldState.text.isNotBlank() || post.hasEmbed) &&
-            !state.activePost.isOverLimit &&
-            !state.submitStatus.isBusy &&
-            state.submitStatus !is ComposerSubmitStatus.Success
-    }
-    val post = state.activePost
-    // A loaded quote counts as content — an empty-text quote post is valid
-    // (the embed is the content), mirroring the VM's canSubmit.
-    if (!post.hasContent(textFieldState.text)) return false
-    // A draft whose images are on another device can't be posted from here —
-    // mirrors the VM gate.
-    if (state.draftMedia is DraftMedia.OnOtherDevice) return false
-    // An attached video must finish uploading first. A post must never be
-    // created that silently drops it — if the user attached one, either it
-    // ships or the post does not. Failed stays disabled too, so the retry
-    // affordance is the only way forward.
-    post.video?.let { if (!it.isReady) return false }
-    if (post.isOverLimit) return false
-    // Gallery (>4 images) requires alt on every photo — mirrors the VM gate.
-    if (post.isGalleryMissingAlt) return false
-    // Reply-mode requires the parent to be Loaded — without the
-    // parent's CID we can't construct the reply ref. The VM's
-    // `canSubmit` enforces the same gate; mirroring it here keeps
-    // the button disabled instead of just silently rejecting the
-    // tap.
-    if (state.replyToUri != null && state.replyParentLoad !is ParentLoadStatus.Loaded) return false
-    // Quote-mode requires the quote Loaded and quotable — same gate as the VM.
-    if (post.quotePostUri != null && post.quotePostLoad !is QuoteLoadStatus.Loaded) return false
-    val quoteLoad = post.quotePostLoad
-    if (quoteLoad is QuoteLoadStatus.Loaded && !quoteLoad.post.canViewerQuote) return false
-    return when (state.submitStatus) {
-        ComposerSubmitStatus.Idle -> true
-        is ComposerSubmitStatus.Error -> true
-        ComposerSubmitStatus.Submitting -> false
-        ComposerSubmitStatus.SavingDraft -> false
-        ComposerSubmitStatus.Success -> false
-    }
-}
+private fun ComposerViewModel.activePostId(): String = uiState.value.activePostId
+
+/** The post whose alt text the alt editor is editing (the active post's, when it's closed). */
+private fun ComposerViewModel.altEditPostId(): String = uiState.value.altEditTarget?.postId ?: uiState.value.activePostId
 
 @Composable
 private fun counterContentDescription(state: ComposerState): String {
