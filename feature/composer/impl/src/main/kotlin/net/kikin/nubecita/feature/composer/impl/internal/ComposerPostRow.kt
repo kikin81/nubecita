@@ -31,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -64,6 +63,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -72,6 +72,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.posting.ComposerAttachment
@@ -317,9 +319,6 @@ private fun ComposerPostField(
     val reveal = remember(rowScope) { RevealLauncher(rowScope) }
     val revealField: () -> Unit = {
         reveal.launch {
-            // One frame first, so the frame that asked for the reveal has been laid
-            // out: a post just moved is revealed at its new place, never its old one.
-            withFrameNanos { }
             val measured = awaitMeasured { fieldSize }
             bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
         }
@@ -336,22 +335,20 @@ private fun ComposerPostField(
     // The inset and window size are read in the flow only, and only while
     // focused, so their animation frames recompose nothing. A scroll changes
     // neither, so the user's own scrolling is left alone.
+    //
+    // A move (⋮ → Move up / down) keeps the field focused, so it counts as a new
+    // focus gain: the next space to settle with the window back reveals the post at
+    // its new place, whenever the menu's popup closes and the keyboard returns. Only
+    // the focused row: the neighbour it swapped with, or a post shifted while
+    // unfocused, is left where it is.
+    val currentPosition by rememberUpdatedState(position)
     LaunchedEffect(imeInsets, density, windowInfo, reveal) {
         revealTriggers(
             focused = snapshotFlow { isFieldFocused },
             windowFocused = snapshotFlow { windowInfo.isWindowFocused },
             space = snapshotFlow { RevealSpace(imeInsets.getBottom(density), windowInfo.containerSize) },
+            moves = movedWhileFocused(positions = snapshotFlow { currentPosition }, isFocused = { isFieldFocused }),
         ).collect { revealField() }
-    }
-    // A move (⋮ → Move up / down) keeps the field focused and the space above the
-    // keyboard unchanged, so the effect above sees nothing; the post's place in the
-    // thread changing while it has focus reveals it at its new place. Only the
-    // focused row: the neighbour it swapped with, or a post shifted while
-    // unfocused, is left where it is.
-    val currentPosition by rememberUpdatedState(position)
-    LaunchedEffect(reveal) {
-        movedWhileFocused(positions = snapshotFlow { currentPosition }, isFocused = { isFieldFocused })
-            .collect { revealField() }
     }
     // Keyed on the request: nothing runs until one is made, and each request (even
     // a repeat for the same post) is a new key. A disabled field can't take focus,
@@ -472,12 +469,19 @@ internal data class RevealSpace(
  * reveals nothing, while a smaller space (or a field that had never settled
  * any) reveals once. Losing the field's focus forgets the last space, so the
  * next focus gain reveals.
+ *
+ * Each of [moves] (the field moved in the thread while focused) is treated as a
+ * focus gain: it forgets the last space and starts a new settle, so the next
+ * space to settle while the window has focus reveals once (even at the same
+ * value as before), and a later shrink reveals again. [moves] is collected only
+ * while [focused], afresh at each focus gain.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 internal fun revealTriggers(
     focused: Flow<Boolean>,
     windowFocused: Flow<Boolean>,
     space: Flow<RevealSpace>,
+    moves: Flow<Any?> = emptyFlow(),
     settleMillis: Long = REVEAL_SETTLE_MILLIS,
 ): Flow<RevealSpace> =
     focused.distinctUntilChanged().flatMapLatest { isFocused ->
@@ -486,10 +490,17 @@ internal fun revealTriggers(
         } else {
             flow {
                 var lastSettled: RevealSpace? = null
-                windowFocused
-                    .distinctUntilChanged()
-                    .flatMapLatest { hasWindow -> if (hasWindow) space.debounce(settleMillis) else emptyFlow() }
-                    .collect { settled ->
+                var settledGeneration = 0
+                // Generation 0 is the focus gain; each move starts the next one.
+                val generations = moves.scan(0) { generation, _ -> generation + 1 }
+                combine(windowFocused.distinctUntilChanged(), generations) { hasWindow, generation -> hasWindow to generation }
+                    .flatMapLatest { (hasWindow, generation) ->
+                        if (hasWindow) space.debounce(settleMillis).map { generation to it } else emptyFlow()
+                    }.collect { (generation, settled) ->
+                        if (generation != settledGeneration) {
+                            settledGeneration = generation
+                            lastSettled = null
+                        }
                         val previous = lastSettled
                         lastSettled = settled
                         if (previous == null || settled.isSmallerThan(previous)) emit(settled)

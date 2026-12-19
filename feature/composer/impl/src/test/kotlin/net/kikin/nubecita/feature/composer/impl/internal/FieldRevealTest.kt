@@ -380,10 +380,76 @@ class FieldRevealTest {
             assertEquals(listOf(CLOSED), h.reveals)
         }
 
+    @Test
+    fun `a move while the popup has the window reveals once, when the window is back and the space settles`() =
+        runTest {
+            val h = triggers(space = OPEN)
+            settle()
+            h.reveals.clear()
+
+            // The ⋮ popup takes the window and the keyboard hides behind it.
+            h.windowFocused.value = false
+            h.space.emit(CLOSED)
+            settle()
+            h.moves.emit(Unit)
+            settle()
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+
+            // The popup closes; the keyboard comes back within the settle window.
+            h.windowFocused.value = true
+            for (frame in 1..5) {
+                h.space.emit(CLOSED.copy(imeBottomPx = frame * 180))
+                advanceTimeBy(16)
+            }
+            settle()
+
+            assertEquals(listOf(OPEN), h.reveals)
+        }
+
+    @Test
+    fun `a move reveals once even when the space settles where it was`() =
+        runTest {
+            val h = triggers(space = OPEN)
+            settle()
+            h.reveals.clear()
+
+            h.moves.emit(Unit)
+            settle()
+
+            assertEquals(listOf(OPEN), h.reveals)
+        }
+
+    @Test
+    fun `after a move's reveal a later shrink still reveals`() =
+        runTest {
+            val h = triggers()
+            settle()
+            h.moves.emit(Unit)
+            settle()
+            h.reveals.clear()
+
+            h.space.emit(OPEN)
+            settle()
+
+            assertEquals(listOf(OPEN), h.reveals)
+        }
+
+    @Test
+    fun `a move of an unfocused row reveals nothing`() =
+        runTest {
+            val h = triggers(focused = false)
+
+            h.moves.emit(Unit)
+            settle()
+
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+        }
+
     private class Triggers(
         val focused: MutableStateFlow<Boolean>,
         val windowFocused: MutableStateFlow<Boolean>,
         val space: MutableSharedFlow<RevealSpace>,
+        val moves: MutableSharedFlow<Unit>,
         val reveals: MutableList<RevealSpace>,
     )
 
@@ -397,10 +463,11 @@ class FieldRevealTest {
                 focused = MutableStateFlow(focused),
                 windowFocused = MutableStateFlow(windowFocused),
                 space = MutableSharedFlow<RevealSpace>(replay = 1).apply { tryEmit(space) },
+                moves = MutableSharedFlow(),
                 reveals = mutableListOf(),
             )
         backgroundScope.launch {
-            revealTriggers(h.focused, h.windowFocused, h.space, SETTLE).collect { h.reveals += it }
+            revealTriggers(h.focused, h.windowFocused, h.space, h.moves, SETTLE).collect { h.reveals += it }
         }
         return h
     }
