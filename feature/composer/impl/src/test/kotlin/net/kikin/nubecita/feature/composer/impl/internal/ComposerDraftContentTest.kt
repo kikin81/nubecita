@@ -15,6 +15,7 @@ import net.kikin.nubecita.core.posting.ReplyAudience
 import net.kikin.nubecita.data.models.KlipyMediaType
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.data.models.toExternalEmbedUri
+import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
@@ -43,14 +44,14 @@ internal class ComposerDraftContentTest {
 
     @Test
     fun `a loaded quote contributes its ref`() {
-        val state = ComposerState(quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loaded(quotePost(QUOTE)))
+        val state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loaded(quotePost(QUOTE)))))
 
         assertEquals(QUOTE, state.toDraftContent("q").quote)
     }
 
     @Test
     fun `a quote still loading is left out of a new draft`() {
-        val state = ComposerState(quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loading)
+        val state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loading)))
 
         assertNull(state.toDraftContent("q").quote)
     }
@@ -59,8 +60,14 @@ internal class ComposerDraftContentTest {
     fun `a restored quote still loading keeps the draft's ref`() {
         val state =
             ComposerState(
-                quotePostUri = QUOTE.uri.raw,
-                quotePostLoad = QuoteLoadStatus.Loading,
+                posts =
+                    persistentListOf(
+                        ComposerPostState(
+                            id = "p1",
+                            quotePostUri = QUOTE.uri.raw,
+                            quotePostLoad = QuoteLoadStatus.Loading,
+                        ),
+                    ),
                 loadedDraft = draft(quote = QUOTE),
             )
 
@@ -69,7 +76,7 @@ internal class ComposerDraftContentTest {
 
     @Test
     fun `a restored quote the user removed is not kept`() {
-        val state = ComposerState(quotePostUri = null, quotePostLoad = null, loadedDraft = draft(quote = QUOTE))
+        val state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", quotePostUri = null, quotePostLoad = null)), loadedDraft = draft(quote = QUOTE))
 
         assertNull(state.toDraftContent("t").quote)
     }
@@ -80,19 +87,25 @@ internal class ComposerDraftContentTest {
 
         assertEquals(
             GIF.toExternalEmbedUri(),
-            ComposerState(pickedGif = GIF, restoredLink = RestoredLink("https://saved.example", isGif = false)).toDraftContent("").linkUri,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", pickedGif = GIF, restoredLink = RestoredLink("https://saved.example", isGif = false)))).toDraftContent("").linkUri,
         )
         assertEquals(
             "https://saved.example",
             ComposerState(
-                restoredLink = RestoredLink("https://saved.example", isGif = false),
-                externalLink = ExternalLinkStatus.Loaded(preview),
+                posts =
+                    persistentListOf(
+                        ComposerPostState(
+                            id = "p1",
+                            restoredLink = RestoredLink("https://saved.example", isGif = false),
+                            externalLink = ExternalLinkStatus.Loaded(preview),
+                        ),
+                    ),
             ).toDraftContent("").linkUri,
         )
-        assertEquals(preview.uri, ComposerState(externalLink = ExternalLinkStatus.Loaded(preview)).toDraftContent("").linkUri)
+        assertEquals(preview.uri, ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loaded(preview)))).toDraftContent("").linkUri)
         assertEquals(
             "https://loading.example",
-            ComposerState(externalLink = ExternalLinkStatus.Loading("https://loading.example")).toDraftContent("").linkUri,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loading("https://loading.example")))).toDraftContent("").linkUri,
         )
         assertNull(ComposerState().toDraftContent("").linkUri)
     }
@@ -104,7 +117,7 @@ internal class ComposerDraftContentTest {
 
         assertEquals(
             listOf(first, second),
-            ComposerState(attachments = persistentListOf(first, second)).toDraftContent("").attachments,
+            ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", attachments = persistentListOf(first, second)))).toDraftContent("").attachments,
         )
     }
 
@@ -124,11 +137,11 @@ internal class ComposerDraftContentTest {
         assertFalse(state.isUnchangedDraft("saved!"))
         assertFalse(state.copy(selectedLangs = persistentListOf("es")).isUnchangedDraft("saved"))
         assertFalse(state.copy(audience = PostAudience(ReplyAudience.Nobody, allowQuotes = true)).isUnchangedDraft("saved"))
-        assertFalse(state.copy(quotePostUri = null, quotePostLoad = null).isUnchangedDraft("saved"))
-        assertFalse(state.copy(restoredLink = null).isUnchangedDraft("saved"))
+        assertFalse(state.withActivePost { copy(quotePostUri = null, quotePostLoad = null) }.isUnchangedDraft("saved"))
+        assertFalse(state.withActivePost { copy(restoredLink = null) }.isUnchangedDraft("saved"))
         assertFalse(
             state
-                .copy(attachments = persistentListOf(ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg")))
+                .withActivePost { copy(attachments = persistentListOf(ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg"))) }
                 .isUnchangedDraft("saved"),
         )
     }
@@ -138,7 +151,7 @@ internal class ComposerDraftContentTest {
         // A draft can't hold a video, so the content compares equal; closing
         // must still ask, or the upload is thrown away without a word.
         val loaded = draft(text = "saved")
-        val state = stateFor(loaded).copy(video = ComposerVideo(uri = mockk<Uri>()))
+        val state = stateFor(loaded).withActivePost { copy(video = ComposerVideo(uri = mockk<Uri>())) }
 
         assertFalse(state.isUnchangedDraft("saved"))
     }
@@ -151,14 +164,22 @@ internal class ComposerDraftContentTest {
 
     private fun stateFor(loaded: DraftContent) =
         ComposerState(
+            posts =
+                persistentListOf(
+                    ComposerPostState(
+                        id = "p1",
+                        quotePostUri = loaded.quote?.uri?.raw,
+                        quotePostLoad = loaded.quote?.let { QuoteLoadStatus.Loading },
+                        restoredLink = loaded.linkUri?.let { RestoredLink(it, isGif = false) },
+                        attachments = loaded.attachments,
+                    ),
+                ),
             selectedLangs = loaded.langs,
             audience = loaded.audience,
-            quotePostUri = loaded.quote?.uri?.raw,
-            quotePostLoad = loaded.quote?.let { QuoteLoadStatus.Loading },
-            restoredLink = loaded.linkUri?.let { RestoredLink(it, isGif = false) },
-            attachments = loaded.attachments,
             loadedDraft = loaded,
         )
+
+    private fun ComposerState.withActivePost(transform: ComposerPostState.() -> ComposerPostState) = copy(posts = persistentListOf(activePost.transform()))
 
     private fun draft(
         text: String = "t",

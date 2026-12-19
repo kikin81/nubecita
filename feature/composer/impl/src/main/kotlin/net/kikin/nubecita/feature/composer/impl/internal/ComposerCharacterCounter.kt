@@ -40,7 +40,7 @@ import kotlin.math.max
  * - The progress fraction is computed inline as a primitive Float;
  *   no [androidx.compose.runtime.derivedStateOf] is needed — the
  *   composable already only recomposes when [graphemeCount] changes
- *   (the parent reads it from `state.graphemeCount` which is a
+ *   (the parent reads it from `state.activePost.graphemeCount` which is a
  *   primitive Int field).
  * - Accessibility: the `clearAndSetSemantics { contentDescription = … }`
  *   block exposes the counter as a single TalkBack announcement

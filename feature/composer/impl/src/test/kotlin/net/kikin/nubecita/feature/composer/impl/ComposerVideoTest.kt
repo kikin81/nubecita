@@ -158,7 +158,7 @@ class ComposerVideoTest {
             vm.handleEvent(ComposerEvent.VideoPicked(picked))
 
             assertEquals(listOf(picked), uploadedUris, "upload must start on pick")
-            assertNotNull(vm.uiState.value.video)
+            assertNotNull(vm.uiState.value.activePost.video)
         }
 
     @Test
@@ -170,13 +170,13 @@ class ComposerVideoTest {
             uploadStates.emit(VideoUploadState.Compressing(0.5f))
             assertEquals(
                 ComposerVideoStage.Compressing,
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.stage,
             )
 
             uploadStates.emit(readyState)
             assertTrue(
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.isReady == true,
             )
         }
@@ -189,7 +189,7 @@ class ComposerVideoTest {
 
             vm.handleEvent(ComposerEvent.RemoveVideo)
 
-            assertNull(vm.uiState.value.video)
+            assertNull(vm.uiState.value.activePost.video)
         }
 
     /**
@@ -206,7 +206,7 @@ class ComposerVideoTest {
 
             uploadStates.emit(readyState)
 
-            assertNull(vm.uiState.value.video)
+            assertNull(vm.uiState.value.activePost.video)
         }
 
     @Test
@@ -221,7 +221,7 @@ class ComposerVideoTest {
 
             assertEquals(listOf(picked, picked), uploadedUris, "retry must reuse the same uri")
             assertFalse(
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.hasFailed == true,
                 "retry resets the failed state",
             )
@@ -237,7 +237,7 @@ class ComposerVideoTest {
 
             assertEquals(
                 "a cat knocking over a glass",
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.alt,
             )
         }
@@ -331,9 +331,13 @@ class ComposerVideoTest {
 
             vm.handleEvent(ComposerEvent.OpenVideoAltEditor)
 
-            assertEquals(ComposerViewModel.VIDEO_ALT_EDIT_TARGET, vm.uiState.value.altEditTarget)
+            assertEquals(
+                ComposerViewModel.VIDEO_ALT_EDIT_TARGET,
+                vm.uiState.value.altEditTarget
+                    ?.index,
+            )
             assertTrue(
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .isEmpty(),
                 "precondition: a video means no attachments, which is why the sentinel is needed",
             )
@@ -365,7 +369,7 @@ class ComposerVideoTest {
 
             assertEquals(
                 "described after upload",
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.readyEmbed()
                     ?.alt,
             )
@@ -378,16 +382,16 @@ class ComposerVideoTest {
         runTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment(), attachment())))
-            assertEquals(2, vm.uiState.value.attachments.size)
+            assertEquals(2, vm.uiState.value.activePost.attachments.size)
 
             vm.handleEvent(ComposerEvent.VideoPicked(uri()))
 
             assertTrue(
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .isEmpty(),
                 "photos must be cleared",
             )
-            assertNotNull(vm.uiState.value.video)
+            assertNotNull(vm.uiState.value.activePost.video)
         }
 
     /**
@@ -418,7 +422,7 @@ class ComposerVideoTest {
                 expectNoEvents()
                 cancelAndConsumeRemainingEvents()
             }
-            assertNotNull(vm.uiState.value.video)
+            assertNotNull(vm.uiState.value.activePost.video)
         }
 
     @Test
@@ -430,11 +434,11 @@ class ComposerVideoTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
 
             assertTrue(
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .isEmpty(),
                 "video XOR images",
             )
-            assertNotNull(vm.uiState.value.video)
+            assertNotNull(vm.uiState.value.activePost.video)
         }
 
     @Test
@@ -449,7 +453,7 @@ class ComposerVideoTest {
 
             assertEquals(
                 second,
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.uri,
                 "the newer video wins",
             )
@@ -469,14 +473,14 @@ class ComposerVideoTest {
 
             uploadStates.emit(VideoUploadState.Uploading(0.9f))
             assertNull(
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.readyEmbed(),
                 "in-flight must not produce an embed",
             )
 
             uploadStates.emit(VideoUploadState.Failed(VideoUploadError.Network(null)))
             assertNull(
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.readyEmbed(),
                 "failed must not produce an embed",
             )
@@ -492,7 +496,7 @@ class ComposerVideoTest {
             uploadStates.emit(readyState)
 
             val embed =
-                vm.uiState.value.video
+                vm.uiState.value.activePost.video
                     ?.readyEmbed()
             assertNotNull(embed)
             assertEquals("described", embed?.alt)

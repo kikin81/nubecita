@@ -3,7 +3,6 @@ package net.kikin.nubecita.feature.composer.impl
 import android.net.Uri
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -16,13 +15,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.mapLatest
@@ -46,47 +43,40 @@ import net.kikin.nubecita.core.posting.LinkPreview
 import net.kikin.nubecita.core.posting.LocaleProvider
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.PostAudience
-import net.kikin.nubecita.core.posting.PostDraft
 import net.kikin.nubecita.core.posting.PostEditor
 import net.kikin.nubecita.core.posting.ReplyRefs
 import net.kikin.nubecita.core.posting.SharedMediaStore
+import net.kikin.nubecita.core.posting.ThreadDraft
+import net.kikin.nubecita.core.posting.ThreadPostContent
 import net.kikin.nubecita.core.profile.CurrentAccount
 import net.kikin.nubecita.core.profile.CurrentAccountRepository
 import net.kikin.nubecita.core.review.ReviewManager
-import net.kikin.nubecita.core.videoupload.VideoUploadError
 import net.kikin.nubecita.core.videoupload.VideoUploadRepository
-import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.composer.impl.data.ParentFetchSource
 import net.kikin.nubecita.feature.composer.impl.data.QuotePostFetcher
-import net.kikin.nubecita.feature.composer.impl.internal.ExternalLinkDetector
-import net.kikin.nubecita.feature.composer.impl.internal.QuoteLinkDetector
-import net.kikin.nubecita.feature.composer.impl.internal.TextLinkScanner
-import net.kikin.nubecita.feature.composer.impl.internal.findActiveMentionStart
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostEditor
 import net.kikin.nubecita.feature.composer.impl.internal.toDraftContent
+import net.kikin.nubecita.feature.composer.impl.state.AltEditTarget
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
+import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
-import net.kikin.nubecita.feature.composer.impl.state.ComposerVideoStage
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
+import net.kikin.nubecita.feature.composer.impl.state.FIRST_POST_ID
 import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
-import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
-import net.kikin.nubecita.feature.composer.impl.state.hasGif
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
-import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import net.kikin.nubecita.feature.composer.impl.state.readyEmbed
-import net.kikin.nubecita.feature.composer.impl.state.stageProgress
-import net.kikin.nubecita.feature.composer.impl.state.withUploadState
 import timber.log.Timber
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -97,19 +87,24 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * # Text-input ownership exception
  *
- * The composer's text and selection live in [textFieldState], a
- * Compose `TextFieldState` exposed as a public `val`. The screen
+ * The composer holds a list of posts (one, for now); each post's text
+ * and selection live in that post's [ComposerPostEditor] as a Compose
+ * `TextFieldState`, reached through [textFieldState]. The screen
  * Composable wires the `OutlinedTextField(state = ...)` overload
  * directly; the IME's writes are local to the field and never
- * round-trip through `handleEvent` / `setState`. The VM observes
- * the field via `snapshotFlow { textFieldState.text.toString() to
- * textFieldState.selection }` collected from `init` and uses each
- * snapshot to:
+ * round-trip through `handleEvent` / `setState`. Each editor observes
+ * its field via `snapshotFlow` and uses each snapshot to update the
+ * post's grapheme count and over-limit flag, to run the paste-a-link
+ * scanners, and to report the active `@`-mention token, which feeds
+ * this VM's typeahead pipeline.
  *
- * 1. Update [ComposerState.graphemeCount] / [ComposerState.isOverLimit]
- *    via the existing [GraphemeCounter].
- * 2. Detect the active `@`-mention token (via
- *    `currentMentionToken`) and feed the typeahead pipeline.
+ * # Thread-wide vs per-post
+ *
+ * Everything that belongs to one post — its text field, media, link
+ * card and quote, and the jobs that serve them — lives in its
+ * [ComposerPostEditor]. This VM keeps the thread-wide logic (languages,
+ * audience, reply target, drafts, edit mode, submit, typeahead, the
+ * alt-editor target) and routes events to the active post's editor.
  *
  * This is a deliberate, **editor-only** departure from the repo's
  * MVI baseline (which says the VM owns canonical state and the UI
@@ -130,9 +125,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * - In reply mode, `init` kicks off a parent fetch via
  *   [ParentFetchSource]. State transitions Loading → Loaded or
  *   Loading → Failed; submit is blocked until Loaded.
- * - `init` also constructs [textFieldState] and launches the
- *   `snapshotFlow` collector + the typeahead `MutableSharedFlow`
- *   pipeline (debounce 150ms → distinctUntilChanged → mapLatest).
+ * - `init` also creates the first post's editor, starts its
+ *   `snapshotFlow` collector, and launches the typeahead
+ *   `MutableSharedFlow` pipeline (debounce 150ms →
+ *   distinctUntilChanged → mapLatest).
  *
  * # Constructor contract (append-only)
  *
@@ -145,7 +141,7 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * # Process death
  *
- * V1 does NOT survive process death. Neither the [textFieldState]
+ * V1 does NOT survive process death. Neither the posts' text fields
  * nor the rest of the composer's working state is persisted via
  * [androidx.lifecycle.SavedStateHandle] (explicit non-goal per the
  * unified-composer spec). If the process is killed mid-compose, the
@@ -201,8 +197,9 @@ internal class ComposerViewModel
             // compose, so the seed reflects the server default in practice.
             initialState =
                 ComposerState(
+                    posts = persistentListOf(ComposerPostState(id = FIRST_POST_ID, quotePostUri = route.quotePostUri)),
+                    activePostId = FIRST_POST_ID,
                     replyToUri = route.replyToUri,
-                    quotePostUri = route.quotePostUri,
                     audience = postAudienceDefaultRepository.default.value,
                     author = currentAccountRepository.account.value?.toAuthorUi(),
                     editPostUri = route.editPostUri,
@@ -214,30 +211,47 @@ internal class ComposerViewModel
             fun create(route: ComposerRoute): ComposerViewModel
         }
 
-        /**
-         * Canonical text and selection for the composer. Constructed
-         * once in init; never re-assigned. Seeded, in precedence order:
-         * with `@handle ` (cursor after it) when [ComposerRoute.mentionHandle]
-         * is set — composing from another user's profile; else with
-         * [ComposerRoute.sharedText] verbatim when a link/text was shared into
-         * Nubecita via the Android share target (a seeded URL then auto-cards
-         * through the existing `ExternalLinkDetector`); else empty. The `@handle`
-         * token resolves to a mention facet on submit via the shared
-         * FacetExtractor. The screen's `OutlinedTextField(state = textFieldState)`
-         * reads and writes directly; the IME never round-trips through the
-         * VM reducer. See class Kdoc for the rationale.
-         */
-        val textFieldState: TextFieldState =
-            TextFieldState(
-                initialText =
-                    route.mentionHandle
-                        ?.trim()
-                        ?.removePrefix("@")
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { "@$it " }
-                        ?: route.sharedText?.takeIf { it.isNotBlank() }
-                        ?: "",
+        private val editorDeps =
+            ComposerPostEditor.Deps(
+                quotePostFetcher = quotePostFetcher,
+                externalLinkMetadataRepository = externalLinkMetadataRepository,
+                videoUploadRepository = videoUploadRepository,
+                sharedMediaStore = sharedMediaStore,
+                applicationScope = applicationScope,
             )
+
+        /** One editor per post, in the order of [ComposerState.posts]. */
+        private val editors = mutableListOf<ComposerPostEditor>()
+
+        private val activeEditor: ComposerPostEditor
+            get() = editor(uiState.value.activePostId)
+
+        /**
+         * The active post's text and selection. The first post's field is
+         * seeded, in precedence order: with `@handle ` (cursor after it) when
+         * [ComposerRoute.mentionHandle] is set — composing from another user's
+         * profile; else with [ComposerRoute.sharedText] verbatim when a
+         * link/text was shared into Nubecita via the Android share target (a
+         * seeded URL then auto-cards through the existing
+         * `ExternalLinkDetector`); else empty. The `@handle` token resolves to
+         * a mention facet on submit via the shared FacetExtractor. The screen's
+         * `OutlinedTextField(state = textFieldState)` reads and writes
+         * directly; the IME never round-trips through the VM reducer. See
+         * class Kdoc for the rationale.
+         */
+        val textFieldState: TextFieldState
+            get() = activeEditor.textFieldState
+
+        /** The text and selection of the post [postId]. */
+        fun textFieldState(postId: String): TextFieldState = editor(postId).textFieldState
+
+        /**
+         * The active post's video-stage completion fraction, or null for
+         * stages that have none. Deliberately NOT part of [ComposerState]: see
+         * [ComposerPostEditor.videoProgress].
+         */
+        val videoProgress: StateFlow<Float?>
+            get() = activeEditor.videoProgress
 
         /**
          * BCP-47 tag for the device's primary locale, captured once at
@@ -252,8 +266,8 @@ internal class ComposerViewModel
 
         /**
          * Per-VM hot stream driving the typeahead lookup. The
-         * `snapshotFlow` collector below emits the active
-         * `@`-mention token here on every text/selection change;
+         * active post's editor reports its `@`-mention token on every
+         * text/selection change, and [PostHost.onMentionQuery] emits it here;
          * the pipeline downstream dedupes, `mapLatest`s + delays
          * for the debounce window, then resolves through
          * [actorRepository]. The empty string is a sentinel
@@ -274,87 +288,19 @@ internal class ComposerViewModel
                 onBufferOverflow = BufferOverflow.DROP_OLDEST,
             )
 
-        // Paste-a-link: detect a pasted Bluesky post link and attach it as a quote.
-        // The scanner memoizes already-attempted links (resolved, rejected, or
-        // failed) so a link whose text remains in the field isn't re-attached on
-        // every subsequent snapshot. Not persisted — paste detection is a
-        // session-local editor concern. Shares its bookkeeping with external-link
-        // detection via TextLinkScanner; the detector + fetch stay quote-specific.
-        private val quoteLinkScanner =
-            TextLinkScanner(
-                detect = { text, exclude ->
-                    QuoteLinkDetector.detect(text, exclude)?.let { TextLinkScanner.Match(it.matchedText, it.atUri) }
-                },
-                // One quote max — skip while a quote is already attached. An edit
-                // can't add one: the embed stays as posted.
-                alreadyHandled = { uiState.value.quotePostUri != null || uiState.value.isEditing },
-                onDetected = { matchedText, atUri ->
-                    setState { copy(quotePostUri = atUri) }
-                    launchQuoteFetch(atUri, pasteLinkText = matchedText)
-                },
-            )
-
-        // Paste-a-link (external): detect the first non-quote URL and attach a
-        // CardyB preview card. Shares the memoized-detect bookkeeping with the
-        // quote scanner. Suppressed while images are attached (card XOR images) or
-        // a card is already loading/loaded.
-        private val externalLinkScanner =
-            TextLinkScanner(
-                detect = { text, exclude ->
-                    ExternalLinkDetector.detect(text, exclude)?.let { TextLinkScanner.Match(it.matchedText, it.matchedText) }
-                },
-                alreadyHandled = {
-                    // An edit can't add a card: the embed stays as posted.
-                    uiState.value.isEditing ||
-                        uiState.value.attachments.isNotEmpty() ||
-                        uiState.value.externalLink != ExternalLinkStatus.Idle ||
-                        uiState.value.pickedGif != null ||
-                        // A link that came with a draft holds the one card slot.
-                        uiState.value.restoredLink != null
-                },
-                onDetected = { _, url -> launchExternalFetch(url) },
-            )
-
-        // Tracks the in-flight CardyB fetch so it can be cancelled when images are
-        // added or the card is cleared (race guard — a slow response must not show
-        // a card alongside images).
-        private var externalFetchJob: Job? = null
-
-        /** In-flight video upload, cancelled on remove / replace / discard. */
-        private var videoUploadJob: Job? = null
-
-        /** In-flight quote fetch, cancelled when another starts or a draft replaces the content. */
-        private var quoteFetchJob: Job? = null
-
-        private val _videoProgress = MutableStateFlow<Float?>(null)
-
-        /**
-         * The current stage's completion fraction, or null for stages that have
-         * none.
-         *
-         * Deliberately NOT part of [ComposerState]: it changes about four times
-         * a second, and anything in the state object recomposes the whole
-         * composer body when it does — while the user is typing. Collected by
-         * the progress bar alone, so a tick redraws one composable instead of
-         * the screen.
-         *
-         * Each stage reports its own fraction rather than one global bar:
-         * compression, upload and server-side processing take wildly different
-         * times, so a combined percentage would stall and jump misleadingly.
-         */
-        val videoProgress: StateFlow<Float?> = _videoProgress.asStateFlow()
-
-        // The typed URL currently backing the card (loading or loaded). Used to
-        // `forget` it from the scanner on an image-induced clear so removing the
-        // images restores the card; a manual dismiss leaves it memoized.
-        private var cardedLinkText: String? = null
-
-        // App-owned copies of images shared into Nubecita or pasted into the text
-        // field, tracked so their lifecycle can be closed out (delete on remove /
-        // publish / dismiss). Empty once deleted or when nothing was shared/pasted.
-        private val ownedCopyUris = mutableSetOf<Uri>()
-
         init {
+            editors +=
+                newEditor(
+                    postId = FIRST_POST_ID,
+                    initialText =
+                        route.mentionHandle
+                            ?.trim()
+                            ?.removePrefix("@")
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { "@$it " }
+                            ?: route.sharedText?.takeIf { it.isNotBlank() }
+                            ?: "",
+                )
             // Follow the account: it is seeded with the handle and enriched with the
             // display name and avatar once the profile loads.
             viewModelScope.launch {
@@ -365,52 +311,19 @@ internal class ComposerViewModel
             uiState.value.replyToUri?.let { uri ->
                 launchParentFetch(uri)
             }
-            uiState.value.quotePostUri?.let { uri ->
-                launchQuoteFetch(uri)
+            uiState.value.activePost.quotePostUri?.let { uri ->
+                activeEditor.fetchQuote(uri)
             }
             route.editPostUri?.let(::launchEditLoad)
 
             // Shared image (Android share target): resolve the app-owned copy into
             // an attachment. A gone/unreadable copy resolves to null → the composer
             // opens text-only (graceful missing-file), never crashes.
-            route.sharedImageUri?.let { uriString ->
-                viewModelScope.launch {
-                    sharedMediaStore.attachmentFor(uriString)?.let { attachment ->
-                        ownedCopyUris += attachment.uri
-                        handleAddAttachments(listOf(attachment))
-                    }
-                }
-            }
+            route.sharedImageUri?.let { uriString -> activeEditor.attachSharedImage(uriString) }
 
-            // Snapshot collector — drives the grapheme counter and
-            // feeds the typeahead query flow. Runs once per snapshot
-            // frame after a write to textFieldState.text or
-            // textFieldState.selection.
-            snapshotFlow { textFieldState.text.toString() to textFieldState.selection.end }
-                .onEach { (text, cursor) ->
-                    val count = GraphemeCounter.count(text)
-                    setState { copy(graphemeCount = count, isOverLimit = count > MAX_GRAPHEMES) }
-
-                    val tokenStart = findActiveMentionStart(text, cursor)
-                    if (tokenStart == null) {
-                        // Synchronous Idle dismissal so the dropdown
-                        // disappears immediately when the cursor leaves
-                        // the active token. The "" sentinel below
-                        // also cancels any in-flight query via
-                        // mapLatest so a stale Suggestions write
-                        // can't race in after the dismissal.
-                        setState { copy(typeahead = TypeaheadStatus.Idle) }
-                        queryFlow.tryEmit("")
-                    } else {
-                        val token = text.substring(tokenStart + 1, cursor)
-                        queryFlow.tryEmit(token)
-                    }
-
-                    // Paste-a-link: attach a pasted Bluesky post link as a quote.
-                    quoteLinkScanner.scan(text)
-                    // Paste-a-link: attach a CardyB preview card for an external URL.
-                    externalLinkScanner.scan(text)
-                }.launchIn(viewModelScope)
+            // Snapshot collector — drives the grapheme counter, the link
+            // scanners and the typeahead query flow.
+            activeEditor.start()
 
             // Typeahead lookup pipeline — dedupe + mapLatest with
             // the debounce delay INSIDE the suspending block.
@@ -481,27 +394,27 @@ internal class ComposerViewModel
             val editing = uiState.value.isEditing
             val mediaLocked = uiState.value.draftMedia is DraftMedia.OnOtherDevice || editing
             when (event) {
-                is ComposerEvent.AddAttachments -> if (!submitInFlight && !mediaLocked) handleAddAttachments(event.attachments)
-                is ComposerEvent.PasteImages -> if (!submitInFlight && !mediaLocked) handlePasteImages(event)
-                is ComposerEvent.RemoveAttachment -> if (!submitInFlight) handleRemoveAttachment(event.index)
-                is ComposerEvent.MoveAttachment -> if (!submitInFlight) handleMoveAttachment(event.from, event.to)
+                is ComposerEvent.AddAttachments -> if (!submitInFlight && !mediaLocked) activeEditor.addAttachments(event.attachments)
+                is ComposerEvent.PasteImages -> if (!submitInFlight && !mediaLocked) activeEditor.pasteImages(event)
+                is ComposerEvent.RemoveAttachment -> if (!submitInFlight) activeEditor.removeAttachment(event.index)
+                is ComposerEvent.MoveAttachment -> if (!submitInFlight) activeEditor.moveAttachment(event.from, event.to)
                 is ComposerEvent.OpenAltEditor -> if (!submitInFlight) handleOpenAltEditor(event.index)
                 ComposerEvent.CloseAltEditor -> handleCloseAltEditor()
-                is ComposerEvent.SetAltText -> if (!submitInFlight) handleSetAltText(event.index, event.text)
+                is ComposerEvent.SetAltText -> if (!submitInFlight) activeEditor.setAltText(event.index, event.text)
                 ComposerEvent.Submit -> handleSubmit()
                 ComposerEvent.RetryParentLoad -> if (!submitInFlight) handleRetryParentLoad()
-                ComposerEvent.RetryQuoteLoad -> if (!submitInFlight) handleRetryQuoteLoad()
-                ComposerEvent.RemoveQuote -> if (!submitInFlight) handleRemoveQuote()
-                ComposerEvent.RemoveExternalLink -> if (!submitInFlight) handleRemoveExternalLink()
-                is ComposerEvent.GifPicked -> if (!submitInFlight && !mediaLocked) handleGifPicked(event.media)
-                ComposerEvent.RemoveGif -> if (!submitInFlight) handleRemoveGif()
+                ComposerEvent.RetryQuoteLoad -> if (!submitInFlight) activeEditor.retryQuoteLoad()
+                ComposerEvent.RemoveQuote -> if (!submitInFlight) activeEditor.removeQuote()
+                ComposerEvent.RemoveExternalLink -> if (!submitInFlight) activeEditor.removeExternalLink()
+                is ComposerEvent.GifPicked -> if (!submitInFlight && !mediaLocked) activeEditor.pickGif(event.media)
+                ComposerEvent.RemoveGif -> if (!submitInFlight) activeEditor.removeGif()
                 is ComposerEvent.VideoPicked -> if (!submitInFlight && !mediaLocked) handleVideoPicked(event.uri)
-                ComposerEvent.RemoveVideo -> if (!submitInFlight) handleRemoveVideo()
-                ComposerEvent.RetryVideoUpload -> if (!submitInFlight) handleRetryVideoUpload()
+                ComposerEvent.RemoveVideo -> if (!submitInFlight) activeEditor.removeVideo()
+                ComposerEvent.RetryVideoUpload -> if (!submitInFlight) activeEditor.retryVideoUpload()
                 ComposerEvent.OpenVideoAltEditor -> if (!submitInFlight) handleOpenVideoAltEditor()
-                is ComposerEvent.SetVideoAlt -> if (!submitInFlight) handleSetVideoAlt(event.text)
+                is ComposerEvent.SetVideoAlt -> if (!submitInFlight) activeEditor.setVideoAlt(event.text)
                 is ComposerEvent.TypeaheadResultClicked ->
-                    if (!submitInFlight) handleTypeaheadResultClicked(event.actor)
+                    if (!submitInFlight) activeEditor.insertMention(event.actor)
                 is ComposerEvent.LanguageSelectionConfirmed ->
                     if (!submitInFlight) handleLanguageSelectionConfirmed(event.tags)
                 is ComposerEvent.AudienceSelectionConfirmed ->
@@ -514,228 +427,77 @@ internal class ComposerViewModel
             }
         }
 
-        private fun handleAddAttachments(incoming: List<net.kikin.nubecita.core.posting.ComposerAttachment>) {
-            // GIF XOR images — the UI disables the add-image affordance while a GIF
-            // is attached; this is the defensive backstop.
-            if (uiState.value.hasGif) return
-            // Video XOR images, same backstop. A picker result carrying both is
-            // routed by MIME before reaching here, so this covers only a
-            // programmatic path.
-            if (uiState.value.video != null) return
-            Timber.tag(TAG).d(
-                "handleAddAttachments() — incoming=%d, currentAttachments=%d",
-                incoming.size,
-                uiState.value.attachments.size,
+        /** A fresh editor for the post [postId], bound to it through its own [ComposerPostEditor.Host]. */
+        private fun newEditor(
+            postId: String,
+            initialText: String,
+        ): ComposerPostEditor =
+            ComposerPostEditor(
+                id = postId,
+                initialText = initialText,
+                scope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job])),
+                deps = editorDeps,
+                host = PostHost(postId),
             )
-            setState {
-                val remaining = (MAX_ATTACHMENTS - attachments.size).coerceAtLeast(0)
-                if (remaining == 0 || incoming.isEmpty()) {
-                    this
-                } else {
-                    val accepted = incoming.take(remaining)
-                    copy(attachments = (attachments + accepted).toImmutableList())
-                }
-            }
-            Timber.tag(TAG).d(
-                "handleAddAttachments() done — attachments now=%d",
-                uiState.value.attachments.size,
-            )
-            // Card XOR images: adding images clears a link card. Non-memoizing —
-            // `forget` the URL so removing all images restores the card.
-            val hasCard = uiState.value.externalLink != ExternalLinkStatus.Idle || uiState.value.restoredLink != null
-            if (uiState.value.attachments.isNotEmpty() && hasCard) {
-                externalFetchJob?.cancel()
-                cardedLinkText?.let { externalLinkScanner.forget(it) }
-                cardedLinkText = null
-                setState { copy(externalLink = ExternalLinkStatus.Idle, restoredLink = null) }
-            }
-        }
 
-        private fun handleRemoveAttachment(index: Int) {
-            val removed = uiState.value.attachments.getOrNull(index)
-            setState {
-                if (index !in attachments.indices) {
-                    this
+        private fun editor(postId: String): ComposerPostEditor = editors.first { it.id == postId }
+
+        /** One post's window on the composer: its own state, plus the thread-wide facts its editor needs. */
+        private inner class PostHost(
+            private val postId: String,
+        ) : ComposerPostEditor.Host {
+            override fun state(): ComposerPostState? = uiState.value.posts.firstOrNull { it.id == postId }
+
+            override fun update(transform: (ComposerPostState) -> ComposerPostState) {
+                setState { updatePost(postId, transform) }
+            }
+
+            override val isEditing: Boolean
+                get() = uiState.value.isEditing
+
+            override val isSubmitting: Boolean
+                get() = uiState.value.submitStatus.isBusy
+
+            override fun sendEffect(effect: ComposerEffect) {
+                this@ComposerViewModel.sendEffect(effect)
+            }
+
+            override fun onMentionQuery(query: String?) {
+                // The typeahead follows the active post.
+                if (postId != uiState.value.activePostId) return
+                if (query == null) {
+                    // Synchronous Idle dismissal so the dropdown
+                    // disappears immediately when the cursor leaves
+                    // the active token. The "" sentinel below
+                    // also cancels any in-flight query via
+                    // mapLatest so a stale Suggestions write
+                    // can't race in after the dismissal.
+                    setState { copy(typeahead = TypeaheadStatus.Idle) }
+                    queryFlow.tryEmit("")
                 } else {
-                    copy(attachments = attachments.toMutableList().apply { removeAt(index) }.toImmutableList())
+                    queryFlow.tryEmit(query)
                 }
-            }
-            // If the removed attachment was a shared/pasted copy, it's now
-            // unreferenced — delete it immediately.
-            if (removed != null && ownedCopyUris.remove(removed.uri)) {
-                deleteOwnedCopy(removed.uri)
-            }
-            // Crossed back below the card-XOR-images boundary: a URL still in the
-            // text can re-detect and restore its card (image-add forgot it). Image
-            // removal doesn't change text, so the snapshot collector won't fire —
-            // re-scan explicitly.
-            if (uiState.value.attachments.isEmpty()) {
-                externalLinkScanner.scan(textFieldState.text.toString())
             }
         }
 
         override fun onCleared() {
             super.onCleared()
-            // Composer dismissed (nav entry popped). Delete any shared/pasted copy
-            // that was never published. The publish path already deleted them (set
-            // cleared) when the post succeeded; the boot-time sweepOrphans() is the
-            // backstop for the process-death case where this never runs.
-            deleteOwnedCopies()
-        }
-
-        /**
-         * Delete every app-owned shared/pasted copy and forget them. Idempotent and
-         * a no-op when nothing was shared or pasted.
-         */
-        private fun deleteOwnedCopies() {
-            val uris = ownedCopyUris.toList()
-            ownedCopyUris.clear()
-            uris.forEach(::deleteOwnedCopy)
-        }
-
-        /**
-         * Runs on [applicationScope] so the delete survives `viewModelScope`
-         * cancellation (the dismiss path reaches this from [onCleared]).
-         */
-        private fun deleteOwnedCopy(uri: Uri) {
-            applicationScope.launch { sharedMediaStore.delete(uri) }
-        }
-
-        /** Forget and delete one owned copy that won't be attached. */
-        private fun discardOwnedCopy(uri: Uri) {
-            ownedCopyUris.remove(uri)
-            deleteOwnedCopy(uri)
-        }
-
-        /**
-         * Copy each pasted `content://` into app-owned storage, then attach what
-         * fits. Anything not attached is deleted again and reported through
-         * [ComposerEffect.PasteNotAdded], so a paste never silently does nothing.
-         * Copying first (rather than checking the cap first) keeps the grant
-         * window short: [ComposerEvent.PasteImages.grantHolder] is only held
-         * until the copies finish.
-         */
-        private fun handlePasteImages(event: ComposerEvent.PasteImages) {
-            if (event.uris.isEmpty()) return
-            // The coroutine captures `event`, which keeps grantHolder (and so the
-            // IME read grant) reachable until the copies below have finished.
-            viewModelScope.launch {
-                // Register each copy the moment it exists, so a dismiss (onCleared)
-                // mid-paste deletes it too. The only remaining gap, a cancel between
-                // copyIn finishing and this coroutine resuming, is left to the
-                // boot-time sweepOrphans() backstop.
-                val copies =
-                    event.uris.map { source ->
-                        val copy = sharedMediaStore.copyIn(source) ?: return@map null
-                        ownedCopyUris += copy
-                        sharedMediaStore.attachmentFor(copy.toString()) ?: run {
-                            discardOwnedCopy(copy)
-                            null
-                        }
-                    }
-
-                val readable = copies.filterNotNull()
-                val (gifs, images) = readable.partition { it.mimeType == GIF_MIME }
-                gifs.forEach { discardOwnedCopy(it.uri) }
-
-                val state = uiState.value
-                val blockedByMedia = state.hasGif || state.video != null
-                val submitting = state.submitStatus.isBusy
-                val room = (MAX_ATTACHMENTS - state.attachments.size).coerceAtLeast(0)
-                val accepted = if (blockedByMedia || submitting) emptyList() else images.take(room)
-                images.drop(accepted.size).forEach { discardOwnedCopy(it.uri) }
-                if (accepted.isNotEmpty()) handleAddAttachments(accepted)
-
-                val rejection =
-                    when {
-                        submitting -> null
-                        images.size > accepted.size && blockedByMedia -> PasteRejection.OtherMediaAttached
-                        images.size > accepted.size -> PasteRejection.LimitReached
-                        gifs.isNotEmpty() -> PasteRejection.Gif
-                        readable.size < copies.size -> PasteRejection.Unreadable
-                        else -> null
-                    }
-                rejection?.let { sendEffect(ComposerEffect.PasteNotAdded(it)) }
-            }
-        }
-
-        private fun handleMoveAttachment(
-            from: Int,
-            to: Int,
-        ) {
-            setState {
-                // Defensive: ignore out-of-range or no-op moves. The reorderable
-                // row emits a move per single-step crossing, so `to` is always an
-                // adjacent slot in practice, but guard the bounds regardless.
-                if (from !in attachments.indices || to !in attachments.indices || from == to) {
-                    this
-                } else {
-                    copy(
-                        attachments =
-                            attachments
-                                .toMutableList()
-                                .apply { add(to, removeAt(from)) }
-                                .toImmutableList(),
-                    )
-                }
-            }
+            // Composer dismissed (nav entry popped). Each editor deletes any
+            // shared/pasted copy that was never published. The publish path
+            // already took them (handed to the outgoing-post store) when the post
+            // succeeded; the boot-time sweepOrphans() is the backstop for the
+            // process-death case where this never runs.
+            editors.forEach { it.close() }
         }
 
         private fun handleOpenAltEditor(index: Int) {
             setState {
-                if (index in attachments.indices) copy(altEditTarget = index) else this
+                if (index in activePost.attachments.indices) copy(altEditTarget = AltEditTarget(activePostId, index)) else this
             }
         }
 
         private fun handleCloseAltEditor() {
             setState { copy(altEditTarget = null) }
-        }
-
-        private fun handleSetAltText(
-            index: Int,
-            text: String,
-        ) {
-            setState {
-                if (index !in attachments.indices) {
-                    this
-                } else {
-                    copy(
-                        attachments =
-                            attachments
-                                .toMutableList()
-                                .apply { this[index] = this[index].copy(alt = text) }
-                                .toImmutableList(),
-                    )
-                }
-            }
-        }
-
-        /**
-         * Atomically replaces the active `@`-mention substring with
-         * the canonical handle followed by a trailing space, and
-         * places the cursor at the end of the insertion. The trailing
-         * space ensures the next-typed character starts a new word
-         * — without it, the next char would append to the canonical
-         * handle and immediately invalidate it.
-         *
-         * No-op when the `@`-position can't be re-located (the user
-         * moved the cursor between suggestion-arrival and click);
-         * dropping the click is safer than corrupting the text with
-         * a stale insertion.
-         *
-         * The next snapshot emission sees the trailing whitespace
-         * boundary and `findActiveMentionStart` returns null, so
-         * the pipeline transitions `state.typeahead` back to Idle.
-         */
-        private fun handleTypeaheadResultClicked(actor: ActorUi) {
-            val text = textFieldState.text
-            val cursor = textFieldState.selection.end
-            val atPos = findActiveMentionStart(text, cursor) ?: return
-            val insertion = "@${actor.handle} "
-            textFieldState.edit {
-                replace(atPos, cursor, insertion)
-                placeCursorBeforeCharAt(atPos + insertion.length)
-            }
         }
 
         private fun handleLanguageSelectionConfirmed(tags: List<String>) {
@@ -791,7 +553,9 @@ internal class ComposerViewModel
                 return
             }
             val current = uiState.value
-            val text = textFieldState.text.toString()
+            val post = current.activePost
+            val editor = activeEditor
+            val text = editor.textFieldState.text.toString()
             // `replyToUri` is a full parent AT-URI carrying a third-
             // party DID. Per the repo's redaction policy (see
             // :core:auth DefaultXrpcClientProvider.redactDid + the
@@ -803,7 +567,7 @@ internal class ComposerViewModel
             Timber.tag(TAG).d(
                 "handleSubmit() — text.len=%d, attachments=%d, replyToRkey=%s, submitStatus=%s",
                 text.length,
-                current.attachments.size,
+                post.attachments.size,
                 current.replyToUri?.substringAfterLast('/') ?: "null",
                 current.submitStatus::class.simpleName,
             )
@@ -821,34 +585,38 @@ internal class ComposerViewModel
                 (current.replyParentLoad as? ParentLoadStatus.Loaded)?.post?.let {
                     ReplyRefs(parent = it.parentRef, root = it.rootRef)
                 }
-            val quote = (current.quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref
+            val quote = (post.quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref
             // A picked GIF is posted through the external-embed slot (a KLIPY GIF
             // *is* an app.bsky.embed.external), taking precedence over any
             // auto-detected link card. It's mutually exclusive with attachments.
             val external =
-                current.pickedGif?.toLinkPreview()
-                    ?: current.restoredLink?.toLinkPreview(current.externalLink)
-                    ?: (current.externalLink as? ExternalLinkStatus.Loaded)?.preview
+                post.pickedGif?.toLinkPreview()
+                    ?: post.restoredLink?.toLinkPreview(post.externalLink)
+                    ?: (post.externalLink as? ExternalLinkStatus.Loaded)?.preview
 
             // Hand the post to the app-scoped store and close: it uploads in the
             // application scope, so the post appears in the feed, the profile and
             // its thread right away, and a failure surfaces there (Retry / Discard)
             // rather than holding the composer open.
-            val ownedCopies = ownedCopyUris.toList()
             // The store owns these now and deletes them once the post is sent or
             // discarded; onCleared must not delete media the upload still needs.
-            ownedCopyUris.clear()
-            outgoingPostStore.submit(
-                PostDraft(
-                    text = text,
-                    attachments = current.attachments.toList(),
+            val ownedCopies = editor.takeOwnedCopies()
+            outgoingPostStore.submitThread(
+                ThreadDraft(
+                    posts =
+                        listOf(
+                            ThreadPostContent(
+                                text = text,
+                                attachments = post.attachments.toList(),
+                                quote = quote,
+                                external = external,
+                                video = post.video?.readyEmbed(),
+                            ),
+                        ),
                     replyTo = replyTo,
                     replyToUri = route.replyToUri,
                     langs = current.selectedLangs,
                     audience = current.audience,
-                    quote = quote,
-                    external = external,
-                    video = current.video?.readyEmbed(),
                     ownedCopyUris = ownedCopies,
                     draftId = current.draftId,
                 ),
@@ -866,7 +634,7 @@ internal class ComposerViewModel
                 postEditor
                     .load(uri)
                     .onSuccess { post ->
-                        textFieldState.setTextAndPlaceCursorAtEnd(post.text)
+                        activeEditor.textFieldState.setTextAndPlaceCursorAtEnd(post.text)
                         setState {
                             copy(
                                 editLoad = EditLoadStatus.Ready(post),
@@ -890,9 +658,9 @@ internal class ComposerViewModel
         private fun handleSaveEdit() {
             val current = uiState.value
             val post = (current.editLoad as? EditLoadStatus.Ready)?.post ?: return
-            val text = textFieldState.text.toString()
+            val text = activeEditor.textFieldState.text.toString()
             val inFlight = current.submitStatus.isBusy || current.submitStatus is ComposerSubmitStatus.Success
-            if (inFlight || current.isOverLimit) return
+            if (inFlight || current.activePost.isOverLimit) return
             // A post with media, a link card or a quote may have no text.
             if (text.isBlank() && !post.hasEmbed) return
             setState { copy(submitStatus = ComposerSubmitStatus.Submitting) }
@@ -939,103 +707,38 @@ internal class ComposerViewModel
             }
         }
 
-        private fun handleRetryQuoteLoad() {
-            val uri = uiState.value.quotePostUri ?: return
-            // Ignore retry if already loading.
-            if (uiState.value.quotePostLoad is QuoteLoadStatus.Loading) return
-            launchQuoteFetch(uri)
-        }
-
-        private fun handleRemoveQuote() {
-            // Detach the quote without touching the reply context or text.
-            setState { copy(quotePostUri = null, quotePostLoad = null) }
-        }
-
-        /** Manual dismiss of the link card: clear it, cancel any fetch, keep the URL memoized. */
-        private fun handleRemoveExternalLink() {
-            externalFetchJob?.cancel()
-            cardedLinkText = null
-            // Note: not forgetting the URL from the scanner — a manual dismiss
-            // should stay dismissed while the URL remains in the text.
-            setState { copy(externalLink = ExternalLinkStatus.Idle, restoredLink = null) }
-        }
-
         /**
-         * A KLIPY GIF was picked. It takes the single external-embed slot, so
-         * clear any auto-detected link card + its in-flight fetch (the scanner is
-         * also suppressed while [ComposerState.pickedGif] is set). A GIF and
-         * images can't coexist; the add-image affordance is disabled meanwhile.
-         */
-        private fun handleGifPicked(media: KlipyMediaUi) {
-            // GIF XOR images — the UI disables the GIF chip while photos exist;
-            // this is the defensive backstop, symmetric with handleAddAttachments.
-            if (uiState.value.attachments.isNotEmpty()) return
-            if (uiState.value.video != null) return
-            externalFetchJob?.cancel()
-            // Forget the carded URL (non-memoizing, like the images-XOR clear) so
-            // removing the GIF later re-detects and restores the card.
-            cardedLinkText?.let { externalLinkScanner.forget(it) }
-            cardedLinkText = null
-            setState { copy(pickedGif = media, externalLink = ExternalLinkStatus.Idle, restoredLink = null) }
-        }
-
-        /**
-         * Attach [uri] and start uploading it immediately.
+         * Attach [uri] to the active post and start uploading it immediately.
          *
          * Attaching a video clears photos, a GIF and any link card: a post
          * carries one video or up to four images, never both. The clear is
          * announced via [ComposerEffect.ShowMessage] rather than done silently
          * — a user who picked six items and sees one appear cannot otherwise
          * tell a deliberate constraint from a bug.
+         *
+         * The one state write spans the post and the thread-wide alt-editor
+         * target, so it is done here; the editor does the side effects around it.
          */
-        private fun handleVideoPicked(uri: android.net.Uri) {
-            val previous = uiState.value
-            val displaced =
-                previous.attachments.isNotEmpty() ||
-                    previous.pickedGif != null ||
-                    previous.restoredLink != null ||
-                    previous.externalLink != ExternalLinkStatus.Idle
-
-            externalFetchJob?.cancel()
-            // Non-memoizing, like the images-XOR clear, so removing the video
-            // later re-detects a URL still present in the text.
-            cardedLinkText?.let { externalLinkScanner.forget(it) }
-            cardedLinkText = null
+        private fun handleVideoPicked(uri: Uri) {
+            val editor = activeEditor
+            val displaced = editor.clearForVideo()
 
             setState {
-                copy(
-                    video = ComposerVideo(uri = uri),
-                    attachments = persistentListOf(),
-                    pickedGif = null,
-                    externalLink = ExternalLinkStatus.Idle,
-                    restoredLink = null,
-                    altEditTarget = null,
-                )
+                updatePost(editor.id) {
+                    it.copy(
+                        video = ComposerVideo(uri = uri),
+                        attachments = persistentListOf(),
+                        pickedGif = null,
+                        externalLink = ExternalLinkStatus.Idle,
+                        restoredLink = null,
+                    )
+                }.copy(altEditTarget = null)
             }
 
             if (displaced) {
                 sendEffect(ComposerEffect.VideoReplacedOtherMedia)
             }
-            startVideoUpload(uri)
-        }
-
-        private fun handleRemoveVideo() {
-            videoUploadJob?.cancel()
-            videoUploadJob = null
-            _videoProgress.value = null
-            setState { copy(video = null) }
-            // A URL still in the text can re-detect its card now the video is
-            // gone; removal doesn't change text, so re-scan explicitly.
-            externalLinkScanner.scan(textFieldState.text.toString())
-        }
-
-        private fun handleRetryVideoUpload() {
-            val uri = uiState.value.video?.uri ?: return
-            _videoProgress.value = null
-            setState {
-                copy(video = video?.copy(stage = ComposerVideoStage.CheckingLimits, error = null, embed = null))
-            }
-            startVideoUpload(uri)
+            editor.startVideoUpload(uri)
         }
 
         /**
@@ -1046,151 +749,8 @@ internal class ComposerViewModel
          * set of behaviours to keep working.
          */
         private fun handleOpenVideoAltEditor() {
-            if (uiState.value.video == null) return
-            setState { copy(altEditTarget = VIDEO_ALT_EDIT_TARGET) }
-        }
-
-        private fun handleSetVideoAlt(text: String) {
-            setState { copy(video = video?.copy(alt = text)) }
-        }
-
-        /**
-         * Collect the pipeline into state.
-         *
-         * Scoped to [viewModelScope], so discarding the composer cancels the
-         * transcode and any in-flight request without a bespoke cancel path —
-         * the repository's flow is cold and cancellation-aware. No server-side
-         * cleanup is issued for an abandoned upload: the job expires on its own,
-         * and inventing a cancel request would add a failure mode without
-         * removing one.
-         */
-        private fun startVideoUpload(uri: android.net.Uri) {
-            videoUploadJob?.cancel()
-            videoUploadJob =
-                videoUploadRepository
-                    .upload(uri)
-                    .onEach { state ->
-                        // Guard against a late emission from a job whose video
-                        // was already removed or replaced.
-                        if (uiState.value.video?.uri == uri) {
-                            _videoProgress.value = state.stageProgress()
-                            setState { copy(video = video?.withUploadState(state)) }
-                        }
-                    }.catch { cause ->
-                        Timber.tag(TAG).w(cause, "video upload flow failed")
-                        if (uiState.value.video?.uri == uri) {
-                            _videoProgress.value = null
-                            setState {
-                                copy(
-                                    video =
-                                        video?.copy(
-                                            stage = ComposerVideoStage.Failed,
-                                            error = VideoUploadError.Network(cause.message),
-                                            embed = null,
-                                        ),
-                                )
-                            }
-                        }
-                    }.launchIn(viewModelScope)
-        }
-
-        private fun handleRemoveGif() {
-            // A GIF that came with a draft is shown through the same card.
-            setState { copy(pickedGif = null, restoredLink = restoredLink?.takeUnless { it.isGif }) }
-            // A URL still in the text can re-detect its card now that the GIF is
-            // gone; removal doesn't change text, so re-scan explicitly (mirrors
-            // handleRemoveAttachment).
-            externalLinkScanner.scan(textFieldState.text.toString())
-        }
-
-        /**
-         * Fetch a CardyB preview for [url] and show a link card. Tracks the job so
-         * it can be cancelled if images are added / the card is cleared mid-flight,
-         * and re-checks before committing that the state is still `Loading(url)`
-         * with no images — a slow response must never show a card alongside images.
-         * A failed/empty fetch returns to `Idle` silently (the URL stays memoized
-         * via the scanner, so it won't retry-loop).
-         */
-        private fun launchExternalFetch(url: String) {
-            externalFetchJob?.cancel()
-            cardedLinkText = url
-            setState { copy(externalLink = ExternalLinkStatus.Loading(url)) }
-            externalFetchJob =
-                viewModelScope.launch {
-                    val preview = externalLinkMetadataRepository.fetch(url)
-                    // Check-and-set atomically against the *current* state (this read
-                    // is across the fetch suspension, so it must reflect any change —
-                    // e.g. images attached or the card dismissed meanwhile).
-                    setState {
-                        when {
-                            // Superseded or cancelled while the fetch was in flight.
-                            externalLink != ExternalLinkStatus.Loading(url) -> this
-                            // Resolved with no images → show the card.
-                            preview != null && attachments.isEmpty() ->
-                                copy(externalLink = ExternalLinkStatus.Loaded(preview))
-                            // Failed/empty, or images appeared → silent Idle (the URL
-                            // stays memoized in the scanner, so it won't retry-loop).
-                            else -> copy(externalLink = ExternalLinkStatus.Idle)
-                        }
-                    }
-                }
-        }
-
-        /**
-         * Resolve [rawUri] and attach it as the quote. [pasteLinkText] is non-null
-         * only for the paste-a-link path — it carries the exact URL substring so it
-         * can be stripped from the field on success, and it changes the gated-post
-         * behavior: a paste of a quote-disabled post is **rejected** (the attach is
-         * dropped and the URL left as plain text), whereas a route-launched quote of
-         * a gated post stays attached but is blocked at submit (the repost menu
-         * already hides Quote, so that path is only a defensive in-flight guard).
-         */
-        private fun launchQuoteFetch(
-            rawUri: String,
-            pasteLinkText: String? = null,
-        ) {
-            quoteFetchJob?.cancel()
-            setState { copy(quotePostLoad = QuoteLoadStatus.Loading) }
-            quoteFetchJob =
-                viewModelScope.launch {
-                    val result = quotePostFetcher.fetchQuote(AtUri(rawUri))
-                    result.fold(
-                        onSuccess = { post ->
-                            if (pasteLinkText != null && !post.canViewerQuote) {
-                                // Paste of a quote-gated post: reject the attach, keep the
-                                // pasted URL as plain text, and tell the user once.
-                                setState { copy(quotePostUri = null, quotePostLoad = null) }
-                                sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
-                            } else {
-                                setState { copy(quotePostLoad = QuoteLoadStatus.Loaded(post)) }
-                                // Strip the pasted link only on success — a failed or
-                                // rejected resolve leaves the user's URL intact.
-                                if (pasteLinkText != null) stripQuoteLinkFromText(pasteLinkText)
-                                // Route-launch postgate defence (menu already hides Quote
-                                // when disabled; this guards a gate change in flight).
-                                if (!post.canViewerQuote) {
-                                    sendEffect(ComposerEffect.ShowError(ComposerError.QuoteNotAllowed))
-                                }
-                            }
-                        },
-                        onFailure = { throwable ->
-                            val cause = (throwable as? ComposerError) ?: ComposerError.RecordCreationFailed(throwable)
-                            setState { copy(quotePostLoad = QuoteLoadStatus.Failed(cause)) }
-                            // On a paste failure the URL is intentionally left in the text
-                            // (the Failed tile offers retry); nothing to strip.
-                        },
-                    )
-                }
-        }
-
-        /** Remove the first occurrence of [linkText] (and a single trailing space) from the field. */
-        private fun stripQuoteLinkFromText(linkText: String) {
-            val current = textFieldState.text.toString()
-            val idx = current.indexOf(linkText)
-            if (idx < 0) return
-            var end = idx + linkText.length
-            if (end < current.length && current[end] == ' ') end += 1
-            textFieldState.edit { replace(idx, end, "") }
+            if (uiState.value.activePost.video == null) return
+            setState { copy(altEditTarget = AltEditTarget(activePostId, VIDEO_ALT_EDIT_TARGET)) }
         }
 
         /**
@@ -1205,7 +765,7 @@ internal class ComposerViewModel
         private fun handleSaveDraft(thenOpen: SavedDraft?) {
             val current = uiState.value
             if (current.replyToUri != null) return
-            val text = textFieldState.text.toString()
+            val text = activeEditor.textFieldState.text.toString()
             val content = current.toDraftContent(text)
             if (!content.hasSomethingToSave()) {
                 thenOpen?.let(::handleDraftPicked)
@@ -1245,52 +805,43 @@ internal class ComposerViewModel
          * Replace everything the composer holds with [draft]'s content. The
          * caller has already asked the user about any unsaved content.
          *
-         * The draft's images belong to the draft, not the composer: they are
-         * not added to [ownedCopyUris], so removing one or closing the composer
-         * leaves the draft's files alone.
+         * The one state write spans the post and thread-wide fields, so it is
+         * done here; the editor stops what the replaced content had running
+         * before it, and sets the text and starts the draft's fetches after.
          */
         private fun handleDraftPicked(draft: SavedDraft) {
             val content = draft.content ?: return
             if (uiState.value.replyToUri != null) return
 
-            externalFetchJob?.cancel()
-            // A quote still loading belongs to the content being replaced; left
-            // running, it would land on the draft as a quote it never had.
-            quoteFetchJob?.cancel()
-            videoUploadJob?.cancel()
-            videoUploadJob = null
-            _videoProgress.value = null
-            cardedLinkText = null
-            // The composer's own shared or pasted copies are being replaced.
-            deleteOwnedCopies()
+            val editor = activeEditor
+            editor.clearForDraft()
 
             val restoredLink = content.linkUri?.let { RestoredLink(uri = it, isGif = isGifExternalUri(it)) }
             // State before text: the text change runs the link scanners, which
             // must already see the draft's quote and link as taken.
             setState {
-                copy(
-                    attachments = content.attachments,
+                updatePost(editor.id) {
+                    it.copy(
+                        attachments = content.attachments,
+                        quotePostUri = content.quote?.uri?.raw,
+                        quotePostLoad = null,
+                        externalLink = ExternalLinkStatus.Idle,
+                        pickedGif = null,
+                        video = null,
+                        restoredLink = restoredLink,
+                    )
+                }.copy(
                     selectedLangs = content.langs,
                     audience = content.audience,
-                    quotePostUri = content.quote?.uri?.raw,
-                    quotePostLoad = null,
-                    externalLink = ExternalLinkStatus.Idle,
-                    pickedGif = null,
-                    video = null,
                     altEditTarget = null,
                     submitStatus = ComposerSubmitStatus.Idle,
                     draftId = draft.id,
                     loadedDraft = content,
-                    restoredLink = restoredLink,
                     draftMedia = draft.media,
                     dropOtherDeviceMedia = false,
                 )
             }
-            textFieldState.setTextAndPlaceCursorAtEnd(content.text)
-            content.quote?.let { launchQuoteFetch(it.uri.raw) }
-            // The preview is only decoration: the saved URL stays in
-            // restoredLink whatever this fetch returns. A GIF needs none.
-            restoredLink?.takeUnless { it.isGif }?.let { launchRestoredLinkPreview(it.uri) }
+            editor.showDraft(text = content.text, quoteUri = content.quote?.uri?.raw, restoredLink = restoredLink)
         }
 
         /**
@@ -1305,10 +856,11 @@ internal class ComposerViewModel
                 // still pointing at one could be neither saved nor posted, so
                 // those go too; images picked in this session stay.
                 val deletedWithDraft = loadedDraft?.attachments.orEmpty()
-                copy(
+                updatePost(activePostId) {
+                    it.copy(attachments = it.attachments.filterNot { attachment -> attachment in deletedWithDraft }.toImmutableList())
+                }.copy(
                     draftId = null,
                     loadedDraft = null,
-                    attachments = attachments.filterNot { it in deletedWithDraft }.toImmutableList(),
                     altEditTarget = null,
                     draftMedia = DraftMedia.None,
                     dropOtherDeviceMedia = false,
@@ -1334,23 +886,6 @@ internal class ComposerViewModel
                 DraftMedia.None, is DraftMedia.OnThisDevice ->
                     if (attachmentCount > 0) DraftMedia.OnThisDevice(imageCount = attachmentCount, missingCount = 0) else DraftMedia.None
             }
-
-        /** Like [launchExternalFetch], but a failed or empty fetch never drops the link itself. */
-        private fun launchRestoredLinkPreview(url: String) {
-            externalFetchJob?.cancel()
-            setState { copy(externalLink = ExternalLinkStatus.Loading(url)) }
-            externalFetchJob =
-                viewModelScope.launch {
-                    val preview = externalLinkMetadataRepository.fetch(url)
-                    setState {
-                        when {
-                            externalLink != ExternalLinkStatus.Loading(url) -> this
-                            preview != null && restoredLink?.uri == url -> copy(externalLink = ExternalLinkStatus.Loaded(preview))
-                            else -> copy(externalLink = ExternalLinkStatus.Idle)
-                        }
-                    }
-                }
-        }
 
         /** Something a draft can actually hold; a video alone is not saved. */
         private fun DraftContent.hasSomethingToSave(): Boolean = text.isNotBlank() || attachments.isNotEmpty() || quote != null || linkUri != null
@@ -1381,20 +916,21 @@ internal class ComposerViewModel
             state: ComposerState,
             text: String,
         ): Boolean {
+            val post = state.activePost
             val hasContent =
                 text.isNotBlank() ||
-                    state.attachments.isNotEmpty() ||
-                    state.hasGif ||
-                    state.quotePostLoad is QuoteLoadStatus.Loaded
+                    post.attachments.isNotEmpty() ||
+                    post.hasGif ||
+                    post.quotePostLoad is QuoteLoadStatus.Loaded
             if (!hasContent) return false
-            if (state.isOverLimit) return false
+            if (post.isOverLimit) return false
             // Posting deletes the draft, which would orphan images that only
             // exist on the device that saved them.
             if (state.draftMedia is DraftMedia.OnOtherDevice) return false
             // Gallery (>4 images, emitted as app.bsky.embed.gallery) requires
             // alt text on every photo. Images embeds (≤4) stay optional — no
             // regression to the existing image-post flow.
-            if (state.isGalleryMissingAlt) return false
+            if (post.isGalleryMissingAlt) return false
             val submitInFlight =
                 state.submitStatus.isBusy ||
                     state.submitStatus is ComposerSubmitStatus.Success
@@ -1408,8 +944,8 @@ internal class ComposerViewModel
             if (parentLoad is ParentLoadStatus.Loaded && !parentLoad.post.canViewerReply) return false
             // Quote mode requires the quote to be Loaded (the embed ref needs the
             // CID) and the postgate to permit this viewer to quote.
-            val quoteLoad = state.quotePostLoad
-            if (state.quotePostUri != null && quoteLoad !is QuoteLoadStatus.Loaded) return false
+            val quoteLoad = post.quotePostLoad
+            if (post.quotePostUri != null && quoteLoad !is QuoteLoadStatus.Loaded) return false
             if (quoteLoad is QuoteLoadStatus.Loaded && !quoteLoad.post.canViewerQuote) return false
             return true
         }
@@ -1427,7 +963,7 @@ internal class ComposerViewModel
 
         companion object {
             /**
-             * Sentinel [ComposerState.altEditTarget] for the video slot.
+             * Sentinel [AltEditTarget.index] for the video slot.
              * Negative so it can never collide with a gallery index.
              */
             const val VIDEO_ALT_EDIT_TARGET = -1
@@ -1446,8 +982,6 @@ internal class ComposerViewModel
              * `maxItems` and the add-attachment reducer both enforce this cap.
              */
             const val MAX_ATTACHMENTS = 10
-
-            private const val GIF_MIME = "image/gif"
 
             /**
              * Per-post `langs` cap. Bluesky's official client lets
@@ -1468,3 +1002,19 @@ internal class ComposerViewModel
     }
 
 private fun CurrentAccount.toAuthorUi(): AuthorUi = AuthorUi(did = did, handle = handle, displayName = displayName, avatarUrl = avatarUrl)
+
+/**
+ * This state with [transform] applied to the post [postId]. Unchanged (the same
+ * instance) when the post is gone or [transform] returns it as it was.
+ */
+private fun ComposerState.updatePost(
+    postId: String,
+    transform: (ComposerPostState) -> ComposerPostState,
+): ComposerState {
+    val index = posts.indexOfFirst { it.id == postId }
+    if (index < 0) return this
+    val current = posts[index]
+    val updated = transform(current)
+    if (updated === current) return this
+    return copy(posts = posts.toMutableList().apply { this[index] = updated }.toImmutableList())
+}

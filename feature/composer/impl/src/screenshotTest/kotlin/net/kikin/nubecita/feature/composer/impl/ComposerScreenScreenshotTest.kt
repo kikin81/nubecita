@@ -28,6 +28,8 @@ import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDialogAction
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerDiscardDialogContent
+import net.kikin.nubecita.feature.composer.impl.state.AltEditTarget
+import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
@@ -110,9 +112,15 @@ private fun ComposerScreenNearLimitScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = 295,
+                                isOverLimit = false,
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    graphemeCount = 295,
-                    isOverLimit = false,
                     submitStatus = ComposerSubmitStatus.Idle,
                 ),
             textFieldState = remember { TextFieldState(initialText = "x".repeat(295)) },
@@ -168,8 +176,14 @@ private fun ComposerEditFixture(
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = text.length,
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    graphemeCount = text.length,
                     selectedLangs = persistentListOf("en"),
                     editPostUri = PREVIEW_EDITABLE.uri,
                     editLoad = editLoad,
@@ -210,9 +224,15 @@ private fun ComposerScreenSubmittingScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = 15,
+                                isOverLimit = false,
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    graphemeCount = 15,
-                    isOverLimit = false,
                     submitStatus = ComposerSubmitStatus.Submitting,
                 ),
             textFieldState = remember { TextFieldState(initialText = "Hello, Bluesky.") },
@@ -243,9 +263,15 @@ private fun ComposerScreenSavingDraftScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = 15,
+                                isOverLimit = false,
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    graphemeCount = 15,
-                    isOverLimit = false,
                     submitStatus = ComposerSubmitStatus.SavingDraft,
                 ),
             textFieldState = remember { TextFieldState(initialText = "Hello, Bluesky.") },
@@ -278,8 +304,14 @@ private fun ComposerScreenTypeaheadSuggestionsScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = 6,
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    graphemeCount = 6,
                     typeahead =
                         TypeaheadStatus.Suggestions(
                             query = "al",
@@ -356,18 +388,24 @@ private fun ComposerScreenQuoteModeLocalizedScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
-                    author = PREVIEW_AUTHOR,
-                    quotePostLoad =
-                        QuoteLoadStatus.Loaded(
-                            QuotePostUi(
-                                ref = quoteRef,
-                                authorHandle = "bob.bsky.social",
-                                authorDisplayName = "Bob",
-                                text = "La publicación original que estoy citando.",
-                                avatarUrl = null,
-                                thumbnailUrl = null,
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                quotePostLoad =
+                                    QuoteLoadStatus.Loaded(
+                                        QuotePostUi(
+                                            ref = quoteRef,
+                                            authorHandle = "bob.bsky.social",
+                                            authorDisplayName = "Bob",
+                                            text = "La publicación original que estoy citando.",
+                                            avatarUrl = null,
+                                            thumbnailUrl = null,
+                                        ),
+                                    ),
                             ),
                         ),
+                    author = PREVIEW_AUTHOR,
                 ),
             textFieldState = remember { TextFieldState() },
             snackbarHostState = remember { SnackbarHostState() },
@@ -524,14 +562,20 @@ private fun ComposerScreenWithImagesScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
-                    author = PREVIEW_AUTHOR,
-                    graphemeCount = 29,
-                    attachments =
+                    posts =
                         persistentListOf(
-                            ComposerAttachment(uri = Uri.parse("content://fixture/0"), mimeType = "image/jpeg"),
-                            ComposerAttachment(uri = Uri.parse("content://fixture/1"), mimeType = "image/jpeg"),
-                            ComposerAttachment(uri = Uri.parse("content://fixture/2"), mimeType = "image/jpeg"),
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = 29,
+                                attachments =
+                                    persistentListOf(
+                                        ComposerAttachment(uri = Uri.parse("content://fixture/0"), mimeType = "image/jpeg"),
+                                        ComposerAttachment(uri = Uri.parse("content://fixture/1"), mimeType = "image/jpeg"),
+                                        ComposerAttachment(uri = Uri.parse("content://fixture/2"), mimeType = "image/jpeg"),
+                                    ),
+                            ),
                         ),
+                    author = PREVIEW_AUTHOR,
                 ),
             textFieldState = remember { TextFieldState(initialText = "Three placeholder attachments") },
             snackbarHostState = remember { SnackbarHostState() },
@@ -562,12 +606,18 @@ private fun ComposerScreenGalleryCapScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                graphemeCount = 22,
+                                attachments =
+                                    (0 until 10)
+                                        .map { ComposerAttachment(uri = Uri.parse("content://fixture/$it"), mimeType = "image/jpeg") }
+                                        .toImmutableList(),
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    graphemeCount = 22,
-                    attachments =
-                        (0 until 10)
-                            .map { ComposerAttachment(uri = Uri.parse("content://fixture/$it"), mimeType = "image/jpeg") }
-                            .toImmutableList(),
                 ),
             textFieldState = remember { TextFieldState(initialText = "Ten image gallery") },
             snackbarHostState = remember { SnackbarHostState() },
@@ -598,17 +648,23 @@ private fun ComposerScreenAltEditorScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                attachments =
+                                    (0 until 6)
+                                        .map {
+                                            ComposerAttachment(
+                                                uri = Uri.parse("content://fixture/$it"),
+                                                mimeType = "image/jpeg",
+                                                alt = if (it < 2) "Described photo $it" else "",
+                                            )
+                                        }.toImmutableList(),
+                            ),
+                        ),
                     author = PREVIEW_AUTHOR,
-                    attachments =
-                        (0 until 6)
-                            .map {
-                                ComposerAttachment(
-                                    uri = Uri.parse("content://fixture/$it"),
-                                    mimeType = "image/jpeg",
-                                    alt = if (it < 2) "Described photo $it" else "",
-                                )
-                            }.toImmutableList(),
-                    altEditTarget = 0,
+                    altEditTarget = AltEditTarget(postId = "p1", index = 0),
                 ),
             textFieldState = remember { TextFieldState() },
             snackbarHostState = remember { SnackbarHostState() },
@@ -640,19 +696,25 @@ private fun ComposerScreenQuoteModeLoadedScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
-                    author = PREVIEW_AUTHOR,
-                    quotePostUri = quoteRef.uri.raw,
-                    quotePostLoad =
-                        QuoteLoadStatus.Loaded(
-                            QuotePostUi(
-                                ref = quoteRef,
-                                authorHandle = "bob.bsky.social",
-                                authorDisplayName = "Bob",
-                                text = "The original take everyone is dunking on — adding my own commentary above.",
-                                avatarUrl = "content://fixture/avatar",
-                                thumbnailUrl = "content://fixture/thumb",
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                quotePostUri = quoteRef.uri.raw,
+                                quotePostLoad =
+                                    QuoteLoadStatus.Loaded(
+                                        QuotePostUi(
+                                            ref = quoteRef,
+                                            authorHandle = "bob.bsky.social",
+                                            authorDisplayName = "Bob",
+                                            text = "The original take everyone is dunking on — adding my own commentary above.",
+                                            avatarUrl = "content://fixture/avatar",
+                                            thumbnailUrl = "content://fixture/thumb",
+                                        ),
+                                    ),
                             ),
                         ),
+                    author = PREVIEW_AUTHOR,
                 ),
             textFieldState = remember { TextFieldState(initialText = "Wild that this is still up.") },
             snackbarHostState = remember { SnackbarHostState() },
@@ -682,16 +744,22 @@ private fun ComposerScreenLinkCardLoadedScreenshot() {
         ComposerScreenContent(
             state =
                 ComposerState(
-                    author = PREVIEW_AUTHOR,
-                    externalLink =
-                        ExternalLinkStatus.Loaded(
-                            LinkPreview(
-                                uri = "https://example.com/the-article",
-                                title = "An interesting article title that may wrap to two lines",
-                                description = "A short description of the linked page, also up to two lines long.",
-                                imageUrl = null,
+                    posts =
+                        persistentListOf(
+                            ComposerPostState(
+                                id = "p1",
+                                externalLink =
+                                    ExternalLinkStatus.Loaded(
+                                        LinkPreview(
+                                            uri = "https://example.com/the-article",
+                                            title = "An interesting article title that may wrap to two lines",
+                                            description = "A short description of the linked page, also up to two lines long.",
+                                            imageUrl = null,
+                                        ),
+                                    ),
                             ),
                         ),
+                    author = PREVIEW_AUTHOR,
                 ),
             textFieldState = remember { TextFieldState(initialText = "Worth a read: https://example.com/the-article") },
             snackbarHostState = remember { SnackbarHostState() },
@@ -717,7 +785,7 @@ private fun ComposerScreenLinkCardLoadedScreenshot() {
 private fun ComposerScreenLinkCardLoadingScreenshot() {
     NubecitaCanvasPreviewTheme {
         ComposerScreenContent(
-            state = ComposerState(author = PREVIEW_AUTHOR, externalLink = ExternalLinkStatus.Loading("https://example.com/the-article")),
+            state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loading("https://example.com/the-article"))), author = PREVIEW_AUTHOR),
             textFieldState = remember { TextFieldState(initialText = "Worth a read: https://example.com/the-article") },
             snackbarHostState = remember { SnackbarHostState() },
             onSubmit = {},
@@ -756,7 +824,7 @@ private fun ComposerScreenFullScreenMediumSaveDraftDialogScreenshot() {
     NubecitaCanvasPreviewTheme {
         Box(modifier = Modifier.fillMaxSize()) {
             ComposerScreenContent(
-                state = ComposerState(author = PREVIEW_AUTHOR, graphemeCount = 29),
+                state = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", graphemeCount = 29)), author = PREVIEW_AUTHOR),
                 textFieldState = remember { TextFieldState(initialText = "Half a thought I want to keep") },
                 snackbarHostState = remember { SnackbarHostState() },
                 onSubmit = {},

@@ -47,7 +47,6 @@ import net.kikin.nubecita.feature.composer.impl.state.ParentPostUi
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
-import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -159,9 +158,9 @@ class ComposerViewModelTest {
 
             val state = vm.uiState.value
             assertEquals("", vm.textFieldState.text.toString())
-            assertEquals(0, state.graphemeCount)
-            assertEquals(false, state.isOverLimit)
-            assertTrue(state.attachments.isEmpty())
+            assertEquals(0, state.activePost.graphemeCount)
+            assertEquals(false, state.activePost.isOverLimit)
+            assertTrue(state.activePost.attachments.isEmpty())
             assertNull(state.replyToUri)
             assertNull(state.replyParentLoad)
             assertEquals(ComposerSubmitStatus.Idle, state.submitStatus)
@@ -241,7 +240,7 @@ class ComposerViewModelTest {
             Snapshot.sendApplyNotifications()
             advanceUntilIdle()
 
-            assertEquals(ExternalLinkStatus.Loaded(aLinkPreview()), vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Loaded(aLinkPreview()), vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -350,12 +349,12 @@ class ComposerViewModelTest {
 
             setComposerText(vm, "hello")
             assertEquals("hello", vm.textFieldState.text.toString())
-            assertEquals(5, vm.uiState.value.graphemeCount)
-            assertEquals(false, vm.uiState.value.isOverLimit)
+            assertEquals(5, vm.uiState.value.activePost.graphemeCount)
+            assertEquals(false, vm.uiState.value.activePost.isOverLimit)
 
             setComposerText(vm, "a".repeat(301))
-            assertEquals(301, vm.uiState.value.graphemeCount)
-            assertEquals(true, vm.uiState.value.isOverLimit)
+            assertEquals(301, vm.uiState.value.activePost.graphemeCount)
+            assertEquals(true, vm.uiState.value.activePost.isOverLimit)
         }
 
     @Test
@@ -371,7 +370,7 @@ class ComposerViewModelTest {
 
             setComposerText(vm, "🎉")
 
-            assertEquals(1, vm.uiState.value.graphemeCount)
+            assertEquals(1, vm.uiState.value.activePost.graphemeCount)
         }
 
     @Test
@@ -380,11 +379,11 @@ class ComposerViewModelTest {
             val vm = newVm(replyToUri = null)
 
             vm.handleEvent(ComposerEvent.AddAttachments(List(6) { att() }))
-            assertEquals(6, vm.uiState.value.attachments.size)
+            assertEquals(6, vm.uiState.value.activePost.attachments.size)
 
             // 6 + 6 = 12 requested, but the reducer caps at MAX_ATTACHMENTS (10).
             vm.handleEvent(ComposerEvent.AddAttachments(List(6) { att() }))
-            assertEquals(10, vm.uiState.value.attachments.size)
+            assertEquals(10, vm.uiState.value.activePost.attachments.size)
         }
 
     @Test
@@ -400,7 +399,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.MoveAttachment(from = 0, to = 2))
             assertEquals(
                 listOf(b, c, a),
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .toList(),
             )
 
@@ -409,7 +408,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.MoveAttachment(from = 1, to = 1))
             assertEquals(
                 listOf(b, c, a),
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .toList(),
             )
         }
@@ -421,7 +420,11 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att(), att(), att())))
 
             vm.handleEvent(ComposerEvent.OpenAltEditor(2))
-            assertEquals(2, vm.uiState.value.altEditTarget)
+            assertEquals(
+                2,
+                vm.uiState.value.altEditTarget
+                    ?.index,
+            )
 
             vm.handleEvent(ComposerEvent.CloseAltEditor)
             assertNull(vm.uiState.value.altEditTarget)
@@ -442,7 +445,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.SetAltText(index = 1, text = "the middle one"))
             assertEquals(
                 listOf("", "the middle one", ""),
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .map { it.alt },
             )
 
@@ -450,7 +453,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.MoveAttachment(from = 1, to = 0))
             assertEquals(
                 "the middle one",
-                vm.uiState.value.attachments[0]
+                vm.uiState.value.activePost.attachments[0]
                     .alt,
             )
         }
@@ -462,11 +465,11 @@ class ComposerViewModelTest {
 
             // 4 images, all blank alt — an images embed, not gated.
             vm.handleEvent(ComposerEvent.AddAttachments(List(4) { att() }))
-            assertFalse(vm.uiState.value.isGalleryMissingAlt)
+            assertFalse(vm.uiState.value.activePost.isGalleryMissingAlt)
 
             // 5th image promotes to a gallery → now every photo needs alt.
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att())))
-            assertTrue(vm.uiState.value.isGalleryMissingAlt)
+            assertTrue(vm.uiState.value.activePost.isGalleryMissingAlt)
 
             // Submit is gated: with a blank-alt gallery, Submit is a no-op.
             vm.handleEvent(ComposerEvent.Submit)
@@ -474,7 +477,7 @@ class ComposerViewModelTest {
 
             // Describe all 5 → gate lifts.
             repeat(5) { i -> vm.handleEvent(ComposerEvent.SetAltText(index = i, text = "desc $i")) }
-            assertFalse(vm.uiState.value.isGalleryMissingAlt)
+            assertFalse(vm.uiState.value.activePost.isGalleryMissingAlt)
         }
 
     @Test
@@ -482,11 +485,11 @@ class ComposerViewModelTest {
         runTest {
             val vm = newVm(replyToUri = null)
             vm.handleEvent(ComposerEvent.AddAttachments(List(5) { att() }))
-            assertTrue(vm.uiState.value.isGalleryMissingAlt)
+            assertTrue(vm.uiState.value.activePost.isGalleryMissingAlt)
 
             // Remove one → 4 images (images embed) → no longer gated, even blank.
             vm.handleEvent(ComposerEvent.RemoveAttachment(0))
-            assertFalse(vm.uiState.value.isGalleryMissingAlt)
+            assertFalse(vm.uiState.value.activePost.isGalleryMissingAlt)
         }
 
     @Test
@@ -500,15 +503,15 @@ class ComposerViewModelTest {
 
             vm.handleEvent(ComposerEvent.RemoveAttachment(1))
 
-            assertEquals(2, vm.uiState.value.attachments.size)
+            assertEquals(2, vm.uiState.value.activePost.attachments.size)
             assertEquals(
                 listOf(first, third),
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .toList(),
             )
 
             vm.handleEvent(ComposerEvent.RemoveAttachment(99))
-            assertEquals(2, vm.uiState.value.attachments.size)
+            assertEquals(2, vm.uiState.value.activePost.attachments.size)
         }
 
     @Test
@@ -527,9 +530,9 @@ class ComposerViewModelTest {
                 cancelAndConsumeRemainingEvents()
             }
             assertEquals(ComposerSubmitStatus.Success, vm.uiState.value.submitStatus)
-            val draft = outgoingPostStore.drafts.single()
-            assertEquals("hello", draft.text)
-            assertEquals(null, draft.replyToUri)
+            val thread = outgoingPostStore.threads.single()
+            assertEquals("hello", thread.posts.single().text)
+            assertEquals(null, thread.replyToUri)
         }
 
     @Test
@@ -556,7 +559,7 @@ class ComposerViewModelTest {
         runTest {
             val vm = newVm(replyToUri = null)
             setComposerText(vm, "a".repeat(301))
-            assertEquals(true, vm.uiState.value.isOverLimit)
+            assertEquals(true, vm.uiState.value.activePost.isOverLimit)
 
             vm.handleEvent(ComposerEvent.Submit)
 
@@ -593,7 +596,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.Submit)
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertEquals(1, outgoingPostStore.drafts.size)
+            assertEquals(1, outgoingPostStore.threads.size)
         }
 
     @Test
@@ -611,7 +614,7 @@ class ComposerViewModelTest {
             val vm = newVm(replyToUri = null)
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment)))
             assertTrue(vm.textFieldState.text.isBlank())
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
 
             vm.handleEvent(ComposerEvent.Submit)
 
@@ -635,10 +638,12 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att())))
             vm.handleEvent(ComposerEvent.RemoveAttachment(0))
 
-            assertEquals(0, vm.uiState.value.attachments.size)
+            assertEquals(0, vm.uiState.value.activePost.attachments.size)
             assertEquals(
                 0,
-                outgoingPostStore.drafts
+                outgoingPostStore.threads
+                    .single()
+                    .posts
                     .single()
                     .attachments.size,
             )
@@ -691,7 +696,7 @@ class ComposerViewModelTest {
             setComposerText(vm, "reply")
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertEquals(PARENT_URI, outgoingPostStore.drafts.single().replyToUri)
+            assertEquals(PARENT_URI, outgoingPostStore.threads.single().replyToUri)
         }
 
     @Test
@@ -877,12 +882,12 @@ class ComposerViewModelTest {
 
             val vm = newVm(replyToUri = null, quotePostUri = QUOTE_URI)
 
-            assertEquals(QUOTE_URI, vm.uiState.value.quotePostUri)
-            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.quotePostLoad)
+            assertEquals(QUOTE_URI, vm.uiState.value.activePost.quotePostUri)
+            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.activePost.quotePostLoad)
 
             gate.complete(Result.success(quote))
 
-            assertEquals(QuoteLoadStatus.Loaded(quote), vm.uiState.value.quotePostLoad)
+            assertEquals(QuoteLoadStatus.Loaded(quote), vm.uiState.value.activePost.quotePostLoad)
         }
 
     @Test
@@ -894,11 +899,11 @@ class ComposerViewModelTest {
 
             val vm = newVm(replyToUri = null, quotePostUri = QUOTE_URI)
 
-            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.quotePostLoad)
+            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.activePost.quotePostLoad)
 
             gate.complete(Result.failure(cause))
 
-            assertEquals(QuoteLoadStatus.Failed(cause), vm.uiState.value.quotePostLoad)
+            assertEquals(QuoteLoadStatus.Failed(cause), vm.uiState.value.activePost.quotePostLoad)
         }
 
     @Test
@@ -915,11 +920,11 @@ class ComposerViewModelTest {
             }
 
             val vm = newVm(replyToUri = null, quotePostUri = QUOTE_URI)
-            assertTrue(vm.uiState.value.quotePostLoad is QuoteLoadStatus.Failed)
+            assertTrue(vm.uiState.value.activePost.quotePostLoad is QuoteLoadStatus.Failed)
 
             vm.handleEvent(ComposerEvent.RetryQuoteLoad)
 
-            assertEquals(QuoteLoadStatus.Loaded(quote), vm.uiState.value.quotePostLoad)
+            assertEquals(QuoteLoadStatus.Loaded(quote), vm.uiState.value.activePost.quotePostLoad)
         }
 
     @Test
@@ -928,12 +933,12 @@ class ComposerViewModelTest {
             coEvery { quotePostFetcher.fetchQuote(AtUri(QUOTE_URI)) } returns Result.success(aQuotePostUi())
 
             val vm = newVm(replyToUri = null, quotePostUri = QUOTE_URI)
-            assertTrue(vm.uiState.value.quotePostLoad is QuoteLoadStatus.Loaded)
+            assertTrue(vm.uiState.value.activePost.quotePostLoad is QuoteLoadStatus.Loaded)
 
             vm.handleEvent(ComposerEvent.RemoveQuote)
 
-            assertNull(vm.uiState.value.quotePostUri)
-            assertNull(vm.uiState.value.quotePostLoad)
+            assertNull(vm.uiState.value.activePost.quotePostUri)
+            assertNull(vm.uiState.value.activePost.quotePostLoad)
         }
 
     @Test
@@ -1056,8 +1061,8 @@ class ComposerViewModelTest {
             val vm = newVm(replyToUri = null)
             setComposerText(vm, "look $QUOTE_WEB_URL nice")
 
-            assertEquals(QUOTE_URI, vm.uiState.value.quotePostUri)
-            assertEquals(QuoteLoadStatus.Loaded(quote), vm.uiState.value.quotePostLoad)
+            assertEquals(QUOTE_URI, vm.uiState.value.activePost.quotePostUri)
+            assertEquals(QuoteLoadStatus.Loaded(quote), vm.uiState.value.activePost.quotePostLoad)
             // URL stripped from the field on successful resolution.
             assertFalse(
                 vm.textFieldState.text
@@ -1076,7 +1081,7 @@ class ComposerViewModelTest {
             val vm = newVm(replyToUri = null)
             setComposerText(vm, "look $QUOTE_WEB_URL nice")
 
-            assertTrue(vm.uiState.value.quotePostLoad is QuoteLoadStatus.Failed)
+            assertTrue(vm.uiState.value.activePost.quotePostLoad is QuoteLoadStatus.Failed)
             // URL left intact so the user doesn't lose it on a failed resolve.
             assertTrue(
                 vm.textFieldState.text
@@ -1099,8 +1104,8 @@ class ComposerViewModelTest {
                 cancelAndConsumeRemainingEvents()
             }
             // Reject: no quote attached, URL left as plain text.
-            assertNull(vm.uiState.value.quotePostUri)
-            assertNull(vm.uiState.value.quotePostLoad)
+            assertNull(vm.uiState.value.activePost.quotePostUri)
+            assertNull(vm.uiState.value.activePost.quotePostLoad)
             assertTrue(
                 vm.textFieldState.text
                     .toString()
@@ -1115,12 +1120,12 @@ class ComposerViewModelTest {
             // ignored (one quote max).
             coEvery { quotePostFetcher.fetchQuote(AtUri(QUOTE_URI)) } returns Result.success(aQuotePostUi())
             val vm = newVm(replyToUri = null, quotePostUri = QUOTE_URI)
-            assertTrue(vm.uiState.value.quotePostLoad is QuoteLoadStatus.Loaded)
+            assertTrue(vm.uiState.value.activePost.quotePostLoad is QuoteLoadStatus.Loaded)
 
             setComposerText(vm, "another at://did:plc:carol/app.bsky.feed.post/other here")
 
             // Still the original quote — the second link was not attached.
-            assertEquals(QUOTE_URI, vm.uiState.value.quotePostUri)
+            assertEquals(QUOTE_URI, vm.uiState.value.activePost.quotePostUri)
         }
 
     @Test
@@ -1141,15 +1146,15 @@ class ComposerViewModelTest {
             val vm = newVm(replyToUri = null)
             setComposerText(vm, "look $QUOTE_WEB_URL nice")
             // Rejected: no quote, URL still in text, link remembered.
-            assertNull(vm.uiState.value.quotePostUri)
+            assertNull(vm.uiState.value.activePost.quotePostUri)
 
             // User clears the field (deletes the URL) → set is pruned.
             setComposerText(vm, "")
             // Pastes it again → re-detected and now resolves.
             setComposerText(vm, "$QUOTE_WEB_URL again")
 
-            assertEquals(QUOTE_URI, vm.uiState.value.quotePostUri)
-            assertTrue(vm.uiState.value.quotePostLoad is QuoteLoadStatus.Loaded)
+            assertEquals(QUOTE_URI, vm.uiState.value.activePost.quotePostUri)
+            assertTrue(vm.uiState.value.activePost.quotePostLoad is QuoteLoadStatus.Loaded)
         }
 
     // ---- Paste-a-link external card (nubecita-gfli.2) ----
@@ -1162,7 +1167,7 @@ class ComposerViewModelTest {
 
             setComposerText(vm, "look at $EXTERNAL_URL")
 
-            assertEquals(ExternalLinkStatus.Loaded(aLinkPreview()), vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Loaded(aLinkPreview()), vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -1174,7 +1179,7 @@ class ComposerViewModelTest {
             setComposerText(vm, QUOTE_WEB_URL)
 
             // The bsky.app post link is a quote, never an external card.
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
             coVerify(exactly = 0) { externalLinkMetadataRepository.fetch(any()) }
         }
 
@@ -1186,7 +1191,7 @@ class ComposerViewModelTest {
 
             setComposerText(vm, "look at $EXTERNAL_URL")
 
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
             coVerify(exactly = 0) { externalLinkMetadataRepository.fetch(any()) }
         }
 
@@ -1196,11 +1201,11 @@ class ComposerViewModelTest {
             coEvery { externalLinkMetadataRepository.fetch(EXTERNAL_URL) } returns aLinkPreview()
             val vm = newVm()
             setComposerText(vm, EXTERNAL_URL)
-            assertTrue(vm.uiState.value.externalLink is ExternalLinkStatus.Loaded)
+            assertTrue(vm.uiState.value.activePost.externalLink is ExternalLinkStatus.Loaded)
 
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att())))
 
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -1210,11 +1215,11 @@ class ComposerViewModelTest {
             val vm = newVm()
             setComposerText(vm, EXTERNAL_URL) // card loaded
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att()))) // cleared + forgotten
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
 
             vm.handleEvent(ComposerEvent.RemoveAttachment(0)) // re-scan restores it
 
-            assertTrue(vm.uiState.value.externalLink is ExternalLinkStatus.Loaded)
+            assertTrue(vm.uiState.value.activePost.externalLink is ExternalLinkStatus.Loaded)
         }
 
     @Test
@@ -1224,12 +1229,12 @@ class ComposerViewModelTest {
             val vm = newVm()
             setComposerText(vm, EXTERNAL_URL)
             vm.handleEvent(ComposerEvent.RemoveExternalLink)
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
 
             // The same URL still in the text must NOT re-pop after a manual dismiss.
             setComposerText(vm, "$EXTERNAL_URL still here")
 
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -1240,7 +1245,7 @@ class ComposerViewModelTest {
 
             setComposerText(vm, EXTERNAL_URL)
 
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -1251,15 +1256,15 @@ class ComposerViewModelTest {
             val vm = newVm()
 
             setComposerText(vm, EXTERNAL_URL) // Loading; fetch suspended at the gate
-            assertTrue(vm.uiState.value.externalLink is ExternalLinkStatus.Loading)
+            assertTrue(vm.uiState.value.activePost.externalLink is ExternalLinkStatus.Loading)
 
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att()))) // cancels the fetch
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
 
             gate.complete(aLinkPreview()) // late — but the job was cancelled
             advanceUntilIdle()
 
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -1268,17 +1273,17 @@ class ComposerViewModelTest {
             coEvery { externalLinkMetadataRepository.fetch(EXTERNAL_URL) } returns aLinkPreview()
             val vm = newVm()
             setComposerText(vm, "look at $EXTERNAL_URL")
-            assertTrue(vm.uiState.value.externalLink is ExternalLinkStatus.Loaded)
+            assertTrue(vm.uiState.value.activePost.externalLink is ExternalLinkStatus.Loaded)
 
             vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media(slug = "cat")))
             advanceUntilIdle()
 
             assertEquals(
                 "cat",
-                vm.uiState.value.pickedGif
+                vm.uiState.value.activePost.pickedGif
                     ?.slug,
             )
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
         }
 
     @Test
@@ -1289,13 +1294,13 @@ class ComposerViewModelTest {
             setComposerText(vm, "look at $EXTERNAL_URL")
             vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media(slug = "cat")))
             advanceUntilIdle()
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
 
             vm.handleEvent(ComposerEvent.RemoveGif)
             advanceUntilIdle()
 
-            assertNull(vm.uiState.value.pickedGif)
-            assertTrue(vm.uiState.value.externalLink is ExternalLinkStatus.Loaded)
+            assertNull(vm.uiState.value.activePost.pickedGif)
+            assertTrue(vm.uiState.value.activePost.externalLink is ExternalLinkStatus.Loaded)
         }
 
     @Test
@@ -1307,8 +1312,8 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media(slug = "cat")))
             advanceUntilIdle()
 
-            assertNull(vm.uiState.value.pickedGif)
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertNull(vm.uiState.value.activePost.pickedGif)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
         }
 
     @Test
@@ -1320,7 +1325,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.RemoveGif)
             advanceUntilIdle()
 
-            assertNull(vm.uiState.value.pickedGif)
+            assertNull(vm.uiState.value.activePost.pickedGif)
         }
 
     @Test
@@ -1332,7 +1337,7 @@ class ComposerViewModelTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(att())))
             advanceUntilIdle()
 
-            assertEquals(0, vm.uiState.value.attachments.size)
+            assertEquals(0, vm.uiState.value.activePost.attachments.size)
         }
 
     @Test
@@ -1392,7 +1397,7 @@ class ComposerViewModelTest {
 
             assertEquals(
                 listOf(sharedImageAttachment()),
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .toList(),
             )
         }
@@ -1406,7 +1411,7 @@ class ComposerViewModelTest {
             val vm = newVm(sharedImageUri = "file:///data/gone.jpg")
             advanceUntilIdle()
 
-            assertEquals(0, vm.uiState.value.attachments.size)
+            assertEquals(0, vm.uiState.value.activePost.attachments.size)
         }
 
     @Test
@@ -1419,7 +1424,7 @@ class ComposerViewModelTest {
 
             // Both coexist: the image is attached (not dropped for the text) and
             // the caption seeds the field.
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
             assertEquals("look at this", vm.textFieldState.text.toString())
         }
 
@@ -1455,7 +1460,7 @@ class ComposerViewModelTest {
                 .invoke(vm)
             advanceUntilIdle()
 
-            assertEquals(listOf(sharedImageMockUri), outgoingPostStore.drafts.single().ownedCopyUris)
+            assertEquals(listOf(sharedImageMockUri), outgoingPostStore.threads.single().ownedCopyUris)
             coVerify(exactly = 0) { sharedMediaStore.delete(sharedImageMockUri) }
         }
 
@@ -1507,7 +1512,7 @@ class ComposerViewModelTest {
 
                 assertEquals(
                     listOf(copy),
-                    vm.uiState.value.attachments
+                    vm.uiState.value.activePost.attachments
                         .map { it.uri },
                 )
                 expectNoEvents()
@@ -1526,7 +1531,7 @@ class ComposerViewModelTest {
                 advanceUntilIdle()
 
                 assertEquals(ComposerEffect.PasteNotAdded(PasteRejection.Unreadable), awaitItem())
-                assertEquals(0, vm.uiState.value.attachments.size)
+                assertEquals(0, vm.uiState.value.activePost.attachments.size)
             }
         }
 
@@ -1541,7 +1546,7 @@ class ComposerViewModelTest {
                 advanceUntilIdle()
 
                 assertEquals(ComposerEffect.PasteNotAdded(PasteRejection.Gif), awaitItem())
-                assertEquals(0, vm.uiState.value.attachments.size)
+                assertEquals(0, vm.uiState.value.activePost.attachments.size)
             }
             coVerify { sharedMediaStore.delete(copy) }
         }
@@ -1563,10 +1568,10 @@ class ComposerViewModelTest {
                 advanceUntilIdle()
 
                 assertEquals(ComposerEffect.PasteNotAdded(PasteRejection.LimitReached), awaitItem())
-                assertEquals(ComposerViewModel.MAX_ATTACHMENTS, vm.uiState.value.attachments.size)
+                assertEquals(ComposerViewModel.MAX_ATTACHMENTS, vm.uiState.value.activePost.attachments.size)
                 assertEquals(
                     firstCopy,
-                    vm.uiState.value.attachments
+                    vm.uiState.value.activePost.attachments
                         .last()
                         .uri,
                 )
@@ -1587,7 +1592,7 @@ class ComposerViewModelTest {
                 advanceUntilIdle()
 
                 assertEquals(ComposerEffect.PasteNotAdded(PasteRejection.OtherMediaAttached), awaitItem())
-                assertEquals(0, vm.uiState.value.attachments.size)
+                assertEquals(0, vm.uiState.value.activePost.attachments.size)
             }
             coVerify { sharedMediaStore.delete(copy) }
         }

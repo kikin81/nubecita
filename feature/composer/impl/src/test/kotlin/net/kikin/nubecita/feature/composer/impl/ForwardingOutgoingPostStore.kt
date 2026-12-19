@@ -12,38 +12,53 @@ import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.PostDraft
 import net.kikin.nubecita.core.posting.PostingRepository
 import net.kikin.nubecita.core.posting.ThreadDraft
+import net.kikin.nubecita.core.posting.ThreadPostContent
 
 /**
- * Records each [PostDraft] the composer hands off and forwards it to [postingRepository]
- * straight away, so tests can keep asserting the exact `createPost` arguments
- * (langs, audience, quote, external, reply refs) the draft produces.
- * [Dispatchers.Unconfined] runs the forward eagerly, before [submit] returns.
+ * Records each [ThreadDraft] the composer hands off and forwards each of its posts
+ * to [postingRepository] straight away, so tests can keep asserting the exact
+ * `createPost` arguments (langs, audience, quote, external, reply refs) the thread
+ * produces. [Dispatchers.Unconfined] runs the forward eagerly, before [submitThread]
+ * returns. A one-post [submit] is recorded as the one-post thread it stands for.
  */
 internal class ForwardingOutgoingPostStore(
     private val postingRepository: PostingRepository,
 ) : OutgoingPostStore {
-    val drafts = mutableListOf<PostDraft>()
+    val threads = mutableListOf<ThreadDraft>()
 
     override val posts: StateFlow<ImmutableList<OutgoingPost>> = MutableStateFlow(persistentListOf())
 
-    override fun submit(draft: PostDraft): String {
-        drafts += draft
-        CoroutineScope(Dispatchers.Unconfined).launch {
-            postingRepository.createPost(
-                text = draft.text,
-                attachments = draft.attachments,
+    override fun submit(draft: PostDraft): String =
+        submitThread(
+            ThreadDraft(
+                posts = listOf(ThreadPostContent(draft.text, draft.attachments, draft.quote, draft.external, draft.video)),
                 replyTo = draft.replyTo,
+                replyToUri = draft.replyToUri,
                 langs = draft.langs,
                 audience = draft.audience,
-                quote = draft.quote,
-                external = draft.external,
-                video = draft.video,
-            )
-        }
-        return "local-${drafts.size}"
-    }
+                ownedCopyUris = draft.ownedCopyUris,
+                draftId = draft.draftId,
+            ),
+        )
 
-    override fun submitThread(thread: ThreadDraft): String = error("the composer doesn't submit threads yet")
+    override fun submitThread(thread: ThreadDraft): String {
+        threads += thread
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            thread.posts.forEachIndexed { index, post ->
+                postingRepository.createPost(
+                    text = post.text,
+                    attachments = post.attachments,
+                    replyTo = thread.replyTo.takeIf { index == 0 },
+                    langs = thread.langs,
+                    audience = thread.audience,
+                    quote = post.quote,
+                    external = post.external,
+                    video = post.video,
+                )
+            }
+        }
+        return "local-${threads.size}"
+    }
 
     override fun retry(localId: String) = Unit
 

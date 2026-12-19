@@ -129,10 +129,8 @@ import net.kikin.nubecita.feature.composer.impl.state.ParentLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
-import net.kikin.nubecita.feature.composer.impl.state.hasGif
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
-import net.kikin.nubecita.feature.composer.impl.state.isGalleryMissingAlt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.Locale
@@ -357,7 +355,7 @@ internal fun ComposerScreen(
     // Keyed on what hasContentToLose reads, not on the whole state: the state
     // changes on every keystroke (the grapheme count), and a fresh
     // derivedStateOf each time would defeat the point of having one.
-    val hasContent by remember(viewModel.textFieldState, state.attachments, state.hasGif, state.video) {
+    val hasContent by remember(viewModel.textFieldState, state.activePost.attachments, state.activePost.hasGif, state.activePost.video) {
         derivedStateOf { state.hasContentToLose(viewModel.textFieldState.text.toString()) }
     }
     // Save draft is offered for a new post or quote that holds something a
@@ -365,11 +363,11 @@ internal fun ComposerScreen(
     val canSaveDraft by remember(
         viewModel.textFieldState,
         state.replyToUri,
-        state.attachments,
-        state.hasGif,
-        state.restoredLink,
-        state.externalLink,
-        state.quotePostLoad,
+        state.activePost.attachments,
+        state.activePost.hasGif,
+        state.activePost.restoredLink,
+        state.activePost.externalLink,
+        state.activePost.quotePostLoad,
     ) {
         derivedStateOf {
             // Neither a reply nor an edit has a draft: a draft can't hold the post
@@ -378,11 +376,11 @@ internal fun ComposerScreen(
                 !state.isEditing &&
                 (
                     viewModel.textFieldState.text.isNotBlank() ||
-                        state.attachments.isNotEmpty() ||
-                        state.hasGif ||
-                        state.restoredLink != null ||
-                        state.externalLink != ExternalLinkStatus.Idle ||
-                        state.quotePostLoad is QuoteLoadStatus.Loaded
+                        state.activePost.attachments.isNotEmpty() ||
+                        state.activePost.hasGif ||
+                        state.activePost.restoredLink != null ||
+                        state.activePost.externalLink != ExternalLinkStatus.Idle ||
+                        state.activePost.quotePostLoad is QuoteLoadStatus.Loaded
                 )
         }
     }
@@ -428,7 +426,7 @@ internal fun ComposerScreen(
     // by `rememberLauncherForActivityResult`, so we re-key the helper
     // on `remainingCapacity` to keep the picker UI honest as the user
     // adds / removes attachments. See `:core:image`'s `ImagePicker.kt`.
-    val remainingCapacity = ComposerViewModel.MAX_ATTACHMENTS - state.attachments.size
+    val remainingCapacity = ComposerViewModel.MAX_ATTACHMENTS - state.activePost.attachments.size
     val onAddImageClick =
         rememberImagePicker(
             remainingCapacity = remainingCapacity,
@@ -690,7 +688,7 @@ internal fun ComposerScreen(
                 inContainer = inContainer,
                 title = R.string.composer_drafts_replace_title,
                 // Either way the video goes: say so, as the close dialog does.
-                message = R.string.composer_save_draft_video_note.takeIf { state.video != null && canSaveDraft },
+                message = R.string.composer_save_draft_video_note.takeIf { state.activePost.video != null && canSaveDraft },
             )
         }
 
@@ -727,7 +725,7 @@ internal fun ComposerScreen(
                     onDismiss = { showDiscardDialog = false },
                     inContainer = inContainer,
                     title = R.string.composer_save_draft_title,
-                    message = R.string.composer_save_draft_video_note.takeIf { state.video != null },
+                    message = R.string.composer_save_draft_video_note.takeIf { state.activePost.video != null },
                 )
             } else {
                 // A reply (a draft has no reply target), or nothing a draft could hold.
@@ -793,8 +791,9 @@ internal fun ComposerScreenContent(
     // The composer body's text lives on the VM's TextFieldState, so swapping the
     // subtree out and back loses nothing.
     val altTarget = state.altEditTarget
-    val altVideo = state.video?.takeIf { altTarget == ComposerViewModel.VIDEO_ALT_EDIT_TARGET }
-    if (altTarget != null) {
+    val altPost = altTarget?.let { target -> state.posts.firstOrNull { it.id == target.postId } }
+    val altVideo = altPost?.video?.takeIf { altTarget.index == ComposerViewModel.VIDEO_ALT_EDIT_TARGET }
+    if (altTarget != null && altPost != null) {
         // Single-item mode for the video. The editor is index-addressed over
         // `attachments`, which is EMPTY whenever a video is attached — the two
         // are mutually exclusive — so passing the sentinel straight through
@@ -807,10 +806,10 @@ internal fun ComposerScreenContent(
         val entries =
             altVideo?.let {
                 persistentListOf(ComposerAttachment(uri = it.uri, mimeType = VIDEO_ALT_MIME, alt = it.alt))
-            } ?: state.attachments
+            } ?: altPost.attachments
         AltEditorLayer(
             attachments = entries,
-            initialIndex = if (altVideo != null) 0 else altTarget,
+            initialIndex = if (altVideo != null) 0 else altTarget.index,
             fieldLabelRes =
                 if (altVideo != null) {
                     R.string.composer_alt_editor_field_label_video
@@ -906,8 +905,8 @@ internal fun ComposerScreenContent(
                             }
                         }
                         ComposerCharacterCounter(
-                            graphemeCount = state.graphemeCount,
-                            isOverLimit = state.isOverLimit,
+                            graphemeCount = state.activePost.graphemeCount,
+                            isOverLimit = state.activePost.isOverLimit,
                             contentDescription = counterContentDescription(state),
                             modifier = Modifier.padding(end = 12.dp),
                         )
@@ -1040,7 +1039,7 @@ internal fun ComposerScreenContent(
                         // (thumbnail, ALT badge, remove; drag to reorder). Adding
                         // photos is the floating toolbar's job.
                         ComposerAttachmentRow(
-                            attachments = state.attachments,
+                            attachments = state.activePost.attachments,
                             isSubmitting = state.submitStatus.isBusy,
                             onRemoveAttachment = onRemoveAttachment,
                             onMoveAttachment = onMoveAttachment,
@@ -1049,7 +1048,7 @@ internal fun ComposerScreenContent(
                         // Gallery required-alt hint: explains why Post is disabled when a
                         // >4-image gallery still has an undescribed photo. The chip ALT
                         // badges + the editor filmstrip show which ones.
-                        if (state.isGalleryMissingAlt) {
+                        if (state.activePost.isGalleryMissingAlt) {
                             Text(
                                 text = stringResource(R.string.composer_alt_required_hint),
                                 style = MaterialTheme.typography.bodySmall,
@@ -1061,15 +1060,18 @@ internal fun ComposerScreenContent(
                         // attachment row (mutually exclusive with images) and above the quote
                         // section (a card may coexist with a quote).
                         ComposerLinkCard(
-                            status = state.externalLink,
+                            status = state.activePost.externalLink,
                             onRemove = onRemoveExternalLink,
                             modifier = Modifier.padding(top = 8.dp),
-                            restoredUri = state.restoredLink?.takeUnless { it.isGif }?.uri,
+                            restoredUri =
+                                state.activePost.restoredLink
+                                    ?.takeUnless { it.isGif }
+                                    ?.uri,
                         )
                         // Picked-GIF preview — mutually exclusive with images + the link card
                         // (the scanner is suppressed while a GIF is set), so at most one of
                         // these two cards renders.
-                        state.pickedGif?.let { gif ->
+                        state.activePost.pickedGif?.let { gif ->
                             ComposerGifCard(
                                 gif = gif,
                                 onRemove = onRemoveGif,
@@ -1078,7 +1080,7 @@ internal fun ComposerScreenContent(
                         }
                         // A GIF saved with a draft: only its URL survives, so it
                         // renders straight from that.
-                        state.restoredLink?.takeIf { it.isGif && state.pickedGif == null }?.let { gif ->
+                        state.activePost.restoredLink?.takeIf { it.isGif && state.activePost.pickedGif == null }?.let { gif ->
                             ComposerGifCard(
                                 gifUrl = gif.uri,
                                 aspectRatio = gifAspectRatioOrNull(gif.uri),
@@ -1089,7 +1091,7 @@ internal fun ComposerScreenContent(
                         }
                         // Attached video — mutually exclusive with images, GIF and the
                         // link card, so at most one media card renders.
-                        state.video?.let { video ->
+                        state.activePost.video?.let { video ->
                             ComposerVideoCard(
                                 video = video,
                                 // The flow, not a collected value: the screen must not read
@@ -1106,7 +1108,7 @@ internal fun ComposerScreenContent(
                         // attachments), matching the reader's stacked layout: reply
                         // context on top, your text, then the quoted post.
                         ComposerQuoteSection(
-                            status = state.quotePostLoad,
+                            status = state.activePost.quotePostLoad,
                             onRetryClick = onRetryQuoteLoad,
                             onRemoveClick = onRemoveQuote,
                         )
@@ -1126,9 +1128,9 @@ internal fun ComposerScreenContent(
                 canAddImage =
                     !isSubmitting &&
                         !mediaLocked &&
-                        !state.hasGif &&
-                        state.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
-                canAddGif = !isSubmitting && !mediaLocked && state.attachments.isEmpty(),
+                        !state.activePost.hasGif &&
+                        state.activePost.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
+                canAddGif = !isSubmitting && !mediaLocked && state.activePost.attachments.isEmpty(),
                 showAudience = state.replyToUri == null && !state.isEditing,
                 onPostClick = onSubmit,
                 onAddImageClick = onAddImageClick,
@@ -1242,21 +1244,14 @@ internal fun canPost(
         // A post with media, a link card or a quote may have no text — mirrors
         // the VM's save gate.
         return (textFieldState.text.isNotBlank() || post.hasEmbed) &&
-            !state.isOverLimit &&
+            !state.activePost.isOverLimit &&
             !state.submitStatus.isBusy &&
             state.submitStatus !is ComposerSubmitStatus.Success
     }
+    val post = state.activePost
     // A loaded quote counts as content — an empty-text quote post is valid
     // (the embed is the content), mirroring the VM's canSubmit.
-    val hasQuote = state.quotePostLoad is QuoteLoadStatus.Loaded
-    if (textFieldState.text.isBlank() &&
-        state.attachments.isEmpty() &&
-        !state.hasGif &&
-        state.video == null &&
-        !hasQuote
-    ) {
-        return false
-    }
+    if (!post.hasContent(textFieldState.text)) return false
     // A draft whose images are on another device can't be posted from here —
     // mirrors the VM gate.
     if (state.draftMedia is DraftMedia.OnOtherDevice) return false
@@ -1264,10 +1259,10 @@ internal fun canPost(
     // created that silently drops it — if the user attached one, either it
     // ships or the post does not. Failed stays disabled too, so the retry
     // affordance is the only way forward.
-    state.video?.let { if (!it.isReady) return false }
-    if (state.isOverLimit) return false
+    post.video?.let { if (!it.isReady) return false }
+    if (post.isOverLimit) return false
     // Gallery (>4 images) requires alt on every photo — mirrors the VM gate.
-    if (state.isGalleryMissingAlt) return false
+    if (post.isGalleryMissingAlt) return false
     // Reply-mode requires the parent to be Loaded — without the
     // parent's CID we can't construct the reply ref. The VM's
     // `canSubmit` enforces the same gate; mirroring it here keeps
@@ -1275,8 +1270,8 @@ internal fun canPost(
     // tap.
     if (state.replyToUri != null && state.replyParentLoad !is ParentLoadStatus.Loaded) return false
     // Quote-mode requires the quote Loaded and quotable — same gate as the VM.
-    if (state.quotePostUri != null && state.quotePostLoad !is QuoteLoadStatus.Loaded) return false
-    val quoteLoad = state.quotePostLoad
+    if (post.quotePostUri != null && post.quotePostLoad !is QuoteLoadStatus.Loaded) return false
+    val quoteLoad = post.quotePostLoad
     if (quoteLoad is QuoteLoadStatus.Loaded && !quoteLoad.post.canViewerQuote) return false
     return when (state.submitStatus) {
         ComposerSubmitStatus.Idle -> true
@@ -1290,11 +1285,12 @@ internal fun canPost(
 @Composable
 private fun counterContentDescription(state: ComposerState): String {
     val limit = ComposerViewModel.MAX_GRAPHEMES
-    return if (state.isOverLimit) {
-        val offset = state.graphemeCount - limit
+    val post = state.activePost
+    return if (post.isOverLimit) {
+        val offset = post.graphemeCount - limit
         stringResource(R.string.composer_chars_over_limit, offset)
     } else {
-        val remaining = max(0, limit - state.graphemeCount)
+        val remaining = max(0, limit - post.graphemeCount)
         // `pluralStringResource` selects the right grammatical form per
         // locale's CLDR rules ("1 character remaining" vs "N characters
         // remaining"). The first int is the quantity used for selection;
