@@ -2512,6 +2512,9 @@ internal class ProfileViewModelTest {
             draft = PostDraft(text = "hi", attachments = emptyList(), replyTo = null, replyToUri = replyToUri),
             post = samplePostUi(postId),
             status = status,
+            threadId = localId,
+            threadIndex = 0,
+            threadSize = 1,
         )
 
     private fun samplePostUi(

@@ -78,8 +78,7 @@ import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.core.common.navigation.PushGuard
 import net.kikin.nubecita.core.common.navigation.rememberIsInPipMode
 import net.kikin.nubecita.core.common.navigation.rememberMainShellNavState
-import net.kikin.nubecita.core.posting.OutgoingPost
-import net.kikin.nubecita.core.posting.OutgoingPostStatus
+import net.kikin.nubecita.core.posting.failedThreadIds
 import net.kikin.nubecita.designsystem.LocalGifAutoplayEnabled
 import net.kikin.nubecita.designsystem.adaptive.SpatialScaffold
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -288,8 +287,9 @@ fun MainShell(
     // composer has closed. The feed and profile show a failed post's card with
     // Retry / Discard, but a reply sent from elsewhere (post detail, the video
     // comments) may not be on screen, so every failure also gets a shell
-    // snackbar with Retry. Each failure is reported once; a retried post that
-    // fails again is reported again.
+    // snackbar with Retry. A failed thread is one failure, however many posts it
+    // has. Each failure is reported once; a retried thread that fails again is
+    // reported again.
     val outgoingPostStore = remember(entryPoint) { entryPoint.outgoingPostStore() }
     val shellSnackbarHostState = remember { SnackbarHostState() }
     // rememberUpdatedState: the effect below outlives a locale change, so it
@@ -299,13 +299,15 @@ fun MainShell(
     LaunchedEffect(outgoingPostStore, shellSnackbarHostState) {
         val reported =
             outgoingPostStore.posts.value
-                .failedIds()
+                .failedThreadIds()
                 .toMutableSet()
         outgoingPostStore.posts.collect { posts ->
-            val failed = posts.failedIds()
+            val failed = posts.failedThreadIds()
             reported.retainAll(failed)
-            (failed - reported).forEach { localId ->
-                reported += localId
+            (failed - reported).forEach { threadId ->
+                reported += threadId
+                // Retrying any entry retries the whole thread.
+                val localId = posts.first { it.threadId == threadId }.localId
                 launch {
                     val result =
                         shellSnackbarHostState.showSnackbar(
@@ -1008,8 +1010,6 @@ internal fun anchorToSettleOn(
 private val MIN_PANE_WIDTH = 360.dp
 private val EXPANDED_LIST_PANE_WIDTH = 440.dp
 private val LARGE_WINDOW_WIDTH = 1200.dp
-
-private fun List<OutgoingPost>.failedIds(): Set<String> = filter { it.status is OutgoingPostStatus.Failed }.mapTo(HashSet()) { it.localId }
 
 /** Ctrl+1 to Ctrl+5 select [TopLevelDestinations] in display order. */
 private val TAB_KEYS = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five)

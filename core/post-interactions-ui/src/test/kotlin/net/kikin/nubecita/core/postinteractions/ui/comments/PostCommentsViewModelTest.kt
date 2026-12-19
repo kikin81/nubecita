@@ -574,6 +574,9 @@ class PostCommentsViewModelTest {
             draft = PostDraft(text = "hi", attachments = emptyList(), replyTo = null, replyToUri = replyToUri),
             post = samplePost(uri),
             status = OutgoingPostStatus.Sent(uri),
+            threadId = uri,
+            threadIndex = 0,
+            threadSize = 1,
         )
 
     private fun samplePost(

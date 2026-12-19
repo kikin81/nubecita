@@ -17,16 +17,29 @@ interface OutgoingPostStore {
     /** Newest first. */
     val posts: StateFlow<ImmutableList<OutgoingPost>>
 
-    /** Starts sending [draft] and returns the new entry's [OutgoingPost.localId]. */
+    /** Starts sending [draft], a thread of one post, and returns the new entry's [OutgoingPost.localId]. */
     fun submit(draft: PostDraft): String
 
-    /** Re-sends a [OutgoingPostStatus.Failed] entry. No-op for any other status. */
+    /**
+     * Starts sending [thread], one entry per post, and returns the thread's id
+     * ([OutgoingPost.threadId]). The record keys are chosen here and kept, so
+     * every retry sends the same ones.
+     */
+    fun submitThread(thread: ThreadDraft): String
+
+    /**
+     * Re-sends the thread the entry [localId] belongs to, if it
+     * [failed][OutgoingPostStatus.Failed]; no-op for any other status. First looks
+     * the thread up on the server: one that already landed (its response was lost)
+     * becomes Sent without a second write, and one whose lookup fails stays Failed.
+     */
     fun retry(localId: String)
 
     /**
-     * Drops a failed entry the user gave up on and deletes its owned media
-     * copies. Sent entries stay (several screens may still be showing them; each
-     * dedupes against its own data), capped at the newest [MAX_SENT].
+     * Drops the failed thread the entry [localId] belongs to, all of its entries,
+     * and deletes its owned media copies. No-op while the thread is sending. Sent
+     * entries stay (several screens may still be showing them; each dedupes
+     * against its own data), capped at the newest [MAX_SENT] threads.
      */
     fun discard(localId: String)
 

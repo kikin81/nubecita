@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.PostDraft
+import net.kikin.nubecita.core.posting.ThreadDraft
 
 /** In-memory [OutgoingPostStore]: tests set [posts] directly and read back retries / discards. */
 internal class FakeOutgoingPostStore : OutgoingPostStore {
@@ -22,6 +23,8 @@ internal class FakeOutgoingPostStore : OutgoingPostStore {
     }
 
     override fun submit(draft: PostDraft): String = error("not used by post detail")
+
+    override fun submitThread(thread: ThreadDraft): String = error("not used by post detail")
 
     override fun retry(localId: String) {
         retried += localId
