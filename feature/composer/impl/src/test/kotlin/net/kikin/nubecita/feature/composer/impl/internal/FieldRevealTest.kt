@@ -52,6 +52,31 @@ class FieldRevealTest {
         }
 
     @Test
+    fun `the top edge is a one-pixel strip across the top of the item`() {
+        assertEquals(Rect(0f, 0f, 300f, 1f), topEdgeRect(IntSize(300, 560)))
+    }
+
+    @Test
+    fun `measured sizes skip the unmeasured size and report each change once`() =
+        runTest {
+            var size by mutableStateOf(IntSize.Zero)
+            val sizes = mutableListOf<IntSize>()
+            backgroundScope.launch { measuredSizes { size }.collect { sizes += it } }
+            testScheduler.runCurrent()
+            assertEquals(emptyList<IntSize>(), sizes)
+
+            // The list measured, then the same size written again (a re-layout at
+            // the same size), then taller as results arrive.
+            for (next in listOf(IntSize(300, 56), IntSize(300, 56), IntSize(300, 280))) {
+                size = next
+                Snapshot.sendApplyNotifications()
+                testScheduler.runCurrent()
+            }
+
+            assertEquals(listOf(IntSize(300, 56), IntSize(300, 280)), sizes)
+        }
+
+    @Test
     fun `a reveal outlives the focus effect that launched it`() =
         runTest {
             val rowScope = CoroutineScope(coroutineContext + Job())

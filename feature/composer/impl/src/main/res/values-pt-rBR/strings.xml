@@ -173,7 +173,7 @@
     <!-- Threads: adding, moving and deleting posts -->
     <string name="composer_add_post_action">Adicionar outra publicação</string>
     <string name="composer_post_position">Publicação %1$d de %2$d</string>
-    <string name="composer_post_thread_action">Postar thread de %1$d</string>
+    <string name="composer_post_thread_action">Postar fio de %1$d</string>
     <string name="composer_post_menu_action">Opções da publicação</string>
     <string name="composer_post_move_up">Mover para cima</string>
     <string name="composer_post_move_down">Mover para baixo</string>

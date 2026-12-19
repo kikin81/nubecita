@@ -62,9 +62,11 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -305,9 +307,10 @@ private fun ComposerPostField(
     // effect, never in composition, so a growing field doesn't recompose the row.
     var fieldSize by remember { mutableStateOf(IntSize.Zero) }
     val toolbarClearancePx = with(density) { ComposerToolbarClearance.toPx() }
-    // The reveal scroll outlives the effect below: completing the request clears
-    // it, which restarts that effect on the next frame. It runs in the row's scope
-    // instead, so only the row leaving (or a newer reveal) stops it.
+    // The reveal scroll runs in the row's scope, not in the effect that asks for
+    // it, so only the row leaving (or a newer reveal) stops it. The rect is fixed
+    // when it is passed, so it waits for the field's first measure: a post just
+    // added gains focus before its first layout.
     val rowScope = rememberCoroutineScope()
     val reveal = remember(rowScope) { RevealLauncher(rowScope) }
     val revealField: () -> Unit = {
@@ -319,10 +322,11 @@ private fun ComposerPostField(
     // Whether the field has focus, however it got it (a request or a tap). State
     // read only by the effect below, so a change doesn't recompose the row.
     var isFieldFocused by remember { mutableStateOf(false) }
-    // While the field and the window have focus, reveal the field once on gaining
-    // focus and again whenever the space above the keyboard shrinks and settles:
-    // the keyboard opening (it can finish after a request's reveal, or open for a
-    // tap, which makes none) or the window getting smaller. Space that only grows
+    // The one place a field is revealed (the floating toolbar covers the bottom of
+    // the body, so with the toolbar's clearance below it). While the field and the
+    // window have focus: once on gaining focus, by a request or a tap alike, then
+    // whenever the space above the keyboard shrinks and settles (the keyboard
+    // opening, or the window getting smaller). Space that only grows
     // hides nothing, so it never pulls the list back to a post scrolled away from.
     // The inset and window size are read in the flow only, and only while
     // focused, so their animation frames recompose nothing. A scroll changes
@@ -347,15 +351,9 @@ private fun ComposerPostField(
             snapshotFlow { windowInfo.isWindowFocused }.first { it }
             if (focusRequester.requestFocus(FocusDirection.Enter)) {
                 keyboard?.show()
-                // The floating toolbar covers the bottom of the body, so bring the
-                // field into view with the toolbar's clearance below it. The rect is
-                // fixed when it is passed, so it waits for the field's first measure:
-                // a post just added gets its focus request before its first layout.
-                // Launched into the row's scope, so it survives this effect being
-                // restarted by the completion just below; the row leaving composition
-                // or a newer reveal for this row cancels it.
-                revealField()
-                // Done once focus has landed: the request never fires twice.
+                // No reveal here: the focus gain reveals the field once the space
+                // above the keyboard has settled (the effect above), so a request
+                // reveals once, like a tap. Done once focus has landed: the request never fires twice.
                 currentOnFocusRequestComplete(request)
             }
         }
@@ -479,7 +477,35 @@ internal fun revealTriggers(
 internal const val REVEAL_SETTLE_MILLIS = 100L
 
 /** Suspends until [size] reports a measured (non-empty) size, and returns it. */
-internal suspend fun awaitMeasured(size: () -> IntSize): IntSize = snapshotFlow(size).first { it.height > 0 }
+internal suspend fun awaitMeasured(size: () -> IntSize): IntSize = measuredSizes(size).first()
+
+/**
+ * Each measured (non-empty) size [size] reports, starting with the current one.
+ * `snapshotFlow` emits only when the value changes, so writing the same size
+ * again (a re-layout at the same size) emits nothing.
+ */
+internal fun measuredSizes(size: () -> IntSize): Flow<IntSize> = snapshotFlow(size).filter { it.height > 0 }
+
+/**
+ * Brings an item of [size] into view with [clearancePx] below it, keeping its
+ * top in view when the whole of it doesn't fit. The default bring-into-view rule
+ * scrolls the least that lines one edge of the area up with the viewport's: an
+ * area taller than the viewport whose top is below the viewport's top is lined
+ * up by its top (the nearer edge), but one that already spans the viewport isn't
+ * scrolled at all, which would leave its top above it. So the top edge is then
+ * brought in on its own; in every other case it is already in view and that
+ * second step does nothing.
+ */
+internal suspend fun BringIntoViewRequester.revealKeepingTop(
+    size: IntSize,
+    clearancePx: Float,
+) {
+    bringIntoView(fieldRevealRect(size, clearancePx))
+    bringIntoView(topEdgeRect(size))
+}
+
+/** The top edge of an item of [size]: the area that must stay in view when it doesn't all fit. */
+internal fun topEdgeRect(size: IntSize): Rect = Rect(Offset.Zero, Size(size.width.toFloat(), 1f))
 
 /**
  * The area to bring into view for a field of [fieldSize]: the field and
@@ -524,7 +550,12 @@ private fun InactivePostCount(
     )
 }
 
-/** The typeahead's suggestions, brought into view when they appear (they may open below the keyboard). */
+/**
+ * The typeahead's suggestions, brought into view with the toolbar's clearance
+ * below them when they appear and each time their size changes (results
+ * arriving make the list taller): they may open low, under the floating
+ * toolbar or the keyboard.
+ */
 @Composable
 private fun ComposerPostSuggestions(
     typeahead: TypeaheadStatus,
@@ -532,13 +563,25 @@ private fun ComposerPostSuggestions(
 ) {
     val requester = remember { BringIntoViewRequester() }
     val showing = typeahead is TypeaheadStatus.Suggestions || typeahead is TypeaheadStatus.NoResults
-    LaunchedEffect(showing) {
-        if (showing) requester.bringIntoView()
+    // The list's size, read only inside the effect (never in composition), so
+    // results arriving don't recompose the row for it.
+    var listSize by remember { mutableStateOf(IntSize.Zero) }
+    val clearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
+    LaunchedEffect(showing, clearancePx) {
+        if (showing) {
+            // Each new measured size once (the first measure is waited for); a
+            // recomposition at the same size reveals nothing. A newer size
+            // replaces a reveal still scrolling.
+            measuredSizes { listSize }.collectLatest { size -> requester.revealKeepingTop(size, clearancePx) }
+        }
     }
     ComposerSuggestionList(
         typeahead = typeahead,
         onSuggestionClick = onSuggestionClick,
-        modifier = Modifier.bringIntoViewRequester(requester),
+        modifier =
+            Modifier
+                .onSizeChanged { size -> listSize = size }
+                .bringIntoViewRequester(requester),
     )
 }
 
