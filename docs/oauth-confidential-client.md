@@ -52,10 +52,10 @@ adb -s <serial> reverse tcp:5001 tcp:5001
 adb -s <serial> install -r app/build/outputs/apk/production/debug/app-production-debug.apk
 ```
 
-Install with `adb -s <serial>`, never a Gradle `install…` task: those install on every attached device, including the emulators that hold real sessions.
+Install with `adb -s <serial>`, never a Gradle `install…` task: those install on every attached device, including an emulator that holds a real session.
 
 - Debug builds allow plain http to `localhost`, `127.0.0.1` and `10.0.2.2` only. Release builds allow none.
-- Use a real device. The `Pixel_10_Pro` and `Pixel_10_Pro_Fold` emulators hold real sessions: never install a test build on them or clear their data.
+- Use a real device. The `Nubecita_Social` emulator holds a real session (the Play release): never install a test build on it or clear its data.
 - Never test against the production client id. The test client is confidential; the rehearsal client exists only for the flip rehearsal below.
 - `production` builds use `https://auth.nubecita.app` unless told otherwise. `-PoauthMediatorUrl=<url>` points one build somewhere else; passing it empty (`-PoauthMediatorUrl=`) gives a build that talks to the authorization server directly and requests no attestation token. The `bench` flavor never uses the backend: it is offline.
 - A debug build has no Play Integrity verdict, so the backend records its attestation as `missing`. That is harmless while sign-in enforcement is off. Once it is on, register the build's App Check debug token in the Firebase console or debug builds cannot sign in.

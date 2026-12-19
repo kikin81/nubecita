@@ -46,16 +46,17 @@ adb -s <serial> shell wm density 472    # 2076 px / (472 / 160) = 704 dp
 adb -s <serial> shell wm density reset
 ```
 
-### Never the real-session AVDs
+### Never the real-session AVD
 
-`Pixel_10_Pro` and `Pixel_10_Pro_Fold` hold real signed-in sessions. Never
-install a bench build on them and never clear their data.
+`Nubecita_Social` holds a real signed-in session: the Play release, used to
+check and post a release. Never install a bench build on it and never clear
+its data.
 
 ## Install and launch
 
 **Build once, install by serial.** A Gradle `install…` or `connected…` task
 installs on every attached device, including Wear emulators and the
-real-session AVDs. Build the APK, then install it on one named device, after
+real-session AVD. Build the APK, then install it on one named device, after
 checking which AVD that serial is:
 
 ```bash
