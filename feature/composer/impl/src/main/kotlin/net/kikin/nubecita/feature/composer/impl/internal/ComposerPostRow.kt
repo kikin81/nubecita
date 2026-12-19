@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.posting.ComposerAttachment
@@ -318,15 +319,18 @@ private fun ComposerPostField(
     // Whether the field has focus, however it got it (a request or a tap). State
     // read only by the effect below, so a change doesn't recompose the row.
     var isFieldFocused by remember { mutableStateOf(false) }
-    // While the field has focus, reveal it again whenever the space above the
-    // keyboard changes and has settled: the keyboard opening or closing (it can
-    // finish after a request's reveal, or open for a tap, which makes none) or the
-    // window resizing. The inset and window size are read in the flow only, and
-    // only while focused, so their animation frames recompose nothing. A scroll
-    // changes neither, so the user's own scrolling is left alone.
+    // While the field and the window have focus, reveal the field once on gaining
+    // focus and again whenever the space above the keyboard shrinks and settles:
+    // the keyboard opening (it can finish after a request's reveal, or open for a
+    // tap, which makes none) or the window getting smaller. Space that only grows
+    // hides nothing, so it never pulls the list back to a post scrolled away from.
+    // The inset and window size are read in the flow only, and only while
+    // focused, so their animation frames recompose nothing. A scroll changes
+    // neither, so the user's own scrolling is left alone.
     LaunchedEffect(imeInsets, density, windowInfo, reveal) {
         revealTriggers(
             focused = snapshotFlow { isFieldFocused },
+            windowFocused = snapshotFlow { windowInfo.isWindowFocused },
             space = snapshotFlow { RevealSpace(imeInsets.getBottom(density), windowInfo.containerSize) },
         ).collect { revealField() }
     }
@@ -425,22 +429,50 @@ internal class RevealLauncher(
 internal data class RevealSpace(
     val imeBottomPx: Int,
     val windowSize: IntSize,
-)
+) {
+    /** Whether this space is smaller than [other]: a taller keyboard, or a window narrower or shorter. */
+    fun isSmallerThan(other: RevealSpace): Boolean =
+        imeBottomPx > other.imeBottomPx ||
+            windowSize.width < other.windowSize.width ||
+            windowSize.height < other.windowSize.height
+}
 
 /**
- * When to reveal a field again: each time [space] settles (no new value for
- * [settleMillis]) while [focused] is true, including once when focus is gained.
- * A burst of values (the keyboard's animation frames) gives one reveal, on the
- * last. Nothing while unfocused, and nothing while [space] doesn't change.
+ * When to reveal a field: once when it gains focus, then each time [space]
+ * settles (no new value for [settleMillis]) smaller than the last settled
+ * value. Space that only grows hides nothing and reveals nothing; a change that
+ * shrinks and grows back within one settle is judged by where it settles.
+ *
+ * Only while both [focused] and [windowFocused]: nothing while a dialog or
+ * popup has the window. On regaining the window, the settled space is compared
+ * with the last one settled before, so the keyboard returning to its old height
+ * reveals nothing, while a smaller space (or a field that had never settled
+ * any) reveals once. Losing the field's focus forgets the last space, so the
+ * next focus gain reveals.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-internal fun <T> revealTriggers(
+internal fun revealTriggers(
     focused: Flow<Boolean>,
-    space: Flow<T>,
+    windowFocused: Flow<Boolean>,
+    space: Flow<RevealSpace>,
     settleMillis: Long = REVEAL_SETTLE_MILLIS,
-): Flow<T> =
+): Flow<RevealSpace> =
     focused.distinctUntilChanged().flatMapLatest { isFocused ->
-        if (isFocused) space.distinctUntilChanged().debounce(settleMillis) else emptyFlow()
+        if (!isFocused) {
+            emptyFlow()
+        } else {
+            flow {
+                var lastSettled: RevealSpace? = null
+                windowFocused
+                    .distinctUntilChanged()
+                    .flatMapLatest { hasWindow -> if (hasWindow) space.debounce(settleMillis) else emptyFlow() }
+                    .collect { settled ->
+                        val previous = lastSettled
+                        lastSettled = settled
+                        if (previous == null || settled.isSmallerThan(previous)) emit(settled)
+                    }
+            }
+        }
     }
 
 /** How long the space above the keyboard must hold still before a field is revealed in it. */

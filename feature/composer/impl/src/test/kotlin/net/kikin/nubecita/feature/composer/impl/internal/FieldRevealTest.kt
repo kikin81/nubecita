@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -123,106 +124,227 @@ class FieldRevealTest {
     @Test
     fun `gaining focus reveals once, after the space has settled`() =
         runTest {
-            val focused = MutableStateFlow(false)
-            val space = MutableStateFlow(0)
-            val reveals = mutableListOf<Int>()
-            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            val h = triggers(focused = false)
             settle()
-            assertEquals(emptyList<Int>(), reveals)
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
 
-            focused.value = true
+            h.focused.value = true
             settle()
 
-            assertEquals(listOf(0), reveals)
+            assertEquals(listOf(CLOSED), h.reveals)
         }
 
     @Test
     fun `a focused field is revealed when the keyboard opens`() =
         runTest {
-            val focused = MutableStateFlow(true)
-            val space = MutableStateFlow(0)
-            val reveals = mutableListOf<Int>()
-            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            val h = triggers()
             settle()
-            reveals.clear()
+            h.reveals.clear()
 
-            space.value = 900
+            h.space.emit(OPEN)
             settle()
 
-            assertEquals(listOf(900), reveals)
+            assertEquals(listOf(OPEN), h.reveals)
         }
 
     @Test
     fun `a burst of keyboard frames gives one reveal, on the final value`() =
         runTest {
-            val focused = MutableStateFlow(true)
-            val space = MutableStateFlow(0)
-            val reveals = mutableListOf<Int>()
-            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            val h = triggers()
             settle()
-            reveals.clear()
+            h.reveals.clear()
 
             for (frame in 1..20) {
-                space.value = frame * 45
+                h.space.emit(CLOSED.copy(imeBottomPx = frame * 45))
                 advanceTimeBy(16)
             }
             settle()
 
-            assertEquals(listOf(900), reveals)
+            assertEquals(listOf(OPEN), h.reveals)
         }
 
     @Test
     fun `an unfocused field is never revealed`() =
         runTest {
-            val focused = MutableStateFlow(false)
-            val space = MutableStateFlow(0)
-            val reveals = mutableListOf<Int>()
-            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            val h = triggers(focused = false)
 
-            space.value = 900
+            h.space.emit(OPEN)
             settle()
-            space.value = 0
+            h.space.emit(CLOSED)
             settle()
 
-            assertEquals(emptyList<Int>(), reveals)
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
         }
 
     @Test
-    fun `an unchanged space, as while the user scrolls, reveals nothing more`() =
+    fun `the same space settling again, as while the user scrolls, reveals nothing more`() =
         runTest {
-            val focused = MutableStateFlow(true)
-            val space = MutableStateFlow(900)
-            val reveals = mutableListOf<Int>()
-            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            val h = triggers(space = OPEN)
             settle()
-            reveals.clear()
+            h.reveals.clear()
 
+            // A source that repeats equal values (MutableSharedFlow doesn't skip them).
             repeat(10) {
-                space.value = 900
-                advanceTimeBy(500)
+                h.space.emit(OPEN)
+                advanceTimeBy(SETTLE * 5)
             }
             settle()
 
-            assertEquals(emptyList<Int>(), reveals)
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+        }
+
+    @Test
+    fun `space that grows reveals nothing`() =
+        runTest {
+            val h = triggers(space = OPEN)
+            settle()
+            h.reveals.clear()
+
+            // The keyboard closing, then the window getting bigger.
+            h.space.emit(CLOSED)
+            settle()
+            h.space.emit(CLOSED.copy(windowSize = IntSize(1200, 2400)))
+            settle()
+
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+        }
+
+    @Test
+    fun `a window getting smaller reveals once`() =
+        runTest {
+            val h = triggers()
+            settle()
+            h.reveals.clear()
+
+            val shorter = CLOSED.copy(windowSize = IntSize(1080, 1600))
+            h.space.emit(shorter)
+            settle()
+
+            assertEquals(listOf(shorter), h.reveals)
+        }
+
+    @Test
+    fun `space that shrinks and grows back within one settle reveals nothing`() =
+        runTest {
+            val h = triggers()
+            settle()
+            h.reveals.clear()
+
+            h.space.emit(OPEN)
+            advanceTimeBy(SETTLE / 2)
+            h.space.emit(CLOSED)
+            settle()
+
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
         }
 
     @Test
     fun `losing focus mid-change cancels the pending reveal`() =
         runTest {
-            val focused = MutableStateFlow(true)
-            val space = MutableStateFlow(0)
-            val reveals = mutableListOf<Int>()
-            backgroundScope.launch { revealTriggers(focused, space, SETTLE).collect { reveals += it } }
+            val h = triggers()
             settle()
-            reveals.clear()
+            h.reveals.clear()
 
-            space.value = 900
+            h.space.emit(OPEN)
             advanceTimeBy(SETTLE / 2)
-            focused.value = false
+            h.focused.value = false
             settle()
 
-            assertEquals(emptyList<Int>(), reveals)
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
         }
+
+    @Test
+    fun `nothing is revealed while another window has the focus`() =
+        runTest {
+            val h = triggers(space = OPEN)
+            settle()
+            h.reveals.clear()
+
+            // A dialog takes the window; the keyboard hides behind it and comes back.
+            h.windowFocused.value = false
+            h.space.emit(CLOSED)
+            settle()
+            h.space.emit(OPEN)
+            settle()
+
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+        }
+
+    @Test
+    fun `regaining the window with the keyboard back at its old height reveals nothing`() =
+        runTest {
+            val h = triggers(space = OPEN)
+            settle()
+            h.reveals.clear()
+
+            h.windowFocused.value = false
+            h.space.emit(CLOSED)
+            settle()
+            h.windowFocused.value = true
+            h.space.emit(OPEN)
+            settle()
+
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+        }
+
+    @Test
+    fun `regaining the window with less space than before reveals once`() =
+        runTest {
+            val h = triggers()
+            settle()
+            h.reveals.clear()
+
+            h.windowFocused.value = false
+            settle()
+            // The keyboard opens as the window comes back (deleting a post).
+            h.windowFocused.value = true
+            for (frame in 1..20) {
+                h.space.emit(CLOSED.copy(imeBottomPx = frame * 45))
+                advanceTimeBy(16)
+            }
+            settle()
+
+            assertEquals(listOf(OPEN), h.reveals)
+        }
+
+    @Test
+    fun `a field focused while another window has the focus reveals when the window comes back`() =
+        runTest {
+            val h = triggers(focused = false, windowFocused = false)
+            h.focused.value = true
+            settle()
+            assertEquals(emptyList<RevealSpace>(), h.reveals)
+
+            h.windowFocused.value = true
+            settle()
+
+            assertEquals(listOf(CLOSED), h.reveals)
+        }
+
+    private class Triggers(
+        val focused: MutableStateFlow<Boolean>,
+        val windowFocused: MutableStateFlow<Boolean>,
+        val space: MutableSharedFlow<RevealSpace>,
+        val reveals: MutableList<RevealSpace>,
+    )
+
+    private fun TestScope.triggers(
+        focused: Boolean = true,
+        windowFocused: Boolean = true,
+        space: RevealSpace = CLOSED,
+    ): Triggers {
+        val h =
+            Triggers(
+                focused = MutableStateFlow(focused),
+                windowFocused = MutableStateFlow(windowFocused),
+                space = MutableSharedFlow<RevealSpace>(replay = 1).apply { tryEmit(space) },
+                reveals = mutableListOf(),
+            )
+        backgroundScope.launch {
+            revealTriggers(h.focused, h.windowFocused, h.space, SETTLE).collect { h.reveals += it }
+        }
+        return h
+    }
 
     // Collectors run in backgroundScope, which advanceUntilIdle doesn't wait on.
     private fun TestScope.settle() {
@@ -232,5 +354,7 @@ class FieldRevealTest {
 
     private companion object {
         const val SETTLE = 100L
+        val CLOSED = RevealSpace(imeBottomPx = 0, windowSize = IntSize(1080, 2400))
+        val OPEN = CLOSED.copy(imeBottomPx = 900)
     }
 }
