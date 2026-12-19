@@ -308,6 +308,7 @@ internal class DefaultPostingRepository
                     // displace a card (they win the media slot), so this measures real
                     // link-card adoption, not mere link presence.
                     hasExternal = submission.posts.any { it.external != null && it.attachments.isEmpty() },
+                    threadPosts = threadPostsBucket(submission.posts.size),
                 ),
             )
         }
@@ -789,4 +790,13 @@ internal class DefaultPostingRepository
             // full BCP-47 parser.
             private const val UNDETERMINED_LANGUAGE_TAG = "und"
         }
+    }
+
+/** Buckets a thread's post count for the `thread_posts` dimension: GA4 reads strings, not numbers. */
+internal fun threadPostsBucket(count: Int): String =
+    when {
+        count <= 1 -> "1"
+        count <= 3 -> "2-3"
+        count <= 9 -> "4-9"
+        else -> "10+"
     }

@@ -535,12 +535,17 @@ data class InteractFeed(
  * measure link-card adoption separately from image posts. Surfaces in GA4
  * reports only once `has_external` is registered as a custom dimension
  * (forward-only) — see nubecita-049f.10.
+ *
+ * A thread is one event, not one per post. [threadPosts] is how many posts the
+ * publish held, sent as a string bucket (`"1"`, `"2-3"`, `"4-9"`, `"10+"`) because
+ * GA4 custom dimensions are text-only; the booleans describe the thread as a whole.
  */
 data class CreatePost(
     val hasMedia: Boolean,
     val isReply: Boolean,
     val isQuote: Boolean,
     val hasExternal: Boolean,
+    val threadPosts: String,
 ) : AnalyticsEvent {
     override val name: String = "create_post"
     override val params: Map<String, AnalyticsValue> =
@@ -549,6 +554,7 @@ data class CreatePost(
             "is_reply" to BoolVal(isReply),
             "is_quote" to BoolVal(isQuote),
             "has_external" to BoolVal(hasExternal),
+            "thread_posts" to Str(threadPosts),
         )
 }
 

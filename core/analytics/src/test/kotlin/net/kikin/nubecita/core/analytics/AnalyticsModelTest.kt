@@ -168,8 +168,8 @@ class AnalyticsModelTest {
     }
 
     @Test
-    fun `create_post carries only structural booleans`() {
-        val event = CreatePost(hasMedia = true, isReply = false, isQuote = true, hasExternal = true)
+    fun `create_post carries structural booleans and the thread size bucket`() {
+        val event = CreatePost(hasMedia = true, isReply = false, isQuote = true, hasExternal = true, threadPosts = "2-3")
         assertEquals("create_post", event.name)
         assertEquals(
             mapOf(
@@ -177,6 +177,7 @@ class AnalyticsModelTest {
                 "is_reply" to BoolVal(false),
                 "is_quote" to BoolVal(true),
                 "has_external" to BoolVal(true),
+                "thread_posts" to Str("2-3"),
             ),
             event.params,
         )
