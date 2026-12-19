@@ -161,7 +161,7 @@ Finally, post the `StartupBenchmark` numbers to the `nubecita-crmi` epic thread 
 
 ## Step 5 — release gallery
 
-The release announcement is a Bluesky post from @nubecita.app: up to four slides, a caption, and a reply with the text version. `scripts/release-slides/README.md` has the spec format and the look; keep it Nubecita's own (the listing images' sky, Fraunces, Roboto Flex), never another client's.
+The release announcement is a Bluesky post from @nubecita.app: up to ten slides (four or fewer post as the classic image embed), a caption, and a reply with the text version. `scripts/release-slides/README.md` has the spec format and the look; keep it Nubecita's own (the listing images' sky, Fraunces, Roboto Flex), never another client's.
 
 1. **Write the spec** from the step 2 notes, in the same voice: a `cover` with up to four features, then a `feature` slide for each of the two or three that a user would notice most. Put it in the scratch directory, not the repo. Ask the user which features get a slide; don't pick for them.
 2. **Screens** come from the bench build or the committed listing images (`screen_crop` cuts a screen out of a framed one). Never from a real account.

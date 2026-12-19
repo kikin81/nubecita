@@ -3,7 +3,7 @@
 
     python3 scripts/release-slides/render.py <release.json> <out-dir>
 
-Writes 01.png … NN.png (1080x1350, at most four: the Bluesky image limit)
+Writes 01.png … NN.png (1080x1350, at most ten: the composer's attachment limit)
 and alt-text.txt with one block per image. The alt text is built from the
 same strings as the slides, so the two cannot drift apart.
 
@@ -199,8 +199,10 @@ def main():
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     slides, version = spec["slides"], spec["version"]
-    if len(slides) > 4:
-        sys.exit("Bluesky allows four images per post; split the rest into a reply.")
+    # The composer takes ten images: one to four post as app.bsky.embed.images,
+    # five or more as app.bsky.embed.gallery (MAX_ATTACHMENTS in ComposerViewModel).
+    if len(slides) > 10:
+        sys.exit("the composer attaches at most ten images; split the rest into a reply")
     base = Path(sys.argv[1]).resolve().parent
     blocks = []
     for i, s in enumerate(slides, 1):
