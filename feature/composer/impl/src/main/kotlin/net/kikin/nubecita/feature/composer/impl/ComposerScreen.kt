@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -180,7 +181,10 @@ internal fun ComposerScreen(
     val editChangedMessage = stringResource(R.string.composer_edit_error_changed)
     val editNotConfirmedMessage = stringResource(R.string.composer_edit_error_not_confirmed)
     val editGenericMessage = stringResource(R.string.composer_edit_error_generic)
-    val editBlockedMessages = EditBlockReason.entries.associateWith { stringResource(editBlockedMessage(it)) }
+    // Remembered so typing doesn't rebuild it; keyed on the resources so a
+    // locale change does.
+    val resources = LocalResources.current
+    val editBlockedMessages = remember(resources) { EditBlockReason.entries.associateWith { resources.getString(editBlockedMessage(it)) } }
     val uploadFailedTemplate = stringResource(R.string.composer_error_upload_failed)
     val audienceSaveErrorMessage = stringResource(R.string.composer_audience_save_error)
     val videoReplacedMediaMessage = stringResource(R.string.composer_video_replaces_other_media)
@@ -344,20 +348,32 @@ internal fun ComposerScreen(
     val canSaveDraft by remember(stateHolder, textOf) {
         derivedStateOf { stateHolder.value.canSaveDraft(textOf) }
     }
-    val isSubmitting = state.submitStatus.isBusy
-    val attemptClose: () -> Unit = {
-        when (
-            composerCloseAttempt(
-                hasContent = hasContent,
-                isBusy = isSubmitting,
-                isUnchangedDraft = state.isUnchangedDraft(textOf),
-            )
-        ) {
-            ComposerCloseAction.Swallow -> Unit
-            ComposerCloseAction.ShowDiscardDialog -> showDiscardDialog = true
-            ComposerCloseAction.NavigateBack -> currentOnNavigateBack()
-        }
+    // Post's gate over every post's text, derived like the two above: the
+    // fields' selection and composing region change without the answer
+    // changing, and reading them in composition would recompose the whole
+    // content on every caret move.
+    val canPost by remember(stateHolder, textOf) {
+        derivedStateOf { stateHolder.value.canPost(textOf) }
     }
+    // Read the state when called rather than capturing it, so the lambda
+    // stays the same while the user types and the close button can skip.
+    val attemptClose: () -> Unit =
+        remember(stateHolder, textOf) {
+            {
+                val current = stateHolder.value
+                when (
+                    composerCloseAttempt(
+                        hasContent = hasContent,
+                        isBusy = current.submitStatus.isBusy,
+                        isUnchangedDraft = current.isUnchangedDraft(textOf),
+                    )
+                ) {
+                    ComposerCloseAction.Swallow -> Unit
+                    ComposerCloseAction.ShowDiscardDialog -> showDiscardDialog = true
+                    ComposerCloseAction.NavigateBack -> currentOnNavigateBack()
+                }
+            }
+        }
     // BackHandler stays enabled at all times so mid-submit back-presses
     // are swallowed here rather than propagating to NavDisplay's pop
     // handler (which would close the Compact composer route mid-submit).
@@ -471,16 +487,22 @@ internal fun ComposerScreen(
         }
     }
 
-    val onDraftPick: (SavedDraft) -> Unit = { draft ->
-        showDraftsPicker = false
-        // Unsaved content in any post would be replaced: ask first. An
-        // untouched draft, or an empty composer, has nothing to lose.
-        if (hasContent && !state.isUnchangedDraft(textOf)) {
-            draftAwaitingReplace = draft
-        } else {
-            viewModel.handleEvent(ComposerEvent.DraftPicked(draft))
+    val onDraftPick: (SavedDraft) -> Unit =
+        remember(viewModel, stateHolder, textOf) {
+            { draft ->
+                showDraftsPicker = false
+                val current = stateHolder.value
+                when {
+                    // Already open: the composer holds it as it is now, the list an
+                    // older copy. Nothing to ask or reopen (the ViewModel agrees).
+                    draft.id == current.draftId -> Unit
+                    // Unsaved content in any post would be replaced: ask first. An
+                    // untouched draft, or an empty composer, has nothing to lose.
+                    hasContent && !current.isUnchangedDraft(textOf) -> draftAwaitingReplace = draft
+                    else -> viewModel.handleEvent(ComposerEvent.DraftPicked(draft))
+                }
+            }
         }
-    }
     val onDraftDelete: (String) -> Unit = { draftId -> viewModel.handleEvent(ComposerEvent.DraftDeleted(draftId)) }
     // The composer is full-screen, or inside a container (the adaptive dialog
     // card, a pane) narrower than the route area the shell gives it. Computed
@@ -521,6 +543,7 @@ internal fun ComposerScreen(
                     deviceLocaleTag = viewModel.deviceLocaleTag,
                     onSubmit = onSubmit,
                     onCloseClick = attemptClose,
+                    canPost = canPost,
                     onAddImageClick = onAddImageClick,
                     onSuggestionClick = onSuggestionClick,
                     onRetryParentLoad = onRetryParentLoad,
@@ -740,6 +763,9 @@ internal fun ComposerScreenContent(
     onLanguageChipClick: () -> Unit,
     onAudienceChipClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Whether Post can go ahead. The live screen derives it once (so caret moves
+    // don't recompose this); fixtures get it computed from their own state.
+    canPost: Boolean = state.canPost { postId -> textFieldStateOf(postId).text },
     onGifChipClick: () -> Unit = {},
     onDraftsClick: () -> Unit = {},
     onRemoveDraftMedia: () -> Unit = {},
@@ -945,7 +971,7 @@ internal fun ComposerScreenContent(
             val activePost = state.activePost
             ComposerFloatingToolbar(
                 // Every post's text: the same gate the ViewModel applies on submit.
-                canPost = state.canPost { postId -> textFieldStateOf(postId).text },
+                canPost = canPost,
                 isSubmitting = isSubmitting,
                 // GIF XOR photos: they share the single embed slot. Photos also
                 // stop at the attachment cap. Both act on the active post.

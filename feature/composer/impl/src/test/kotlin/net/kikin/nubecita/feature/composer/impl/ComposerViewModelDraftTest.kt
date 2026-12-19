@@ -913,6 +913,73 @@ class ComposerViewModelDraftTest {
         }
 
     @Test
+    fun `picking the draft that is already open changes nothing`() =
+        runTest {
+            val listed = savedDraftFixture(id = "d1", text = "saved", postCount = 3)
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(listed))
+            Snapshot.sendApplyNotifications()
+            vm.handleEvent(ComposerEvent.AddPost)
+            setComposerText(vm, "added since")
+            val before = vm.uiState.value
+
+            vm.effects.test {
+                // Drain what opening and adding sent.
+                cancelAndIgnoreRemainingEvents()
+            }
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.DraftPicked(listed))
+                vm.handleEvent(ComposerEvent.SaveDraftThenOpen(listed))
+
+                expectNoEvents()
+            }
+            assertEquals(before, vm.uiState.value)
+            assertEquals(4, vm.uiState.value.posts.size)
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `a save then open of the draft just saved does not reopen an older copy`() =
+        runTest {
+            coEvery { draftRepository.save(any(), null, any(), any()) } returns Result.success("d-new")
+            val vm = newVm()
+            setComposerText(vm, "fresh")
+
+            // The listing taken before the save, of the draft the save creates.
+            vm.handleEvent(ComposerEvent.SaveDraftThenOpen(savedDraftFixture(id = "d-new", text = "older listing")))
+
+            assertEquals("fresh", vm.textFieldState.text.toString())
+            assertEquals("d-new", vm.uiState.value.draftId)
+            assertEquals(1, vm.uiState.value.posts.size)
+        }
+
+    @Test
+    fun `picking a different draft still opens it`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "first", postCount = 2)))
+
+            vm.effects.test {
+                cancelAndIgnoreRemainingEvents()
+            }
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d2", text = "second", postCount = 3)))
+
+                assertEquals(
+                    ComposerEffect.FocusPost(
+                        vm.uiState.value.posts
+                            .first()
+                            .id,
+                    ),
+                    awaitItem(),
+                )
+            }
+            assertEquals("d2", vm.uiState.value.draftId)
+            assertEquals(3, vm.uiState.value.posts.size)
+            assertEquals("second", vm.textFieldState.text.toString())
+        }
+
+    @Test
     fun `saving sends every post with its origin and the opened post count`() =
         runTest {
             val vm = newVm()

@@ -79,11 +79,14 @@ internal class ComposerDrafts(
      * failure unfreezes it with everything intact.
      *
      * @param thenOpen Open this draft once the save has succeeded, instead of
-     *   closing the composer. Not opened when the save fails.
+     *   closing the composer. Not opened when the save fails. When it is the
+     *   draft already open, nothing happens: the composer holds newer content
+     *   than that listing, and reopening it would throw that content away.
      */
     fun save(thenOpen: SavedDraft?) {
         val current = host.state
         if (current.replyToUri != null) return
+        if (thenOpen != null && thenOpen.id == current.draftId) return
         val content = current.toDraftContent(host::textOf)
         if (!content.hasSomethingToSave()) {
             thenOpen?.let(::open)
@@ -138,9 +141,12 @@ internal class ComposerDrafts(
      * Replace everything the composer holds with [draft]: every current
      * editor is closed, then one is built per post of the draft. The caller
      * has already asked the user about any unsaved content. A draft that
-     * can't be opened here, or a reply composer, is left alone.
+     * can't be opened here, or a reply composer, is left alone. So is the
+     * draft already open (or just saved): the composer holds it as it is now,
+     * and [draft] is an older listing of it.
      */
     fun open(draft: SavedDraft) {
+        if (draft.id == host.state.draftId) return
         if (draft.blocker != null) return
         val content = draft.content ?: return
         if (content.posts.isEmpty()) return
