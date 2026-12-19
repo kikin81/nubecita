@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonObject
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.ReplyAudience
 import net.kikin.nubecita.core.posting.ReplyRefs
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -45,7 +46,8 @@ internal data class PreparedPost(
 /**
  * The `com.atproto.repo.applyWrites` writes for one publish, plus the computed
  * reference of each post. `posts[i]` is post `i`'s URI and CID, computed on the
- * device from the exact JSON in [writes].
+ * device from the exact JSON in [writes]; the post creates are `writes[0 until posts.size]`,
+ * in post order, ahead of any gate.
  */
 internal data class ThreadBatch(
     val writes: List<ApplyWritesRequestWritesUnion>,
@@ -65,19 +67,24 @@ internal class PostCidMismatchException(
 ) : Exception("Computed CID differs from the server's for post #$position: computed=$computed returned=$returned embed=$embedType")
 
 /**
- * Builds the single atomic batch that publishes [posts]: one `app.bsky.feed.post`
- * create per post at the matching [rkeys] entry, followed by the audience gates.
+ * Builds the single atomic batch that publishes [posts] as a self-reply chain: one
+ * `app.bsky.feed.post` create per post at the matching [rkeys] entry, then the
+ * audience gates. The post creates come first and in order, so `writes[i]` is
+ * post `i` and `posts[i]` is its reference.
  *
- * Gates are written for a top-level post only ([replyTo] == null): a threadgate when
- * the [ReplyAudience] is not [ReplyAudience.Everyone], a postgate when quotes are
- * off. Both share the post's rkey, as the lexicon requires. A threadgate's rkey must
- * match the thread root's, so a reply gets neither.
+ * Post 0 replies to [replyTo] (or is a top-level post when it is null). Every
+ * later post replies to the one before it, and its root is [replyTo]'s root, or
+ * post 0 when the thread starts a new conversation. `createdAt` rises one
+ * millisecond per post, so the order is unambiguous to anything that sorts by it.
+ *
+ * Gates are written for a top-level thread only ([replyTo] == null): one threadgate
+ * on the first post when the [ReplyAudience] is not [ReplyAudience.Everyone] (a
+ * threadgate's rkey must match the thread root's), and a postgate on every post when
+ * quotes are off. Each gate shares its post's rkey, as the lexicon requires.
  *
  * Each record's `JsonObject` is built once; that same object goes into the write and
  * into [computeRecordCid], so the computed CID is the one the server assigns to the
- * bytes actually sent.
- *
- * Currently exactly one post is supported.
+ * bytes actually sent, and a later post's `reply` carries those CIDs.
  */
 @OptIn(ExperimentalTime::class)
 internal fun buildThreadBatch(
@@ -88,61 +95,80 @@ internal fun buildThreadBatch(
     audience: PostAudience,
     now: Instant,
 ): ThreadBatch {
-    require(posts.size == 1) { "buildThreadBatch supports exactly one post, got ${posts.size}" }
+    require(posts.isNotEmpty()) { "a thread needs at least one post" }
     require(rkeys.size == posts.size) { "need one rkey per post: ${posts.size} posts, ${rkeys.size} rkeys" }
 
-    val prepared = posts.single()
-    val rkey = rkeys.single()
-    val createdAt = Datetime(now.toString())
+    val refs = mutableListOf<StrongRef>()
+    val postWrites = mutableListOf<ApplyWritesRequestWritesUnion>()
+    val createdAts = posts.indices.map { Datetime((now + it.milliseconds).toString()) }
 
-    val postRecord =
-        encodeRecord(
-            Post.serializer(),
-            Post(
-                text = prepared.text,
-                createdAt = createdAt,
-                reply =
-                    replyTo
-                        ?.let { AtField.Defined(PostReplyRef(parent = it.parent, root = it.root)) }
-                        ?: AtField.Missing,
-                embed = prepared.embed,
-                facets = if (prepared.facets.isEmpty()) AtField.Missing else AtField.Defined(prepared.facets),
-                langs =
-                    if (prepared.langs.isEmpty()) {
-                        AtField.Missing
-                    } else {
-                        AtField.Defined(prepared.langs.map(::Language))
-                    },
-            ),
-            POST_COLLECTION,
-        )
-    val postUri = AtUri("at://$did/$POST_COLLECTION/$rkey")
-    val postRef = StrongRef(uri = postUri, cid = computeRecordCid(postRecord))
+    posts.forEachIndexed { index, prepared ->
+        val reply =
+            when {
+                index == 0 -> replyTo
+                else -> ReplyRefs(parent = refs[index - 1], root = replyTo?.root ?: refs.first())
+            }
+        val record =
+            encodeRecord(
+                Post.serializer(),
+                Post(
+                    text = prepared.text,
+                    createdAt = createdAts[index],
+                    reply =
+                        reply
+                            ?.let { AtField.Defined(PostReplyRef(parent = it.parent, root = it.root)) }
+                            ?: AtField.Missing,
+                    embed = prepared.embed,
+                    facets = if (prepared.facets.isEmpty()) AtField.Missing else AtField.Defined(prepared.facets),
+                    langs =
+                        if (prepared.langs.isEmpty()) {
+                            AtField.Missing
+                        } else {
+                            AtField.Defined(prepared.langs.map(::Language))
+                        },
+                ),
+                POST_COLLECTION,
+            )
+        refs += StrongRef(uri = AtUri("at://$did/$POST_COLLECTION/${rkeys[index]}"), cid = computeRecordCid(record))
+        postWrites += createWrite(POST_COLLECTION, rkeys[index], record)
+    }
 
-    val writes = mutableListOf<ApplyWritesRequestWritesUnion>(createWrite(POST_COLLECTION, rkey, postRecord))
-
+    val gateWrites = mutableListOf<ApplyWritesRequestWritesUnion>()
     // Gates are top-level only: a reply never carries either.
-    val isTopLevel = replyTo == null
-    if (isTopLevel && audience.reply != ReplyAudience.Everyone) {
-        val threadgate =
-            Threadgate(
-                allow = AtField.Defined(threadgateAllowRules(audience.reply)),
-                createdAt = createdAt,
-                post = postUri,
-            )
-        writes += createWrite(THREADGATE_COLLECTION, rkey, encodeRecord(Threadgate.serializer(), threadgate, THREADGATE_COLLECTION))
-    }
-    if (isTopLevel && !audience.allowQuotes) {
-        val postgate =
-            Postgate(
-                createdAt = createdAt,
-                embeddingRules = AtField.Defined(listOf<PostgateEmbeddingRulesUnion>(PostgateDisableRule())),
-                post = postUri,
-            )
-        writes += createWrite(POSTGATE_COLLECTION, rkey, encodeRecord(Postgate.serializer(), postgate, POSTGATE_COLLECTION))
+    if (replyTo == null) {
+        if (audience.reply != ReplyAudience.Everyone) {
+            val threadgate =
+                Threadgate(
+                    allow = AtField.Defined(threadgateAllowRules(audience.reply)),
+                    createdAt = createdAts.first(),
+                    post = refs.first().uri,
+                )
+            gateWrites +=
+                createWrite(
+                    THREADGATE_COLLECTION,
+                    rkeys.first(),
+                    encodeRecord(Threadgate.serializer(), threadgate, THREADGATE_COLLECTION),
+                )
+        }
+        if (!audience.allowQuotes) {
+            posts.indices.forEach { index ->
+                val postgate =
+                    Postgate(
+                        createdAt = createdAts[index],
+                        embeddingRules = AtField.Defined(listOf<PostgateEmbeddingRulesUnion>(PostgateDisableRule())),
+                        post = refs[index].uri,
+                    )
+                gateWrites +=
+                    createWrite(
+                        POSTGATE_COLLECTION,
+                        rkeys[index],
+                        encodeRecord(Postgate.serializer(), postgate, POSTGATE_COLLECTION),
+                    )
+            }
+        }
     }
 
-    return ThreadBatch(writes = writes, posts = listOf(postRef))
+    return ThreadBatch(writes = postWrites + gateWrites, posts = refs)
 }
 
 private fun createWrite(
