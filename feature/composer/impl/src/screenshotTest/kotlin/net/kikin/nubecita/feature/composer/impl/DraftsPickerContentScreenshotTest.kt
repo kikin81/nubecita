@@ -32,8 +32,8 @@ private val FixtureClock =
     }
 
 // One row of every kind the list has to tell apart: plain text with a link,
-// a quote, this device's images, images on another device, an empty-text GIF,
-// and the three reasons a draft can't be opened.
+// a thread with a quote, this device's images, images on another device, an
+// empty-text GIF, and the reasons a draft can't be opened.
 private val FixtureDrafts =
     persistentListOf(
         savedDraftFixture(
@@ -46,6 +46,7 @@ private val FixtureDrafts =
             id = "quote",
             text = "Great write-up on scene strategies",
             updatedAt = Instant.parse("2026-11-28T12:00:00Z"),
+            postCount = 3,
             hasQuote = true,
         ),
         savedDraftFixture(
@@ -70,7 +71,7 @@ private val FixtureDrafts =
             id = "thread",
             text = "Notes from the conference, part 1",
             updatedAt = Instant.parse("2026-11-09T12:00:00Z"),
-            postCount = 4,
+            postCount = 26,
             blocker = DraftBlocker.TooManyPosts,
         ),
         savedDraftFixture(

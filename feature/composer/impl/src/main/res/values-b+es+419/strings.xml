@@ -110,6 +110,7 @@
     <string name="composer_draft_error_generic">No se pudo guardar el borrador.</string>
     <string name="composer_draft_error_limit">Llegaste al límite de borradores guardados de Bluesky. Elimina uno para guardar este.</string>
     <string name="composer_draft_error_too_long">Esta publicación es demasiado larga para guardarla como borrador.</string>
+    <string name="composer_draft_error_changed_elsewhere">Este borrador cambió en otro dispositivo. Guárdalo de nuevo para conservar tu versión como un borrador nuevo.</string>
 
     <string name="composer_drafts_action">Borradores</string>
     <string name="composer_drafts_back">Volver a tu publicación</string>
@@ -146,6 +147,14 @@
     <string name="composer_drafts_blocked_list_rule">Respuestas limitadas a una lista</string>
     <string name="composer_drafts_blocked_unreadable">No se puede abrir aquí</string>
     <string name="composer_drafts_blocked_hint">Ábrelo en la app donde lo guardaste.</string>
+    <plurals name="composer_drafts_blocked_too_many_posts">
+        <item quantity="one">%d publicación, más de las que caben en un hilo</item>
+        <item quantity="other">%d publicaciones, más de las que caben en un hilo</item>
+    </plurals>
+    <plurals name="composer_drafts_blocked_too_many_posts_hint">
+        <item quantity="one">Nubecita abre hilos de hasta %d publicación.</item>
+        <item quantity="other">Nubecita abre hilos de hasta %d publicaciones.</item>
+    </plurals>
 
     <plurals name="composer_draft_media_elsewhere">
         <item quantity="one">%1$d imagen está en %2$s.</item>

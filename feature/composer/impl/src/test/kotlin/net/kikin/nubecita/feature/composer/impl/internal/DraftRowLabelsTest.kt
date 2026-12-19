@@ -5,8 +5,6 @@ import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.drafts.savedDraftFixture
 import net.kikin.nubecita.feature.composer.impl.internal.DraftRowLabel.Kind
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 internal class DraftRowLabelsTest {
@@ -68,20 +66,22 @@ internal class DraftRowLabelsTest {
     }
 
     @Test
-    fun `a readable thread draft shows its post count and is not openable yet`() {
-        val draft = savedDraftFixture(postCount = 3, hasQuote = true)
+    fun `a thread draft row shows its post count`() {
+        val draft = savedDraftFixture(postCount = 3, hasQuote = true, media = DraftMedia.OnThisDevice(imageCount = 2, missingCount = 0))
 
-        assertEquals(listOf(DraftRowLabel(Kind.Thread, count = 3)), draft.rowLabels())
-        assertFalse(draft.canBeOpenedHere)
-        assertTrue(savedDraftFixture().canBeOpenedHere)
-        assertFalse(savedDraftFixture(blocker = DraftBlocker.Unreadable).canBeOpenedHere)
+        // Informational: the count leads, then what the thread carries.
+        assertEquals(
+            listOf(DraftRowLabel(Kind.PostCount, count = 3), DraftRowLabel(Kind.Images, count = 2), DraftRowLabel(Kind.Quote)),
+            draft.rowLabels(),
+        )
+        assertEquals(emptyList<DraftRowLabel>(), savedDraftFixture(postCount = 1).rowLabels())
     }
 
     @Test
-    fun `a thread shows only its post count`() {
-        val draft = savedDraftFixture(blocker = DraftBlocker.TooManyPosts, postCount = 4, hasQuote = true)
+    fun `a draft of more than 25 posts shows only why it can't be opened`() {
+        val draft = savedDraftFixture(blocker = DraftBlocker.TooManyPosts, postCount = 26, hasQuote = true)
 
-        assertEquals(listOf(DraftRowLabel(Kind.Thread, count = 4)), draft.rowLabels())
+        assertEquals(listOf(DraftRowLabel(Kind.TooManyPosts, count = 26)), draft.rowLabels())
     }
 
     @Test

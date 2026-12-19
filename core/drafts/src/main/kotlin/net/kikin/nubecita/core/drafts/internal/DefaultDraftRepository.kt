@@ -105,7 +105,12 @@ internal class DefaultDraftRepository
                     if (base != null && base.keepsOtherDeviceMedia(device, dropOtherDeviceMedia)) {
                         emptyList()
                     } else {
-                        content.posts.map { writeImages(did, it.attachments, written) }
+                        // Only the draft being updated may name its own files again;
+                        // any other stored image (another draft's) is copied, so no
+                        // two drafts ever share a file and deleting one can't empty
+                        // the other.
+                        val reusable = base?.ourImageNames(device).orEmpty()
+                        content.posts.map { writeImages(did, it.attachments, reusable, written) }
                     }
                 val wire = content.toWireDraft(base = base, device = device, imageRefs = refs, dropOtherDeviceMedia = dropOtherDeviceMedia)
 
@@ -147,13 +152,14 @@ internal class DefaultDraftRepository
         private suspend fun writeImages(
             did: String,
             attachments: List<ComposerAttachment>,
+            reusable: Set<String>,
             written: MutableList<String>,
         ): List<DraftEmbedImage> =
             orCleanUp(did, written) {
                 attachments.map { attachment ->
                     // An image the draft already owns is referenced again, not copied.
                     val name =
-                        imageStore.nameOf(did, attachment.uri)
+                        imageStore.nameOf(did, attachment.uri)?.takeIf { it in reusable }
                             ?: imageStore.write(did, attachment)?.also { written += it }
                             ?: throw UnreadableDraftImage()
                     DraftEmbedImage(alt = attachment.alt.takeIf { it.isNotBlank() }, localRef = DraftEmbedLocalRef(name))

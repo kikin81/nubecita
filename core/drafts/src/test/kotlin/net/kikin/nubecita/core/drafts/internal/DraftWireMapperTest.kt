@@ -661,6 +661,28 @@ internal class DraftWireMapperTest {
     }
 
     @Test
+    fun `a second post claiming the same origin starts empty`() {
+        val base =
+            Draft(
+                deviceId = "dev-other",
+                deviceName = "Google Pixel 8",
+                posts = listOf(DraftPost(text = "zero", topic = PostTopic("kotlin"), embedVideos = listOf(DraftEmbedVideo(localRef = DraftEmbedLocalRef("v.mp4"))))),
+            )
+        val twice =
+            DraftContent(
+                posts = persistentListOf(DraftPostContent(text = "first", origin = 0), DraftPostContent(text = "second", origin = 0)),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+
+        val wire = twice.write(base = base, refsPerPost = listOf(emptyList(), emptyList()))
+
+        assertEquals(PostTopic("kotlin"), wire.posts[0].topic)
+        assertEquals(base.posts[0].embedVideos, wire.posts[0].embedVideos)
+        assertEquals(DraftPost(text = "second"), wire.posts[1])
+    }
+
+    @Test
     fun `a base post nobody points at is dropped`() {
         val base = Draft(posts = listOf(DraftPost(text = "zero"), DraftPost(text = "one", topic = PostTopic("gone")), DraftPost(text = "two")))
         val shrunk =

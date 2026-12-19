@@ -60,7 +60,6 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
-import net.kikin.nubecita.feature.composer.impl.state.FIRST_POST_ID
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuotePostUi
 import net.kikin.nubecita.feature.composer.impl.state.RestoredLink
@@ -297,30 +296,19 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.DraftPicked(picked))
             Snapshot.sendApplyNotifications()
 
-            assertEquals(picked.content, vm.uiState.value.toDraftContent(vm.textFieldState.text.toString()))
+            assertEquals(picked.content, vm.uiState.value.toDraftContent { vm.textFieldState(it).text })
         }
 
     @Test
-    fun `DraftPicked for a readable thread draft is ignored until threads open`() =
+    fun `a draft of more than 25 posts is listed and not openable`() =
         runTest {
             val vm = newVm()
             setComposerText(vm, "mine")
 
-            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t2", postCount = 3)))
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t1", blocker = DraftBlocker.TooManyPosts, postCount = 26)))
 
             assertEquals("mine", vm.textFieldState.text.toString())
-            assertNull(vm.uiState.value.draftId)
-        }
-
-    @Test
-    fun `DraftPicked for a draft that can't be opened is ignored`() =
-        runTest {
-            val vm = newVm()
-            setComposerText(vm, "mine")
-
-            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t1", blocker = DraftBlocker.TooManyPosts, postCount = 4)))
-
-            assertEquals("mine", vm.textFieldState.text.toString())
+            assertEquals(1, vm.uiState.value.posts.size)
             assertNull(vm.uiState.value.draftId)
         }
 
@@ -374,7 +362,7 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "pics", attachments = listOf(image))))
 
-            vm.handleEvent(ComposerEvent.RemoveAttachment(FIRST_POST_ID, 0))
+            vm.handleEvent(ComposerEvent.RemoveAttachment(vm.uiState.value.activePost.id, 0))
 
             coVerify(exactly = 0) { sharedMediaStore.delete(any()) }
         }
@@ -394,7 +382,7 @@ class ComposerViewModelDraftTest {
             assertEquals(
                 LINK,
                 vm.uiState.value
-                    .toDraftContent("read this")
+                    .toDraftContent { "read this" }
                     .posts
                     .single()
                     .linkUri,
@@ -449,12 +437,12 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "read this", linkUri = LINK)))
 
-            vm.handleEvent(ComposerEvent.RemoveExternalLink(FIRST_POST_ID))
+            vm.handleEvent(ComposerEvent.RemoveExternalLink(vm.uiState.value.activePost.id))
 
             assertNull(vm.uiState.value.activePost.restoredLink)
             assertNull(
                 vm.uiState.value
-                    .toDraftContent("read this")
+                    .toDraftContent { "read this" }
                     .posts
                     .single()
                     .linkUri,
@@ -467,7 +455,7 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "lol", linkUri = GIF_LINK)))
 
-            vm.handleEvent(ComposerEvent.RemoveGif(FIRST_POST_ID))
+            vm.handleEvent(ComposerEvent.RemoveGif(vm.uiState.value.activePost.id))
 
             assertNull(vm.uiState.value.activePost.restoredLink)
         }
@@ -655,7 +643,7 @@ class ComposerViewModelDraftTest {
             assertNull(vm.uiState.value.activePost.quotePostLoad)
             assertNull(
                 vm.uiState.value
-                    .toDraftContent("no quote in this one")
+                    .toDraftContent { "no quote in this one" }
                     .posts
                     .single()
                     .quote,
@@ -689,7 +677,16 @@ class ComposerViewModelDraftTest {
 
                 saving.complete(Result.success("d1"))
 
-                // The composer stays open on the picked draft: no DraftSaved, which would close it.
+                // The composer stays open on the picked draft, its first post focused:
+                // no DraftSaved, which would close it.
+                assertEquals(
+                    ComposerEffect.FocusPost(
+                        vm.uiState.value.posts
+                            .first()
+                            .id,
+                    ),
+                    awaitItem(),
+                )
                 expectNoEvents()
             }
             coVerify(exactly = 1) { draftRepository.save(match { it.posts.single().text == "in progress" }, null, false, any()) }
@@ -737,7 +734,7 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
             vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media()))
             vm.handleEvent(ComposerEvent.VideoPicked(mockk(relaxed = true)))
-            vm.handleEvent(ComposerEvent.PasteImages(FIRST_POST_ID, listOf(mockk(relaxed = true))))
+            vm.handleEvent(ComposerEvent.PasteImages(vm.uiState.value.activePost.id, listOf(mockk(relaxed = true))))
 
             val state = vm.uiState.value
             assertTrue(state.activePost.attachments.isEmpty())
@@ -798,11 +795,11 @@ class ComposerViewModelDraftTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "trip", media = ELSEWHERE)))
             Snapshot.sendApplyNotifications()
-            assertTrue(vm.uiState.value.isUnchangedDraft("trip"))
+            assertTrue(vm.uiState.value.isUnchangedDraft { "trip" })
 
             vm.handleEvent(ComposerEvent.RemoveDraftMedia)
 
-            assertFalse(vm.uiState.value.isUnchangedDraft("trip"))
+            assertFalse(vm.uiState.value.isUnchangedDraft { "trip" })
         }
 
     @Test
@@ -830,7 +827,7 @@ class ComposerViewModelDraftTest {
             )
             Snapshot.sendApplyNotifications()
             // The draft still names files that are gone, so there is something to save.
-            assertFalse(vm.uiState.value.isUnchangedDraft("pics"))
+            assertFalse(vm.uiState.value.isUnchangedDraft { "pics" })
 
             vm.handleEvent(ComposerEvent.SaveDraft)
 
@@ -849,6 +846,340 @@ class ComposerViewModelDraftTest {
 
             assertFalse(vm.uiState.value.dropOtherDeviceMedia)
             assertEquals(ELSEWHERE, vm.uiState.value.draftMedia)
+        }
+
+    // ---- threads -------------------------------------------------------------
+
+    @Test
+    fun `opening a thread draft closes the current editors and builds one per post with origins`() =
+        runTest {
+            val sharedCopy = mockk<Uri>(relaxed = true)
+            coEvery { sharedMediaStore.attachmentFor("file:///shared.jpg") } returns ComposerAttachment(sharedCopy, "image/jpeg")
+            val vm = newVm(sharedImageUri = "file:///shared.jpg")
+            setComposerText(vm, "mine")
+            vm.handleEvent(ComposerEvent.AddPost)
+            val before =
+                vm.uiState.value.posts
+                    .map { it.id }
+            val picked = savedDraftFixture(id = "d1", text = "saved", postCount = 3)
+
+            vm.handleEvent(ComposerEvent.DraftPicked(picked))
+            Snapshot.sendApplyNotifications()
+
+            val state = vm.uiState.value
+            assertEquals(3, state.posts.size)
+            assertTrue(state.posts.none { it.id in before })
+            assertEquals(listOf(0, 1, 2), state.posts.map { it.originIndex })
+            assertEquals(listOf("saved", "saved, part 2", "saved, part 3"), state.posts.map { vm.textFieldState(it.id).text.toString() })
+            assertEquals(state.posts.first().id, state.activePostId)
+            assertEquals(3, state.openedDraftPostCount)
+            assertEquals("d1", state.draftId)
+            assertTrue(state.isUnchangedDraft { vm.textFieldState(it).text })
+            // The replaced first post's shared copy went with its editor.
+            coVerify { sharedMediaStore.delete(sharedCopy) }
+        }
+
+    @Test
+    fun `opening a draft focuses its first post with the caret at the end`() =
+        runTest {
+            val vm = newVm()
+
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "saved", postCount = 2)))
+
+                val first =
+                    vm.uiState.value.posts
+                        .first()
+                assertEquals(ComposerEffect.FocusPost(first.id), awaitItem())
+                assertEquals("saved".length, vm.textFieldState(first.id).selection.end)
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun `an ignored draft pick focuses nothing`() =
+        runTest {
+            val blocked = newVm()
+            val reply = newVm(replyToUri = "at://did:plc:alice/app.bsky.feed.post/parent")
+
+            blocked.effects.test {
+                blocked.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "t1", blocker = DraftBlocker.TooManyPosts, postCount = 26)))
+                expectNoEvents()
+            }
+            reply.effects.test {
+                reply.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "saved")))
+                expectNoEvents()
+            }
+        }
+
+    @Test
+    fun `picking the draft that is already open changes nothing`() =
+        runTest {
+            val listed = savedDraftFixture(id = "d1", text = "saved", postCount = 3)
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(listed))
+            Snapshot.sendApplyNotifications()
+            vm.handleEvent(ComposerEvent.AddPost)
+            setComposerText(vm, "added since")
+            val before = vm.uiState.value
+
+            vm.effects.test {
+                // Drain what opening and adding sent.
+                cancelAndIgnoreRemainingEvents()
+            }
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.DraftPicked(listed))
+                vm.handleEvent(ComposerEvent.SaveDraftThenOpen(listed))
+
+                expectNoEvents()
+            }
+            assertEquals(before, vm.uiState.value)
+            assertEquals(4, vm.uiState.value.posts.size)
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `a save then open of the draft just saved does not reopen an older copy`() =
+        runTest {
+            coEvery { draftRepository.save(any(), null, any(), any()) } returns Result.success("d-new")
+            val vm = newVm()
+            setComposerText(vm, "fresh")
+
+            // The listing taken before the save, of the draft the save creates.
+            vm.handleEvent(ComposerEvent.SaveDraftThenOpen(savedDraftFixture(id = "d-new", text = "older listing")))
+
+            assertEquals("fresh", vm.textFieldState.text.toString())
+            assertEquals("d-new", vm.uiState.value.draftId)
+            assertEquals(1, vm.uiState.value.posts.size)
+        }
+
+    @Test
+    fun `picking a different draft still opens it`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "first", postCount = 2)))
+
+            vm.effects.test {
+                cancelAndIgnoreRemainingEvents()
+            }
+            vm.effects.test {
+                vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d2", text = "second", postCount = 3)))
+
+                assertEquals(
+                    ComposerEffect.FocusPost(
+                        vm.uiState.value.posts
+                            .first()
+                            .id,
+                    ),
+                    awaitItem(),
+                )
+            }
+            assertEquals("d2", vm.uiState.value.draftId)
+            assertEquals(3, vm.uiState.value.posts.size)
+            assertEquals("second", vm.textFieldState.text.toString())
+        }
+
+    @Test
+    fun `saving sends every post with its origin and the opened post count`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "saved", postCount = 3)))
+            Snapshot.sendApplyNotifications()
+            setPostText(
+                vm,
+                vm.uiState.value.posts[2]
+                    .id,
+                "saved, part 3, edited",
+            )
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) {
+                draftRepository.save(
+                    match {
+                        it.posts.map { post -> post.text } == listOf("saved", "saved, part 2", "saved, part 3, edited") &&
+                            it.posts.map { post -> post.origin } == listOf(0, 1, 2)
+                    },
+                    "d1",
+                    false,
+                    3,
+                )
+            }
+        }
+
+    @Test
+    fun `after a save origins are reset to the new positions and the opened count is the new size`() =
+        runTest {
+            coEvery { draftRepository.save(any(), any(), any(), any()) } returns Result.success("d1")
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "saved", postCount = 3)))
+            Snapshot.sendApplyNotifications()
+            // Added right after the first, active post.
+            vm.handleEvent(ComposerEvent.AddPost)
+            setComposerText(vm, "added")
+            assertEquals(
+                listOf(0, null, 1, 2),
+                vm.uiState.value.posts
+                    .map { it.originIndex },
+            )
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) { draftRepository.save(match { it.posts.map { post -> post.origin } == listOf(0, null, 1, 2) }, "d1", false, 3) }
+            val state = vm.uiState.value
+            assertEquals(listOf(0, 1, 2, 3), state.posts.map { it.originIndex })
+            assertEquals(4, state.openedDraftPostCount)
+            assertEquals(listOf(0, 1, 2, 3), state.loadedDraft?.posts?.map { it.origin })
+            assertTrue(state.isUnchangedDraft { vm.textFieldState(it).text })
+
+            setComposerText(vm, "added, then edited")
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) { draftRepository.save(match { it.posts.map { post -> post.origin } == listOf(0, 1, 2, 3) }, "d1", false, 4) }
+        }
+
+    @Test
+    fun `a reordered then saved thread keeps each post's origin`() =
+        runTest {
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "saved", postCount = 3)))
+            Snapshot.sendApplyNotifications()
+            val (first, _, third) =
+                vm.uiState.value.posts
+                    .map { it.id }
+            vm.handleEvent(ComposerEvent.MovePost(first, up = false))
+            vm.handleEvent(ComposerEvent.ConfirmRemovePost(third))
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) {
+                draftRepository.save(
+                    match {
+                        it.posts.map { post -> post.text } == listOf("saved, part 2", "saved") &&
+                            it.posts.map { post -> post.origin } == listOf(1, 0)
+                    },
+                    "d1",
+                    false,
+                    3,
+                )
+            }
+        }
+
+    @Test
+    fun `ChangedElsewhere tells the user, detaches the draft id and clears origins`() =
+        runTest {
+            coEvery { draftRepository.save(any(), "d1", any(), any()) } returns Result.failure(DraftError.ChangedElsewhere)
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(savedDraftFixture(id = "d1", text = "saved", postCount = 2)))
+            Snapshot.sendApplyNotifications()
+            setComposerText(vm, "saved, edited")
+
+            vm.effects.test {
+                // Opening the draft focused its first post.
+                assertTrue(awaitItem() is ComposerEffect.FocusPost)
+                vm.handleEvent(ComposerEvent.SaveDraft)
+
+                assertEquals(ComposerEffect.ShowDraftError(DraftError.ChangedElsewhere), awaitItem())
+            }
+            val state = vm.uiState.value
+            assertEquals(ComposerSubmitStatus.Idle, state.submitStatus)
+            assertNull(state.draftId)
+            assertNull(state.loadedDraft)
+            assertNull(state.openedDraftPostCount)
+            assertEquals(listOf(null, null), state.posts.map { it.originIndex })
+            // Nothing typed is lost.
+            assertEquals(listOf("saved, edited", "saved, part 2"), state.posts.map { vm.textFieldState(it.id).text.toString() })
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+
+            coVerify(exactly = 1) {
+                draftRepository.save(
+                    match {
+                        it.posts.map { post -> post.text } == listOf("saved, edited", "saved, part 2") &&
+                            it.posts.all { post -> post.origin == null }
+                    },
+                    null,
+                    false,
+                    null,
+                )
+            }
+            assertEquals("d-new", vm.uiState.value.draftId)
+        }
+
+    @Test
+    fun `a video on any post is left out of the save without a prompt`() =
+        runTest {
+            val vm = newVm()
+            vm.effects.test {
+                setComposerText(vm, "first")
+                vm.handleEvent(ComposerEvent.AddPost)
+                assertTrue(awaitItem() is ComposerEffect.FocusPost)
+                setComposerText(vm, "second")
+                vm.handleEvent(ComposerEvent.VideoPicked(mockk(relaxed = true)))
+                vm.handleEvent(
+                    ComposerEvent.PostFocused(
+                        vm.uiState.value.posts
+                            .first()
+                            .id,
+                    ),
+                )
+
+                vm.handleEvent(ComposerEvent.SaveDraft)
+
+                assertEquals(ComposerEffect.DraftSaved, awaitItem())
+            }
+            coVerify(exactly = 1) {
+                draftRepository.save(match { it.posts.map { post -> post.text } == listOf("first", "second") }, null, false, null)
+            }
+        }
+
+    @Test
+    fun `a reply thread cannot be saved`() =
+        runTest {
+            val vm = newVm(replyToUri = "at://did:plc:alice/app.bsky.feed.post/parent")
+            setComposerText(vm, "a reply")
+            vm.handleEvent(ComposerEvent.AddPost)
+            setComposerText(vm, "and more")
+
+            vm.handleEvent(ComposerEvent.SaveDraft)
+            vm.handleEvent(ComposerEvent.SaveDraftThenOpen(draft(id = "d2", text = "the other one")))
+
+            coVerify(exactly = 0) { draftRepository.save(any(), any(), any(), any()) }
+            assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
+            assertNull(vm.uiState.value.draftId)
+        }
+
+    @Test
+    fun `DraftDeleted drops the deleted draft's images from every post and its origins`() =
+        runTest {
+            val first = attachment(alt = "first post's")
+            val second = attachment(alt = "second post's")
+            val picked =
+                savedDraftFixture(
+                    id = "d1",
+                    postCount = 2,
+                    media = DraftMedia.OnThisDevice(imageCount = 2, missingCount = 0),
+                    content =
+                        DraftContent(
+                            posts =
+                                persistentListOf(
+                                    DraftPostContent(text = "one", attachments = persistentListOf(first), origin = 0),
+                                    DraftPostContent(text = "two", attachments = persistentListOf(second), origin = 1),
+                                ),
+                            langs = null,
+                            audience = PostAudience.DEFAULT,
+                        ),
+                )
+            val vm = newVm()
+            vm.handleEvent(ComposerEvent.DraftPicked(picked))
+
+            vm.handleEvent(ComposerEvent.DraftDeleted("d1"))
+
+            val state = vm.uiState.value
+            assertTrue(state.posts.all { it.attachments.isEmpty() })
+            assertEquals(listOf(null, null), state.posts.map { it.originIndex })
+            assertNull(state.openedDraftPostCount)
+            assertNull(state.draftId)
         }
 
     // ---- helpers -----------------------------------------------------------
@@ -887,6 +1218,16 @@ class ComposerViewModelDraftTest {
         )
 
     private fun attachment(alt: String = "") = ComposerAttachment(uri = mockk(relaxed = true), mimeType = "image/jpeg", alt = alt)
+
+    private fun TestScope.setPostText(
+        vm: ComposerViewModel,
+        postId: String,
+        text: String,
+    ) {
+        vm.textFieldState(postId).setTextAndPlaceCursorAtEnd(text)
+        Snapshot.sendApplyNotifications()
+        testScheduler.runCurrent()
+    }
 
     private fun TestScope.setComposerText(
         vm: ComposerViewModel,

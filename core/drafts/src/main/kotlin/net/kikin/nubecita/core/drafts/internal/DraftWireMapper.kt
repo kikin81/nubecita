@@ -215,7 +215,8 @@ private fun parseInstantOrNull(raw: String): Instant? =
  * what the composer owns: text, the quote, the link and this device's images.
  * Everything else on that base post (`topic`, other fields) goes back as it
  * came, and moves with the post when it was reordered. A post with no origin
- * starts empty; a base post no post points at is dropped. The languages and the
+ * starts empty, as does any post after the first to claim an origin; a base post
+ * no post points at is dropped. The languages and the
  * reply and quote rules apply to the thread and are written once.
  *
  * Media another device saved is kept, with that device's id and name, unless
@@ -231,9 +232,13 @@ internal fun DraftContent.toWireDraft(
     dropOtherDeviceMedia: Boolean,
 ): Draft {
     val keepOtherDeviceMedia = base != null && base.keepsOtherDeviceMedia(device, dropOtherDeviceMedia)
+    // Each base post is built on at most once: a second post claiming the same
+    // origin would copy its topic and another device's media again. The first
+    // claimant inherits; the rest start empty, like a post added since.
+    val claimed = mutableSetOf<Int>()
     val wirePosts =
         posts.mapIndexed { index, content ->
-            val basePost = content.origin?.let { base?.posts?.getOrNull(it) }
+            val basePost = content.origin?.takeIf { claimed.add(it) }?.let { base?.posts?.getOrNull(it) }
             val refs = imageRefs.getOrElse(index) { emptyList() }
             (basePost ?: DraftPost(text = content.text)).copy(
                 text = content.text,

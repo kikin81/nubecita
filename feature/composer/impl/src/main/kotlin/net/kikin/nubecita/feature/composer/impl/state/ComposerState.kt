@@ -112,6 +112,12 @@ internal data class ComposerState(
      * asking) from an edited one.
      */
     val loadedDraft: DraftContent? = null,
+    /**
+     * How many posts [draftId] had when it was opened or last saved; `null`
+     * with no draft. A save passes it on, so a draft another device changed
+     * since is not overwritten.
+     */
+    val openedDraftPostCount: Int? = null,
     /** Where the loaded draft's images and video are. */
     val draftMedia: DraftMedia = DraftMedia.None,
     /**

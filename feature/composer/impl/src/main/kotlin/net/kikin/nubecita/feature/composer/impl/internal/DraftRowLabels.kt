@@ -21,7 +21,13 @@ internal data class DraftRowLabel(
         Quote,
         Link,
         Gif,
-        Thread,
+
+        /** A thread the composer opens: how many posts it holds. */
+        PostCount,
+
+        /** A thread with more posts than one can hold, which is why it can't be opened. */
+        TooManyPosts,
+
         ContentWarning,
         ListReplyRule,
         Unreadable,
@@ -29,29 +35,19 @@ internal data class DraftRowLabel(
 }
 
 /**
- * Whether the composer opens this draft: it is readable and holds one post.
- *
- * TODO(nubecita-951m.7): the composer opens threads; delete this and test
- * `blocker == null` alone.
- */
-internal val SavedDraft.canBeOpenedHere: Boolean
-    get() = blocker == null && postCount <= 1
-
-/**
  * What the row for this draft lists after the date. A draft that can't be
- * opened shows only the reason: what else it carries doesn't matter until it
- * is opened in the app that saved it.
+ * opened shows only the reason: what else it carries doesn't matter while it
+ * can't be opened here. A thread that can be opened leads with its post count.
  */
-internal fun SavedDraft.rowLabels(): ImmutableList<DraftRowLabel> {
-    // TODO(nubecita-951m.7): drop with canBeOpenedHere.
-    if (blocker == null && postCount > 1) return persistentListOf(DraftRowLabel(DraftRowLabel.Kind.Thread, count = postCount))
-    return when (blocker) {
-        DraftBlocker.TooManyPosts -> persistentListOf(DraftRowLabel(DraftRowLabel.Kind.Thread, count = postCount))
+internal fun SavedDraft.rowLabels(): ImmutableList<DraftRowLabel> =
+    when (blocker) {
+        DraftBlocker.TooManyPosts -> persistentListOf(DraftRowLabel(DraftRowLabel.Kind.TooManyPosts, count = postCount))
         DraftBlocker.ContentWarning -> persistentListOf(DraftRowLabel(DraftRowLabel.Kind.ContentWarning))
         DraftBlocker.ListReplyRule -> persistentListOf(DraftRowLabel(DraftRowLabel.Kind.ListReplyRule))
         DraftBlocker.Unreadable -> persistentListOf(DraftRowLabel(DraftRowLabel.Kind.Unreadable))
         null ->
             buildList {
+                if (postCount > 1) add(DraftRowLabel(DraftRowLabel.Kind.PostCount, count = postCount))
                 when (val media = media) {
                     DraftMedia.None -> Unit
                     is DraftMedia.OnThisDevice ->
@@ -67,4 +63,3 @@ internal fun SavedDraft.rowLabels(): ImmutableList<DraftRowLabel> {
                 linkUri?.let { add(DraftRowLabel(if (isGifExternalUri(it)) DraftRowLabel.Kind.Gif else DraftRowLabel.Kind.Link)) }
             }.toImmutableList()
     }
-}

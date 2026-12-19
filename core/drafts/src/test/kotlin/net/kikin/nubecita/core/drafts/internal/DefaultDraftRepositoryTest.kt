@@ -606,17 +606,41 @@ internal class DefaultDraftRepositoryTest {
         }
 
     @Test
-    fun `an attachment already in the store is referenced, not copied`() =
+    fun `an image the updated draft already names is referenced, not copied`() =
         runTest {
             val stored = attachment()
             images.adopt(stored.uri, "kept.jpg")
+            remote.seed("d1", ourDraft("kept.jpg"))
+            val repo = repo()
+            repo.getDrafts().getOrThrow()
+            events.clear()
             val fresh = attachment()
 
-            repo().save(content("pics", stored, fresh)).getOrThrow()
+            repo.save(content("pics", stored, fresh), draftId = "d1").getOrThrow()
+
+            assertEquals(listOf("write(1)", "update(d1)"), log().take(2))
+            assertEquals(
+                listOf("kept.jpg", "img-1.jpg"),
+                remote.drafts
+                    .single()
+                    .draft.posts
+                    .single()
+                    .embedImages
+                    ?.map { it.localRef.path },
+            )
+        }
+
+    @Test
+    fun `a new draft copies an image another draft owns`() =
+        runTest {
+            val theirs = attachment()
+            images.adopt(theirs.uri, "theirs.jpg")
+
+            repo().save(content("pics", theirs)).getOrThrow()
 
             assertEquals(listOf("write(1)", "create"), log())
             assertEquals(
-                listOf("kept.jpg", "img-1.jpg"),
+                listOf("img-1.jpg"),
                 remote.drafts
                     .single()
                     .draft.posts
