@@ -46,6 +46,10 @@ import net.kikin.nubecita.data.models.KlipyMediaUi
  * @property quotePostLoad The quoted post's fetch lifecycle. `null` when not
  *   quoting; starts at [QuoteLoadStatus.Loading]. Submit is gated on `Loaded`
  *   (the embed ref needs the CID).
+ * @property originIndex This post's index in the draft as it was opened or last
+ *   saved, so saving it again builds on the server's copy of that post. `null`
+ *   for a post added since, and for every post of a composer with no draft.
+ *   No two posts hold the same one.
  */
 @Immutable
 internal data class ComposerPostState(
@@ -60,6 +64,7 @@ internal data class ComposerPostState(
     val restoredLink: RestoredLink? = null,
     val quotePostUri: String? = null,
     val quotePostLoad: QuoteLoadStatus? = null,
+    val originIndex: Int? = null,
 ) {
     /**
      * True when this is a gallery post (more than 4 images, emitted as

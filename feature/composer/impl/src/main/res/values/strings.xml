@@ -192,6 +192,7 @@
     <string name="composer_draft_error_generic">Couldn\'t save the draft.</string>
     <string name="composer_draft_error_limit">You\'ve reached Bluesky\'s limit for saved drafts. Delete one to save this.</string>
     <string name="composer_draft_error_too_long">This post is too long to save as a draft.</string>
+    <string name="composer_draft_error_changed_elsewhere">This draft was changed on another device. Save again to keep your version as a new draft.</string>
 
     <!-- The drafts list, opened from the composer's top bar. -->
     <string name="composer_drafts_action">Drafts</string>
@@ -232,6 +233,16 @@
     <string name="composer_drafts_blocked_list_rule">Replies limited to a list</string>
     <string name="composer_drafts_blocked_unreadable">Can\'t be opened here</string>
     <string name="composer_drafts_blocked_hint">Open it in the app that saved it.</string>
+    <!-- A thread draft over the thread limit; the count is the draft's post count. -->
+    <plurals name="composer_drafts_blocked_too_many_posts">
+        <item quantity="one">%d post, more than a thread can hold</item>
+        <item quantity="other">%d posts, more than a thread can hold</item>
+    </plurals>
+    <!-- Shown under such a draft instead of composer_drafts_blocked_hint; the count is the limit, 25. -->
+    <plurals name="composer_drafts_blocked_too_many_posts_hint">
+        <item quantity="one">Nubecita opens threads of up to %d post.</item>
+        <item quantity="other">Nubecita opens threads of up to %d posts.</item>
+    </plurals>
 
     <!-- A reopened draft whose images can't be shown: saved on another device,
          or gone from this one. %2$s is a device name such as "Google Pixel 8",

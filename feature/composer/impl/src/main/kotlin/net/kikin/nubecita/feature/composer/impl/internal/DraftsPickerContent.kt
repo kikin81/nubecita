@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import net.kikin.nubecita.core.common.time.rememberRelativeTimeText
+import net.kikin.nubecita.core.drafts.DraftBlocker
+import net.kikin.nubecita.core.drafts.DraftRepository
 import net.kikin.nubecita.core.drafts.SavedDraft
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -281,7 +283,7 @@ private fun DraftSummary(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    val canOpen = draft.canBeOpenedHere && !isDeleting
+    val canOpen = draft.blocker == null && !isDeleting
     Row(
         modifier =
             Modifier
@@ -305,9 +307,9 @@ private fun DraftSummary(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (!draft.canBeOpenedHere) {
+            draft.blocker?.let { blocker ->
                 Text(
-                    text = stringResource(R.string.composer_drafts_blocked_hint),
+                    text = draftBlockedHint(blocker),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -387,12 +389,26 @@ private fun draftRowLabelText(label: DraftRowLabel): String {
         DraftRowLabel.Kind.Quote -> stringResource(R.string.composer_drafts_meta_quote)
         DraftRowLabel.Kind.Link -> stringResource(R.string.composer_drafts_meta_link)
         DraftRowLabel.Kind.Gif -> stringResource(R.string.composer_drafts_meta_gif)
-        DraftRowLabel.Kind.Thread -> pluralStringResource(R.plurals.composer_drafts_meta_thread, label.count, label.count)
+        DraftRowLabel.Kind.PostCount -> pluralStringResource(R.plurals.composer_drafts_meta_thread, label.count, label.count)
+        DraftRowLabel.Kind.TooManyPosts -> pluralStringResource(R.plurals.composer_drafts_blocked_too_many_posts, label.count, label.count)
         DraftRowLabel.Kind.ContentWarning -> stringResource(R.string.composer_drafts_blocked_content_warning)
         DraftRowLabel.Kind.ListReplyRule -> stringResource(R.string.composer_drafts_blocked_list_rule)
         DraftRowLabel.Kind.Unreadable -> stringResource(R.string.composer_drafts_blocked_unreadable)
     }
 }
+
+/**
+ * What the user can do about a draft that can't be opened here. A thread over
+ * the limit is Nubecita's own rule, so it says what that rule is; anything else
+ * came from another app, which can open it.
+ */
+@Composable
+private fun draftBlockedHint(blocker: DraftBlocker): String =
+    when (blocker) {
+        DraftBlocker.TooManyPosts ->
+            pluralStringResource(R.plurals.composer_drafts_blocked_too_many_posts_hint, DraftRepository.MAX_POSTS, DraftRepository.MAX_POSTS)
+        DraftBlocker.ContentWarning, DraftBlocker.ListReplyRule, DraftBlocker.Unreadable -> stringResource(R.string.composer_drafts_blocked_hint)
+    }
 
 @Composable
 private fun DraftsLoadError(onRetry: () -> Unit) {

@@ -110,6 +110,7 @@
     <string name="composer_draft_error_generic">Não foi possível salvar o rascunho.</string>
     <string name="composer_draft_error_limit">Você atingiu o limite de rascunhos salvos do Bluesky. Exclua um para salvar este.</string>
     <string name="composer_draft_error_too_long">Este post é longo demais para ser salvo como rascunho.</string>
+    <string name="composer_draft_error_changed_elsewhere">Este rascunho foi alterado em outro dispositivo. Salve de novo para manter sua versão como um novo rascunho.</string>
 
     <string name="composer_drafts_action">Rascunhos</string>
     <string name="composer_drafts_back">Voltar à sua publicação</string>
@@ -146,6 +147,14 @@
     <string name="composer_drafts_blocked_list_rule">Respostas limitadas a uma lista</string>
     <string name="composer_drafts_blocked_unreadable">Não pode ser aberto aqui</string>
     <string name="composer_drafts_blocked_hint">Abra no app em que foi salvo.</string>
+    <plurals name="composer_drafts_blocked_too_many_posts">
+        <item quantity="one">%d post, mais do que cabe em um fio</item>
+        <item quantity="other">%d posts, mais do que cabe em um fio</item>
+    </plurals>
+    <plurals name="composer_drafts_blocked_too_many_posts_hint">
+        <item quantity="one">O Nubecita abre fios de até %d post.</item>
+        <item quantity="other">O Nubecita abre fios de até %d posts.</item>
+    </plurals>
 
     <plurals name="composer_draft_media_elsewhere">
         <item quantity="one">%1$d imagem está em %2$s.</item>

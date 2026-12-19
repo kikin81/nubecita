@@ -34,10 +34,11 @@ internal class ComposerDraftContentTest {
     fun `text languages and audience are copied`() {
         val audience = PostAudience(reply = ReplyAudience.Nobody, allowQuotes = false)
         val content =
-            ComposerState(selectedLangs = persistentListOf("en", "es"), audience = audience).toDraftContent("hello")
+            ComposerState(selectedLangs = persistentListOf("en", "es"), audience = audience).toDraftContent { "hello" }
 
         assertEquals("hello", content.posts.single().text)
-        assertEquals(0, content.posts.single().origin)
+        // A composer with no draft behind it has no origins.
+        assertNull(content.posts.single().origin)
         assertEquals(listOf("en", "es"), content.langs)
         assertEquals(audience, content.audience)
         assertNull(content.posts.single().quote)
@@ -51,7 +52,7 @@ internal class ComposerDraftContentTest {
         assertEquals(
             QUOTE,
             state
-                .toDraftContent("q")
+                .toDraftContent { "q" }
                 .posts
                 .single()
                 .quote,
@@ -64,7 +65,7 @@ internal class ComposerDraftContentTest {
 
         assertNull(
             state
-                .toDraftContent("q")
+                .toDraftContent { "q" }
                 .posts
                 .single()
                 .quote,
@@ -81,6 +82,7 @@ internal class ComposerDraftContentTest {
                             id = "p1",
                             quotePostUri = QUOTE.uri.raw,
                             quotePostLoad = QuoteLoadStatus.Loading,
+                            originIndex = 0,
                         ),
                     ),
                 loadedDraft = draft(quote = QUOTE),
@@ -89,7 +91,7 @@ internal class ComposerDraftContentTest {
         assertEquals(
             QUOTE,
             state
-                .toDraftContent("t")
+                .toDraftContent { "t" }
                 .posts
                 .single()
                 .quote,
@@ -102,7 +104,7 @@ internal class ComposerDraftContentTest {
 
         assertNull(
             state
-                .toDraftContent("t")
+                .toDraftContent { "t" }
                 .posts
                 .single()
                 .quote,
@@ -116,7 +118,7 @@ internal class ComposerDraftContentTest {
         assertEquals(
             GIF.toExternalEmbedUri(),
             ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", pickedGif = GIF, restoredLink = RestoredLink("https://saved.example", isGif = false))))
-                .toDraftContent("")
+                .toDraftContent { "" }
                 .posts
                 .single()
                 .linkUri,
@@ -132,12 +134,12 @@ internal class ComposerDraftContentTest {
                             externalLink = ExternalLinkStatus.Loaded(preview),
                         ),
                     ),
-            ).toDraftContent("").posts.single().linkUri,
+            ).toDraftContent { "" }.posts.single().linkUri,
         )
         assertEquals(
             preview.uri,
             ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loaded(preview))))
-                .toDraftContent("")
+                .toDraftContent { "" }
                 .posts
                 .single()
                 .linkUri,
@@ -145,14 +147,14 @@ internal class ComposerDraftContentTest {
         assertEquals(
             "https://loading.example",
             ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", externalLink = ExternalLinkStatus.Loading("https://loading.example"))))
-                .toDraftContent("")
+                .toDraftContent { "" }
                 .posts
                 .single()
                 .linkUri,
         )
         assertNull(
             ComposerState()
-                .toDraftContent("")
+                .toDraftContent { "" }
                 .posts
                 .single()
                 .linkUri,
@@ -167,7 +169,7 @@ internal class ComposerDraftContentTest {
         assertEquals(
             listOf(first, second),
             ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", attachments = persistentListOf(first, second))))
-                .toDraftContent("")
+                .toDraftContent { "" }
                 .posts
                 .single()
                 .attachments,
@@ -179,7 +181,7 @@ internal class ComposerDraftContentTest {
         val loaded = draft(text = "saved", langs = listOf("en"), quote = QUOTE, linkUri = "https://saved.example")
         val state = stateFor(loaded)
 
-        assertTrue(state.isUnchangedDraft("saved"))
+        assertTrue(state.isUnchangedDraft { "saved" })
     }
 
     @Test
@@ -187,15 +189,15 @@ internal class ComposerDraftContentTest {
         val loaded = draft(text = "saved", langs = listOf("en"), quote = QUOTE, linkUri = "https://saved.example")
         val state = stateFor(loaded)
 
-        assertFalse(state.isUnchangedDraft("saved!"))
-        assertFalse(state.copy(selectedLangs = persistentListOf("es")).isUnchangedDraft("saved"))
-        assertFalse(state.copy(audience = PostAudience(ReplyAudience.Nobody, allowQuotes = true)).isUnchangedDraft("saved"))
-        assertFalse(state.withActivePost { copy(quotePostUri = null, quotePostLoad = null) }.isUnchangedDraft("saved"))
-        assertFalse(state.withActivePost { copy(restoredLink = null) }.isUnchangedDraft("saved"))
+        assertFalse(state.isUnchangedDraft { "saved!" })
+        assertFalse(state.copy(selectedLangs = persistentListOf("es")).isUnchangedDraft { "saved" })
+        assertFalse(state.copy(audience = PostAudience(ReplyAudience.Nobody, allowQuotes = true)).isUnchangedDraft { "saved" })
+        assertFalse(state.withActivePost { copy(quotePostUri = null, quotePostLoad = null) }.isUnchangedDraft { "saved" })
+        assertFalse(state.withActivePost { copy(restoredLink = null) }.isUnchangedDraft { "saved" })
         assertFalse(
             state
                 .withActivePost { copy(attachments = persistentListOf(ComposerAttachment(uri = mockk<Uri>(), mimeType = "image/jpeg"))) }
-                .isUnchangedDraft("saved"),
+                .isUnchangedDraft { "saved" },
         )
     }
 
@@ -206,13 +208,124 @@ internal class ComposerDraftContentTest {
         val loaded = draft(text = "saved")
         val state = stateFor(loaded).withActivePost { copy(video = ComposerVideo(uri = mockk<Uri>())) }
 
-        assertFalse(state.isUnchangedDraft("saved"))
+        assertFalse(state.isUnchangedDraft { "saved" })
     }
 
     @Test
     fun `a composer that did not come from a draft is never unchanged`() {
-        assertFalse(ComposerState().isUnchangedDraft(""))
-        assertFalse(ComposerState().isUnchangedDraft("text"))
+        assertFalse(ComposerState().isUnchangedDraft { "" })
+        assertFalse(ComposerState().isUnchangedDraft { "text" })
+    }
+
+    @Test
+    fun `every post is saved in order with its own origin`() {
+        val state =
+            ComposerState(
+                posts =
+                    persistentListOf(
+                        ComposerPostState(id = "a", originIndex = 1),
+                        ComposerPostState(id = "b"),
+                        ComposerPostState(id = "c", originIndex = 0),
+                    ),
+            )
+
+        val content = state.toDraftContent { id -> "text of $id" }
+
+        assertEquals(listOf("text of a", "text of b", "text of c"), content.posts.map { it.text })
+        assertEquals(listOf(1, null, 0), content.posts.map { it.origin })
+    }
+
+    @Test
+    fun `two posts claiming one origin save the second as a new post`() {
+        val state =
+            ComposerState(
+                posts =
+                    persistentListOf(
+                        ComposerPostState(id = "a", originIndex = 0),
+                        ComposerPostState(id = "b", originIndex = 0),
+                        ComposerPostState(id = "c", originIndex = 1),
+                        ComposerPostState(id = "d", originIndex = 1),
+                    ),
+            )
+
+        assertEquals(listOf(0, null, 1, null), state.toDraftContent { "" }.posts.map { it.origin })
+    }
+
+    @Test
+    fun `a restored quote is matched to the post at its origin`() {
+        val otherQuote = StrongRef(cid = Cid("bafyother"), uri = AtUri("at://did:plc:alice/app.bsky.feed.post/q2"))
+        val loaded =
+            DraftContent(
+                posts =
+                    persistentListOf(
+                        DraftPostContent(text = "zero", quote = QUOTE, origin = 0),
+                        DraftPostContent(text = "one", quote = otherQuote, origin = 1),
+                    ),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+        // Moved: the post that came from index 1 is now first.
+        val state =
+            ComposerState(
+                posts =
+                    persistentListOf(
+                        ComposerPostState(id = "b", quotePostUri = otherQuote.uri.raw, quotePostLoad = QuoteLoadStatus.Loading, originIndex = 1),
+                        ComposerPostState(id = "a", quotePostUri = QUOTE.uri.raw, quotePostLoad = QuoteLoadStatus.Loading, originIndex = 0),
+                    ),
+                loadedDraft = loaded,
+            )
+
+        assertEquals(listOf(otherQuote, QUOTE), state.toDraftContent { "" }.posts.map { it.quote })
+    }
+
+    @Test
+    fun `unchanged-draft and content-to-lose checks look at every post`() {
+        val loaded =
+            DraftContent(
+                posts =
+                    persistentListOf(
+                        DraftPostContent(text = "first", origin = 0),
+                        DraftPostContent(text = "second", origin = 1),
+                    ),
+                langs = null,
+                audience = PostAudience.DEFAULT,
+            )
+        val opened =
+            ComposerState(
+                posts = persistentListOf(ComposerPostState(id = "a", originIndex = 0), ComposerPostState(id = "b", originIndex = 1)),
+                // The second, untouched-looking post is the active one.
+                activePostId = "b",
+                loadedDraft = loaded,
+            )
+        val texts = mapOf("a" to "first", "b" to "second")
+
+        assertTrue(opened.isUnchangedDraft { texts.getValue(it) })
+        // An edit in a post that isn't active still counts.
+        assertFalse(opened.isUnchangedDraft { if (it == "a") "first!" else texts.getValue(it) })
+        // So does a video on it, and a reorder.
+        assertFalse(
+            opened
+                .copy(posts = persistentListOf(opened.posts[0].copy(video = ComposerVideo(uri = mockk<Uri>())), opened.posts[1]))
+                .isUnchangedDraft { texts.getValue(it) },
+        )
+        assertFalse(opened.copy(posts = persistentListOf(opened.posts[1], opened.posts[0])).isUnchangedDraft { texts.getValue(it) })
+
+        // Text only in the first post, the empty second one active: closing would lose it.
+        val typed = ComposerState(posts = persistentListOf(ComposerPostState(id = "a"), ComposerPostState(id = "b")), activePostId = "b")
+        val onlyFirst = { id: String -> if (id == "a") "typed" else "" }
+        assertTrue(typed.hasContentToLose(onlyFirst))
+        assertTrue(typed.canSaveDraft(onlyFirst))
+        assertFalse(typed.hasContentToLose { "" })
+        assertFalse(typed.canSaveDraft { "" })
+        // A video on a post that isn't active is still something to lose, but not to save.
+        val video = typed.copy(posts = persistentListOf(typed.posts[0].copy(video = ComposerVideo(uri = mockk<Uri>())), typed.posts[1]))
+        assertTrue(video.hasContentToLose { "" })
+        assertFalse(video.canSaveDraft { "" })
+    }
+
+    @Test
+    fun `save draft is not offered for a reply`() {
+        assertFalse(ComposerState(replyToUri = "at://did:plc:alice/app.bsky.feed.post/parent").canSaveDraft { "a reply" })
     }
 
     private fun stateFor(loaded: DraftContent) =
@@ -238,6 +351,7 @@ internal class ComposerDraftContentTest {
                                 .linkUri
                                 ?.let { RestoredLink(it, isGif = false) },
                         attachments = loaded.posts.single().attachments,
+                        originIndex = 0,
                     ),
                 ),
             selectedLangs = loaded.langs,

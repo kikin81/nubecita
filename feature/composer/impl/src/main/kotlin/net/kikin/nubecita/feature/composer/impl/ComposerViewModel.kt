@@ -31,13 +31,8 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.actors.ActorRepository
 import net.kikin.nubecita.core.common.coroutines.ApplicationScope
 import net.kikin.nubecita.core.common.mvi.MviViewModel
-import net.kikin.nubecita.core.common.text.GraphemeCounter
-import net.kikin.nubecita.core.drafts.DraftContent
-import net.kikin.nubecita.core.drafts.DraftError
 import net.kikin.nubecita.core.drafts.DraftMedia
 import net.kikin.nubecita.core.drafts.DraftRepository
-import net.kikin.nubecita.core.drafts.SavedDraft
-import net.kikin.nubecita.core.feedmapping.isGifExternalUri
 import net.kikin.nubecita.core.moderation.PostAudienceDefaultRepository
 import net.kikin.nubecita.core.posting.ComposerError
 import net.kikin.nubecita.core.posting.EditBlockReason
@@ -61,9 +56,8 @@ import net.kikin.nubecita.data.models.toExternalEmbedUri
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.composer.impl.data.ParentFetchSource
 import net.kikin.nubecita.feature.composer.impl.data.QuotePostFetcher
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerDrafts
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostEditor
-import net.kikin.nubecita.feature.composer.impl.internal.canBeOpenedHere
-import net.kikin.nubecita.feature.composer.impl.internal.toDraftContent
 import net.kikin.nubecita.feature.composer.impl.state.AltEditTarget
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
@@ -110,10 +104,12 @@ import kotlin.time.Duration.Companion.milliseconds
  * Everything that belongs to one post — its text field, media, link
  * card and quote, and the jobs that serve them — lives in its
  * [ComposerPostEditor]. This VM keeps the thread-wide logic (languages,
- * audience, reply target, drafts, edit mode, submit, typeahead, the
- * alt-editor target), the list of editors (add, remove, move, which post is
- * active) and routes events: toolbar events to the active post's editor,
- * events from a post's own row to that post's. `editors` and
+ * audience, reply target, edit mode, submit, typeahead, the alt-editor
+ * target), the list of editors (add, remove, move, which post is active) and
+ * routes events: toolbar events to the active post's editor, events from a
+ * post's own row to that post's. Drafts (save, open, and the origins that tie
+ * each post to its draft post) live in [ComposerDrafts], which asks this VM to
+ * replace the editors when a draft is opened. `editors` and
  * [ComposerState.posts] always hold the same ids in the same order, and
  * [ComposerState.activePostId] always names one of them.
  *
@@ -233,6 +229,9 @@ internal class ComposerViewModel
 
         /** One editor per post, in the order of [ComposerState.posts]. */
         private val editors = mutableListOf<ComposerPostEditor>()
+
+        /** Saving, opening and losing a draft; see [ComposerDrafts]. */
+        private val drafts = ComposerDrafts(repository = draftRepository, scope = viewModelScope, host = DraftsHost())
 
         private val activeEditor: ComposerPostEditor
             get() = editor(uiState.value.activePost.id)
@@ -442,11 +441,11 @@ internal class ComposerViewModel
                     if (!submitInFlight) handleLanguageSelectionConfirmed(event.tags)
                 is ComposerEvent.AudienceSelectionConfirmed ->
                     if (!submitInFlight) handleAudienceSelectionConfirmed(event.audience, event.saveAsDefault)
-                ComposerEvent.SaveDraft -> if (!submitInFlight && !editing) handleSaveDraft(thenOpen = null)
-                is ComposerEvent.DraftPicked -> if (!submitInFlight && !editing) handleDraftPicked(event.draft)
-                is ComposerEvent.SaveDraftThenOpen -> if (!submitInFlight && !editing) handleSaveDraft(thenOpen = event.draft)
-                is ComposerEvent.DraftDeleted -> handleDraftDeleted(event.draftId)
-                ComposerEvent.RemoveDraftMedia -> if (!submitInFlight) handleRemoveDraftMedia()
+                ComposerEvent.SaveDraft -> if (!submitInFlight && !editing) drafts.save(thenOpen = null)
+                is ComposerEvent.DraftPicked -> if (!submitInFlight && !editing) drafts.open(event.draft)
+                is ComposerEvent.SaveDraftThenOpen -> if (!submitInFlight && !editing) drafts.save(thenOpen = event.draft)
+                is ComposerEvent.DraftDeleted -> drafts.onDeleted(event.draftId)
+                ComposerEvent.RemoveDraftMedia -> if (!submitInFlight) drafts.removeOtherDeviceMedia()
             }
         }
 
@@ -616,6 +615,51 @@ internal class ComposerViewModel
                     queryFlow.tryEmit("")
                 } else {
                     queryFlow.tryEmit(query)
+                }
+            }
+        }
+
+        /** The drafts' window on the composer. Opening a draft replaces the editors, which this ViewModel owns. */
+        private inner class DraftsHost : ComposerDrafts.Host {
+            override val state: ComposerState
+                get() = uiState.value
+
+            override fun setState(reduce: ComposerState.() -> ComposerState) {
+                this@ComposerViewModel.setState(reduce)
+            }
+
+            override fun sendEffect(effect: ComposerEffect) {
+                this@ComposerViewModel.sendEffect(effect)
+            }
+
+            override fun textOf(postId: String): CharSequence = postText(postId)
+
+            override fun replacePosts(
+                posts: List<ComposerDrafts.OpenedPost>,
+                thread: ComposerState.() -> ComposerState,
+            ) {
+                // Closing first stops every upload and fetch the replaced posts had
+                // running and deletes their own copies; a result that lands later
+                // writes nothing.
+                val replaced = editors.toList()
+                editors.clear()
+                replaced.forEach { it.close() }
+                val opened = posts.map { newEditor(postId = it.state.id, initialText = "") }
+                editors += opened
+                // State before text: the text change runs the link scanners, which
+                // must already see each post's quote and link as taken.
+                this@ComposerViewModel.setState {
+                    copy(
+                        posts = posts.map { it.state }.toImmutableList(),
+                        activePostId = posts.first().state.id,
+                        altEditTarget = null,
+                        typeahead = TypeaheadStatus.Idle,
+                    ).thread()
+                }
+                cancelTypeaheadQuery()
+                opened.zip(posts).forEach { (editor, post) ->
+                    editor.start()
+                    editor.showDraft(text = post.text, quoteUri = post.state.quotePostUri, restoredLink = post.state.restoredLink)
                 }
             }
         }
@@ -892,151 +936,6 @@ internal class ComposerViewModel
             }
             setState { copy(altEditTarget = AltEditTarget(postId, VIDEO_ALT_EDIT_TARGET)) }
         }
-
-        /**
-         * Save the composer as a draft: a new one, or an update when it came
-         * from a draft. A reply can't be saved (a draft has no reply target).
-         * The composer is frozen while the save runs, so what is saved is what
-         * was on screen; a failure unfreezes it with everything intact.
-         *
-         * @param thenOpen Load this draft once the save has succeeded, instead
-         *   of closing the composer. Not loaded when the save fails.
-         */
-        private fun handleSaveDraft(thenOpen: SavedDraft?) {
-            val current = uiState.value
-            if (current.replyToUri != null) return
-            val text = activeEditor.textFieldState.text.toString()
-            val content = current.toDraftContent(text)
-            if (!content.hasSomethingToSave()) {
-                thenOpen?.let(::handleDraftPicked)
-                return
-            }
-            if (GraphemeCounter.count(text) > DraftRepository.MAX_GRAPHEMES) {
-                sendEffect(ComposerEffect.ShowDraftError(DraftError.TooLong))
-                return
-            }
-            setState { copy(submitStatus = ComposerSubmitStatus.SavingDraft) }
-            viewModelScope.launch {
-                draftRepository
-                    .save(content = content, draftId = current.draftId, dropOtherDeviceMedia = current.dropOtherDeviceMedia)
-                    .onSuccess { id ->
-                        setState {
-                            copy(
-                                submitStatus = ComposerSubmitStatus.Idle,
-                                draftId = id,
-                                loadedDraft = content,
-                                // The save applied the removal, and dropped any
-                                // image the draft named that is no longer here.
-                                dropOtherDeviceMedia = false,
-                                draftMedia = draftMedia.afterSave(content.posts.sumOf { it.attachments.size }),
-                            )
-                        }
-                        // Saved on the way to another draft: stay open and load
-                        // it. Otherwise the save was the goodbye.
-                        if (thenOpen != null) handleDraftPicked(thenOpen) else sendEffect(ComposerEffect.DraftSaved)
-                    }.onFailure { failure ->
-                        setState { copy(submitStatus = ComposerSubmitStatus.Idle) }
-                        sendEffect(ComposerEffect.ShowDraftError(failure as? DraftError ?: DraftError.Failed(failure)))
-                    }
-            }
-        }
-
-        /**
-         * Replace everything the composer holds with [draft]'s content. The
-         * caller has already asked the user about any unsaved content.
-         *
-         * The one state write spans the post and thread-wide fields, so it is
-         * done here; the editor stops what the replaced content had running
-         * before it, and sets the text and starts the draft's fetches after.
-         */
-        private fun handleDraftPicked(draft: SavedDraft) {
-            val content = draft.content ?: return
-            // TODO(nubecita-951m.7): open the whole thread.
-            if (!draft.canBeOpenedHere) return
-            val post = content.posts.firstOrNull() ?: return
-            if (uiState.value.replyToUri != null) return
-
-            val editor = activeEditor
-            editor.clearForDraft()
-
-            val restoredLink = post.linkUri?.let { RestoredLink(uri = it, isGif = isGifExternalUri(it)) }
-            // State before text: the text change runs the link scanners, which
-            // must already see the draft's quote and link as taken.
-            setState {
-                updatePost(editor.id) {
-                    it.copy(
-                        attachments = post.attachments,
-                        quotePostUri = post.quote?.uri?.raw,
-                        quotePostLoad = null,
-                        externalLink = ExternalLinkStatus.Idle,
-                        pickedGif = null,
-                        video = null,
-                        restoredLink = restoredLink,
-                    )
-                }.copy(
-                    selectedLangs = content.langs,
-                    audience = content.audience,
-                    altEditTarget = null,
-                    submitStatus = ComposerSubmitStatus.Idle,
-                    draftId = draft.id,
-                    loadedDraft = content,
-                    draftMedia = draft.media,
-                    dropOtherDeviceMedia = false,
-                )
-            }
-            editor.showDraft(text = post.text, quoteUri = post.quote?.uri?.raw, restoredLink = restoredLink)
-        }
-
-        /**
-         * The loaded draft was deleted from the list. Keep the text and
-         * anything added in this session, drop the link to the draft and the
-         * images that were deleted with it: what's left is simply unsaved.
-         */
-        private fun handleDraftDeleted(draftId: String) {
-            if (uiState.value.draftId != draftId) return
-            setState {
-                // The draft's image files were deleted with it. An attachment
-                // still pointing at one could be neither saved nor posted, so
-                // those go too; images picked in this session stay.
-                val deletedWithDraft =
-                    loadedDraft
-                        ?.posts
-                        ?.firstOrNull()
-                        ?.attachments
-                        .orEmpty()
-                updatePost(activePostId) {
-                    it.copy(attachments = it.attachments.filterNot { attachment -> attachment in deletedWithDraft }.toImmutableList())
-                }.copy(
-                    draftId = null,
-                    loadedDraft = null,
-                    altEditTarget = null,
-                    draftMedia = DraftMedia.None,
-                    dropOtherDeviceMedia = false,
-                )
-            }
-        }
-
-        /**
-         * "Remove them": give up the images and video another device saved
-         * with this draft. Nothing is sent yet; the next save drops them, and
-         * from then on the draft can take this device's media and be posted.
-         */
-        private fun handleRemoveDraftMedia() {
-            if (uiState.value.draftMedia !is DraftMedia.OnOtherDevice) return
-            setState { copy(draftMedia = DraftMedia.None, dropOtherDeviceMedia = true) }
-        }
-
-        /** What a draft's media looks like once a save has gone through with [attachmentCount] images. */
-        private fun DraftMedia.afterSave(attachmentCount: Int): DraftMedia =
-            when (this) {
-                // Kept as it was: the save sent the other device's media back untouched.
-                is DraftMedia.OnOtherDevice -> this
-                DraftMedia.None, is DraftMedia.OnThisDevice ->
-                    if (attachmentCount > 0) DraftMedia.OnThisDevice(imageCount = attachmentCount, missingCount = 0) else DraftMedia.None
-            }
-
-        /** Something a draft can actually hold; a video alone is not saved. */
-        private fun DraftContent.hasSomethingToSave(): Boolean = posts.any { it.text.isNotBlank() || it.attachments.isNotEmpty() || it.quote != null || it.linkUri != null }
 
         /**
          * What a link that came with a draft posts as: its preview when one

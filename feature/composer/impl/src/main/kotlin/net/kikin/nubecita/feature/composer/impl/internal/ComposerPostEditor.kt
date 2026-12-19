@@ -49,8 +49,8 @@ import timber.log.Timber
  * reads and writes its own [ComposerPostState] through [Host], and asks the
  * host for the two thread-wide facts it needs (edit mode, a submit in flight).
  * A handler whose one state write spans this post and thread-wide fields (video
- * pick, draft load) is split: the ViewModel does the write, the editor the side
- * effects around it.
+ * pick, draft open) is split: the ViewModel does the write, the editor the side
+ * effects around it. Opening a draft closes every editor and builds new ones.
  *
  * # Text ownership
  *
@@ -175,7 +175,7 @@ internal class ComposerPostEditor(
     /** In-flight video upload, cancelled on remove / replace / discard. */
     private var videoUploadJob: Job? = null
 
-    /** In-flight quote fetch, cancelled when another starts or a draft replaces the content. */
+    /** In-flight quote fetch, cancelled when another starts or the post is closed. */
     private var quoteFetchJob: Job? = null
 
     private val _videoProgress = MutableStateFlow<Float?>(null)
@@ -602,28 +602,10 @@ internal class ComposerPostEditor(
     }
 
     /**
-     * The side effects of loading a draft that come before the ViewModel's
-     * state write: stop every fetch and upload this post has running (a quote
-     * still loading belongs to the content being replaced; left running, it
-     * would land on the draft as a quote it never had) and delete the post's
-     * own shared or pasted copies, which are being replaced.
-     */
-    fun clearForDraft() {
-        externalFetchJob?.cancel()
-        quoteFetchJob?.cancel()
-        videoUploadJob?.cancel()
-        videoUploadJob = null
-        _videoProgress.value = null
-        cardedLinkText = null
-        deleteOwnedCopies()
-    }
-
-    /**
-     * The side effects of loading a draft that come after the ViewModel's
-     * state write: the draft's text, then the fetches for its quote and its
-     * link's preview. The state is written first because the text change runs
-     * the link scanners, which must already see the draft's quote and link as
-     * taken.
+     * Show a post opened from a draft, once the ViewModel has written its state:
+     * the post's text, then the fetches for its quote and its link's preview.
+     * The state is written first because the text change runs the link
+     * scanners, which must already see the post's quote and link as taken.
      *
      * The draft's images belong to the draft, not the post: they are not
      * owned copies, so removing one or closing the composer leaves the draft's

@@ -94,6 +94,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.DraftMediaNotice
 import net.kikin.nubecita.feature.composer.impl.internal.DraftsPicker
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
 import net.kikin.nubecita.feature.composer.impl.internal.LanguagePicker
+import net.kikin.nubecita.feature.composer.impl.internal.canSaveDraft
 import net.kikin.nubecita.feature.composer.impl.internal.composerCloseAttempt
 import net.kikin.nubecita.feature.composer.impl.internal.composerInContainer
 import net.kikin.nubecita.feature.composer.impl.internal.counterContentDescription
@@ -109,9 +110,7 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
-import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.PasteRejection
-import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.TypeaheadStatus
 import net.kikin.nubecita.feature.composer.impl.state.canPost
 import net.kikin.nubecita.feature.composer.impl.state.isBusy
@@ -159,7 +158,8 @@ internal fun ComposerScreen(
     viewModel: ComposerViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val stateHolder = viewModel.uiState.collectAsStateWithLifecycle()
+    val state by stateHolder
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Pre-resolve snackbar copy at composition time so locale + dark-mode
@@ -191,6 +191,7 @@ internal fun ComposerScreen(
     val draftErrorMessage = stringResource(R.string.composer_draft_error_generic)
     val draftLimitMessage = stringResource(R.string.composer_draft_error_limit)
     val draftTooLongMessage = stringResource(R.string.composer_draft_error_too_long)
+    val draftChangedElsewhereMessage = stringResource(R.string.composer_draft_error_changed_elsewhere)
 
     // Stabilize the unstable lambda params via rememberUpdatedState so
     // the LaunchedEffect's restart key (Unit) doesn't capture a stale
@@ -327,37 +328,21 @@ internal fun ComposerScreen(
     // replace dialog. Plain remember: a SavedDraft isn't saveable, and the
     // activity handles its own configuration changes, so a fold keeps it.
     var draftAwaitingReplace by remember { mutableStateOf<SavedDraft?>(null) }
-    // Keyed on what hasContentToLose reads, not on the whole state: the state
-    // changes on every keystroke (the grapheme count), and a fresh
-    // derivedStateOf each time would defeat the point of having one.
-    val hasContent by remember(viewModel.textFieldState, state.activePost.attachments, state.activePost.hasGif, state.activePost.video) {
-        derivedStateOf { state.hasContentToLose(viewModel.textFieldState.text.toString()) }
+    // Every post's text, as the draft predicates below read it.
+    val textOf = remember(viewModel) { { postId: String -> viewModel.textFieldState(postId).text } }
+    // Created once and read through the state holder rather than keyed on the
+    // state, which changes on every keystroke (the grapheme count): the
+    // derived value recomputes on any post's text or state change, and
+    // invalidates its readers only when the answer flips. Only this screen
+    // reads it; the post rows never do.
+    val hasContent by remember(stateHolder, textOf) {
+        derivedStateOf { stateHolder.value.hasContentToLose(textOf) }
     }
-    // Save draft is offered for a new post or quote that holds something a
-    // draft can keep. A video isn't kept, so a video on its own isn't enough.
-    val canSaveDraft by remember(
-        viewModel.textFieldState,
-        state.replyToUri,
-        state.activePost.attachments,
-        state.activePost.hasGif,
-        state.activePost.restoredLink,
-        state.activePost.externalLink,
-        state.activePost.quotePostLoad,
-    ) {
-        derivedStateOf {
-            // Neither a reply nor an edit has a draft: a draft can't hold the post
-            // it replies to, or stand in for one that already exists.
-            state.replyToUri == null &&
-                !state.isEditing &&
-                (
-                    viewModel.textFieldState.text.isNotBlank() ||
-                        state.activePost.attachments.isNotEmpty() ||
-                        state.activePost.hasGif ||
-                        state.activePost.restoredLink != null ||
-                        state.activePost.externalLink != ExternalLinkStatus.Idle ||
-                        state.activePost.quotePostLoad is QuoteLoadStatus.Loaded
-                )
-        }
+    // Save draft is offered for a new post or thread where some post holds
+    // something a draft can keep. A video isn't kept, so a video on its own
+    // isn't enough.
+    val canSaveDraft by remember(stateHolder, textOf) {
+        derivedStateOf { stateHolder.value.canSaveDraft(textOf) }
     }
     val isSubmitting = state.submitStatus.isBusy
     val attemptClose: () -> Unit = {
@@ -365,7 +350,7 @@ internal fun ComposerScreen(
             composerCloseAttempt(
                 hasContent = hasContent,
                 isBusy = isSubmitting,
-                isUnchangedDraft = state.isUnchangedDraft(viewModel.textFieldState.text.toString()),
+                isUnchangedDraft = state.isUnchangedDraft(textOf),
             )
         ) {
             ComposerCloseAction.Swallow -> Unit
@@ -459,8 +444,8 @@ internal fun ComposerScreen(
                         when (effect.error) {
                             DraftError.LimitReached -> draftLimitMessage
                             DraftError.TooLong -> draftTooLongMessage
-                            // TODO(nubecita-951m.7): tell the user another device changed the draft.
-                            is DraftError.Failed, DraftError.ChangedElsewhere -> draftErrorMessage
+                            DraftError.ChangedElsewhere -> draftChangedElsewhereMessage
+                            is DraftError.Failed -> draftErrorMessage
                         }
                     snackbarHostState.currentSnackbarData?.dismiss()
                     launch { snackbarHostState.showSnackbar(message = message) }
@@ -488,10 +473,9 @@ internal fun ComposerScreen(
 
     val onDraftPick: (SavedDraft) -> Unit = { draft ->
         showDraftsPicker = false
-        val text = viewModel.textFieldState.text.toString()
-        // Unsaved content would be replaced: ask first. An untouched
-        // draft, or an empty composer, has nothing to lose.
-        if (hasContent && !state.isUnchangedDraft(text)) {
+        // Unsaved content in any post would be replaced: ask first. An
+        // untouched draft, or an empty composer, has nothing to lose.
+        if (hasContent && !state.isUnchangedDraft(textOf)) {
             draftAwaitingReplace = draft
         } else {
             viewModel.handleEvent(ComposerEvent.DraftPicked(draft))
@@ -660,7 +644,7 @@ internal fun ComposerScreen(
                 inContainer = inContainer,
                 title = R.string.composer_drafts_replace_title,
                 // Either way the video goes: say so, as the close dialog does.
-                message = R.string.composer_save_draft_video_note.takeIf { state.activePost.video != null && canSaveDraft },
+                message = R.string.composer_save_draft_video_note.takeIf { state.posts.any { it.video != null } && canSaveDraft },
             )
         }
 
@@ -714,7 +698,7 @@ internal fun ComposerScreen(
                     onDismiss = { showDiscardDialog = false },
                     inContainer = inContainer,
                     title = R.string.composer_save_draft_title,
-                    message = R.string.composer_save_draft_video_note.takeIf { state.activePost.video != null },
+                    message = R.string.composer_save_draft_video_note.takeIf { state.posts.any { it.video != null } },
                 )
             } else {
                 // A reply (a draft has no reply target), or nothing a draft could hold.
