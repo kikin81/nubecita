@@ -52,10 +52,17 @@ internal data class ThreadBatch(
     val posts: List<StrongRef>,
 )
 
-/** The CID the device computed for a post differs from the one the server returned. */
+/**
+ * The result the server returned for a post differs from the reference the device
+ * computed. [embedType] is the `$type` of the record's embed (null when none), to
+ * help find which record shape disagrees; it carries no post content.
+ */
 internal class PostCidMismatchException(
     val position: Int,
-) : Exception("Computed CID differs from the server's for post #$position")
+    val computed: String,
+    val returned: String,
+    val embedType: String?,
+) : Exception("Computed CID differs from the server's for post #$position: computed=$computed returned=$returned embed=$embedType")
 
 /**
  * Builds the single atomic batch that publishes [posts]: one `app.bsky.feed.post`

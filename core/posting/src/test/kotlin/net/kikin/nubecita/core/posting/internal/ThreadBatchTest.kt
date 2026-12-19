@@ -1,6 +1,5 @@
 package net.kikin.nubecita.core.posting.internal
 
-import io.github.kikin81.atproto.app.bsky.feed.PostEmbedUnion
 import io.github.kikin81.atproto.com.atproto.repo.ApplyWritesCreate
 import io.github.kikin81.atproto.com.atproto.repo.StrongRef
 import io.github.kikin81.atproto.runtime.AtField
@@ -32,7 +31,7 @@ class ThreadBatchTest {
         PreparedPost(
             text = "hello",
             facets = emptyList(),
-            embed = AtField.Missing as AtField<PostEmbedUnion>,
+            embed = AtField.Missing,
             langs = listOf("en-US"),
         )
 
