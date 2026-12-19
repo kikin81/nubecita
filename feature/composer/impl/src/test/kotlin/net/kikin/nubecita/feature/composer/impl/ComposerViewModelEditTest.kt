@@ -79,7 +79,7 @@ class ComposerViewModelEditTest {
             assertEquals(listOf("en"), state.selectedLangs)
             assertFalse(state.hasContentToLose(vm.textFieldState.text.toString()))
             // The link already in the post must not grow a new card: the embed stays as posted.
-            assertEquals(ExternalLinkStatus.Idle, state.externalLink)
+            assertEquals(ExternalLinkStatus.Idle, state.activePost.externalLink)
 
             setText(vm, "hello https://example.com")
             assertTrue(vm.uiState.value.hasContentToLose(vm.textFieldState.text.toString()))
@@ -143,7 +143,7 @@ class ComposerViewModelEditTest {
             vm.handleEvent(ComposerEvent.SaveDraft)
 
             assertTrue(
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .isEmpty(),
             )
             assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)

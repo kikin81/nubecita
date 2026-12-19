@@ -2,6 +2,8 @@ package net.kikin.nubecita.feature.composer.impl
 
 import androidx.compose.foundation.text.input.TextFieldState
 import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideo
 import net.kikin.nubecita.feature.composer.impl.state.ComposerVideoStage
@@ -18,7 +20,7 @@ import org.junit.jupiter.api.Test
  * the one that keeps the button disabled and the user informed.
  */
 class ComposerVideoSubmitGateTest {
-    private fun stateWith(stage: ComposerVideoStage) = ComposerState(video = ComposerVideo(uri = mockk(relaxed = true), stage = stage))
+    private fun stateWith(stage: ComposerVideoStage) = ComposerState(posts = persistentListOf(ComposerPostState(id = "p1", video = ComposerVideo(uri = mockk(relaxed = true), stage = stage))))
 
     /** A video is content in its own right — no text required. */
     @Test

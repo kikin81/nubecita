@@ -7,12 +7,11 @@ import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
 import net.kikin.nubecita.feature.composer.impl.state.ExternalLinkStatus
 import net.kikin.nubecita.feature.composer.impl.state.QuoteLoadStatus
-import net.kikin.nubecita.feature.composer.impl.state.hasGif
 import net.kikin.nubecita.feature.composer.impl.state.isEditing
 
 /**
- * What saving this composer as a draft would store. [text] comes from the
- * text field, which lives outside [ComposerState].
+ * What saving this composer as a draft would store: the active post's
+ * content. [text] comes from its text field, which lives outside [ComposerState].
  *
  * Two choices keep a reopened draft from losing content it was saved with:
  * - A quote that is still loading has no ref of its own yet. If it is the
@@ -22,20 +21,21 @@ import net.kikin.nubecita.feature.composer.impl.state.isEditing
  *   to, so the saved URL is never rewritten.
  */
 internal fun ComposerState.toDraftContent(text: String): DraftContent {
-    val loadedQuote = (quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref
-    val restoredQuote = loadedDraft?.quote?.takeIf { it.uri.raw == quotePostUri }
+    val post = activePost
+    val loadedQuote = (post.quotePostLoad as? QuoteLoadStatus.Loaded)?.post?.ref
+    val restoredQuote = loadedDraft?.quote?.takeIf { it.uri.raw == post.quotePostUri }
     val link =
-        pickedGif?.toExternalEmbedUri()
-            ?: restoredLink?.uri
-            ?: (externalLink as? ExternalLinkStatus.Loaded)?.preview?.uri
-            ?: (externalLink as? ExternalLinkStatus.Loading)?.url
+        post.pickedGif?.toExternalEmbedUri()
+            ?: post.restoredLink?.uri
+            ?: (post.externalLink as? ExternalLinkStatus.Loaded)?.preview?.uri
+            ?: (post.externalLink as? ExternalLinkStatus.Loading)?.url
     return DraftContent(
         text = text,
         langs = selectedLangs,
         audience = audience,
         quote = loadedQuote ?: restoredQuote,
         linkUri = link,
-        attachments = attachments,
+        attachments = post.attachments,
     )
 }
 
@@ -49,7 +49,7 @@ internal fun ComposerState.isUnchangedDraft(text: String): Boolean =
     loadedDraft != null &&
         // A draft can't hold a video, so one attached since loading doesn't
         // show up in the comparison below. It is still something to lose.
-        video == null &&
+        activePost.video == null &&
         !dropOtherDeviceMedia &&
         (draftMedia as? DraftMedia.OnThisDevice)?.missingCount.let { it == null || it == 0 } &&
         toDraftContent(text) == loadedDraft
@@ -67,5 +67,5 @@ internal fun ComposerState.hasContentToLose(text: String): Boolean =
             text != post.text || (selectedLangs ?: post.langs) != post.langs
         } ?: false
     } else {
-        text.isNotBlank() || attachments.isNotEmpty() || hasGif || video != null
+        activePost.let { post -> text.isNotBlank() || post.attachments.isNotEmpty() || post.hasGif || post.video != null }
     }

@@ -160,7 +160,7 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.SaveDraft)
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertTrue(outgoingPostStore.drafts.isEmpty())
+            assertTrue(outgoingPostStore.threads.isEmpty())
             assertEquals(ComposerSubmitStatus.SavingDraft, vm.uiState.value.submitStatus)
         }
 
@@ -175,7 +175,7 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
 
             assertTrue(
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .isEmpty(),
             )
         }
@@ -244,7 +244,7 @@ class ComposerViewModelDraftTest {
             }
             assertEquals(ComposerSubmitStatus.Idle, vm.uiState.value.submitStatus)
             assertEquals("a thought", vm.textFieldState.text.toString())
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
             assertNull(vm.uiState.value.draftId)
         }
 
@@ -275,14 +275,14 @@ class ComposerViewModelDraftTest {
             assertEquals("saved text", vm.textFieldState.text.toString())
             assertEquals(listOf("es"), state.selectedLangs)
             assertEquals(audience, state.audience)
-            assertEquals(listOf(image), state.attachments)
+            assertEquals(listOf(image), state.activePost.attachments)
             assertEquals("d1", state.draftId)
             assertEquals(picked.content, state.loadedDraft)
             assertEquals(media, state.draftMedia)
-            assertEquals(QUOTE.uri.raw, state.quotePostUri)
-            assertEquals(QuoteLoadStatus.Loading, state.quotePostLoad)
+            assertEquals(QUOTE.uri.raw, state.activePost.quotePostUri)
+            assertEquals(QuoteLoadStatus.Loading, state.activePost.quotePostLoad)
             coVerify(exactly = 1) { quotePostFetcher.fetchQuote(QUOTE.uri) }
-            assertEquals(10, state.graphemeCount)
+            assertEquals(10, state.activePost.graphemeCount)
         }
 
     @Test
@@ -326,15 +326,15 @@ class ComposerViewModelDraftTest {
             coEvery { sharedMediaStore.attachmentFor("file:///shared.jpg") } returns ComposerAttachment(sharedCopy, "image/jpeg")
             val vm = newVm(sharedImageUri = "file:///shared.jpg")
             setComposerText(vm, "mine")
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
 
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "theirs")))
 
             val state = vm.uiState.value
-            assertTrue(state.attachments.isEmpty())
-            assertNull(state.pickedGif)
-            assertNull(state.video)
-            assertEquals(ExternalLinkStatus.Idle, state.externalLink)
+            assertTrue(state.activePost.attachments.isEmpty())
+            assertNull(state.activePost.pickedGif)
+            assertNull(state.activePost.video)
+            assertEquals(ExternalLinkStatus.Idle, state.activePost.externalLink)
             // The shared copy belonged to the composer; nothing references it now.
             coVerify { sharedMediaStore.delete(sharedCopy) }
         }
@@ -344,12 +344,12 @@ class ComposerViewModelDraftTest {
         runTest {
             val vm = newVm()
             vm.handleEvent(ComposerEvent.GifPicked(KlipyMediaUiFixtures.media()))
-            assertTrue(vm.uiState.value.pickedGif != null)
+            assertTrue(vm.uiState.value.activePost.pickedGif != null)
 
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "theirs")))
 
-            assertNull(vm.uiState.value.pickedGif)
-            assertNull(vm.uiState.value.restoredLink)
+            assertNull(vm.uiState.value.activePost.pickedGif)
+            assertNull(vm.uiState.value.activePost.restoredLink)
         }
 
     @Test
@@ -374,8 +374,8 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "read this", linkUri = LINK)))
 
-            assertEquals(RestoredLink(LINK, isGif = false), vm.uiState.value.restoredLink)
-            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.externalLink)
+            assertEquals(RestoredLink(LINK, isGif = false), vm.uiState.value.activePost.restoredLink)
+            assertEquals(ExternalLinkStatus.Idle, vm.uiState.value.activePost.externalLink)
             assertEquals(
                 LINK,
                 vm.uiState.value
@@ -394,7 +394,7 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "read this", linkUri = LINK)))
             vm.handleEvent(ComposerEvent.SaveDraft)
 
-            assertEquals(ExternalLinkStatus.Loaded(rewritten), vm.uiState.value.externalLink)
+            assertEquals(ExternalLinkStatus.Loaded(rewritten), vm.uiState.value.activePost.externalLink)
             coVerify { draftRepository.save(match { it.linkUri == LINK }, "d1", false) }
         }
 
@@ -405,7 +405,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "lol", linkUri = GIF_LINK)))
 
-            assertEquals(RestoredLink(GIF_LINK, isGif = true), vm.uiState.value.restoredLink)
+            assertEquals(RestoredLink(GIF_LINK, isGif = true), vm.uiState.value.activePost.restoredLink)
             coVerify(exactly = 0) { externalLinkMetadataRepository.fetch(any()) }
         }
 
@@ -421,7 +421,7 @@ class ComposerViewModelDraftTest {
             coVerify(exactly = 0) { externalLinkMetadataRepository.fetch("https://other.example/page") }
             assertEquals(
                 LINK,
-                vm.uiState.value.restoredLink
+                vm.uiState.value.activePost.restoredLink
                     ?.uri,
             )
         }
@@ -434,7 +434,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.RemoveExternalLink)
 
-            assertNull(vm.uiState.value.restoredLink)
+            assertNull(vm.uiState.value.activePost.restoredLink)
             assertNull(
                 vm.uiState.value
                     .toDraftContent("read this")
@@ -450,7 +450,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.RemoveGif)
 
-            assertNull(vm.uiState.value.restoredLink)
+            assertNull(vm.uiState.value.activePost.restoredLink)
         }
 
     @Test
@@ -461,8 +461,8 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
 
-            assertNull(vm.uiState.value.restoredLink)
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertNull(vm.uiState.value.activePost.restoredLink)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
         }
 
     @Test
@@ -474,12 +474,12 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
 
             assertTrue(
-                vm.uiState.value.attachments
+                vm.uiState.value.activePost.attachments
                     .isEmpty(),
             )
             assertEquals(
                 GIF_LINK,
-                vm.uiState.value.restoredLink
+                vm.uiState.value.activePost.restoredLink
                     ?.uri,
             )
         }
@@ -495,7 +495,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertEquals("d1", outgoingPostStore.drafts.single().draftId)
+            assertEquals("d1", outgoingPostStore.threads.single().draftId)
         }
 
     @Test
@@ -506,7 +506,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertNull(outgoingPostStore.drafts.single().draftId)
+            assertNull(outgoingPostStore.threads.single().draftId)
         }
 
     @Test
@@ -520,7 +520,11 @@ class ComposerViewModelDraftTest {
 
             assertEquals(
                 LinkPreview(uri = LINK, title = LINK, description = "", imageUrl = null),
-                outgoingPostStore.drafts.single().external,
+                outgoingPostStore.threads
+                    .single()
+                    .posts
+                    .single()
+                    .external,
             )
         }
 
@@ -535,7 +539,14 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertEquals(preview, outgoingPostStore.drafts.single().external)
+            assertEquals(
+                preview,
+                outgoingPostStore.threads
+                    .single()
+                    .posts
+                    .single()
+                    .external,
+            )
         }
 
     @Test
@@ -549,7 +560,11 @@ class ComposerViewModelDraftTest {
 
             assertEquals(
                 LinkPreview(uri = GIF_LINK, title = "GIF", description = "", imageUrl = GIF_LINK),
-                outgoingPostStore.drafts.single().external,
+                outgoingPostStore.threads
+                    .single()
+                    .posts
+                    .single()
+                    .external,
             )
         }
 
@@ -566,7 +581,7 @@ class ComposerViewModelDraftTest {
 
             vm.handleEvent(ComposerEvent.Submit)
 
-            assertTrue(outgoingPostStore.drafts.isEmpty())
+            assertTrue(outgoingPostStore.threads.isEmpty())
         }
 
     // ---- the drafts list talking to the composer ----------------------------
@@ -602,7 +617,7 @@ class ComposerViewModelDraftTest {
 
             // The draft's file is gone from disk; an attachment pointing at it
             // could be neither saved nor posted.
-            assertEquals(listOf(addedHere), vm.uiState.value.attachments)
+            assertEquals(listOf(addedHere), vm.uiState.value.activePost.attachments)
             assertEquals(DraftMedia.None, vm.uiState.value.draftMedia)
         }
 
@@ -612,13 +627,13 @@ class ComposerViewModelDraftTest {
             val slowQuote = CompletableDeferred<Result<QuotePostUi>>()
             coEvery { quotePostFetcher.fetchQuote(QUOTE.uri) } coAnswers { slowQuote.await() }
             val vm = newVm(quotePostUri = QUOTE.uri.raw)
-            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.quotePostLoad)
+            assertEquals(QuoteLoadStatus.Loading, vm.uiState.value.activePost.quotePostLoad)
 
             vm.handleEvent(ComposerEvent.DraftPicked(draft(id = "d1", text = "no quote in this one")))
             slowQuote.complete(Result.success(QuotePostUi(ref = QUOTE, authorHandle = "bob.test", authorDisplayName = "Bob", text = "quoted")))
 
-            assertNull(vm.uiState.value.quotePostUri)
-            assertNull(vm.uiState.value.quotePostLoad)
+            assertNull(vm.uiState.value.activePost.quotePostUri)
+            assertNull(vm.uiState.value.activePost.quotePostLoad)
             assertNull(
                 vm.uiState.value
                     .toDraftContent("no quote in this one")
@@ -704,9 +719,9 @@ class ComposerViewModelDraftTest {
             vm.handleEvent(ComposerEvent.PasteImages(listOf(mockk(relaxed = true))))
 
             val state = vm.uiState.value
-            assertTrue(state.attachments.isEmpty())
-            assertNull(state.pickedGif)
-            assertNull(state.video)
+            assertTrue(state.activePost.attachments.isEmpty())
+            assertNull(state.activePost.pickedGif)
+            assertNull(state.activePost.video)
             assertEquals(ELSEWHERE, state.draftMedia)
             coVerify(exactly = 0) { sharedMediaStore.copyIn(any()) }
         }
@@ -736,10 +751,10 @@ class ComposerViewModelDraftTest {
             assertTrue(vm.uiState.value.dropOtherDeviceMedia)
 
             vm.handleEvent(ComposerEvent.AddAttachments(listOf(attachment())))
-            assertEquals(1, vm.uiState.value.attachments.size)
+            assertEquals(1, vm.uiState.value.activePost.attachments.size)
 
             vm.handleEvent(ComposerEvent.Submit)
-            assertEquals(1, outgoingPostStore.drafts.size)
+            assertEquals(1, outgoingPostStore.threads.size)
         }
 
     @Test
