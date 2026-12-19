@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.posts.internal
 
+import android.net.Uri
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -20,6 +21,9 @@ import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.PostDraft
 import net.kikin.nubecita.core.posting.PostingRepository
 import net.kikin.nubecita.core.posting.SharedMediaStore
+import net.kikin.nubecita.core.posting.ThreadDraft
+import net.kikin.nubecita.core.posting.ThreadPostContent
+import net.kikin.nubecita.core.posting.ThreadSubmission
 import net.kikin.nubecita.core.postinteractions.PostDeletionListener
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.posts.PostRepository
@@ -33,6 +37,7 @@ import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import timber.log.Timber
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Clock
@@ -58,36 +63,99 @@ internal class DefaultOutgoingPostStore
         private val _posts = MutableStateFlow<ImmutableList<OutgoingPost>>(persistentListOf())
         override val posts: StateFlow<ImmutableList<OutgoingPost>> = _posts.asStateFlow()
 
-        override fun submit(draft: PostDraft): String {
-            val localId = UUID.randomUUID().toString()
-            val entry =
-                OutgoingPost(
-                    localId = localId,
-                    draft = draft,
-                    post = draft.toLocalPost(localId, author = currentAuthor()),
-                    status = OutgoingPostStatus.Sending,
+        // What a thread needs after submit: its content, the submission with the
+        // rkeys fixed at submit so every retry sends the same ones, and the local
+        // ids of its entries in post order. Immutable, so the map needs no lock.
+        private class ThreadRecord(
+            val threadId: String,
+            val thread: ThreadDraft,
+            val submission: ThreadSubmission,
+            val localIds: List<String>,
+        )
+
+        private val threads = ConcurrentHashMap<String, ThreadRecord>()
+
+        override fun submit(draft: PostDraft): String =
+            start(
+                ThreadDraft(
+                    posts = listOf(ThreadPostContent(draft.text, draft.attachments, draft.quote, draft.external, draft.video)),
+                    replyTo = draft.replyTo,
+                    replyToUri = draft.replyToUri,
+                    langs = draft.langs,
+                    audience = draft.audience,
+                    ownedCopyUris = draft.ownedCopyUris,
+                    draftId = draft.draftId,
+                ),
+            ).localIds
+                .first()
+
+        override fun submitThread(thread: ThreadDraft): String = start(thread).threadId
+
+        private fun start(thread: ThreadDraft): ThreadRecord {
+            val submission =
+                ThreadSubmission(
+                    posts = thread.posts,
+                    rkeys = postingRepository.newRkeys(thread.posts.size),
+                    replyTo = thread.replyTo,
+                    langs = thread.langs,
+                    audience = thread.audience,
                 )
-            _posts.update { persistentListOf(entry).addAll(it) }
+            val threadId = UUID.randomUUID().toString()
+            val author = currentAuthor()
+            val localIds = thread.posts.map { UUID.randomUUID().toString() }
+            val entries =
+                thread.posts.mapIndexed { index, content ->
+                    val draft = thread.draftOf(index, content, parentUri = if (index == 0) thread.replyToUri else "$LOCAL_ID_PREFIX${localIds[index - 1]}")
+                    OutgoingPost(
+                        localId = localIds[index],
+                        draft = draft,
+                        post = draft.toLocalPost(localIds[index], author),
+                        status = OutgoingPostStatus.Sending,
+                        threadId = threadId,
+                        threadIndex = index,
+                        threadSize = thread.posts.size,
+                    )
+                }
+            val record = ThreadRecord(threadId, thread, submission, localIds)
+            // The record first: an entry must never be visible without it, or its
+            // thread could be retried or discarded with nothing to send.
+            threads[threadId] = record
+            _posts.update { (entries + it).toImmutableList() }
             // Count the reply on its parent everywhere right away; undone if the
-            // user discards it after a failed send.
-            draft.replyToUri?.let(postInteractionsCache::noteReplySent)
-            send(localId)
-            return localId
+            // user discards it after a failed send. Once per thread: only its
+            // first post replies to the thread's target.
+            thread.replyToUri?.let(postInteractionsCache::noteReplySent)
+            send(threadId, isRetry = false)
+            return record
         }
 
         override fun retry(localId: String) {
-            val entry = find(localId) ?: return
-            if (entry.status !is OutgoingPostStatus.Failed) return
-            replace(localId) { it.copy(status = OutgoingPostStatus.Sending) }
-            send(localId)
+            val threadId = find(localId)?.threadId ?: return
+            // One atomic step flips Failed to Sending and tells us whether this call
+            // did it, so two retries (or a retry racing a send) send the thread once.
+            val before =
+                _posts.getAndUpdate { list ->
+                    list.map { if (it.threadId == threadId && it.status is OutgoingPostStatus.Failed) it.copy(status = OutgoingPostStatus.Sending) else it }.toImmutableList()
+                }
+            if (before.none { it.threadId == threadId && it.status is OutgoingPostStatus.Failed }) return
+            send(threadId, isRetry = true)
         }
 
         override fun discard(localId: String) {
-            val entry = find(localId) ?: return
-            if (entry.status !is OutgoingPostStatus.Failed) return
-            _posts.update { list -> list.filterNot { it.localId == localId }.toImmutableList() }
-            entry.replyToUri?.let(postInteractionsCache::noteReplyDiscarded)
-            deleteOwnedCopies(entry.draft)
+            val threadId = find(localId)?.threadId ?: return
+            // Only a failed thread goes; one that is sending or sent is left alone.
+            val before =
+                _posts.getAndUpdate { list ->
+                    if (list.any { it.threadId == threadId && it.status is OutgoingPostStatus.Failed }) {
+                        list.filterNot { it.threadId == threadId }.toImmutableList()
+                    } else {
+                        list
+                    }
+                }
+            if (before.none { it.threadId == threadId && it.status is OutgoingPostStatus.Failed }) return
+            val thread = threads.remove(threadId)?.thread ?: return
+            thread.replyToUri?.let(postInteractionsCache::noteReplyDiscarded)
+            deleteOwnedCopies(thread.ownedCopyUris)
         }
 
         /**
@@ -100,7 +168,15 @@ internal class DefaultOutgoingPostStore
          */
         override suspend fun onPostDeleted(postUri: String) {
             val before = _posts.getAndUpdate { list -> list.filterNot { it.post.id == postUri }.toImmutableList() }
-            before.firstOrNull { it.post.id == postUri }?.replyToUri?.let(postInteractionsCache::noteReplyDiscarded)
+            // Only a thread's first post counted on the thread's reply target; the
+            // others reply to a post of the same thread.
+            before
+                .firstOrNull { it.post.id == postUri && it.threadIndex == 0 }
+                ?.replyToUri
+                ?.let(postInteractionsCache::noteReplyDiscarded)
+            // The record goes only when this deletion took the thread's last entry.
+            val deleted = before.firstOrNull { it.post.id == postUri } ?: return
+            if (before.none { it.threadId == deleted.threadId && it.post.id != postUri }) threads.remove(deleted.threadId)
         }
 
         /**
@@ -114,40 +190,70 @@ internal class DefaultOutgoingPostStore
             }
         }
 
-        private fun send(localId: String) {
-            val draft = find(localId)?.draft ?: return
+        private fun send(
+            threadId: String,
+            isRetry: Boolean,
+        ) {
+            val record = threads[threadId]
+            if (record == null) {
+                // Nothing to send with: fail the thread so the user can discard it
+                // instead of leaving it Sending for good.
+                markFailed(threadId, IllegalStateException("no record for outgoing thread $threadId"))
+                return
+            }
             scope.launch {
+                // A publish whose answer was lost may have landed. A retry asks
+                // first, and a failed lookup leaves the thread Failed with nothing
+                // sent: sending blind could write it twice.
                 val result =
-                    postingRepository.createPost(
-                        text = draft.text,
-                        attachments = draft.attachments,
-                        replyTo = draft.replyTo,
-                        langs = draft.langs,
-                        audience = draft.audience,
-                        quote = draft.quote,
-                        external = draft.external,
-                        video = draft.video,
-                    )
+                    if (isRetry) {
+                        postingRepository.confirmPublished(record.submission).fold(
+                            onSuccess = { landed -> landed?.let { Result.success(it) } ?: postingRepository.publishThread(record.submission) },
+                            onFailure = { Result.failure(it) },
+                        )
+                    } else {
+                        postingRepository.publishThread(record.submission)
+                    }
                 result.fold(
-                    onSuccess = { uri ->
-                        replace(localId) {
-                            it.copy(
-                                post = it.post.copy(id = uri.raw),
-                                status = OutgoingPostStatus.Sent(uri.raw),
-                            )
+                    onSuccess = { uris ->
+                        if (uris.size == record.localIds.size) {
+                            markSent(threadId, record, uris.map { it.raw })
+                        } else {
+                            markFailed(threadId, IllegalStateException("expected ${record.localIds.size} uris, got ${uris.size}"))
                         }
-                        trimSent()
-                        deleteOwnedCopies(draft)
-                        deleteSourceDraft(draft)
-                        fetchServerCopy(localId, uri.raw)
                     },
-                    onFailure = { throwable ->
-                        Timber.tag(TAG).w(throwable, "createPost() failed for an outgoing post")
-                        val error = throwable as? ComposerError ?: ComposerError.RecordCreationFailed(throwable)
-                        replace(localId) { it.copy(status = OutgoingPostStatus.Failed(error)) }
-                    },
+                    onFailure = { markFailed(threadId, it) },
                 )
             }
+        }
+
+        private fun markFailed(
+            threadId: String,
+            throwable: Throwable,
+        ) {
+            Timber.tag(TAG).w(throwable, "Sending an outgoing thread failed")
+            val error = throwable as? ComposerError ?: ComposerError.RecordCreationFailed(throwable)
+            replaceThread(threadId) { it.copy(status = OutgoingPostStatus.Failed(error)) }
+        }
+
+        private fun markSent(
+            threadId: String,
+            record: ThreadRecord,
+            uris: List<String>,
+        ) {
+            replaceThread(threadId) { entry ->
+                val uri = uris[entry.threadIndex]
+                entry.copy(
+                    // Entry i + 1 now replies to the real URI of entry i.
+                    draft = if (entry.threadIndex == 0) entry.draft else entry.draft.copy(replyToUri = uris[entry.threadIndex - 1]),
+                    post = entry.post.copy(id = uri),
+                    status = OutgoingPostStatus.Sent(uri),
+                )
+            }
+            trimSent()
+            deleteOwnedCopies(record.thread.ownedCopyUris)
+            deleteSourceDraft(record.thread.draftId)
+            record.localIds.forEachIndexed { index, localId -> scope.launch { fetchServerCopy(localId, uris[index]) } }
         }
 
         /**
@@ -180,30 +286,45 @@ internal class DefaultOutgoingPostStore
             currentAccountRepository.account.value?.toAuthorUi()
                 ?: AuthorUi(did = "", handle = "", displayName = "", avatarUrl = null)
 
+        /**
+         * Keeps the newest [OutgoingPostStore.MAX_SENT] sent threads, each whole,
+         * and forgets exactly the threads it dropped. The dropped ids come from the
+         * list the update replaced, outside the update lambda, which may run twice.
+         */
         private fun trimSent() {
-            _posts.update { list ->
-                var sent = 0
-                list
-                    .filter { it.status !is OutgoingPostStatus.Sent || ++sent <= OutgoingPostStore.MAX_SENT }
-                    .toImmutableList()
-            }
+            val before = _posts.getAndUpdate { it.withoutOldSentThreads() }
+            val kept = before.withoutOldSentThreads().mapTo(HashSet()) { it.threadId }
+            before
+                .map { it.threadId }
+                .filterNot { it in kept }
+                .toSet()
+                .forEach { threads.remove(it) }
         }
 
-        private fun deleteOwnedCopies(draft: PostDraft) {
-            if (draft.ownedCopyUris.isEmpty()) return
-            scope.launch { draft.ownedCopyUris.forEach { sharedMediaStore.delete(it) } }
+        private fun ImmutableList<OutgoingPost>.withoutOldSentThreads(): ImmutableList<OutgoingPost> {
+            val sentThreads = LinkedHashSet<String>()
+            return filter { entry ->
+                if (entry.status !is OutgoingPostStatus.Sent) return@filter true
+                sentThreads += entry.threadId
+                sentThreads.size <= OutgoingPostStore.MAX_SENT
+            }.toImmutableList()
+        }
+
+        private fun deleteOwnedCopies(copies: List<Uri>) {
+            if (copies.isEmpty()) return
+            scope.launch { copies.forEach { sharedMediaStore.delete(it) } }
         }
 
         /**
-         * The post is on the server, so the draft it was opened from is done.
+         * The thread is on the server, so the draft it was opened from is done.
          * Best effort: a failure leaves a stale draft the user can delete from
-         * the list, which is better than reporting a sent post as failed.
+         * the list, which is better than reporting a sent thread as failed.
          */
-        private fun deleteSourceDraft(draft: PostDraft) {
-            val draftId = draft.draftId ?: return
+        private fun deleteSourceDraft(draftId: String?) {
+            if (draftId == null) return
             scope.launch {
                 draftRepository.delete(draftId).onFailure {
-                    Timber.tag(TAG).w(it, "Couldn't delete the draft a sent post came from")
+                    Timber.tag(TAG).w(it, "Couldn't delete the draft a sent thread came from")
                 }
             }
         }
@@ -218,6 +339,36 @@ internal class DefaultOutgoingPostStore
                 list.map { if (it.localId == localId) transform(it) else it }.toImmutableList()
             }
         }
+
+        /** Changes every entry of the thread in one update, so surfaces never see it half moved. */
+        private fun replaceThread(
+            threadId: String,
+            transform: (OutgoingPost) -> OutgoingPost,
+        ) {
+            _posts.update { list ->
+                list.map { if (it.threadId == threadId) transform(it) else it }.toImmutableList()
+            }
+        }
+
+        private fun ThreadDraft.draftOf(
+            index: Int,
+            content: ThreadPostContent,
+            parentUri: String?,
+        ): PostDraft =
+            PostDraft(
+                text = content.text,
+                attachments = content.attachments,
+                replyTo = if (index == 0) replyTo else null,
+                replyToUri = parentUri,
+                langs = langs,
+                audience = audience,
+                quote = content.quote,
+                external = content.external,
+                video = content.video,
+                // The thread owns these, not any one post: they sit on the first entry.
+                ownedCopyUris = if (index == 0) ownedCopyUris else emptyList(),
+                draftId = if (index == 0) draftId else null,
+            )
 
         private fun PostDraft.toLocalPost(
             localId: String,

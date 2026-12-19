@@ -1376,6 +1376,50 @@ internal class PostDetailViewModelTest {
         }
 
     @Test
+    fun `outgoing chain shows under the focus at once`() =
+        runTest(mainDispatcher.dispatcher) {
+            val items = persistentListOf<ThreadItem>(ThreadItem.Focus(samplePost("at://focus")))
+            val store = FakeOutgoingPostStore()
+            // A thread of three sent as a reply to the focus: only A replies to a
+            // post the loaded thread holds; B and C reply to the entry before them.
+            store.set(
+                outgoingReply("a", replyToUri = "at://focus", threadId = "chain", threadIndex = 0, threadSize = 3),
+                outgoingReply("b", replyToUri = "local:a", threadId = "chain", threadIndex = 1, threadSize = 3),
+                outgoingReply("c", replyToUri = "local:b", threadId = "chain", threadIndex = 2, threadSize = 3),
+                outgoingReply("elsewhere", replyToUri = "at://ancestor"),
+            )
+            val vm = newVm(FakeRepo(results = listOf(Result.success(items))), outgoingPostStore = store)
+
+            vm.handleEvent(PostDetailEvent.Load)
+            advanceUntilIdle()
+
+            val shown = vm.uiState.value.outgoingReplies
+            assertEquals(listOf("a", "b", "c"), shown.map { it.localId })
+            assertEquals(listOf("at://focus", "local:a", "local:b"), shown.map { it.replyToUri })
+        }
+
+    @Test
+    fun `an outgoing chain whose first post is not shown stays hidden`() =
+        runTest(mainDispatcher.dispatcher) {
+            val items = persistentListOf<ThreadItem>(ThreadItem.Focus(samplePost("at://focus")))
+            val store = FakeOutgoingPostStore()
+            store.set(
+                outgoingReply("b", replyToUri = "local:a"),
+                outgoingReply("a", replyToUri = "at://ancestor"),
+            )
+            val vm = newVm(FakeRepo(results = listOf(Result.success(items))), outgoingPostStore = store)
+
+            vm.handleEvent(PostDetailEvent.Load)
+            advanceUntilIdle()
+
+            assertEquals(
+                emptyList<String>(),
+                vm.uiState.value.outgoingReplies
+                    .map { it.localId },
+            )
+        }
+
+    @Test
     fun `retry and discard in post detail go to the outgoing-post store`() =
         runTest(mainDispatcher.dispatcher) {
             val store = FakeOutgoingPostStore()
@@ -1579,12 +1623,18 @@ internal class PostDetailViewModelTest {
         localId: String,
         replyToUri: String,
         postId: String = "local:$localId",
+        threadId: String = "thread-$localId",
+        threadIndex: Int = 0,
+        threadSize: Int = 1,
     ): OutgoingPost =
         OutgoingPost(
             localId = localId,
             draft = PostDraft(text = "hi", attachments = emptyList(), replyTo = null, replyToUri = replyToUri),
             post = samplePost(postId),
             status = OutgoingPostStatus.Sending,
+            threadId = threadId,
+            threadIndex = threadIndex,
+            threadSize = threadSize,
         )
 
     private fun samplePost(

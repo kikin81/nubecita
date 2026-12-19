@@ -1275,6 +1275,9 @@ private fun outgoing(
             ),
         post = samplePost(uri),
         status = OutgoingPostStatus.Sending,
+        threadId = localId,
+        threadIndex = 0,
+        threadSize = 1,
     )
 
 private fun xrpcError(

@@ -680,6 +680,10 @@ private fun ThreadItem.applyInteraction(
  * Outgoing replies whose parent is the focus or a reply below it, minus any
  * the loaded thread already contains. Replies to ancestors belong to sibling
  * branches this view doesn't show.
+ *
+ * An outgoing reply that shows is itself a parent, so a thread sent as a chain
+ * appears whole under its first post at once, without waiting for each server
+ * copy. The chain is followed to its end whatever order the store lists it in.
  */
 private fun List<OutgoingPost>.visibleIn(items: List<ThreadItem>): ImmutableList<OutgoingPostUi> {
     val parents = HashSet<String>()
@@ -694,7 +698,18 @@ private fun List<OutgoingPost>.visibleIn(items: List<ThreadItem>): ImmutableList
             else -> Unit
         }
     }
-    return filter { it.replyToUri in parents && it.post.id !in loaded }
+    val shown = HashSet<String>()
+    var grew: Boolean
+    do {
+        grew = false
+        for (entry in this) {
+            if (entry.localId !in shown && entry.replyToUri in parents && entry.post.id !in loaded) {
+                shown += entry.localId
+                grew = parents.add(entry.post.id) || grew
+            }
+        }
+    } while (grew)
+    return filter { it.localId in shown }
         .map { it.toUi() }
         .toImmutableList()
 }

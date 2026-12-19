@@ -11,6 +11,7 @@ import net.kikin.nubecita.core.posting.OutgoingPost
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.posting.PostDraft
 import net.kikin.nubecita.core.posting.PostingRepository
+import net.kikin.nubecita.core.posting.ThreadDraft
 
 /**
  * Records each [PostDraft] the composer hands off and forwards it to [postingRepository]
@@ -41,6 +42,8 @@ internal class ForwardingOutgoingPostStore(
         }
         return "local-${drafts.size}"
     }
+
+    override fun submitThread(thread: ThreadDraft): String = error("the composer doesn't submit threads yet")
 
     override fun retry(localId: String) = Unit
 
