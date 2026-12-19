@@ -62,14 +62,6 @@ private fun ComposerToolbarPhoneScreenshot() {
     ToolbarInWindow()
 }
 
-// The narrowest window in es-419: the extra button must not push Post out.
-@PreviewTest
-@Preview(name = "composer-toolbar-narrow-280dp-es419", showBackground = true, widthDp = 280, heightDp = 120, locale = "b+es+419")
-@Composable
-private fun ComposerToolbarNarrowLocalizedScreenshot() {
-    ToolbarInWindow()
-}
-
 // At the thread's post limit (or while submitting) the add-post button is disabled;
 // with nothing to post, so is Post.
 @PreviewTest

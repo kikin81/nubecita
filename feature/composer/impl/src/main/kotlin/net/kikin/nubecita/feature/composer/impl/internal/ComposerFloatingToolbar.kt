@@ -172,6 +172,12 @@ private fun Modifier.fitWithinNarrowWindow(): Modifier =
         layout(target, placeable.height) { placeable.placeRelative(x, 0) }
     }
 
+/**
+ * How much of the bottom of the composer's body the floating toolbar covers:
+ * the body's bottom padding, and the room kept below a field brought into view.
+ */
+internal val ComposerToolbarClearance = 104.dp
+
 /** Space kept between a narrowed toolbar and each side of the window. */
 private val NARROW_WINDOW_MARGIN = 16.dp
 

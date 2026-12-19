@@ -88,6 +88,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostActions
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerPostRow
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerReplyParentSection
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerSummaryLine
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerToolbarClearance
 import net.kikin.nubecita.feature.composer.impl.internal.DraftMediaNotice
 import net.kikin.nubecita.feature.composer.impl.internal.DraftsPicker
 import net.kikin.nubecita.feature.composer.impl.internal.KlipyPicker
@@ -99,9 +100,11 @@ import net.kikin.nubecita.feature.composer.impl.internal.draftsOpenAsPage
 import net.kikin.nubecita.feature.composer.impl.internal.editBlockedMessage
 import net.kikin.nubecita.feature.composer.impl.internal.hasContentToLose
 import net.kikin.nubecita.feature.composer.impl.internal.isUnchangedDraft
+import net.kikin.nubecita.feature.composer.impl.internal.postMenuSlot
 import net.kikin.nubecita.feature.composer.impl.internal.removePostDialogActions
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEffect
 import net.kikin.nubecita.feature.composer.impl.state.ComposerEvent
+import net.kikin.nubecita.feature.composer.impl.state.ComposerPostState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerState
 import net.kikin.nubecita.feature.composer.impl.state.ComposerSubmitStatus
 import net.kikin.nubecita.feature.composer.impl.state.EditLoadStatus
@@ -813,7 +816,7 @@ internal fun ComposerScreenContent(
     // the post being edited has loaded. After that, focus moves only on the
     // ViewModel's request (focusPostId) or the user's tap.
     var entryFocusPending by remember { mutableStateOf(true) }
-    val focusTarget = focusPostId ?: state.activePostId.takeIf { entryFocusPending }
+    val focusTarget = composerFocusTarget(focusPostId, state.posts, state.activePostId, entryFocusPending)
     val onFocusComplete =
         remember(onFocusPostComplete) {
             { postId: String ->
@@ -921,7 +924,7 @@ internal fun ComposerScreenContent(
                         .fillMaxSize()
                         .imePadding()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = TOOLBAR_CLEARANCE),
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ComposerToolbarClearance),
                 verticalArrangement = Arrangement.Top,
                 horizontalAlignment = Alignment.Start,
             ) {
@@ -1010,8 +1013,6 @@ private fun ComposerThread(
 ) {
     val isSubmitting = state.submitStatus.isBusy
     val postCount = state.posts.size
-    // The ⋮ menu: on the active post of a thread, never while editing (one post).
-    val showMenu = state.isThread && !state.isEditing
     // The thread-wide notes under the first post. Read into locals so the slot
     // captures these values, not the whole state, and the first row can skip.
     val selectedLangs = state.selectedLangs
@@ -1030,6 +1031,9 @@ private fun ComposerThread(
             status = editLoad,
             modifier = Modifier.padding(top = 8.dp),
         )
+    }
+    // Under the first post's suggestions, where it has always been.
+    val firstPostDraftNotice: @Composable ColumnScope.() -> Unit = {
         // A reopened draft whose images aren't all here says so where the
         // images would be. Renders nothing otherwise.
         DraftMediaNotice(
@@ -1053,7 +1057,8 @@ private fun ComposerThread(
                 enabled = !isSubmitting && fieldReady,
                 showPlaceholder = fieldReady,
                 isSubmitting = isSubmitting,
-                showMenu = showMenu && isActive,
+                // The ⋮ menu on a thread's active post, its width kept on the others.
+                menuSlot = postMenuSlot(isThread = state.isThread, isEditing = state.isEditing, isActive = isActive),
                 // The typeahead follows the active post.
                 typeahead = if (isActive) state.typeahead else TypeaheadStatus.Idle,
                 requestFocus = focusTarget == post.id,
@@ -1061,13 +1066,26 @@ private fun ComposerThread(
                 onSuggestionClick = onSuggestionClick,
                 onFocusRequestComplete = onFocusComplete,
                 belowText = if (index == 0) firstPostNotes else null,
+                belowSuggestions = if (index == 0) firstPostDraftNotice else null,
             )
         }
     }
 }
 
-/** Bottom padding that lets the body's last element scroll clear of the floating toolbar. */
-private val TOOLBAR_CLEARANCE = 104.dp
+/**
+ * The post whose field to focus: the one the ViewModel asked for
+ * ([requested]), while it is still in the thread; otherwise, on screen entry
+ * ([entryPending]), the active post. A request for a post removed before its
+ * row was composed is ignored rather than left to block the entry focus.
+ */
+internal fun composerFocusTarget(
+    requested: String?,
+    posts: List<ComposerPostState>,
+    activePostId: String,
+    entryPending: Boolean,
+): String? =
+    requested?.takeIf { id -> posts.any { it.id == id } }
+        ?: activePostId.takeIf { entryPending }
 
 /** No upload progress for any post: previews and screenshot fixtures. */
 private val NO_VIDEO_PROGRESS: StateFlow<Float?> = MutableStateFlow<Float?>(null).asStateFlow()

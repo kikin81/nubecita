@@ -7,6 +7,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +35,11 @@ internal fun ComposerPostMenu(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Closed, not just hidden, while disabled: otherwise it would pop open again
+    // by itself when a submit that failed ends.
+    LaunchedEffect(enabled) {
+        if (!enabled) expanded = false
+    }
     Box(modifier = modifier) {
         IconButton(onClick = { expanded = true }, enabled = enabled) {
             NubecitaIcon(

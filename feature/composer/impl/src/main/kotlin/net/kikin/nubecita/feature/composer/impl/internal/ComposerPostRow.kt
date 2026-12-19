@@ -4,11 +4,13 @@ import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,14 +25,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,6 +51,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import net.kikin.nubecita.core.feedmapping.gifAspectRatioOrNull
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.data.models.ActorUi
@@ -103,7 +113,10 @@ internal class ComposerPostActions(
  *   call [onFocusRequestComplete]. Stays true until handled, so a request made
  *   before this row was composed still lands.
  * @param belowText Shown under the text: the first post carries the
- *   thread-wide notes (languages and audience, the edit notice, a draft's media).
+ *   thread-wide notes (languages and audience, the edit notice).
+ * @param belowSuggestions Shown under the typeahead's suggestions: the first
+ *   post carries a reopened draft's media notice there.
+ * @param menuSlot The ⋮ menu, its reserved width, or neither ([postMenuSlot]).
  */
 @Composable
 internal fun ComposerPostRow(
@@ -117,7 +130,7 @@ internal fun ComposerPostRow(
     enabled: Boolean,
     showPlaceholder: Boolean,
     isSubmitting: Boolean,
-    showMenu: Boolean,
+    menuSlot: PostMenuSlot,
     typeahead: TypeaheadStatus,
     requestFocus: Boolean,
     actions: ComposerPostActions,
@@ -125,6 +138,7 @@ internal fun ComposerPostRow(
     onFocusRequestComplete: (postId: String) -> Unit,
     modifier: Modifier = Modifier,
     belowText: (@Composable ColumnScope.() -> Unit)? = null,
+    belowSuggestions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val postId = post.id
     val isFirst = position == 0
@@ -193,6 +207,7 @@ internal fun ComposerPostRow(
             if (isActive && !isSubmitting) {
                 ComposerPostSuggestions(typeahead = typeahead, onSuggestionClick = onSuggestionClick)
             }
+            belowSuggestions?.invoke(this)
             ComposerPostMedia(
                 post = post,
                 videoProgress = videoProgress,
@@ -200,17 +215,47 @@ internal fun ComposerPostRow(
                 actions = actions,
             )
         }
-        if (showMenu) {
-            ComposerPostMenu(
-                canMoveUp = position > 0,
-                canMoveDown = hasNext,
-                enabled = !isSubmitting,
-                onMove = { up -> actions.onMove(postId, up) },
-                onDelete = { actions.onRemove(postId) },
-            )
+        // In a thread every row keeps the menu's width, so moving the menu to
+        // another post never re-wraps the text under the user's finger.
+        if (menuSlot != PostMenuSlot.None) {
+            Box(modifier = Modifier.width(MENU_SLOT_WIDTH)) {
+                if (menuSlot == PostMenuSlot.Menu) {
+                    ComposerPostMenu(
+                        canMoveUp = position > 0,
+                        canMoveDown = hasNext,
+                        enabled = !isSubmitting,
+                        onMove = { up -> actions.onMove(postId, up) },
+                        onDelete = { actions.onRemove(postId) },
+                    )
+                }
+            }
         }
     }
 }
+
+/** What sits at the end of a post's row. */
+internal enum class PostMenuSlot {
+    /** A single post, or edit mode: the text takes the full width. */
+    None,
+
+    /** A thread's active post: the ⋮ menu. */
+    Menu,
+
+    /** A thread's other posts: the menu's width, kept empty. */
+    Reserved,
+}
+
+/** The [PostMenuSlot] for a post: the menu on a thread's active post, its width on the others. */
+internal fun postMenuSlot(
+    isThread: Boolean,
+    isEditing: Boolean,
+    isActive: Boolean,
+): PostMenuSlot =
+    when {
+        !isThread || isEditing -> PostMenuSlot.None
+        isActive -> PostMenuSlot.Menu
+        else -> PostMenuSlot.Reserved
+    }
 
 /**
  * The post's text field. Gaining focus makes the post active; a focus request
@@ -234,15 +279,30 @@ private fun ComposerPostField(
     val focusRequester = remember { FocusRequester() }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val windowInfo = LocalWindowInfo.current
     val currentOnFocusRequestComplete by rememberUpdatedState(onFocusRequestComplete)
+    // The field's size, for the scroll below. Not state: only the effect reads it.
+    val fieldSize = remember { IntArray(2) }
+    val toolbarClearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
     // Keyed on the request alone: nothing runs until one is made. A disabled field
     // can't take focus, so the request waits for it to be enabled.
     LaunchedEffect(requestFocus, enabled) {
         if (requestFocus && enabled) {
-            focusRequester.requestFocus()
-            keyboard?.show()
-            bringIntoViewRequester.bringIntoView()
-            currentOnFocusRequestComplete(postId)
+            // The request can come while a dialog or the ⋮ menu's popup still has
+            // the window focus (deleting a post); the keyboard opens only for the
+            // focused window, so wait for it to come back.
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            if (focusRequester.requestFocus(FocusDirection.Enter)) {
+                keyboard?.show()
+                // Done once focus has landed, before the scroll: a cancelled scroll
+                // must not leave the request pending to fire again later.
+                currentOnFocusRequestComplete(postId)
+                // The floating toolbar covers the bottom of the body, so bring the
+                // field into view with the toolbar's clearance below it.
+                bringIntoViewRequester.bringIntoView(
+                    Rect(Offset.Zero, Size(fieldSize[0].toFloat(), fieldSize[1] + toolbarClearancePx)),
+                )
+            }
         }
     }
     val currentIsActive by rememberUpdatedState(isActive)
@@ -259,7 +319,10 @@ private fun ComposerPostField(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp)
-                .bringIntoViewRequester(bringIntoViewRequester)
+                .onSizeChanged { size ->
+                    fieldSize[0] = size.width
+                    fieldSize[1] = size.height
+                }.bringIntoViewRequester(bringIntoViewRequester)
                 .focusRequester(focusRequester)
                 .onFocusChanged { if (it.isFocused && !currentIsActive) actions.onFocused(postId) }
                 // A hint, not a content description: on a text field a description
@@ -489,6 +552,9 @@ private val POST_SPACING = 16.dp
 
 /** The rail line between avatars. */
 private val RAIL_WIDTH = 2.dp
+
+/** The ⋮ menu's slot at the end of a thread's rows: the icon button's touch target. */
+private val MENU_SLOT_WIDTH = 48.dp
 
 /** Space between the rail line and the avatars it joins. */
 private val RAIL_GAP = 4.dp
