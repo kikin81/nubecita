@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -65,6 +66,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -315,6 +317,9 @@ private fun ComposerPostField(
     val reveal = remember(rowScope) { RevealLauncher(rowScope) }
     val revealField: () -> Unit = {
         reveal.launch {
+            // One frame first, so the frame that asked for the reveal has been laid
+            // out: a post just moved is revealed at its new place, never its old one.
+            withFrameNanos { }
             val measured = awaitMeasured { fieldSize }
             bringIntoViewRequester.bringIntoView(fieldRevealRect(measured, toolbarClearancePx))
         }
@@ -337,6 +342,16 @@ private fun ComposerPostField(
             windowFocused = snapshotFlow { windowInfo.isWindowFocused },
             space = snapshotFlow { RevealSpace(imeInsets.getBottom(density), windowInfo.containerSize) },
         ).collect { revealField() }
+    }
+    // A move (⋮ → Move up / down) keeps the field focused and the space above the
+    // keyboard unchanged, so the effect above sees nothing; the post's place in the
+    // thread changing while it has focus reveals it at its new place. Only the
+    // focused row: the neighbour it swapped with, or a post shifted while
+    // unfocused, is left where it is.
+    val currentPosition by rememberUpdatedState(position)
+    LaunchedEffect(reveal) {
+        movedWhileFocused(positions = snapshotFlow { currentPosition }, isFocused = { isFieldFocused })
+            .collect { revealField() }
     }
     // Keyed on the request: nothing runs until one is made, and each request (even
     // a repeat for the same post) is a new key. A disabled field can't take focus,
@@ -422,6 +437,16 @@ internal class RevealLauncher(
         job = scope.launch { block() }
     }
 }
+
+/**
+ * When a field has moved in the thread: each new value of [positions] after the
+ * first, while [isFocused]. A position repeated, or one changed while the field
+ * isn't focused, reveals nothing.
+ */
+internal fun movedWhileFocused(
+    positions: Flow<Int>,
+    isFocused: () -> Boolean,
+): Flow<Int> = positions.distinctUntilChanged().drop(1).filter { isFocused() }
 
 /** The space a focused field is revealed in: the keyboard's height and the window's size. */
 internal data class RevealSpace(
@@ -568,7 +593,12 @@ private fun ComposerPostSuggestions(
     var listSize by remember { mutableStateOf(IntSize.Zero) }
     val clearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
     LaunchedEffect(showing, clearancePx) {
-        if (showing) {
+        if (!showing) {
+            // While idle or querying the list lays out nothing, so its last size
+            // would stay; forget it, so the next list's reveal waits for its own
+            // first measure rather than scrolling to the old list's size.
+            listSize = IntSize.Zero
+        } else {
             // Each new measured size once (the first measure is waited for); a
             // recomposition at the same size reveals nothing. A newer size
             // replaces a reveal still scrolling.

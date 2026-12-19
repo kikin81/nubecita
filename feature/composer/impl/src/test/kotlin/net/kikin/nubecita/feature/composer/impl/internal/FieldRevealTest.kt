@@ -52,6 +52,40 @@ class FieldRevealTest {
         }
 
     @Test
+    fun `a focused post moved in the thread is revealed once per move`() =
+        runTest {
+            val positions = MutableSharedFlow<Int>(replay = 1).apply { tryEmit(8) }
+            val moves = mutableListOf<Int>()
+            backgroundScope.launch { movedWhileFocused(positions) { true }.collect { moves += it } }
+            testScheduler.runCurrent()
+            // Its first place is not a move.
+            assertEquals(emptyList<Int>(), moves)
+
+            positions.emit(9)
+            testScheduler.runCurrent()
+            // The same place again (a recomposition) is not a move.
+            positions.emit(9)
+            testScheduler.runCurrent()
+
+            assertEquals(listOf(9), moves)
+        }
+
+    @Test
+    fun `a post whose place changes while it isn't focused is not revealed`() =
+        runTest {
+            val positions = MutableSharedFlow<Int>(replay = 1).apply { tryEmit(9) }
+            val moves = mutableListOf<Int>()
+            backgroundScope.launch { movedWhileFocused(positions) { false }.collect { moves += it } }
+            testScheduler.runCurrent()
+
+            // The neighbour of a moved post, or a post shifted by one added above it.
+            positions.emit(8)
+            testScheduler.runCurrent()
+
+            assertEquals(emptyList<Int>(), moves)
+        }
+
+    @Test
     fun `the top edge is a one-pixel strip across the top of the item`() {
         assertEquals(Rect(0f, 0f, 300f, 1f), topEdgeRect(IntSize(300, 560)))
     }
