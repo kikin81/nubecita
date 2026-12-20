@@ -196,7 +196,7 @@ internal class AdaptiveDialogScene<T : Any>(
  * desktop windowing): the listener passes the insets through unchanged.
  */
 @Composable
-private fun KeepDialogContentBelowCaptionBar() {
+internal fun KeepDialogContentBelowCaptionBar() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window =
@@ -240,7 +240,7 @@ internal class AdaptiveDialogSceneStrategy<T : Any>(
 ) : SceneStrategy<T> {
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
         // Compact / Medium → decline; the entry renders full-screen via the fallback scene.
-        if (!windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
+        if (!windowSizeClass.presentsAdaptiveOverlayAsDialog()) {
             return null
         }
         val lastEntry = entries.lastOrNull() ?: return null
@@ -272,6 +272,14 @@ internal class AdaptiveDialogSceneStrategy<T : Any>(
         )
     }
 }
+
+/**
+ * Whether a window this wide shows an adaptive overlay as a centered dialog: from
+ * Expanded (840dp). The one gate behind [AdaptiveDialogSceneStrategy] (dialog, or
+ * full-screen below it) and [AdaptiveSheetSceneStrategy] (dialog, or a bottom
+ * sheet below it), so the two can never disagree about where a dialog starts.
+ */
+internal fun WindowSizeClass.presentsAdaptiveOverlayAsDialog(): Boolean = isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
 /**
  * Remembers an [AdaptiveDialogSceneStrategy] keyed on the current window size

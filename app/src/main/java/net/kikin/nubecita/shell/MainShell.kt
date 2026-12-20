@@ -102,6 +102,7 @@ import net.kikin.nubecita.navigation.NavigationEntryPoint
 import net.kikin.nubecita.shell.adaptive.ActiveTabScopedSceneStrategy
 import net.kikin.nubecita.shell.adaptive.NavHostWidthProvider
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveDialogSceneStrategy
+import net.kikin.nubecita.shell.adaptive.rememberAdaptiveSheetSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorator
 
 /**
@@ -370,6 +371,11 @@ fun MainShell(
     // overlay scene strategies must come first (they decline on Compact and
     // fall through to the single-pane scene).
     val dialogStrategy = rememberAdaptiveDialogSceneStrategy<NavKey>()
+    // Adaptive sheet overlay: an entry tagged with `adaptiveSheet()` (the live
+    // card) is drawn over the screen it was opened from, as a bottom sheet below
+    // 840dp and a dialog from 840dp. Also an overlay strategy, so it is listed
+    // before the list-detail one too.
+    val sheetStrategy = rememberAdaptiveSheetSceneStrategy<NavKey>()
     val sceneStrategy =
         rememberListDetailSceneStrategy<NavKey>(
             directive = listDetailDirective,
@@ -612,10 +618,11 @@ fun MainShell(
                         // The list-detail strategy is scoped to the active tab's segment
                         // so a tab switch doesn't render the previous tab's detail entry
                         // next to the new tab's list (nubecita-xqp7 / nubecita-s1f3).
-                        // Overlay (dialog) strategy stays first.
+                        // The overlay (dialog and sheet) strategies stay first.
                         sceneStrategies =
                             listOf(
                                 dialogStrategy,
+                                sheetStrategy,
                                 ActiveTabScopedSceneStrategy(sceneStrategy) {
                                     mainShellNavState.topLevelKey
                                 },

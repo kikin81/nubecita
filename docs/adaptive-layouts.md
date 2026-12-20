@@ -94,7 +94,56 @@ the scrim/card chrome the built-in lacks.
 | `LocalNavHostWidth` + `isNarrowerThanNavHost` (the width a full-screen route gets: the window minus the rail, and the rule against it) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/LocalNavHostWidth.kt` |
 | `NavHostWidthProvider` (measures the inner `NavDisplay`'s area and provides `LocalNavHostWidth`) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/NavHostWidthProvider.kt` |
 | Reference opt-in (one metadata tag) | `:feature:profile:impl` | `.../feature/profile/impl/di/EditProfileNavigationModule.kt` |
+| `adaptiveSheet()` + `AdaptiveSheetKey` (the opt-in for a card over the screen) | `:core:common` | `core/common/src/main/kotlin/net/kikin/nubecita/core/common/navigation/AdaptiveSheetMetadata.kt` |
+| `AdaptiveSheetSceneStrategy` / `AdaptiveSheetScene` / `rememberAdaptiveSheetSceneStrategy` (sheet below 840dp, dialog card from 840dp, once-only dismissal) | `:app` | `app/src/main/java/net/kikin/nubecita/shell/adaptive/AdaptiveSheetSceneStrategy.kt` |
 | `signInOverlay()` + `SignInOverlaySceneStrategy` (the outer `NavDisplay`'s overlay for `Login` over a guest's shell: full screen below 600dp, a card over a scrim from 600dp, drawn in-window by `SignInOverlayFrame` in `:designsystem`) | `:core:common` / `:app` | `core/common/.../navigation/SignInOverlayMetadata.kt`, `app/src/main/java/net/kikin/nubecita/shell/adaptive/SignInOverlaySceneStrategy.kt` |
+
+## A card over the screen: sheet on a phone, dialog on a tablet (`adaptiveSheet()`)
+
+`adaptiveDialog()` is for a full screen that becomes a dialog on a tablet. A
+short card that belongs to the screen behind it (the live card opened from a live
+avatar) is never full-screen. It is its own route, tagged `adaptiveSheet()`:
+
+```kotlin
+entry<LiveNow>(metadata = adaptiveSheet()) { route -> /* the card's body only */ }
+```
+
+`AdaptiveSheetSceneStrategy` draws the entry over the rest of the back stack: in
+a modal bottom sheet while the window is narrower than 840dp, in a centered card
+(at most 560dp wide) from 840dp. The line is the same one `adaptiveDialog()`
+uses (`presentsAdaptiveOverlayAsDialog`). The push is a plain `navState.add(route)`
+and closing the sheet or dialog pops the route.
+
+The entry's content:
+
+- draws the body only: no sheet, dialog, scrim or drag handle of its own;
+- wraps its height and has no vertical scroll of its own: the sheet and the card
+  both scroll it when it is taller than the window, so a `LazyColumn` or a
+  `verticalScroll` inside would be measured with no height limit;
+- keeps state that must survive an unfold in `rememberSaveable` or a ViewModel.
+  On a resize across 840dp the one scene swaps the window it draws in and the
+  content is composed again there; plain `remember` state is lost.
+
+What the strategy guarantees, and `AdaptiveSheetSceneDismissTest` /
+`AdaptiveSheetSceneResizeTest` pin on a device:
+
+- **Every way of closing pops the route once.** Back, predictive back, a scrim
+  tap, a swipe down and Esc all end in one function that calls `onBack` the first
+  time only. A Compose `Dialog` reports every Back it gets until it is recomposed
+  away, and a hidden sheet reports a scrim tap again until it has left
+  composition; without the guard the second report pops the screen underneath.
+- **Navigating away from inside the card is not a dismissal.** A button that
+  removes the route (or replaces it) just changes the back stack. The scene
+  slides the sheet out and leaves, and nothing it is told meanwhile pops anything.
+- **The screen underneath stays composed** the whole time, as under
+  `adaptiveDialog()`.
+
+Why the scene reads the width when it draws instead of being told at creation:
+`NavDisplay` keeps the first scene object it received for a key and ignores later
+ones with the same key, so a "sheet or dialog" flag fixed in the constructor
+would never change on an unfold. The strategy takes the window size class as a
+function for that reason, and `rememberAdaptiveSheetSceneStrategy` keeps one
+strategy for the life of the shell.
 
 ## Dialogs and pickers inside a screen
 
