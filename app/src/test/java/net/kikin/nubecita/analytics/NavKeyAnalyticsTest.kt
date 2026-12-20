@@ -19,6 +19,7 @@ import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.feeds.api.Feeds
+import net.kikin.nubecita.feature.livenow.api.LiveNow
 import net.kikin.nubecita.feature.login.api.Login
 import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
 import net.kikin.nubecita.feature.moderation.api.Block
@@ -130,6 +131,18 @@ class NavKeyAnalyticsTest {
             PostDeepLinkKey(handle = "alice.bsky.social", rkey = "3lkbabcdefghi") to null, // transport only
             PaywallSuccessRoute to null, // celebration (nubecita-ykpc)
             Report(subject = ReportSubject.Account(did = "did:plc:x")) to null, // dialog
+            LiveNow(
+                did = "did:plc:x",
+                handle = "alice.bsky.social",
+                displayName = "Alice",
+                avatarUrl = null,
+                statusUri = "at://did:plc:x/app.bsky.actor.status/self",
+                statusCid = null,
+                link = "https://twitch.tv/alice",
+                domain = "twitch.tv",
+                title = "Live",
+                thumbUrl = null,
+            ) to null, // card; live_card_action
             Block(did = "did:plc:x", handle = "alice.bsky.social") to null, // dialog
             NewAccountWelcome to null, // own onboarding_welcome_* events
         )

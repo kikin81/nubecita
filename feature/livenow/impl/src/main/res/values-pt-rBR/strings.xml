@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="livenow_badge">AO VIVO</string>
+    <string name="livenow_watch">Assistir agora</string>
+    <string name="livenow_watch_description">Assistir agora em %1$s, abre outro app</string>
+    <string name="livenow_open_profile">Abrir perfil</string>
+    <string name="livenow_report">Denunciar</string>
+    <string name="livenow_could_not_open">Não foi possível abrir a transmissão</string>
+    <string name="livenow_thumbnail_description">Prévia da transmissão</string>
+</resources>
