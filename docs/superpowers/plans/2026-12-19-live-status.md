@@ -86,12 +86,16 @@ val liveStatus: LiveStatusUi? = null
 public fun AuthorUi.isLiveAt(now: Instant): Boolean = liveStatus?.isLiveAt(now) == true
 
 // LiveStatusUiFixtures.kt — far-future expiry so previews and screenshots are deterministic
-public fun liveStatusUiFixture(
-    expiresAt: Instant = Instant.parse("2099-01-01T00:00:00Z"),
-    link: String = "https://stream.place/marisol.dev",
-    title: String = "Shape morphing in Compose, from scratch",
-    thumbUrl: String? = null,
-): LiveStatusUi
+public object LiveStatusUiFixtures {
+    public val FAR_FUTURE: Instant   // 2099-01-01T00:00:00Z
+    public fun live(
+        expiresAt: Instant = FAR_FUTURE,
+        link: String = "https://stream.place/marisol.dev",
+        title: String = "Shape morphing in Compose, from scratch",
+        thumbUrl: String? = null,
+        cid: String? = "bafyreibenchlivestatus",
+    ): LiveStatusUi
+}
 ```
 
 - [ ] **Step 1: Write the failing tests**
@@ -130,7 +134,7 @@ fun `everything else is refused`(link: String) = assertNull(LiveLinkPolicy.displ
 
 // LiveStatusUiTest
 @Test fun `live strictly before expiry`() {
-    val s = liveStatusUiFixture(expiresAt = Instant.parse("2026-12-19T12:00:00Z"))
+    val s = LiveStatusUiFixtures.live(expiresAt = Instant.parse("2026-12-19T12:00:00Z"))
     assertTrue(s.isLiveAt(Instant.parse("2026-12-19T11:59:59Z")))
     assertFalse(s.isLiveAt(Instant.parse("2026-12-19T12:00:00Z")))
 }
@@ -288,7 +292,7 @@ liveGapColor: Color = Color.Unspecified,   // Unspecified → colorScheme.surfac
 - Screenshot: extend the existing `PostCard` and `FocusPostCard` screenshot files with live fixtures
 
 **Interfaces:**
-- Consumes: `AuthorUi.isLiveAt`, `liveStatusUiFixture` (Task 1); `NubecitaAvatar(live, liveGapColor)` (Task 3).
+- Consumes: `AuthorUi.isLiveAt`, `LiveStatusUiFixtures.live` (Task 1); `NubecitaAvatar(live, liveGapColor)` (Task 3).
 - Produces:
 
 ```kotlin
@@ -313,7 +317,7 @@ Strings (designsystem):
 - [ ] **Step 1: Write the failing unit tests**
 
 ```kotlin
-private val live = authorFixture(liveStatus = liveStatusUiFixture(expiresAt = Instant.parse("2026-12-19T12:00:00Z")))
+private val live = authorFixture(liveStatus = LiveStatusUiFixtures.live(expiresAt = Instant.parse("2026-12-19T12:00:00Z")))
 private val before = Instant.parse("2026-12-19T11:00:00Z"); private val after = Instant.parse("2026-12-19T13:00:00Z")
 private val wired = PostCallbacks(onLiveAvatarTap = {})
 
@@ -598,7 +602,7 @@ Strings:
 - Consumes: `PostCallbacks.onLiveAvatarTap` (Task 4), `ProfileHero(onLiveAvatarClick)` (Task 5), `LiveNow.from` (Task 9).
 - Produces: `ProfileEvent.OnLiveAvatarTapped` (data object); `ProfileEffect.NavigateToLiveNow(val route: LiveNow)`.
 
-- [ ] **Step 1: Write the failing test** in `ProfileViewModelTest`: a loaded header with `liveStatus = liveStatusUiFixture()` + `OnLiveAvatarTapped` → `NavigateToLiveNow(route)` with `route.openedFromProfile == true`, `route.link == status.link`, `route.did == header.did`; a header without a status → no effect.
+- [ ] **Step 1: Write the failing test** in `ProfileViewModelTest`: a loaded header with `liveStatus = LiveStatusUiFixtures.live()` + `OnLiveAvatarTapped` → `NavigateToLiveNow(route)` with `route.openedFromProfile == true`, `route.link == status.link`, `route.did == header.did`; a header without a status → no effect.
 - [ ] **Step 2: Run** `./gradlew :feature:profile:impl:testProductionDebugUnitTest --tests '*ProfileViewModelTest'` — FAIL.
 - [ ] **Step 3: Implement.** In `rememberPostInteractions`: `onLiveAvatarTap = { author -> author.liveStatus?.let { onNavigate(LiveNow.from(author, it)) } }` — straight to navigation, no handler effect. In the profile: the event, the effect, the screen passing `onLiveAvatarClick = { viewModel.handleEvent(OnLiveAvatarTapped) }` and collecting the effect into `navState.add(route)`.
 - [ ] **Step 4: Check coverage.** `git grep -n "PostCallbacks(" -- '*/src/main/*'`: every construction outside `rememberPostInteractions` either `.copy()`s the helper's callbacks (keeps the live tap) or belongs to a surface the spec excludes; list them in the PR body. Expected live surfaces: feed, profile tabs, search posts and hashtag, bookmarks, post detail.
