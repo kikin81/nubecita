@@ -125,7 +125,15 @@ The entry's content:
   `verticalScroll` inside would be measured with no height limit;
 - keeps state that must survive an unfold in `rememberSaveable` or a ViewModel.
   On a resize across 840dp the one scene swaps the window it draws in and the
-  content is composed again there; plain `remember` state is lost.
+  content is composed again there; plain `remember` state is lost;
+- pops itself before it pushes anything else. A button that leads to another
+  screen (the live card's "Open profile" and "Report") calls
+  `navState.removeLast()` and then `navState.add(target)`, so Back from that
+  screen returns to where the card was opened, not to the card.
+
+Reference implementation: `LiveNowNavigationModule` (the tagged entry) and
+`LiveNowScreen` (the pop-then-push) in `:feature:livenow:impl`. The
+`live_status` journey walks it on a device.
 
 What the strategy guarantees, and `AdaptiveSheetSceneDismissTest` /
 `AdaptiveSheetSceneResizeTest` pin on a device:

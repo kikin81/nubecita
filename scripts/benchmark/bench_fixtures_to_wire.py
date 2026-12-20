@@ -131,6 +131,85 @@ def slug(text):
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+# Accounts with a live status (`app.bsky.actor.status`), by handle. One is live
+# and the rest are not, each for a different reason, so a bench build shows the
+# live mark and every way the app withholds it:
+#
+#   carmen.codes       live                              mark, card, Report (it has a CID)
+#   nova.astro         live, first in Discover           what a guest sees
+#   bob.dev            expired in 2020                   no mark; the avatar opens the profile
+#   elena.draws        disabled by moderation            no mark
+#   alice.bsky.social  links to a site not on the list   no mark
+#
+# Bob's still says `isActive`, as a response cached before the stream ended
+# does, so it is the app's own clock check that hides it. BenchLiveStatusFixturesTest
+# (`:core:feed-cache`) pins this table and the `live_status` journey reads it.
+# Only the default set has them: the store captures show no live mark.
+LIVE_STATUSES = {
+    "carmen.codes": {
+        "link": "https://stream.place/carmen.codes",
+        "title": "Shape morphing in Compose, from scratch",
+        "description": "Building an eight-lobe burst and morphing it, live.",
+        "thumb": f"{ASSET}/posts/video-poster-1.jpg",
+        "expiresAt": "2099-01-01T00:00:00.000Z",
+        "cid": "bafyreibenchlivestatuscarmen000000000000000000000000000001",
+    },
+    "nova.astro": {
+        "link": "https://www.twitch.tv/novaastro",
+        "title": "Tracking the Geminids from the back yard",
+        "description": "Meteor watch, all night.",
+        "thumb": f"{ASSET}/posts/video-poster-2.jpg",
+        "expiresAt": "2099-01-01T00:00:00.000Z",
+        "cid": "bafyreibenchlivestatusnova00000000000000000000000000000001",
+    },
+    "bob.dev": {
+        "link": "https://www.twitch.tv/bobdev",
+        "title": "Friday refactoring stream",
+        "expiresAt": "2020-01-01T00:00:00.000Z",
+    },
+    "elena.draws": {
+        "link": "https://www.youtube.com/watch?v=bench",
+        "title": "Inking a harbour, start to finish",
+        "expiresAt": "2099-01-01T00:00:00.000Z",
+        "isDisabled": True,
+    },
+    "alice.bsky.social": {
+        "link": "https://example.com/live",
+        "title": "Office hours",
+        "expiresAt": "2099-01-01T00:00:00.000Z",
+    },
+}
+
+# The statuses of the set being generated: `generate` fills it from the content.
+ACTIVE_LIVE_STATUSES = {}
+
+
+def status_view(author):
+    """`app.bsky.actor.defs#statusView` for an author with a live status, else None."""
+    spec = ACTIVE_LIVE_STATUSES.get(author["handle"])
+    if spec is None:
+        return None
+    external = {"uri": spec["link"], "title": spec["title"], "description": spec.get("description") or ""}
+    return drop_none(
+        {
+            "uri": f"at://{author['did']}/app.bsky.actor.status/self",
+            "cid": spec.get("cid"),
+            "status": "app.bsky.actor.status#live",
+            "record": {
+                "$type": "app.bsky.actor.status",
+                "status": "app.bsky.actor.status#live",
+                "embed": {"$type": "app.bsky.embed.external", "external": external},
+                "durationMinutes": 120,
+                "createdAt": "2019-12-31T22:00:00.000Z",
+            },
+            "embed": {"$type": "app.bsky.embed.external#view", "external": drop_none({**external, "thumb": spec.get("thumb")})},
+            "expiresAt": spec["expiresAt"],
+            "isActive": True,
+            "isDisabled": spec.get("isDisabled"),
+        }
+    )
+
+
 def author_view(author, viewer=None):
     viewer = viewer or {}
     return drop_none(
@@ -149,6 +228,7 @@ def author_view(author, viewer=None):
             ),
             "labels": [],
             "createdAt": "2024-01-01T00:00:00.000Z",
+            "status": status_view(author),
         }
     )
 
@@ -747,6 +827,7 @@ def other_profile(content, author, following):
                 {"muted": False, "blockedBy": False, "following": f"at://{VIEWER_DID}/app.bsky.graph.follow/benchfollow" if following else None}
             ),
             "labels": [],
+            "status": status_view(author),
         }
     )
 
@@ -840,6 +921,7 @@ def default_content():
         # This set translates on the device, as production does.
         translations=None,
         timeline_older=older_timeline_pages(),
+        live_statuses=LIVE_STATUSES,
     )
 
 
@@ -853,6 +935,9 @@ def marketing_content():
 def generate(out, content):
     POSTS_BY_URI.clear()
     HANDLE_TO_DID.clear()
+    ACTIVE_LIVE_STATUSES.clear()
+    # A set that declares none (the store captures) gets none.
+    ACTIVE_LIVE_STATUSES.update(getattr(content, "live_statuses", None) or {})
     timeline, discover, profile = content.timeline, content.discover, content.profile
 
     def write(relative, payload):
