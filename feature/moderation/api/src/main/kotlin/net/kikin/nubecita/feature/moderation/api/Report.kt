@@ -75,5 +75,15 @@ data class Report(
                 subject = ReportSubject.Account(did = did),
                 initialCategory = initialCategory,
             )
+
+        /**
+         * Build a `Report` NavKey targeting an account's live status
+         * record by its strong reference. Used by the live card's
+         * "Report" action.
+         */
+        fun forLiveStatus(
+            uri: String,
+            cid: String,
+        ): Report = Report(subject = ReportSubject.LiveStatus(uri = uri, cid = cid))
     }
 }

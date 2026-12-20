@@ -259,6 +259,7 @@ private fun SubjectStep(
         when (subject) {
             is ReportSubject.Post -> true
             is ReportSubject.Account -> subject.did.startsWith("did:")
+            is ReportSubject.LiveStatus -> true
         }
     Column(
         modifier =
@@ -318,6 +319,7 @@ private fun SubjectPreviewSkeleton(subject: ReportSubject) {
                 } else {
                     "@${subject.did}"
                 }
+            is ReportSubject.LiveStatus -> stringResource(R.string.report_dialog_subject_fallback_live_status)
         }
     Text(text = fallback, style = MaterialTheme.typography.bodyMedium)
 }

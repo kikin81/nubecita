@@ -419,6 +419,81 @@ internal class ReportDialogViewModelTest {
             )
         }
 
+    // ---------- live status -------------------------------------------------
+
+    @Test
+    fun `a live status report is sent as a strong reference to the status record`() =
+        runTest(mainDispatcher.dispatcher) {
+            val repo = FakeModerationRepository()
+            val vm = newVm(route = Report.forLiveStatus(LIVE_STATUS_SUBJECT.uri, LIVE_STATUS_SUBJECT.cid), repository = repo)
+
+            vm.handleEvent(ReportDialogEvent.OnContinueClicked)
+            vm.handleEvent(ReportDialogEvent.OnCategorySelected(ReportCategory.Misleading))
+            vm.handleEvent(
+                ReportDialogEvent.OnReasonSelected(ReportReasons.REASON_MISLEADING_IMPERSONATION),
+            )
+            assertTrue(vm.uiState.value.canSubmit)
+            vm.handleEvent(ReportDialogEvent.OnSubmitClicked)
+            advanceUntilIdle()
+
+            assertEquals(0, repo.accountInvocations.size)
+            assertEquals(
+                listOf(
+                    FakeModerationRepository.PostInvocation(
+                        uri = "at://did:plc:abc/app.bsky.actor.status/self",
+                        cid = "bafyreilivestatuscidlivestatuscidlivestatuscidlive",
+                        reasonToken = ReportReasons.REASON_MISLEADING_IMPERSONATION,
+                        details = null,
+                    ),
+                ),
+                repo.postInvocations,
+            )
+            assertTrue(vm.uiState.value.submission is SubmissionStatus.Success)
+        }
+
+    @Test
+    fun `a live status report asks for no preview and keeps the one-line description`() =
+        runTest(mainDispatcher.dispatcher) {
+            val resolver = FakeResolver()
+            val vm = newVm(subject = LIVE_STATUS_SUBJECT, resolver = resolver)
+            advanceUntilIdle()
+
+            assertEquals(0, resolver.calls)
+            assertNull(vm.uiState.value.subjectPreview)
+            assertEquals(LIVE_STATUS_SUBJECT, vm.uiState.value.subject)
+            assertEquals(ReportDialogStep.Subject, vm.uiState.value.step)
+        }
+
+    @Test
+    fun `a live status report offers the categories a post report does`() =
+        runTest(mainDispatcher.dispatcher) {
+            val post = newVm(subject = POST_SUBJECT)
+            val live = newVm(subject = LIVE_STATUS_SUBJECT)
+            listOf(post, live).forEach { vm ->
+                vm.handleEvent(ReportDialogEvent.OnContinueClicked)
+                vm.handleEvent(ReportDialogEvent.OnCategorySelected(ReportCategory.Spam))
+            }
+            advanceUntilIdle()
+
+            assertEquals(ReportDialogStep.Details, live.uiState.value.step)
+            assertEquals(post.uiState.value.selectedReason, live.uiState.value.selectedReason)
+            assertEquals(post.uiState.value.canSubmit, live.uiState.value.canSubmit)
+        }
+
+    @Test
+    fun `a live status report without a uri or a cid cannot be submitted`() =
+        runTest(mainDispatcher.dispatcher) {
+            listOf(
+                ReportSubject.LiveStatus(uri = "", cid = LIVE_STATUS_SUBJECT.cid),
+                ReportSubject.LiveStatus(uri = LIVE_STATUS_SUBJECT.uri, cid = " "),
+            ).forEach { subject ->
+                val vm = newVm(subject = subject)
+                vm.handleEvent(ReportDialogEvent.OnContinueClicked)
+                vm.handleEvent(ReportDialogEvent.OnCategorySelected(ReportCategory.Spam))
+                assertFalse(vm.uiState.value.canSubmit, "$subject")
+            }
+        }
+
     // ---------- failure + retry --------------------------------------------
 
     @Test
@@ -552,6 +627,12 @@ internal class ReportDialogViewModelTest {
 
         val ACCOUNT_SUBJECT = ReportSubject.Account(did = "did:plc:xyz")
 
+        val LIVE_STATUS_SUBJECT =
+            ReportSubject.LiveStatus(
+                uri = "at://did:plc:abc/app.bsky.actor.status/self",
+                cid = "bafyreilivestatuscidlivestatuscidlivestatuscidlive",
+            )
+
         val SAMPLE_POST_PREVIEW =
             SubjectPreview.Post(
                 authorHandle = "alice.bsky.social",
@@ -632,7 +713,16 @@ internal class FakeResolver(
             ),
         ),
 ) : SubjectPreviewResolver {
-    override suspend fun resolvePost(uri: String): Result<SubjectPreview.Post> = postResult
+    var calls: Int = 0
+        private set
 
-    override suspend fun resolveAccount(did: String): Result<SubjectPreview.Account> = accountResult
+    override suspend fun resolvePost(uri: String): Result<SubjectPreview.Post> {
+        calls++
+        return postResult
+    }
+
+    override suspend fun resolveAccount(did: String): Result<SubjectPreview.Account> {
+        calls++
+        return accountResult
+    }
 }

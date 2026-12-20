@@ -21,6 +21,7 @@
     <string name="report_dialog_title_success">Obrigado pela denúncia</string>
     <string name="report_dialog_subject_fallback_post">Denunciando este post.</string>
     <string name="report_dialog_subject_fallback_account">Denunciando esta conta.</string>
+    <string name="report_dialog_subject_fallback_live_status">Denunciando este status ao vivo.</string>
     <string name="report_dialog_continue_cta">Continuar</string>
     <string name="report_dialog_submit_cta">Enviar denúncia</string>
     <string name="report_dialog_close_content_description">Fechar caixa de diálogo de denúncia</string>

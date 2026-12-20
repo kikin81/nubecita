@@ -197,6 +197,16 @@ internal class ReportDialogViewModel
                                 reasonToken = reason,
                                 details = details,
                             )
+                        // A status record is reported by strong reference, exactly as
+                        // a post is: `reportPost` builds the `strongRef` from any
+                        // record's uri + cid.
+                        is ReportSubject.LiveStatus ->
+                            moderationRepository.reportPost(
+                                uri = subject.uri,
+                                cid = subject.cid,
+                                reasonToken = reason,
+                                details = details,
+                            )
                     }
                 result
                     .onSuccess {
@@ -224,12 +234,17 @@ internal class ReportDialogViewModel
         // ---------- side-coroutines -----------------------------------------
 
         private fun resolveSubjectPreview() {
+            val subject = uiState.value.subject
+            // Nothing to fetch for a live status: the reader has just seen it on
+            // the card, and the Subject step shows its one-line description.
+            if (subject is ReportSubject.LiveStatus) return
             viewModelScope.launch {
                 val result =
-                    when (val subject = uiState.value.subject) {
+                    when (subject) {
                         is ReportSubject.Post -> subjectPreviewResolver.resolvePost(subject.uri)
                         is ReportSubject.Account ->
                             subjectPreviewResolver.resolveAccount(subject.did)
+                        is ReportSubject.LiveStatus -> return@launch
                     }
                 result.onSuccess { preview ->
                     setState {
@@ -313,6 +328,7 @@ internal fun ReportDialogState.recomputeCanSubmit(): ReportDialogState {
         when (val s = subject) {
             is ReportSubject.Post -> s.uri.isNotBlank() && s.cid.isNotBlank()
             is ReportSubject.Account -> s.did.startsWith("did:")
+            is ReportSubject.LiveStatus -> s.uri.isNotBlank() && s.cid.isNotBlank()
         }
     return copy(canSubmit = reasonChosen && detailsOk && notSubmitting && validSubject)
 }
