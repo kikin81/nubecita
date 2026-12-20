@@ -24,7 +24,7 @@
     <!-- A live author's avatar. The description replaces the plain name; %1$s is the
          display name. The click label is what TalkBack reads after "double tap to". -->
     <string name="postcard_live_avatar_description">%1$s, live</string>
-    <string name="postcard_live_avatar_click_label">Open live stream</string>
+    <string name="postcard_live_avatar_click_label">View live stream details</string>
     <string name="live_badge">LIVE</string>
 
     <!-- PostCard unsupported-embed chip + friendly type labels.
