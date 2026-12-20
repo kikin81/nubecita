@@ -97,6 +97,15 @@ data class PostCallbacks(
      * [onQuotedPostTap] / [onOverflowAction].
      */
     val onOpenContentFilters: (() -> Unit)? = null,
+    /**
+     * The avatar of an author who is live right now was tapped. Hosts open the
+     * live card. `null` (the default) keeps every avatar tap on [onAuthorTap],
+     * so a surface that has not wired the card still opens the profile; the
+     * live mark itself is drawn either way. An author whose status ended while
+     * the post sat in a list also goes to [onAuthorTap]: the check is repeated
+     * at tap time (see `avatarTapOpensLiveCard`).
+     */
+    val onLiveAvatarTap: ((AuthorUi) -> Unit)? = null,
 ) {
     public companion object {
         /**

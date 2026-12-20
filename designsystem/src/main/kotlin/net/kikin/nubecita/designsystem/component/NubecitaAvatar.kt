@@ -70,7 +70,7 @@ fun avatarFallbackFor(member: AuthorUi): AvatarFallback = avatarFallbackFor(did 
  * [live] draws the live mark around the picture: a static burst in the live
  * colour with a thin ring of [liveGapColor] between the two. Pass the colour of
  * the surface the avatar sits on as [liveGapColor]; unspecified means
- * `surfaceContainer`, the item-card colour. The mark reaches
+ * `surface`, the screen canvas every post list is drawn on. The mark reaches
  * [LiveBurstPeakOutset] past the avatar without taking part in layout, so the
  * caller needs that much unclipped room around it.
  */
@@ -91,7 +91,7 @@ fun NubecitaAvatar(
         if (live) {
             modifier.size(size).liveBurst(
                 color = MaterialTheme.semanticColors.liveAccent,
-                gapColor = liveGapColor.takeOrElse { MaterialTheme.colorScheme.surfaceContainer },
+                gapColor = liveGapColor.takeOrElse { MaterialTheme.colorScheme.surface },
             )
         } else {
             modifier.size(size)

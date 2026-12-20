@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -24,6 +25,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -41,12 +43,14 @@ import net.kikin.nubecita.data.models.PostTranslationUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.VerifiedBadge
+import net.kikin.nubecita.data.models.isLiveAt
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.time.Clock
 import kotlin.time.toJavaInstant
 
 /** What the focused post's Follow toggle shows. */
@@ -92,7 +96,10 @@ fun FocusPostCard(
     onToggleTranslation: () -> Unit = {},
     zoneId: ZoneId = ZoneId.systemDefault(),
     connectAbove: Boolean = false,
+    avatarGapColor: Color = Color.Unspecified,
 ) {
+    // As in PostCard: read when the post appears, asked again at the tap.
+    val isLive = remember(post.author.liveStatus) { post.author.isLiveAt(Clock.System.now()) }
     // The thread line from the post above runs into this post's avatar and
     // stops there. Nothing is drawn downward: the body below the header is
     // full width, so there is no gutter for a line to continue in.
@@ -103,7 +110,9 @@ fun FocusPostCard(
                 connectBelow = false,
                 color = MaterialTheme.colorScheme.outlineVariant,
                 gutterX = 40.dp,
-                avatarTop = 6.dp,
+                // The header is 44–48dp tall, so the avatar starts at y=14–16 and a
+                // live mark at y=7.3–9.3: stop the line at y=4 there, as PostCard does.
+                avatarTop = if (isLive) 4.dp else 6.dp,
             )
         } else {
             Modifier
@@ -118,7 +127,14 @@ fun FocusPostCard(
                 .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        FocusHeader(post = post, followState = followState, onFollowToggle = onFollowToggle, callbacks = callbacks)
+        FocusHeader(
+            post = post,
+            followState = followState,
+            onFollowToggle = onFollowToggle,
+            callbacks = callbacks,
+            isLive = isLive,
+            avatarGapColor = avatarGapColor,
+        )
         Spacer(Modifier.height(12.dp))
         val shown = translation as? PostTranslationUi.Shown
         BodyText(
@@ -167,6 +183,39 @@ fun FocusPostCard(
     }
 }
 
+/** The name line and the `@handle · pronouns` line of the focus header. */
+@Composable
+private fun FocusHeaderIdentity(
+    post: PostUi,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = post.author.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (post.author.verifiedBadge != VerifiedBadge.None) VerificationBadge(badge = post.author.verifiedBadge)
+        }
+        val pronouns = post.author.pronouns
+        Text(
+            text =
+                if (pronouns == null) {
+                    stringResource(R.string.postcard_handle, post.author.handle)
+                } else {
+                    stringResource(R.string.focus_post_handle_pronouns, post.author.handle, pronouns)
+                },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FocusHeader(
@@ -174,51 +223,71 @@ private fun FocusHeader(
     followState: FocusFollowState,
     onFollowToggle: () -> Unit,
     callbacks: PostCallbacks,
+    isLive: Boolean,
+    avatarGapColor: Color,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Avatar + both identity lines open the author's profile, as in PostCard,
-        // with the same keyboard focus ring as PostCard's author line, drawn just
-        // outside the row so it clears the avatar and the text.
-        Row(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .keyboardFocusRing(
-                        FocusHeaderRingShape,
-                        MaterialTheme.colorScheme.secondary,
-                        outset = OutsideFocusRingOutset,
-                        fixtureTarget = FixtureFocus.FocusHeader,
-                    ).clickable { callbacks.onAuthorTap(post.author) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Decorative here: the name is right beside it in the same tap target,
-            // so a description would make TalkBack read the name twice.
-            NubecitaAvatar(model = post.author.avatarUrl, contentDescription = null)
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = post.author.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (post.author.verifiedBadge != VerifiedBadge.None) VerificationBadge(badge = post.author.verifiedBadge)
-                }
-                val pronouns = post.author.pronouns
-                Text(
-                    text =
-                        if (pronouns == null) {
-                            stringResource(R.string.postcard_handle, post.author.handle)
-                        } else {
-                            stringResource(R.string.focus_post_handle_pronouns, post.author.handle, pronouns)
-                        },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val focusRingColor = MaterialTheme.colorScheme.secondary
+        if (isLive) {
+            // Live: the avatar becomes its own target (the live card), and the two
+            // identity lines keep opening the profile. Same sizes and spacing as
+            // below, so the header does not move when a status starts or ends.
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NubecitaAvatar(
+                    model = post.author.avatarUrl,
+                    contentDescription = stringResource(R.string.postcard_live_avatar_description, post.author.displayName),
+                    modifier =
+                        Modifier
+                            .keyboardFocusRing(CircleShape, focusRingColor, outset = LiveAvatarFocusRingOutset)
+                            .clickable(
+                                onClickLabel =
+                                    if (callbacks.onLiveAvatarTap != null) {
+                                        stringResource(R.string.postcard_live_avatar_click_label)
+                                    } else {
+                                        null
+                                    },
+                            ) { callbacks.avatarTap(post.author) },
+                    live = true,
+                    liveGapColor = avatarGapColor,
                 )
+                FocusHeaderIdentity(
+                    post = post,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .keyboardFocusRing(
+                                FocusHeaderRingShape,
+                                focusRingColor,
+                                outset = OutsideFocusRingOutset,
+                                fixtureTarget = FixtureFocus.FocusHeader,
+                            ).clickable { callbacks.onAuthorTap(post.author) },
+                )
+            }
+        } else {
+            // Avatar + both identity lines open the author's profile, as in PostCard,
+            // with the same keyboard focus ring as PostCard's author line, drawn just
+            // outside the row so it clears the avatar and the text.
+            Row(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .keyboardFocusRing(
+                            FocusHeaderRingShape,
+                            focusRingColor,
+                            outset = OutsideFocusRingOutset,
+                            fixtureTarget = FixtureFocus.FocusHeader,
+                        ).clickable { callbacks.onAuthorTap(post.author) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Decorative here: the name is right beside it in the same tap target,
+                // so a description would make TalkBack read the name twice.
+                NubecitaAvatar(model = post.author.avatarUrl, contentDescription = null)
+                FocusHeaderIdentity(post = post, modifier = Modifier.weight(1f))
             }
         }
         if (followState != FocusFollowState.Hidden) {

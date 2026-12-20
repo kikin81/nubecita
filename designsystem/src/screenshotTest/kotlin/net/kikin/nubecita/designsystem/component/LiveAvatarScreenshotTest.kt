@@ -29,10 +29,12 @@ import net.kikin.nubecita.designsystem.preview.NubecitaComponentPreview
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun LiveAvatarScreenshot() {
+    // The component wrapper paints `surfaceContainer`, so that is the gap colour here.
+    val gap = MaterialTheme.colorScheme.surfaceContainer
     Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        NubecitaAvatar(model = null, contentDescription = null, fallback = AvatarFallback(hue = 47, initial = 'M'), live = true)
-        NubecitaAvatar(model = null, contentDescription = null, fallback = AvatarFallback(hue = 2, initial = 'R'), live = true)
-        NubecitaAvatar(model = null, contentDescription = null, live = true)
+        NubecitaAvatar(model = null, contentDescription = null, fallback = AvatarFallback(hue = 47, initial = 'M'), live = true, liveGapColor = gap)
+        NubecitaAvatar(model = null, contentDescription = null, fallback = AvatarFallback(hue = 2, initial = 'R'), live = true, liveGapColor = gap)
+        NubecitaAvatar(model = null, contentDescription = null, live = true, liveGapColor = gap)
         NubecitaAvatar(model = null, contentDescription = null, fallback = AvatarFallback(hue = 207, initial = 'N'))
     }
 }
@@ -52,6 +54,7 @@ private fun LiveAvatarAlignmentScreenshot() {
                     contentDescription = null,
                     fallback = AvatarFallback(hue = 47, initial = 'M'),
                     live = live,
+                    liveGapColor = MaterialTheme.colorScheme.surfaceContainer,
                 )
                 Text(text = if (live) "Live row" else "Plain row", style = MaterialTheme.typography.titleSmall)
             }
@@ -59,7 +62,7 @@ private fun LiveAvatarAlignmentScreenshot() {
     }
 }
 
-/** On the screen canvas the gap takes that colour, as on the profile. */
+/** On the screen canvas, where post lists are drawn: the default gap colour. */
 @PreviewTest
 @Preview(name = "live-on-surface-light", showBackground = true)
 @Preview(name = "live-on-surface-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
@@ -74,7 +77,6 @@ private fun LiveAvatarOnSurfaceScreenshot() {
             fallback = AvatarFallback(hue = 47, initial = 'M'),
             initialTextStyle = MaterialTheme.typography.headlineLarge,
             live = true,
-            liveGapColor = MaterialTheme.colorScheme.surface,
         )
     }
 }
