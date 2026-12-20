@@ -56,7 +56,7 @@ first, so V1 has no motion.
 ## Constraints
 
 - 120hz scroll is a hard requirement. The burst is drawn from a path cached per
-  size (`drawWithCache` or equivalent), allocates nothing per frame, and does
+  size (a value-compared modifier node), allocates nothing per frame, and does
   not change the avatar's measured size.
 - No new network call. `status` already arrives on every `ProfileViewBasic`,
   `ProfileView` and `ProfileViewDetailed` in atproto-kotlin 10.10.0
@@ -152,8 +152,10 @@ this document as `2026-12-19-live-status-mark.png`, and the profile options as
 - **Colour:** a dedicated design-system colour, not the `error` role (which is
   salmon in dark): `Error50` (#DC362E) in dark, `Error40` (#BA1A1A) in light.
 - **Gap colour:** a parameter. The caller passes the colour of the surface the
-  avatar sits on (the post card's `surfaceContainer`, the profile's `surface`,
-  a pressed or selected row's colour) so the gap never shows a mismatched ring.
+  avatar sits on so the gap never shows a mismatched ring. Every post list in
+  the app paints its cards on `surface` (the feed included), as the profile
+  does, so that is the default; a host that paints a card another colour
+  passes it.
 - **No layout change:** the burst is drawn outside the avatar's bounds. The
   avatar's measured size and position are the same live or not, so a live
   row's text column lines up with every other row. `PostCard` has 20dp

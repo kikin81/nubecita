@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **No motion.** Nothing in this epic animates the mark, and a live row does no per-frame work: the burst path is built inside `drawWithCache` and reused.
+- **No motion.** Nothing in this epic animates the mark, and a live row does no per-frame work: the burst's outline is built once per size by a value-compared modifier node and reused.
 - **No layout change.** A live avatar measures and sits exactly where a non-live one does.
 - **Only `https://`** links on the allowed list are ever shown as live or launched: `twitch.tv`, `stream.place`, `bluecast.app`, `youtube.com`, `substack.com`, `beehiiv.com` (host equal to an entry or ending in `.` + entry).
 - **Expiry is a display-time check.** Mappers never read the clock.
@@ -144,7 +144,7 @@ fun `everything else is refused`(link: String) = assertNull(LiveLinkPolicy.displ
 (Use the module's existing `AuthorUi` test fixture; add the JUnit params artifact to this module's test deps only if it is not already there, otherwise write the cases as loops.)
 
 - [ ] **Step 2: Run** `./gradlew :data:models:testDebugUnitTest --tests '*LiveLinkPolicyTest' --tests '*LiveStatusUiTest'` — expected: FAIL, unresolved references.
-- [ ] **Step 3: Implement** the three files and the `AuthorUi` field. `displayDomainOf` parses with `java.net.URI` inside a `try`, requires `scheme == "https"` compared case-insensitively, takes `host` (never the raw authority), lowercases it, and matches `host == d || host.endsWith(".$d")`.
+- [ ] **Step 3: Implement** the three files and the `AuthorUi` field. `displayDomainOf` parses with `java.net.URI` inside a `try`, requires `scheme == "https"` compared case-insensitively, takes `host` (never the raw authority), lowercases it, and matches `host == d || host.endsWith(".$d")`. A URI with no host (`https://`) returns null before any matching.
 - [ ] **Step 4: Run** the same command — expected: PASS. Then `./gradlew :data:models:lintDebug`.
 - [ ] **Step 5: Commit** `feat(models): add LiveStatusUi and the allowed live-link policy`.
 
@@ -190,7 +190,7 @@ One test per line, each asserting on `status(...).toLiveStatusUi()`:
 | `no expiry` / `unparseable expiry` | `expiresAt = null` / `"soon"` | null |
 | `no embed` / `embed is not an external link` | `embed = null` / an `app.bsky.embed.images#view` | null |
 | `http link` / `off-list link` | `link = "http://twitch.tv/x"` / `"https://example.com/live"` | null |
-| `viewer blocks`, `is blocked by`, `has muted`, `blocks by list`, `muted by list` | base + the `ViewerState` with `blocking` / `blockedBy = true` / `muted = true` / `blockingByList` / `mutedByList` | null |
+| `viewer blocks`, `is blocked by`, `has muted`, `blocks by list`, `muted by list` | base + the `ViewerState` with `blocking` set (it is the block record's URI, not a flag) / `blockedBy = true` / `muted = true` / `blockingByList` set / `mutedByList` set (both are list views; "set" means non-null) | null |
 | `null receiver` | `(null as StatusView?).toLiveStatusUi()` | null |
 
 In `AuthorUiMappingTest`: `basic(""","status":{…base…}""").toAuthorUi().liveStatus?.domain == "stream.place"`, the same for `full(...)`, and with `"viewer":{"muted":true}` → `liveStatus == null`. In the profile mapper test: a `ProfileViewDetailed` with the base status → `toProfileHeaderUi().liveStatus?.link` equals the link; with `viewer.blocking` set → null.
@@ -251,7 +251,7 @@ fun Modifier.liveBurst(
 
 // NubecitaAvatar: two new parameters, after the existing defaulted ones
 live: Boolean = false,
-liveGapColor: Color = Color.Unspecified,   // Unspecified → colorScheme.surfaceContainer
+liveGapColor: Color = Color.Unspecified,   // Unspecified → colorScheme.surface (every post list paints its cards on `surface`, the feed included)
 ```
 
 - [ ] **Step 1: Write the failing tests**
@@ -275,7 +275,7 @@ liveGapColor: Color = Color.Unspecified,   // Unspecified → colorScheme.surfac
 ```
 
 - [ ] **Step 2: Run** `./gradlew :designsystem:testDebugUnitTest --tests '*LiveBurstTest' --tests '*ColorSchemeTest'` — expected: FAIL.
-- [ ] **Step 3: Implement.** `liveBurstRadius = avatarRadius + meanOutset + lobeDepth * cos(8 * theta)`. `liveBurst` uses `drawWithCache`: build one closed `Path` from the polar formula (256 samples) for the burst and, if `seatColor` is specified, one more with every radius `seatOutset` larger; `onDrawBehind` draws seat, burst, then a `gapColor` circle of radius avatar radius + `LiveBurstGap`. No clip on this modifier's node. `NubecitaAvatar` applies it before its own circle clip when `live`.
+- [ ] **Step 3: Implement.** `liveBurstRadius = avatarRadius + meanOutset + lobeDepth * cos(8 * theta)`. `liveBurst` is a `ModifierNodeElement` data class with a `DrawModifierNode` (not `drawWithCache`: its cache is dropped whenever the modifier is created with a new lambda, which is every recomposition of the avatar). The node builds one closed `Path` from the polar formula (256 samples) for the burst and, if `seatColor` is specified, one more with every radius `seatOutset` larger, and rebuilds them only for a new size, density or seat; it draws seat, burst, then a `gapColor` circle of radius avatar radius + `LiveBurstGap`, then the content. No clip on this modifier's node. `NubecitaAvatar` applies it before its own circle clip when `live`.
 - [ ] **Step 4: Add previews** in `LiveAvatarScreenshotTest.kt` with `@PreviewWrapper(NubecitaComponentPreview::class)`, light and dark: a 40dp live avatar; a live avatar whose picture is solid `#B3261E` (the hard case); a live and a non-live avatar side by side in a `Row` with a 1dp guide line through both centres (pins "no layout change"); a 40dp live avatar on `surface` with `liveGapColor = surface`.
 - [ ] **Step 5: Run** the unit tests (PASS), `./gradlew :designsystem:compileDebugScreenshotTestKotlin :designsystem:lintDebug`, render the previews once locally and look at them against `docs/superpowers/specs/2026-12-19-live-status-mark.png`. Do not commit the rendered images.
 - [ ] **Step 6: Commit** `feat(designsystem): add the live colour token and the avatar burst`.
@@ -304,7 +304,7 @@ val onLiveAvatarTap: ((AuthorUi) -> Unit)? = null
 internal fun avatarTapOpensLiveCard(author: AuthorUi, now: Instant, callbacks: PostCallbacks): Boolean
 
 // PostCard and FocusPostCard: new parameter after the existing defaulted ones
-avatarGapColor: Color = Color.Unspecified   // Unspecified → colorScheme.surfaceContainer
+avatarGapColor: Color = Color.Unspecified   // Unspecified → colorScheme.surface
 ```
 
 Strings (designsystem):
@@ -336,7 +336,8 @@ private val wired = PostCallbacks(onLiveAvatarTap = {})
 - [ ] **Step 3: Run** `./gradlew :designsystem:testDebugUnitTest --tests '*LiveAvatarTapTest'` — FAIL. (The Compose test runs on a device in step 6.)
 - [ ] **Step 4: Implement.**
   - `PostCard`: `val isLive = remember(post.author.liveStatus) { post.author.isLiveAt(Clock.System.now()) }`. Pass `live = isLive` and the gap colour to `NubecitaAvatar`. The avatar's `clickable` gets `onClickLabel` and calls `onLiveAvatarTap` when `avatarTapOpensLiveCard(post.author, Clock.System.now(), callbacks)`, else `onAuthorTap`. Content description is the live string when `isLive`, else the display name as today.
-  - Connector: on a live row use `avatarTop = 4.dp`, `avatarBottom = 64.dp` (peaks at y = 7.3 and 60.7, so 3.3dp clear each side); otherwise the existing `8.dp` / `60.dp`.
+  - Connector: on a live row use `avatarTop = 4.dp`, `avatarBottom = 64.dp` (peaks at y = 7.3 and 60.7, so 3.3dp clear each side); otherwise the existing `8.dp` / `60.dp`. `FocusPostCard`'s stub above a live avatar is `4.dp` (not its usual `6.dp`).
+  - Focus ring on a live avatar: `LiveAvatarFocusRingOutset = LiveBurstPeakOutset + 3.dp` (public; the profile's avatar uses it too). One dp of clear space past the lobe tips and 2.3dp short of the author's name; the usual 2dp of clear space would leave 1.3dp.
   - `FocusPostCard.FocusHeader`: when live, move the `clickable` off the outer row onto (a) the avatar, with the live description and click label and the same tap rule, and (b) the name column, which keeps `onAuthorTap` and the existing focus ring. When not live, leave the code path exactly as it is.
 - [ ] **Step 5: Add screenshot previews:** a live `PostCard`; a live `PostCard` with `connectAbove = true, connectBelow = true` between two non-live rows; a live `FocusPostCard`. Light and dark.
 - [ ] **Step 6: Run** the unit tests (PASS), `./gradlew :designsystem:lintDebug :designsystem:compileDebugScreenshotTestKotlin`, and `./gradlew :designsystem:connectedDebugAndroidTest --tests '*PostCardLiveAvatarTest'` on a bench AVD (PASS).
@@ -356,7 +357,7 @@ private val wired = PostCallbacks(onLiveAvatarTap = {})
 String (profile): `profile_live_pill` = `LIVE` / `EN VIVO` / `AO VIVO`.
 
 - [ ] **Step 1: Implement the live branch** of the avatar. Not live: unchanged (104dp `surface` disc, clipped, 96dp image). Live (`remember(header.liveStatus) { … isLiveAt(Clock.System.now()) }`): no clipped disc; the 96dp circular image carries `Modifier.liveBurst(color = liveAccent, gapColor = surface, seatColor = surface, seatOutset = 3.dp)`; the avatar's layout box stays 104dp so nothing below it moves. Over the avatar's bottom edge, centred: the pill — 20dp tall, `liveAccent` fill, `onLiveAccent` text, 11sp bold, letter spacing 0.8sp, 9dp horizontal padding, fully rounded, 2.5dp `surface` outline. The pill is drawn in an overlay box and does not change the avatar's measured size. When `onLiveAvatarClick != null` and live, the avatar is `clickable` with role `Button`, the live description and click label; the pill has no semantics of its own.
-- [ ] **Step 2: Add screenshot previews:** the hero with a live header in English, es-419 and pt-BR (set the locale the way the module's existing localized previews do; if none exist, wrap in `CompositionLocalProvider(LocalConfiguration …)`/`LocalContext` with the locale applied) over (a) no banner, (b) a red banner fixture, (c) a light photo-like banner; light and dark for the English one. Plus one non-live hero to show it is unchanged.
+- [ ] **Step 2: Add screenshot previews:** the hero with a live header in English, es-419 and pt-BR (set the locale the way the module's existing localized previews do; if none exist, wrap in `CompositionLocalProvider(LocalConfiguration …)`/`LocalContext` with the locale applied) with the placeholder banner, light and dark for the English one, one at 1.5x font size, and one with the avatar holding keyboard focus. Plus one non-live hero to show it is unchanged. The red and pale banner cases are a `:designsystem` fixture (the burst and its seat over two colour blocks): this module's previews cannot load a banner image.
 - [ ] **Step 3: Run** `./gradlew :feature:profile:impl:compileProductionDebugScreenshotTestKotlin :feature:profile:impl:lintProductionDebug :feature:profile:impl:testProductionDebugUnitTest`. Render locally and compare with `docs/superpowers/specs/2026-12-19-live-status-profile.png` (option H3). Do not commit the images.
 - [ ] **Step 4: Commit** `feat(profile): show the live mark and LIVE pill on the profile avatar`, `gh stack submit`, add `update-baselines` to this PR, wait for the bot commit, `gh stack sync`.
 
@@ -388,28 +389,32 @@ fun adaptiveSheet(): Map<String, Any> = metadata { put(AdaptiveSheetKey, true) }
 object AdaptiveSheetKey : NavMetadataKey<Boolean>
 
 // :app
-internal class AdaptiveSheetSceneStrategy<T : Any>(private val windowSizeClass: WindowSizeClass) : SceneStrategy<T>
+internal class AdaptiveSheetSceneStrategy<T : Any>(private val windowSizeClass: () -> WindowSizeClass) : SceneStrategy<T>
 internal class AdaptiveSheetScene<T : Any>(
     override val key: Any,
     private val entry: NavEntry<T>,
     override val previousEntries: List<NavEntry<T>>,
     override val overlaidEntries: List<NavEntry<T>>,
-    internal val asDialog: Boolean,
+    internal val asDialog: () -> Boolean,   // read when the scene draws, see below
     private val onBack: () -> Unit,
-) : OverlayScene<T>
-@Composable internal fun <T : Any> rememberAdaptiveSheetSceneStrategy(): AdaptiveSheetSceneStrategy<T>
+) : OverlayScene<T> { internal fun dismiss() }
+@Composable internal fun <T : Any> rememberAdaptiveSheetSceneStrategy(): SceneStrategy<T>
 internal val AdaptiveSheetDialogMaxWidth = 560.dp
+internal fun WindowSizeClass.presentsAdaptiveOverlayAsDialog(): Boolean   // the one 840dp gate, used by the dialog strategy too
 ```
+
+`asDialog` and the size class are functions because `NavDisplay` keeps the first scene object it receives for a key and ignores later ones with the same key: a value fixed at construction would never change on an unfold. Equality is the key plus the covered entries, not the width. A tagged entry with nothing under it is declined.
 
 - [ ] **Step 1: Write the failing tests**
   - top entry not tagged → `calculateScene` returns null;
-  - tagged top entry at Compact and at Medium → an `AdaptiveSheetScene` with `asDialog == false`;
-  - at Expanded → `asDialog == true`;
+  - tagged top entry at Compact and at Medium → an `AdaptiveSheetScene` whose `asDialog()` is false;
+  - at Expanded → `asDialog()` is true; one scene object follows the size class when it changes;
+  - `dismiss()` three times calls `onBack` once; `dismiss()` after `onRemove()` calls it never;
   - the width at which `asDialog` flips is the width at which `AdaptiveDialogSceneStrategy` stops declining (drive both with the same size classes either side of `WIDTH_DP_EXPANDED_LOWER_BOUND`);
   - `key == entries.last().contentKey` at both widths (so a resize keeps one scene);
   - `overlaidEntries == entries.dropLast(1)` and `previousEntries == entries.dropLast(1)`;
   - a tagged entry that is **not** the top entry → null;
-  - two scenes for the same entry and width are `equals` (value equality, as the dialog scene has).
+  - two scenes for the same stack are `equals` at any width (value equality, as the dialog scene has).
 - [ ] **Step 2: Run** `./gradlew :app:testProductionDebugUnitTest --tests '*AdaptiveSheetSceneStrategyTest'` (check the task path with `--dry-run` first) — FAIL.
 - [ ] **Step 3: Implement** the metadata, the strategy's `calculateScene`, and the scene class with an empty `content` for now. One entry per scene; no coalescing of consecutive sheet entries.
 - [ ] **Step 4: Run** — PASS. Commit `feat(shell): add adaptiveSheet() metadata and its scene decision`.
@@ -429,7 +434,9 @@ Behaviour to build:
 - **Sheet** (`asDialog == false`): `NubecitaModalBottomSheet` with `skipPartiallyExpanded = true` (no half-open state), default drag handle, content = `entry.Content()`.
 - **Dialog** (`asDialog == true`): follow `AdaptiveDialogScene`'s body (the `Dialog` window, scrim, inset and lookahead handling) with two differences: the card wraps its content's height and scrolls when taller than the window, and is at most `AdaptiveSheetDialogMaxWidth` wide. A scrim tap and Esc dismiss.
 - **Same container colour** for the sheet and the card (the sheet default, per `docs/design-system/surface-roles.md` windowed surfaces).
-- **Exactly-once dismissal:** every dismissal path ends in one function guarded by a latch remembered against `entry.contentKey`; it calls `onBack()` the first time and nothing after. The sheet's `onDismissRequest` (which Material calls after its hide animation for back, predictive back, scrim tap and swipe) and the dialog's `onDismissRequest` both go through it. The scene never calls `onBack` from a `DisposableEffect`: when the route is removed by someone else the scene just leaves composition.
+- **Exactly-once dismissal:** every dismissal path ends in the scene's `dismiss()`, guarded by a flag on the scene object (the object `NavDisplay` composes is the one it later removes); it calls `onBack()` the first time and nothing after. The sheet's `onDismissRequest` (which Material calls after its hide animation for back, predictive back, scrim tap and swipe) and the dialog's `onDismissRequest` both go through it. The two real double reports: a Compose `Dialog` reports every Back until it is recomposed away, and a hidden sheet reports a scrim tap again until it has left composition. The scene never calls `onBack` on its own account.
+- **Removed by someone else:** `onRemove()` (which `NavDisplay` calls after the pop, before the scene leaves composition) sets the flag first, then slides the sheet out with `sheetState.hide()`. A scrim tap or a drag during that slide-out cancels it (a sheet runs one animation at a time); `onRemove` must catch that `CancellationException` and return unless its own coroutine was cancelled, or `NavDisplay` never removes the scene and an invisible window stays over the app.
+- **Scrolling:** the sheet and the card each wrap the entry in a `verticalScroll` column, so the entry's content has no vertical scroll of its own.
 - **Wiring:** `sceneStrategies = listOf(dialogStrategy, sheetStrategy, ActiveTabScopedSceneStrategy(…))` — both overlay strategies before the list-detail one.
 
 - [ ] **Step 1: Write the failing instrumented tests.** A test `NavDisplay` over a two-entry back stack `[Home, Sheet]`, `Sheet` tagged `adaptiveSheet()`, its content a `Text("card")` plus a `rememberSaveable` counter button; `onBack` removes the last entry and increments `backCalls`. For **both** widths (force the size class through the strategy's constructor):
@@ -586,7 +593,7 @@ Strings:
 | `livenow_could_not_open` | `Couldn't open the stream` | `No se pudo abrir la transmisión` | `Não foi possível abrir a transmissão` |
 | `livenow_thumbnail_description` | `Stream preview` | `Vista previa de la transmisión` | `Prévia da transmissão` |
 
-- [ ] **Step 1: Build `LiveNowContent`** to the spec's sketch (section 4), top to bottom in one vertically scrollable column with 24dp horizontal padding: 16:9 thumbnail with 16dp corners (`surfaceContainerHighest` block when `thumbUrl` is null or fails to load) and the LIVE pill at its top-left; title (`titleLarge`, at most 3 lines); site row (`bodyMedium`, `onSurfaceVariant`); full-width filled "Watch now" button with a trailing open-in-new icon and `contentDescription = livenow_watch_description`; a divider; author row (40dp non-live `NubecitaAvatar`, name + verification badge, `@handle`, a tonal "Open profile" button); a right-aligned "Report" text button, absent when `!canReport`. A `SnackbarHost` sits inside the content, above the bottom inset. No `Scaffold`, no sheet, no dialog: the scene provides the surface.
+- [ ] **Step 1: Build `LiveNowContent`** to the spec's sketch (section 4), top to bottom in one column with 24dp horizontal padding that wraps its height and has no vertical scroll of its own (the scene scrolls it): 16:9 thumbnail with 16dp corners (`surfaceContainerHighest` block when `thumbUrl` is null or fails to load) and the LIVE pill at its top-left; title (`titleLarge`, at most 3 lines); site row (`bodyMedium`, `onSurfaceVariant`); full-width filled "Watch now" button with a trailing open-in-new icon and `contentDescription = livenow_watch_description`; a divider; author row (40dp non-live `NubecitaAvatar`, name + verification badge, `@handle`, a tonal "Open profile" button); a right-aligned "Report" text button, absent when `!canReport`. A `SnackbarHost` sits inside the content, above the bottom inset. No `Scaffold`, no sheet, no dialog: the scene provides the surface.
 - [ ] **Step 2: Build `LiveNowScreen`:** `hiltViewModel` with the assisted route; `val opener = remember(context) { ContextStreamOpener(context) }`; Watch → `viewModel.handleEvent(WatchFinished(launchStream(state.link, Build.VERSION.SDK_INT, opener)))`; one `LaunchedEffect` collects effects: `ShowCouldNotOpen` → the in-card snackbar; `CloseThen(target)` → `navState.removeLast()` then `target?.let(navState::add)` (a guest's `Report` push is turned into a sign-in request by the shell's push guard; nothing extra here).
 - [ ] **Step 3: Add screenshot previews** with `NubecitaCanvasPreviewTheme`, the content placed on the sheet container colour: phone width (light, dark); 560dp width; no thumbnail; no report link; and Review Focus 4 — a 180-character title at `fontScale = 2f` in a 360×520dp box, which must show a scrollable column with nothing clipped at the top.
 - [ ] **Step 4: Run** `./gradlew :feature:livenow:impl:compileDebugScreenshotTestKotlin :feature:livenow:impl:lintDebug :feature:livenow:impl:testDebugUnitTest :app:assembleBenchDebug`. Commit `feat(livenow): add the live card`.
