@@ -46,12 +46,15 @@ import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.VerifiedBadge
+import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
+import net.kikin.nubecita.designsystem.component.LiveAvatarFocusRingOutset
 import net.kikin.nubecita.designsystem.component.LiveBurstPeakOutset
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.component.SupporterBadge
 import net.kikin.nubecita.designsystem.component.VerificationBadge
+import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.component.liveBurst
 import net.kikin.nubecita.designsystem.extendedTypography
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -184,12 +187,26 @@ private fun ProfileHeroAvatar(
             } else {
                 Modifier
             }
+        // Only a tappable avatar takes focus, so only it gets a ring. Before the
+        // burst and the clip: the ring is drawn outside both.
+        val focusRing =
+            if (onLiveAvatarClick != null) {
+                Modifier.keyboardFocusRing(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondary,
+                    outset = LiveAvatarFocusRingOutset,
+                    fixtureTarget = FixtureFocus.Avatar,
+                )
+            } else {
+                Modifier
+            }
         NubecitaAsyncImage(
             model = header.avatarUrl,
             contentDescription = stringResource(DesignSystemR.string.postcard_live_avatar_description, name),
             modifier =
                 Modifier
                     .size(AvatarSize)
+                    .then(focusRing)
                     .liveBurst(
                         color = MaterialTheme.semanticColors.liveAccent,
                         gapColor = surface,

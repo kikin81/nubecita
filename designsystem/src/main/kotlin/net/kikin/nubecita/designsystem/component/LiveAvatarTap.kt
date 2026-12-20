@@ -35,6 +35,7 @@ internal fun PostCallbacks.avatarTap(
  * A focus ring around a live avatar sits outside the burst, not across it: the
  * burst's reach, the 2dp stroke, and 1dp of clear space at the lobe tips. The
  * usual 2dp of clear space would put the ring 1.3dp from the author's name,
- * which starts 12dp from the avatar; this leaves 2.3dp.
+ * which starts 12dp from the avatar; this leaves 2.3dp. Public for the profile's
+ * avatar, whose name sits the same 12dp below the picture.
  */
-internal val LiveAvatarFocusRingOutset: Dp = LiveBurstPeakOutset + 3.dp
+val LiveAvatarFocusRingOutset: Dp = LiveBurstPeakOutset + 3.dp

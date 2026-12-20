@@ -3,10 +3,13 @@ package net.kikin.nubecita.feature.profile.impl.ui
 import android.content.res.Configuration
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.data.models.LiveStatusUiFixtures
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.component.FixtureFocus
+import net.kikin.nubecita.designsystem.component.LocalFocusShownInFixture
 import net.kikin.nubecita.feature.profile.impl.ProfileHeaderUi
 import kotlin.time.Instant
 
@@ -71,4 +74,15 @@ private fun ProfileHeroLiveScreenshot() {
 @Composable
 private fun ProfileHeroLiveEndedScreenshot() {
     HeroFixture(LIVE_HEADER.copy(liveStatus = LiveStatusUiFixtures.live(expiresAt = Instant.parse("2020-01-01T00:00:00Z"))))
+}
+
+/** The live avatar holding keyboard focus: the ring sits outside the mark and clear of the name. */
+@PreviewTest
+@Preview(name = "hero-live-focused-light", showBackground = true)
+@Preview(name = "hero-live-focused-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ProfileHeroLiveFocusedScreenshot() {
+    CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.Avatar) {
+        HeroFixture(LIVE_HEADER)
+    }
 }

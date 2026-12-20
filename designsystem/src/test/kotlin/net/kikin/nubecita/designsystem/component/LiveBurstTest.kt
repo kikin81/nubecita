@@ -1,6 +1,10 @@
 package net.kikin.nubecita.designsystem.component
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.PI
@@ -54,5 +58,62 @@ class LiveBurstTest {
     @Test
     fun `eight lobes`() {
         assertEquals(8, LIVE_BURST_LOBES)
+    }
+
+    // --- built once, replayed ------------------------------------------------
+
+    private fun outlines() = LiveBurstOutlines { _, avatarRadiusPx, meanOutsetPx, _ -> avatarRadiusPx + meanOutsetPx }
+
+    private fun LiveBurstOutlines<Float>.ensure40dp(
+        density: Float = 1f,
+        seatOutsetPx: Float? = null,
+    ) = ensure(
+        size = Size(40f * density, 40f * density),
+        meanOutsetPx = mean * density,
+        lobeDepthPx = lobe * density,
+        seatOutsetPx = seatOutsetPx,
+    )
+
+    @Test
+    fun `the outline is built once and replayed for every later frame`() {
+        val outlines = outlines()
+        repeat(120) { outlines.ensure40dp() }
+        assertEquals(1, outlines.builds)
+        assertEquals(24.6f, outlines.burst)
+        assertEquals(null, outlines.seat)
+    }
+
+    @Test
+    fun `a new size or density rebuilds the outline`() {
+        val outlines = outlines()
+        outlines.ensure40dp()
+        outlines.ensure(Size(96f, 96f), mean, lobe, null)
+        assertEquals(2, outlines.builds)
+        assertEquals(52.6f, outlines.burst)
+        outlines.ensure(Size(96f, 96f), mean * 2f, lobe * 2f, null)
+        assertEquals(3, outlines.builds)
+    }
+
+    @Test
+    fun `the seat is the same outline 3dp larger, built only when asked for`() {
+        val outlines = outlines()
+        outlines.ensure40dp(seatOutsetPx = LiveBurstSeatOutset.value)
+        assertEquals(24.6f, outlines.burst)
+        assertEquals(27.6f, outlines.seat)
+        outlines.ensure40dp(seatOutsetPx = LiveBurstSeatOutset.value)
+        assertEquals(1, outlines.builds)
+        outlines.ensure40dp(seatOutsetPx = null)
+        assertEquals(2, outlines.builds)
+        assertEquals(null, outlines.seat)
+    }
+
+    @Test
+    fun `the same arguments make an equal modifier, so recomposition leaves the node alone`() {
+        val red = Color(0xFFC62828)
+        val page = Color(0xFFFDFBFF)
+        assertEquals(Modifier.liveBurst(red, page), Modifier.liveBurst(red, page))
+        assertEquals(Modifier.liveBurst(red, page, seatColor = page), Modifier.liveBurst(red, page, seatColor = page))
+        assertNotEquals(Modifier.liveBurst(red, page), Modifier.liveBurst(red, Color.Black))
+        assertNotEquals(Modifier.liveBurst(red, page), Modifier.liveBurst(red, page, seatColor = page))
     }
 }
