@@ -54,6 +54,8 @@
 
     <!-- Hero accessibility -->
     <string name="profile_avatar_content_description">Profile photo of %1$s</string>
+    <!-- The label on the profile photo of someone who is streaming right now. Short, upper case. -->
+    <string name="profile_live_pill">LIVE</string>
 
     <!-- Top bar accessibility -->
     <string name="profile_topbar_back_content_description">Go back</string>

@@ -38,6 +38,7 @@
     <string name="profile_meta_joined">Se unió en %1$s</string>
 
     <string name="profile_avatar_content_description">Foto de perfil de %1$s</string>
+    <string name="profile_live_pill">EN VIVO</string>
 
     <string name="profile_topbar_back_content_description">Volver</string>
 
