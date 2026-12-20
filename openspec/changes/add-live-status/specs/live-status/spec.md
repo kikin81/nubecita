@@ -114,6 +114,14 @@ The live card SHALL show the stream's preview image when there is one, its title
 - **WHEN** the reader taps "Report"
 - **THEN** the card SHALL close and the report flow SHALL open for the status
 
+#### Scenario: A button pressed again while the card closes
+- **WHEN** the reader activates "Open profile" or "Report" a second time before the card has left the screen
+- **THEN** the second activation SHALL do nothing, and the screen the card was opened from SHALL NOT be closed
+
+#### Scenario: The author's handle has changed
+- **WHEN** the reader taps "Open profile" on a card whose author has since changed handle
+- **THEN** the profile of the account whose avatar was tapped SHALL open
+
 ### Requirement: Watch now opens only a trusted https link
 
 "Watch now" SHALL check again that the link is `https` and on the allowed list, then open it in an installed app that handles that site, otherwise in an in-app browser tab. A link that fails the check SHALL NOT be opened. When nothing can open the link, the card SHALL say so.

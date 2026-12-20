@@ -26,7 +26,7 @@ Detailed steps, exact interfaces and test names: `docs/superpowers/plans/2026-12
 
 - [ ] 5.1 A live status as a report subject, with strings in three languages; `ReportDialogViewModelTest` live-status cases pass
 - [ ] 5.2 `:feature:livenow` modules, the `LiveNow` route, stream launcher, ViewModel and `live_card_action` event (documented in `docs/analytics.md`); `StreamLauncherTest`, `LiveNowViewModelTest`, `LiveNowTest` and `AnalyticsModelTest` pass
-- [ ] 5.3 The card and its strings in three languages; `LiveNowContentScreenshotTest` previews added, including the long title at 200% font scale
+- [ ] 5.3 The card and its strings in three languages; `LiveNowContentScreenshotTest` previews added, including the long title at 200% font scale and the stacked author row at 130%
 - [ ] 5.4 Live avatar taps open the card from post screens and the profile; `ProfileViewModelTest` live cases pass
 
 ## 6. Bench, journey and docs (`nubecita-zwoc.5`, plan Tasks 12–13)

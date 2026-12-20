@@ -264,8 +264,9 @@ avatar and verification tier, plus the `LiveStatusUi` fields.
    that has verified the link's domain, so it opens Twitch, YouTube or
    Streamplace when installed and nothing else.
 3. Otherwise, or below API 30, open a Custom Tab.
-4. If nothing can open it, show a snackbar **inside the card**. The shell's
-   snackbar host sits underneath a sheet or dialog.
+4. If nothing can open it, say so **inside the card**. The shell's snackbar
+   host sits underneath a sheet or dialog. (As built: a note under the button,
+   announced as a polite live region; see "As built" below.)
 
 The decision logic sits behind a small interface so it is unit-tested without
 an `Activity`.
@@ -374,3 +375,38 @@ These were not discussed; each is a proposal Francisco can overturn.
 - One analytics event, reusing `action_type`.
 - The marketing fixtures are not touched.
 - "Open profile" from a card opened on that same profile only closes the card.
+
+## As built
+
+Where the stack (#1419, #1420, #1422, #1423, #1424) ended up different from
+the sections above. Each was found while looking at a render or driving the
+bench build.
+
+- **A failed "Watch now" is a note under the button**, not a snackbar. The card
+  is a sheet over another screen with no snackbar host of its own; the note is
+  a polite live region and goes away once the stream opens.
+- **"Watch now" has a leading play icon**, not a trailing open-in-new arrow.
+  That it leaves the app is in the button's spoken description.
+- **At text scale 1.3 and up "Open profile" sits under the author**, full
+  width. Beside the name at 2x it left room for one letter of it.
+- **A site name too long for its line loses its start** ("…sub.stream.place"):
+  the end is what says where the button goes.
+- **The dialog card adds 24dp above the content.** The sheet's drag handle
+  gives that room; an entry is written once, starting flush with the top.
+- **"Open profile" opens the profile by DID**, not handle: the account whose
+  avatar was tapped, even if the handle has changed. The bench fixtures have
+  two accounts under one handle, and by handle the card opened the other one.
+- **The card closes once.** It stays on screen while the sheet slides out and
+  its buttons still work; a second press of Open profile or Report in that time
+  is ignored. Before the fix, Enter twice on Open profile (card opened from a
+  profile) popped the profile too.
+- **One LIVE pill** (`LiveBadge` in `:designsystem`, string `live_badge`) for
+  the profile and the card; the profile passes an outline colour.
+- **Post rows ask the clock only for an author who has a status.**
+- **Bench:** a fifth account, Nova Reyes (`nova.astro`, live on twitch.tv), is
+  the live author in Discover and what a guest sees. The handles `carmen.codes`
+  and `bob.dev` each belong to two bench accounts (the timeline's and the
+  gallery's), so `BenchLiveStatusFixturesTest` compares per DID. It lives in
+  `:core:feed-cache` (`src/test`), which has the SDK and the production mapper
+  on its test classpath and which CI runs; `:core:auth` has neither.
+- **The `live_status` journey** has 49 actions, including the double Enter.

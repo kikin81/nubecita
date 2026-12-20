@@ -354,7 +354,7 @@ private val wired = PostCallbacks(onLiveAvatarTap = {})
 - Consumes: `ProfileHeaderUi.liveStatus` (Task 2); `Modifier.liveBurst(..., seatColor, seatOutset)`, `liveAccent`, `onLiveAccent` (Task 3); the two `postcard_live_avatar_*` strings (Task 4).
 - Produces: `ProfileHero(..., onLiveAvatarClick: (() -> Unit)? = null)` — new defaulted parameter, passed down to `ProfileHeroLoaded`. PR 4 wires it.
 
-String (profile): `profile_live_pill` = `LIVE` / `EN VIVO` / `AO VIVO`.
+String: `live_badge` = `LIVE` / `EN VIVO` / `AO VIVO`, in `:designsystem` with the `LiveBadge` composable (as built; the profile and the card share it).
 
 - [ ] **Step 1: Implement the live branch** of the avatar. Not live: unchanged (104dp `surface` disc, clipped, 96dp image). Live (`remember(header.liveStatus) { … isLiveAt(Clock.System.now()) }`): no clipped disc; the 96dp circular image carries `Modifier.liveBurst(color = liveAccent, gapColor = surface, seatColor = surface, seatOutset = 3.dp)`; the avatar's layout box stays 104dp so nothing below it moves. Over the avatar's bottom edge, centred: the pill — 20dp tall, `liveAccent` fill, `onLiveAccent` text, 11sp bold, letter spacing 0.8sp, 9dp horizontal padding, fully rounded, 2.5dp `surface` outline. The pill is drawn in an overlay box and does not change the avatar's measured size. When `onLiveAvatarClick != null` and live, the avatar is `clickable` with role `Button`, the live description and click label; the pill has no semantics of its own.
 - [ ] **Step 2: Add screenshot previews:** the hero with a live header in English, es-419 and pt-BR (set the locale the way the module's existing localized previews do; if none exist, wrap in `CompositionLocalProvider(LocalConfiguration …)`/`LocalContext` with the locale applied) with the placeholder banner, light and dark for the English one, one at 1.5x font size, and one with the avatar holding keyboard focus. Plus one non-live hero to show it is unchanged. The red and pale banner cases are a `:designsystem` fixture (the burst and its seat over two colour blocks): this module's previews cannot load a banner image.
@@ -561,7 +561,7 @@ internal sealed interface LiveNowEffect : UiEffect {
   - init logs `LiveCardAction(Open)` exactly once and state mirrors the route; `canReport == (statusCid != null)`;
   - `WatchFinished(OpenedApp)` and `(OpenedBrowser)` each log `Watch` and emit nothing;
   - `WatchFinished(Failed)` and `(Refused)` emit `ShowCouldNotOpen` and log nothing;
-  - `OpenProfileTapped` → `CloseThen(Profile(handle = route.handle))` and logs `Profile`; with `openedFromProfile = true` → `CloseThen(null)`;
+  - `OpenProfileTapped` → `CloseThen(Profile(handle = route.did))` (by DID; as built) and logs `Profile`; only the first close action of a card is acted on; with `openedFromProfile = true` → `CloseThen(null)`;
   - `ReportTapped` → `CloseThen(Report.forLiveStatus(statusUri, statusCid))` and logs `Report`; with `statusCid == null` → no effect.
 
 `LiveNowTest`: `LiveNow.from(author, status)` copies every field; it round-trips through `Json`; `guestAccessible == true`. `AnalyticsModelTest`: `LiveCardAction(Watch)` has name `live_card_action` and params `{action_type=watch}`.
@@ -585,7 +585,6 @@ Strings:
 
 | Name | en | es-419 | pt-BR |
 |---|---|---|---|
-| `livenow_badge` | `LIVE` | `EN VIVO` | `AO VIVO` |
 | `livenow_watch` | `Watch now` | `Ver ahora` | `Assistir agora` |
 | `livenow_watch_description` | `Watch now on %1$s, opens another app` | `Ver ahora en %1$s, abre otra app` | `Assistir agora em %1$s, abre outro app` |
 | `livenow_open_profile` | `Open profile` | `Abrir perfil` | `Abrir perfil` |
@@ -594,7 +593,7 @@ Strings:
 | `livenow_thumbnail_description` | `Stream preview` | `Vista previa de la transmisión` | `Prévia da transmissão` |
 
 - [ ] **Step 1: Build `LiveNowContent`** to the spec's sketch (section 4), top to bottom in one column with 24dp horizontal padding that wraps its height and has no vertical scroll of its own (the scene scrolls it): 16:9 thumbnail with 16dp corners (`surfaceContainerHighest` block when `thumbUrl` is null or fails to load) and the LIVE pill at its top-left; title (`titleLarge`, at most 3 lines); site row (`bodyMedium`, `onSurfaceVariant`); full-width filled "Watch now" button with a trailing open-in-new icon and `contentDescription = livenow_watch_description`; a divider; author row (40dp non-live `NubecitaAvatar`, name + verification badge, `@handle`, a tonal "Open profile" button); a right-aligned "Report" text button, absent when `!canReport`. A `SnackbarHost` sits inside the content, above the bottom inset. No `Scaffold`, no sheet, no dialog: the scene provides the surface.
-- [ ] **Step 2: Build `LiveNowScreen`:** `hiltViewModel` with the assisted route; `val opener = remember(context) { ContextStreamOpener(context) }`; Watch → `viewModel.handleEvent(WatchFinished(launchStream(state.link, Build.VERSION.SDK_INT, opener)))`; one `LaunchedEffect` collects effects: `ShowCouldNotOpen` → the in-card snackbar; `CloseThen(target)` → `navState.removeLast()` then `target?.let(navState::add)` (a guest's `Report` push is turned into a sign-in request by the shell's push guard; nothing extra here).
+- [ ] **Step 2: Build `LiveNowScreen`:** `hiltViewModel` with the assisted route; `val opener = remember(context) { ContextStreamOpener(context) }`; Watch → `viewModel.handleEvent(WatchFinished(launchStream(state.link, Build.VERSION.SDK_INT, opener)))`; one `LaunchedEffect` collects effects: a failed launch sets `watchFailed`, which shows a note under the button (as built; no snackbar); `CloseThen(target)` → `navState.removeLast()` then `target?.let(navState::add)` (a guest's `Report` push is turned into a sign-in request by the shell's push guard; nothing extra here).
 - [ ] **Step 3: Add screenshot previews** with `NubecitaCanvasPreviewTheme`, the content placed on the sheet container colour: phone width (light, dark); 560dp width; no thumbnail; no report link; and Review Focus 4 — a 180-character title at `fontScale = 2f` in a 360×520dp box, which must show a scrollable column with nothing clipped at the top.
 - [ ] **Step 4: Run** `./gradlew :feature:livenow:impl:compileDebugScreenshotTestKotlin :feature:livenow:impl:lintDebug :feature:livenow:impl:testDebugUnitTest :app:assembleBenchDebug`. Commit `feat(livenow): add the live card`.
 
@@ -646,7 +645,7 @@ gh stack add chore/nubecita-zwoc.5-bench-live-accounts-journey-docs
 Each is a full `app.bsky.actor.defs#statusView` (`status`, `record`, `uri`, `expiresAt`, `isActive`, external-view `embed`). If a handle above has no post on the first timeline page, pick another fixture author that does and keep the four cases.
 
 - [ ] **Step 1: Write the failing test.** Read `src/bench/assets/xrpc/app.bsky.feed.getTimeline.json` and `…/app.bsky.actor.getProfile/carmen.codes.json` from the module directory as plain JSON and assert: every post by `carmen.codes` carries the live status with the 2099 expiry and a `stream.place` link; the other three handles carry the statuses in the table; no author outside the four has a `status`; the profile fixture carries the same status as the posts; at least one author in `src/bench/assets/xrpc-guest/` has a live status; nothing under `xrpc-marketing/` contains `"app.bsky.actor.status#live"`.
-- [ ] **Step 2: Run** `./gradlew :core:auth:testProductionDebugUnitTest --tests '*BenchLiveStatusFixturesTest'` — FAIL.
+- [ ] **Step 2: Run** `./gradlew :core:feed-cache:testProductionDebugUnitTest --tests '*BenchLiveStatusFixturesTest'` — FAIL. (As built the test is in `:core:feed-cache` `src/test`, decodes with the SDK and the production mapper, and compares per DID; a fifth account, `nova.astro`, is live in Discover.)
 - [ ] **Step 3: Implement** in the generator, regenerate (`python3 scripts/benchmark/bench_fixtures_to_wire.py`), confirm `--check` passes and `git status` shows no change under `xrpc-marketing/`.
 - [ ] **Step 4: Run** — PASS; also `./gradlew :core:auth:testBenchDebugUnitTest :core:profile:testBenchDebugUnitTest` locally. Commit `chore(bench): add live, expired, disabled and off-list accounts to the bench fixtures`.
 
