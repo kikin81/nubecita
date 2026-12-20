@@ -79,7 +79,6 @@ import net.kikin.nubecita.data.models.QuotedPostUi
 import net.kikin.nubecita.data.models.ThreadPositionUi
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.data.models.ViewerStateUi
-import net.kikin.nubecita.data.models.isLiveAt
 import net.kikin.nubecita.data.models.mediaContentWarning
 import net.kikin.nubecita.data.models.video
 import net.kikin.nubecita.designsystem.NubecitaTheme
@@ -170,10 +169,11 @@ fun PostCard(
      */
     avatarGapColor: Color = Color.Unspecified,
 ) {
-    // Read once when the row appears; the tap asks the clock again. No ticker:
+    // Read once when the row appears, and the clock only for an author who has
+    // a status at all; the tap asks the clock again. No ticker:
     // a status that ends while the row is on screen keeps its mark until the
     // row is next composed, and its tap already opens the profile.
-    val isLive = remember(post.author.liveStatus) { post.author.isLiveAt(Clock.System.now()) }
+    val isLive = remember(post.author.liveStatus) { post.author.liveStatus?.isLiveAt(Clock.System.now()) == true }
     // PostCard uses NubecitaAvatar (40dp) with 20dp horizontal + 14dp vertical
     // padding, so the avatar center is at x = 20 + 20 = 40dp, NOT the
     // threadConnector default of 42dp. Override the gutter geometry here so

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,14 +33,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
@@ -49,6 +45,8 @@ import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
 import net.kikin.nubecita.designsystem.component.LiveAvatarFocusRingOutset
+import net.kikin.nubecita.designsystem.component.LiveBadge
+import net.kikin.nubecita.designsystem.component.LiveBadgeOutlineWidth
 import net.kikin.nubecita.designsystem.component.LiveBurstPeakOutset
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.SignInPromptVariant
@@ -70,8 +68,6 @@ private val AvatarSize = 96.dp
 private val AvatarRingWidth = 4.dp
 private val BannerHeight = 200.dp
 private val AvatarOverlap = 48.dp
-private val LivePillHeight = 20.dp
-private val LivePillOutline = 2.5.dp
 private val BannerCornerRadius = 28.dp
 
 /**
@@ -215,44 +211,14 @@ private fun ProfileHeroAvatar(
                     .then(openLive),
             contentScale = ContentScale.Crop,
         )
-        LivePill(
+        LiveBadge(
+            outlineColor = surface,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
                     // May be wider than the avatar at a large font size; grows upward.
                     .wrapContentSize(align = Alignment.BottomCenter, unbounded = true)
-                    .offset(y = LiveBurstPeakOutset + LivePillOutline - AvatarRingWidth),
-        )
-    }
-}
-
-/**
- * The localized LIVE label on the profile avatar. Decorative for a screen
- * reader: the avatar's own description already says the person is live.
- */
-@Composable
-private fun LivePill(modifier: Modifier = Modifier) {
-    val surface = MaterialTheme.colorScheme.surface
-    Box(
-        modifier =
-            modifier
-                .background(surface, CircleShape)
-                .padding(LivePillOutline)
-                .background(MaterialTheme.semanticColors.liveAccent, CircleShape)
-                .heightIn(min = LivePillHeight)
-                .padding(horizontal = 9.dp)
-                .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.profile_live_pill),
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                ),
-            color = MaterialTheme.semanticColors.onLiveAccent,
-            maxLines = 1,
+                    .offset(y = LiveBurstPeakOutset + LiveBadgeOutlineWidth - AvatarRingWidth),
         )
     }
 }

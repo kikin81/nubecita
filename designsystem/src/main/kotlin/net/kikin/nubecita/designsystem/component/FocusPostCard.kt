@@ -43,7 +43,6 @@ import net.kikin.nubecita.data.models.PostTranslationUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.VerifiedBadge
-import net.kikin.nubecita.data.models.isLiveAt
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -99,7 +98,7 @@ fun FocusPostCard(
     avatarGapColor: Color = Color.Unspecified,
 ) {
     // As in PostCard: read when the post appears, asked again at the tap.
-    val isLive = remember(post.author.liveStatus) { post.author.isLiveAt(Clock.System.now()) }
+    val isLive = remember(post.author.liveStatus) { post.author.liveStatus?.isLiveAt(Clock.System.now()) == true }
     // The thread line from the post above runs into this post's avatar and
     // stops there. Nothing is drawn downward: the body below the header is
     // full width, so there is no gutter for a line to continue in.

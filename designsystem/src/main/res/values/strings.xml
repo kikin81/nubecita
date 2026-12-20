@@ -25,6 +25,7 @@
          display name. The click label is what TalkBack reads after "double tap to". -->
     <string name="postcard_live_avatar_description">%1$s, live</string>
     <string name="postcard_live_avatar_click_label">Open live stream</string>
+    <string name="live_badge">LIVE</string>
 
     <!-- PostCard unsupported-embed chip + friendly type labels.
          Format: "Unsupported embed: <type>" where <type> is the matching

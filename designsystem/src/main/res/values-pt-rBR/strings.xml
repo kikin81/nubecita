@@ -8,6 +8,7 @@
     <string name="postcard_edited">Editado</string>
     <string name="postcard_live_avatar_description">%1$s, ao vivo</string>
     <string name="postcard_live_avatar_click_label">Abrir transmissão ao vivo</string>
+    <string name="live_badge">AO VIVO</string>
     <string name="postcard_unsupported_embed_format">Conteúdo incorporado não suportado: %1$s</string>
     <string name="postcard_embed_label_external">cartão de link</string>
     <string name="postcard_embed_label_record">post citado</string>
