@@ -87,7 +87,7 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 | Param | Display name | Sent by | Question it answers | Read by |
 |---|---|---|---|---|
 | `feed_type` | Feed Type | view_feed, feed_catch_up_exhausted | Following versus discover versus custom feeds; where catch-up gaps occur | Catalog §2, §6 |
-| `action_type` | Action Type | interact_post, interact_actor, post_menu_select, dm_reaction, watch_action | Which interactions people use | Catalog §2 |
+| `action_type` | Action Type | interact_post, interact_actor, post_menu_select, dm_reaction, watch_action, live_card_action | Which interactions people use; on live_card_action, how many live cards opened lead to a watch (`open` versus `watch`) | Catalog §2 |
 | `source_surface` | Source Surface | interact_post, interact_actor, share, interact_feed, paywall_viewed, video_*, post_menu_select, post_text_tap, sign_in_prompt | Where in the app it happened (on sign_in_prompt, the screen's `screen_name`) | Catalog §2, §3, guest section |
 | `feed_action` | Feed Action | interact_feed | Pin versus unpin | Catalog §2 |
 | `content_type` | Content Type | share | What gets shared (only `post` so far) | Catalog §2. Hard-coded to `post`, so it never varies; archive when a slot is needed. |

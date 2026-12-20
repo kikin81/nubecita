@@ -3,7 +3,7 @@ package net.kikin.nubecita.feature.moderation.api
 import kotlinx.serialization.Serializable
 
 /**
- * Discriminates between the two kinds of subject the Report dialog can
+ * Discriminates between the kinds of subject the Report dialog can
  * target.
  *
  * The wire-format `com.atproto.moderation.createReport.subject` is a
@@ -44,5 +44,21 @@ sealed interface ReportSubject {
     @Serializable
     data class Account(
         val did: String,
+    ) : ReportSubject
+
+    /**
+     * Report an account's live status (the "live now" record) by its
+     * strong reference. On the wire it is the same `strongRef` variant a
+     * post uses; it is its own subject here because the dialog has no
+     * post to preview for it.
+     *
+     * @param uri the status record's AT URI (e.g.
+     *   `at://did:plc:.../app.bsky.actor.status/self`).
+     * @param cid the status record's CID.
+     */
+    @Serializable
+    data class LiveStatus(
+        val uri: String,
+        val cid: String,
     ) : ReportSubject
 }

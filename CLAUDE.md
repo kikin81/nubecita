@@ -78,9 +78,9 @@ CI still runs on every PR in the stack, unchanged.
 | `:<module>:updateDebugScreenshotTestDefaultTestSuite` | `:<module>:updateProductionDebugScreenshotTestDefaultTestSuite` |
 | `:<module>:testDebugScreenshotTestDefaultTestSuite` | `:<module>:testProductionDebugScreenshotTestDefaultTestSuite` |
 
-**Which modules are flavored is NOT predictable from the module path** — it does not follow the `:core:*` / `:feature:*` split in either direction. A module is flavored **iff its `build.gradle.kts` applies `nubecita.android.flavors`**, which per that plugin's contract is exactly the modules shipping a `src/bench/` source set (a network-free parallel implementation for the offline `:app:benchBenchmarkRelease` build). Everything else stays single-variant and picks up `production` transitively via `missingDimensionStrategy`. `nubecita.android.feature` does **not** imply flavors — all 19 `:feature:*:impl` modules apply it, but only 7 are flavored.
+**Which modules are flavored is NOT predictable from the module path** — it does not follow the `:core:*` / `:feature:*` split in either direction. A module is flavored **iff its `build.gradle.kts` applies `nubecita.android.flavors`**, which per that plugin's contract is exactly the modules shipping a `src/bench/` source set (a network-free parallel implementation for the offline `:app:benchBenchmarkRelease` build). Everything else stays single-variant and picks up `production` transitively via `missingDimensionStrategy`. `nubecita.android.feature` does **not** imply flavors — all 20 `:feature:*:impl` modules apply it, but only 7 are flavored.
 
-As of 2026-12-10 that is 7 of 19 `:feature:*:impl` modules (`chats`, `composer`, `feed`, `notifications`, `profile`, `search`, `starterpack`) and 20 of 36 `:core:*` modules — so most feature modules take the *plain* names while about half of `:core:*` takes the *flavored* ones, and neither split is a rule you can apply by path. `:designsystem` and `:data:models` are unflavored; `:app` and `:benchmark` declare the dimension through their own convention plugins.
+As of 2026-12-10 that is 7 of 20 `:feature:*:impl` modules (`chats`, `composer`, `feed`, `notifications`, `profile`, `search`, `starterpack`) and 20 of 36 `:core:*` modules — so most feature modules take the *plain* names while about half of `:core:*` takes the *flavored* ones, and neither split is a rule you can apply by path. `:designsystem` and `:data:models` are unflavored; `:app` and `:benchmark` declare the dimension through their own convention plugins.
 
 Don't infer it — check:
 
@@ -239,6 +239,7 @@ feature/
   composer/{api,impl}    post composer (threads of up to 25 posts, grapheme counter, language picker, mention typeahead)
   feed/{api,impl}        Following timeline with paginated scroll
   feeds/{api,impl}       manage pinned feeds
+  livenow/{api,impl}     the card a live avatar opens (stream preview, "Watch now"); an `adaptiveSheet()` route
   login/{api,impl}       OAuth login (outer shell)
   mediaviewer/{api,impl} zoomable image / HLS video lightbox (telephoto)
   moderation/{api,impl}  moderation actions

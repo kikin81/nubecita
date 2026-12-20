@@ -226,6 +226,7 @@ internal fun ProfileScreenContent(
                         onLinksOverflowClick = { onEvent(ProfileEvent.LinksOverflowTapped) },
                         onFollowersClick = { onEvent(ProfileEvent.ConnectionsTapped(ProfileConnectionsTab.Followers)) },
                         onFollowsClick = { onEvent(ProfileEvent.ConnectionsTapped(ProfileConnectionsTab.Following)) },
+                        onLiveAvatarClick = { onEvent(ProfileEvent.LiveAvatarTapped()) },
                         topInset = topBarPadding,
                         modifier = Modifier.fillMaxWidth(),
                     )

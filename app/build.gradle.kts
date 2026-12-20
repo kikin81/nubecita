@@ -388,6 +388,10 @@ dependencies {
     // Hosts the @MainShell EntryProviderInstaller for the Feeds NavKey
     // (pinned-feeds management). Replaces the deleted FeedsPlaceholderModule.
     implementation(project(":feature:feeds:impl"))
+    // NavKey referenced by NavKeyAnalytics.
+    implementation(project(":feature:livenow:api"))
+    // Hosts the @MainShell EntryProviderInstaller for the LiveNow card.
+    implementation(project(":feature:livenow:impl"))
     implementation(project(":feature:login:api"))
     implementation(project(":feature:login:impl"))
     implementation(project(":feature:mediaviewer:api"))

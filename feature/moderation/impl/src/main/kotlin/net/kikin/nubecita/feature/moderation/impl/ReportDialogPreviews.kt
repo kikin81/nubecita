@@ -158,6 +158,16 @@ internal fun previewSubjectState(
         step = ReportDialogStep.Subject,
     )
 
+internal fun previewLiveStatusSubjectState(): ReportDialogState =
+    ReportDialogState(
+        subject =
+            ReportSubject.LiveStatus(
+                uri = "at://did:plc:preview/app.bsky.actor.status/self",
+                cid = "bafyreipreviewpreviewpreviewpreviewpreviewpreviewp",
+            ),
+        step = ReportDialogStep.Subject,
+    )
+
 internal fun previewCategoryState(): ReportDialogState = previewSubjectState().copy(step = ReportDialogStep.Category)
 
 internal fun previewSubReasonState(category: ReportCategory): ReportDialogState =

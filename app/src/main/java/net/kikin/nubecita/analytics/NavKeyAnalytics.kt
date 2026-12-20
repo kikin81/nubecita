@@ -22,6 +22,7 @@ import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.feeds.api.Feeds
+import net.kikin.nubecita.feature.livenow.api.LiveNow
 import net.kikin.nubecita.feature.login.api.Login
 import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
 import net.kikin.nubecita.feature.moderation.api.Block
@@ -144,6 +145,7 @@ internal fun NavKey.toAnalyticsScreenOrNull(): AnalyticsScreen? =
         is PostDeepLinkKey -> null // transport only; converted before reaching a back stack
         PaywallSuccessRoute -> null // celebration, not a tracked destination; nubecita-ykpc
         is Report -> null // dialog over the current screen, not a destination
+        is LiveNow -> null // card over the current screen; live_card_action counts its opens
         is Block -> null // confirmation dialog over the current screen
         NewAccountWelcome -> null // tracked by onboarding_welcome_shown / _completed / _skipped
 

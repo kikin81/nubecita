@@ -523,6 +523,15 @@ class AnalyticsModelTest {
     }
 
     @Test
+    fun `live card actions carry only the action and pass GA4 validation`() {
+        val watch = LiveCardAction(LiveCardActionType.Watch)
+        assertEquals("live_card_action", watch.name)
+        assertEquals(mapOf("action_type" to Str("watch")), watch.params)
+        assertEquals(listOf("open", "watch", "profile", "report"), LiveCardActionType.entries.map { it.wire })
+        LiveCardActionType.entries.forEach { AnalyticsValidator.requireValid(LiveCardAction(it)) }
+    }
+
+    @Test
     fun `watch events carry only bucketed params and pass GA4 validation`() {
         assertEquals("watch_app_open", WatchAppOpen.name)
         assertEquals(emptyMap<String, AnalyticsValue>(), WatchAppOpen.params)

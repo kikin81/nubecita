@@ -181,6 +181,9 @@ internal fun ProfileScreen(
                 onAuthorTap = { author ->
                     viewModel.handleEvent(ProfileEvent.HandleTapped(author.handle))
                 },
+                // Through the VM, which knows whether the author is the account
+                // this profile belongs to.
+                onLiveAvatarTap = { author -> viewModel.handleEvent(ProfileEvent.LiveAvatarTapped(author)) },
                 onLike = { post ->
                     if (post.viewer.isLikedByViewer) haptics.likeOff() else haptics.likeOn()
                     viewModel.onLike(post)

@@ -29,6 +29,7 @@
     <!-- Subject step -->
     <string name="report_dialog_subject_fallback_post">Reporting this post.</string>
     <string name="report_dialog_subject_fallback_account">Reporting this account.</string>
+    <string name="report_dialog_subject_fallback_live_status">Reporting this live status.</string>
 
     <!-- CTAs -->
     <string name="report_dialog_continue_cta">Continue</string>

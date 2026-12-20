@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="livenow_watch">Ver ahora</string>
+    <string name="livenow_watch_description">Ver ahora en %1$s, abre otra app</string>
+    <string name="livenow_open_profile">Abrir perfil</string>
+    <string name="livenow_report">Denunciar</string>
+    <string name="livenow_could_not_open">No se pudo abrir la transmisión</string>
+    <string name="livenow_thumbnail_description">Vista previa de la transmisión</string>
+</resources>

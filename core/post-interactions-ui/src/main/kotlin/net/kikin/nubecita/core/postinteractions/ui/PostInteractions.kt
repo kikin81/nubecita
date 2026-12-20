@@ -40,6 +40,7 @@ import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.livenow.api.LiveNow
 import net.kikin.nubecita.feature.moderation.api.Block
 import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.designsystem.R as DesignSystemR
@@ -147,7 +148,7 @@ data class PostInteractions(
  *   may pass `{ haptics.rejected() }` here to restore the deliberate
  *   "toggle-was-rejected" haptic cue without coupling this helper to
  *   [net.kikin.nubecita.core.common.haptic.PostHaptics] directly.
- * @param onNavigate Where composer, report and block routes go. Defaults to
+ * @param onNavigate Where composer, report, block and live card routes go. Defaults to
  *   the `MainShell` stack; an `@OuterShell` screen must pass its own, because
  *   [LocalMainShellNavState] throws there.
  */
@@ -170,6 +171,9 @@ fun rememberPostInteractions(
     // copy without restarting (which would drop in-flight effects).
     val currentStrings by rememberUpdatedState(strings)
     val currentNoticeText by rememberUpdatedState(rememberInteractionNoticeText())
+    // Read by the callbacks below and by the long-lived collector further down,
+    // so a re-provided nav state is used without rebuilding either.
+    val currentOnNavigate by rememberUpdatedState(onNavigate)
 
     val callbacks =
         remember(handler) {
@@ -184,6 +188,13 @@ fun rememberPostInteractions(
                 onOverflowAction = { post, action ->
                     handler.recordOverflowAction(action)
                     handler.onOverflowAction(post, action)
+                },
+                // PostCard calls this only for an author who is live at the tap
+                // (PostCallbacks.avatarTap); a status that is missing after all
+                // opens nothing. Straight to navigation: the card is a route, and
+                // nothing about opening it needs the handler.
+                onLiveAvatarTap = { author ->
+                    author.liveStatus?.let { status -> currentOnNavigate(LiveNow.from(author, status)) }
                 },
             )
         }
@@ -202,9 +213,8 @@ fun rememberPostInteractions(
         }
 
     // Wrap the composition-scoped captures the long-lived collector reads so a
-    // config/context change (or a re-provided nav state) is reflected without
-    // restarting the collector — same rationale as currentStrings above.
-    val currentOnNavigate by rememberUpdatedState(onNavigate)
+    // config/context change is reflected without restarting the collector — same
+    // rationale as currentStrings above (currentOnNavigate is declared with it).
     val currentSignInLauncher by rememberUpdatedState(LocalSignInLauncher.current)
     val currentContext by rememberUpdatedState(context)
 

@@ -51,6 +51,17 @@ private fun SubjectStepResolvingScreenshot() {
     }
 }
 
+/** A live status has no preview to fetch: the Subject step shows its one-line description. */
+@PreviewTest
+@Preview(name = "subject-live-status-light", showBackground = true)
+@Preview(name = "subject-live-status-es419", showBackground = true, locale = "b+es+419")
+@Composable
+private fun SubjectStepLiveStatusScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        ReportDialogContent(state = previewLiveStatusSubjectState(), onEvent = {})
+    }
+}
+
 // ---------- Category step --------------------------------------------------
 
 @PreviewTest
