@@ -96,6 +96,18 @@ private fun LiveNowCardWatchFailedScreenshot() {
 }
 
 /**
+ * Text at 1.3x, where "Open profile" moves under the author and takes the full
+ * width: beside the name it would leave too little of it at larger sizes. The
+ * whole card, so the stacked button is in the picture.
+ */
+@PreviewTest
+@Preview(name = "card-large-text-profile-button-below", widthDp = 360, fontScale = 1.3f)
+@Composable
+private fun LiveNowCardLargeTextScreenshot() {
+    CardFixture(STATE)
+}
+
+/**
  * A long title and long names at 2x font size on a small phone, inside the
  * scrolling column the scene wraps the card in: nothing is clipped at the top,
  * the title stops at three lines, and the rest is reached by scrolling.

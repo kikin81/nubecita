@@ -40,7 +40,9 @@ internal class LiveNowViewModel
                     analytics.log(LiveCardAction(LiveCardActionType.Profile))
                     // Opened from the author's own profile, the profile is what
                     // the card is over: closing it is opening the profile.
-                    val profile = if (route.openedFromProfile) null else Profile(handle = route.handle)
+                    // By DID, not handle: it is the account whose avatar was
+                    // tapped even if the handle has changed or no longer resolves.
+                    val profile = if (route.openedFromProfile) null else Profile(handle = route.did)
                     sendEffect(LiveNowEffect.CloseThen(profile))
                 }
                 LiveNowEvent.ReportTapped -> {

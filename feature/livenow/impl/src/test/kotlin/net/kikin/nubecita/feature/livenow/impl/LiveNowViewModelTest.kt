@@ -105,12 +105,12 @@ internal class LiveNowViewModelTest {
         }
 
     @Test
-    fun `open profile closes the card and opens the author's profile`() =
+    fun `open profile closes the card and opens the author's profile, by DID`() =
         runTest(mainDispatcher.dispatcher) {
             val vm = vm()
             vm.effects.test {
                 vm.handleEvent(LiveNowEvent.OpenProfileTapped)
-                assertEquals(LiveNowEffect.CloseThen(Profile(handle = "marisol.dev")), awaitItem())
+                assertEquals(LiveNowEffect.CloseThen(Profile(handle = "did:plc:marisol")), awaitItem())
             }
             verify(exactly = 1) { analytics.log(logged(LiveCardActionType.Profile)) }
         }
