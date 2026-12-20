@@ -1196,6 +1196,30 @@ data class DmReaction(
     override val params: Map<String, AnalyticsValue> = mapOf("action_type" to Str(action.wire))
 }
 
+/** What someone did with the live card (the card a live avatar opens). */
+enum class LiveCardActionType(
+    val wire: String,
+) {
+    /** The card was opened. */
+    Open("open"),
+
+    /** "Watch now" opened the stream, in an app or a browser tab. */
+    Watch("watch"),
+    Profile("profile"),
+    Report("report"),
+}
+
+/**
+ * Fired when the live card is opened and for each action taken on it. Neither
+ * the account nor the stream's site or link is sent.
+ */
+data class LiveCardAction(
+    val action: LiveCardActionType,
+) : AnalyticsEvent {
+    override val name: String = "live_card_action"
+    override val params: Map<String, AnalyticsValue> = mapOf("action_type" to Str(action.wire))
+}
+
 /** Fired when a group chat is created (nubecita-ccvy.3). */
 data object DmGroupCreate : AnalyticsEvent {
     override val name: String = "dm_group_create"
