@@ -127,6 +127,53 @@ internal class LiveNowViewModelTest {
         }
 
     @Test
+    fun `a second open profile while the card is closing does nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            // Opened from the profile, the first tap only pops the card. The card
+            // stays on screen while it slides out, so a second activation can
+            // arrive; acted on, it would pop the profile underneath.
+            val vm = vm(ROUTE.copy(openedFromProfile = true))
+            vm.effects.test {
+                vm.handleEvent(LiveNowEvent.OpenProfileTapped)
+                assertEquals(LiveNowEffect.CloseThen(null), awaitItem())
+                vm.handleEvent(LiveNowEvent.OpenProfileTapped)
+                vm.handleEvent(LiveNowEvent.ReportTapped)
+                expectNoEvents()
+            }
+            verify(exactly = 1) { analytics.log(logged(LiveCardActionType.Profile)) }
+            verify(exactly = 0) { analytics.log(logged(LiveCardActionType.Report)) }
+        }
+
+    @Test
+    fun `report then open profile while the card is closing opens only the report`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = vm()
+            vm.effects.test {
+                vm.handleEvent(LiveNowEvent.ReportTapped)
+                awaitItem()
+                vm.handleEvent(LiveNowEvent.ReportTapped)
+                vm.handleEvent(LiveNowEvent.OpenProfileTapped)
+                expectNoEvents()
+            }
+            verify(exactly = 1) { analytics.log(logged(LiveCardActionType.Report)) }
+            verify(exactly = 0) { analytics.log(logged(LiveCardActionType.Profile)) }
+        }
+
+    @Test
+    fun `a report that cannot be made does not close the card for good`() =
+        runTest(mainDispatcher.dispatcher) {
+            // No cid, no report (and no Report button). That tap must not use up
+            // the card's one way out.
+            val vm = vm(ROUTE.copy(statusCid = null))
+            vm.effects.test {
+                vm.handleEvent(LiveNowEvent.ReportTapped)
+                expectNoEvents()
+                vm.handleEvent(LiveNowEvent.OpenProfileTapped)
+                assertEquals(LiveNowEffect.CloseThen(Profile(handle = "did:plc:marisol")), awaitItem())
+            }
+        }
+
+    @Test
     fun `report closes the card and opens the report sheet for the status record`() =
         runTest(mainDispatcher.dispatcher) {
             val vm = vm()

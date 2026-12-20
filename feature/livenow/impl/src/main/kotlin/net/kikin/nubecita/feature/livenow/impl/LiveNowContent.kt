@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -29,22 +27,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import net.kikin.nubecita.designsystem.component.LiveBadge
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
 import net.kikin.nubecita.designsystem.component.VerificationBadge
 import net.kikin.nubecita.designsystem.component.avatarFallbackFor
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
-import net.kikin.nubecita.designsystem.semanticColors
 
 internal object LiveNowTestTags {
     const val CARD = "live_now_card"
@@ -153,36 +148,8 @@ private fun StreamPreview(thumbUrl: String?) {
                 modifier = Modifier.align(Alignment.Center).size(48.dp),
             )
         }
+        // The profile's pill without its outline, which there parts it from the burst.
         LiveBadge(modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
-    }
-}
-
-/**
- * The LIVE pill on the preview: the profile's pill without its outline, which
- * there separates it from the burst. Silent to a screen reader, which has just
- * been told the account is live by the avatar that opened the card.
- */
-@Composable
-private fun LiveBadge(modifier: Modifier = Modifier) {
-    Box(
-        modifier =
-            modifier
-                .background(MaterialTheme.semanticColors.liveAccent, CircleShape)
-                .heightIn(min = 20.dp)
-                .padding(horizontal = 9.dp)
-                .clearAndSetSemantics { },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.livenow_badge),
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                ),
-            color = MaterialTheme.semanticColors.onLiveAccent,
-            maxLines = 1,
-        )
     }
 }
 

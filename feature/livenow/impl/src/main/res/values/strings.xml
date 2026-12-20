@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The live card (the card a live avatar opens). livenow_badge is the pill on
-         the stream preview and matches the profile's LIVE pill. -->
-    <string name="livenow_badge">LIVE</string>
+    <!-- The live card (the card a live avatar opens). The LIVE pill on the stream
+         preview is the design system's (live_badge). -->
     <string name="livenow_watch">Watch now</string>
     <string name="livenow_watch_description">Watch now on %1$s, opens another app</string>
     <string name="livenow_open_profile">Open profile</string>

@@ -29,6 +29,15 @@ internal class LiveNowViewModel
             fun create(route: LiveNow): LiveNowViewModel
         }
 
+        /**
+         * Set by the first action that closes the card; a card closes once. It
+         * stays on screen while it slides out, so the same button can be
+         * activated again (a second Enter, a fast second tap). The screen pops
+         * the back stack for every [LiveNowEffect.CloseThen], and a second one
+         * would pop whatever the card was over.
+         */
+        private var closing = false
+
         init {
             analytics.log(LiveCardAction(LiveCardActionType.Open))
         }
@@ -37,6 +46,8 @@ internal class LiveNowViewModel
             when (event) {
                 is LiveNowEvent.WatchFinished -> onWatchFinished(event.result)
                 LiveNowEvent.OpenProfileTapped -> {
+                    if (closing) return
+                    closing = true
                     analytics.log(LiveCardAction(LiveCardActionType.Profile))
                     // Opened from the author's own profile, the profile is what
                     // the card is over: closing it is opening the profile.
@@ -47,6 +58,8 @@ internal class LiveNowViewModel
                 }
                 LiveNowEvent.ReportTapped -> {
                     val cid = route.statusCid ?: return
+                    if (closing) return
+                    closing = true
                     analytics.log(LiveCardAction(LiveCardActionType.Report))
                     sendEffect(LiveNowEffect.CloseThen(Report.forLiveStatus(uri = route.statusUri, cid = cid)))
                 }
