@@ -105,5 +105,7 @@ class NubecitaThemeTest {
             likeAccent = likeAccent,
             repostAccent = repostAccent,
             supporterAccent = supporterAccent,
+            liveAccent = NubecitaPalette.Error40,
+            onLiveAccent = NubecitaPalette.Neutral100,
         )
 }

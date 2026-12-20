@@ -126,6 +126,8 @@ internal fun nubecitaSemanticColors(darkTheme: Boolean): NubecitaSemanticColors 
             likeAccent = LikeAccentDark,
             repostAccent = RepostAccentDark,
             supporterAccent = SupporterAccentDark,
+            liveAccent = LiveAccentDark,
+            onLiveAccent = OnLiveAccent,
         )
     } else {
         NubecitaSemanticColors(
@@ -141,6 +143,8 @@ internal fun nubecitaSemanticColors(darkTheme: Boolean): NubecitaSemanticColors 
             likeAccent = LikeAccentLight,
             repostAccent = RepostAccentLight,
             supporterAccent = SupporterAccentLight,
+            liveAccent = LiveAccentLight,
+            onLiveAccent = OnLiveAccent,
         )
     }
 
@@ -176,6 +180,13 @@ private val RepostAccentDark = Color(0xFF4ADE80)
 // the dark `colorScheme.surface`.
 private val SupporterAccentLight = Color(0xFFD9A521)
 private val SupporterAccentDark = Color(0xFFF5C842)
+
+// The live mark. Error50 / Error40 rather than the `error` role, which is a
+// salmon (Error80) in dark. White on Error50 is 4.56:1, the tighter of the two;
+// ColorSchemeTest pins both.
+private val LiveAccentLight = NubecitaPalette.Error40
+private val LiveAccentDark = NubecitaPalette.Error50
+private val OnLiveAccent = NubecitaPalette.Neutral100
 
 private enum class ContrastLevel { Standard, Medium, High }
 

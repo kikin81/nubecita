@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.avatar.avatarHueFor
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.semanticColors
 
 /**
  * Identity fallback for an avatarless person: a deterministic hue disc with the
@@ -64,6 +66,13 @@ fun avatarFallbackFor(member: AuthorUi): AvatarFallback = avatarFallbackFor(did 
  * a circle. When [model] is null and [fallback] is non-null, renders the hue
  * disc + initial instead of the flat placeholder — the single owner of the
  * avatarless fallback used across chats, profile, settings, and AvatarGroup.
+ *
+ * [live] draws the live mark around the picture: a static burst in the live
+ * colour with a thin ring of [liveGapColor] between the two. Pass the colour of
+ * the surface the avatar sits on as [liveGapColor]; unspecified means
+ * `surfaceContainer`, the item-card colour. The mark reaches
+ * [LiveBurstPeakOutset] past the avatar without taking part in layout, so the
+ * caller needs that much unclipped room around it.
  */
 @Composable
 fun NubecitaAvatar(
@@ -73,7 +82,20 @@ fun NubecitaAvatar(
     size: Dp = DEFAULT_AVATAR_SIZE,
     fallback: AvatarFallback? = null,
     initialTextStyle: TextStyle = MaterialTheme.typography.titleSmall,
+    live: Boolean = false,
+    liveGapColor: Color = Color.Unspecified,
 ) {
+    // The live mark is drawn behind the picture and outside this node's bounds
+    // (see liveBurst), so `live` never changes the avatar's size or position.
+    val sized =
+        if (live) {
+            modifier.size(size).liveBurst(
+                color = MaterialTheme.semanticColors.liveAccent,
+                gapColor = liveGapColor.takeOrElse { MaterialTheme.colorScheme.surfaceContainer },
+            )
+        } else {
+            modifier.size(size)
+        }
     if (model == null && fallback != null) {
         val hueColor = Color.hsv(fallback.hue.toFloat(), saturation = 0.5f, value = 0.55f)
         Box(
@@ -81,8 +103,7 @@ fun NubecitaAvatar(
             // supplies one (image branch already forwards it) doesn't lose it when
             // the avatar is null.
             modifier =
-                modifier
-                    .size(size)
+                sized
                     .clip(CircleShape)
                     .background(hueColor)
                     .then(
@@ -107,7 +128,7 @@ fun NubecitaAvatar(
         NubecitaAsyncImage(
             model = model,
             contentDescription = contentDescription,
-            modifier = modifier.size(size).clip(CircleShape),
+            modifier = sized.clip(CircleShape),
             contentScale = ContentScale.Crop,
         )
     }
