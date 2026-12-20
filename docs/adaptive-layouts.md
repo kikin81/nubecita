@@ -117,6 +117,9 @@ and closing the sheet or dialog pops the route.
 The entry's content:
 
 - draws the body only: no sheet, dialog, scrim or drag handle of its own;
+- starts flush with the top of what it is given and adds no top padding: the
+  sheet's drag handle sits above it, and the card adds 24dp of its own. Side and
+  bottom padding are the entry's;
 - wraps its height and has no vertical scroll of its own: the sheet and the card
   both scroll it when it is taller than the window, so a `LazyColumn` or a
   `verticalScroll` inside would be measured with no height limit;

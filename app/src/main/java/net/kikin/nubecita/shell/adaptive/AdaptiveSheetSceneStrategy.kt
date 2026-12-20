@@ -54,6 +54,13 @@ internal val AdaptiveSheetDialogMaxWidth = 560.dp
 /** Room kept between the dialog card and the window's safe area. */
 private val DialogMargin = 24.dp
 
+/**
+ * Room above the content in the dialog card. A sheet's drag handle gives the
+ * content that room; the card has no handle, so it adds its own and an entry is
+ * written once, starting flush with the top of what it is given.
+ */
+private val DialogContentTopPadding = 24.dp
+
 /** Marks the card of the dialog presentation, so a test can tell it from the sheet. */
 internal const val ADAPTIVE_SHEET_DIALOG_CARD_TAG = "adaptive_sheet_dialog_card"
 
@@ -229,7 +236,13 @@ private fun DialogPresentation(
                             // A tap on the card's own padding must not reach the scrim.
                             .pointerInput(Unit) { detectTapGestures { } },
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = DialogContentTopPadding),
+                    ) {
                         // Its own lookahead root, for the reason AdaptiveDialogScene
                         // gives (nubecita-3aa1.5): an entry moved into this window
                         // must not leave lookahead.
