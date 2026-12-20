@@ -39,9 +39,11 @@ import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.profile.SignedInOnlyProfileException
+import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.OutgoingPostUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
+import net.kikin.nubecita.feature.livenow.api.LiveNow
 import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.feature.profile.api.EditProfile
 import net.kikin.nubecita.feature.profile.api.Profile
@@ -56,6 +58,7 @@ import net.kikin.nubecita.feature.profile.impl.data.isDefinitiveProfileGone
 import net.kikin.nubecita.feature.search.api.Hashtag
 import net.kikin.nubecita.feature.videos.api.VideoFeed
 import java.io.IOException
+import kotlin.time.Clock
 
 /**
  * Presenter for the Profile screen — both own (`handle = null`) and
@@ -291,6 +294,7 @@ internal class ProfileViewModel
                 is ProfileEvent.StubActionTapped ->
                     sendEffect(ProfileEffect.ShowComingSoon(event.action))
                 ProfileEvent.OnReportAccountRequested -> onReportAccountRequested()
+                is ProfileEvent.LiveAvatarTapped -> onLiveAvatarTapped(event.postAuthor)
                 ProfileEvent.SettingsTapped -> sendEffect(ProfileEffect.NavigateToSettings)
                 ProfileEvent.BookmarksTapped -> sendEffect(ProfileEffect.NavigateToBookmarks)
                 is ProfileEvent.OnPostOverflowAction -> onOverflowAction(event.post, event.action)
@@ -667,6 +671,45 @@ internal class ProfileViewModel
         private fun onReportAccountRequested() {
             val did = uiState.value.header?.did ?: return
             sendEffect(ProfileEffect.NavigateTo(Report.forAccount(did)))
+        }
+
+        /**
+         * Opens the live card for the profile's own avatar ([postAuthor] null)
+         * or for a post author's.
+         *
+         * The header's status is checked against the clock again here: the
+         * header may have been loaded long before the tap. An ended status opens
+         * nothing, because the profile the tap would fall back to is this
+         * screen. A post author's status was checked by the card at the tap.
+         *
+         * The card is told when it sits over this account's own profile, so its
+         * "Open profile" closes it instead of pushing the same profile again.
+         */
+        private fun onLiveAvatarTapped(postAuthor: AuthorUi?) {
+            val header = uiState.value.header
+            val route =
+                if (postAuthor != null) {
+                    val status = postAuthor.liveStatus ?: return
+                    LiveNow.from(postAuthor, status, openedFromProfile = postAuthor.did == header?.did)
+                } else {
+                    if (header == null) return
+                    val status = header.liveStatus?.takeIf { it.isLiveAt(Clock.System.now()) } ?: return
+                    LiveNow(
+                        did = header.did,
+                        handle = header.handle,
+                        displayName = header.displayName.orEmpty(),
+                        avatarUrl = header.avatarUrl,
+                        verifiedBadge = header.verifiedBadge,
+                        statusUri = status.uri,
+                        statusCid = status.cid,
+                        link = status.link,
+                        domain = status.domain,
+                        title = status.title,
+                        thumbUrl = status.thumbUrl,
+                        openedFromProfile = true,
+                    )
+                }
+            sendEffect(ProfileEffect.NavigateTo(route))
         }
 
         private fun onMessageTapped() {

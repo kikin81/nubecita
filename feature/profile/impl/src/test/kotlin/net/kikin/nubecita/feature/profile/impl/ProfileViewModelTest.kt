@@ -40,12 +40,14 @@ import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
+import net.kikin.nubecita.data.models.LiveStatusUiFixtures
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.data.models.VerifierUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
+import net.kikin.nubecita.feature.livenow.api.LiveNow
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.profile.api.ProfileConnections
 import net.kikin.nubecita.feature.profile.api.ProfileConnectionsTab
@@ -1433,6 +1435,93 @@ internal class ProfileViewModelTest {
                 repo.tabCalls[ProfileTab.Posts]!!.get(),
                 "OnReportAccountRequested MUST NOT issue a tab fetch",
             )
+        }
+
+    // ---------- live avatar -------------------------------------------------
+
+    private fun loadedVm(header: ProfileHeaderUi): ProfileViewModel =
+        newVm(
+            repo =
+                FakeProfileRepository(
+                    headerWithViewerResult = Result.success(ProfileHeaderWithViewer(header, ViewerRelationship.None)),
+                    tabResults = ProfileTab.entries.associateWith { Result.success(EMPTY_PAGE) },
+                ),
+            route = Profile(handle = header.handle),
+        )
+
+    @Test
+    fun `tapping the profile's live avatar opens the live card, told it sits over this profile`() =
+        runTest(mainDispatcher.dispatcher) {
+            val status = LiveStatusUiFixtures.live(thumbUrl = "https://cdn.example/thumb.jpg")
+            val vm = loadedVm(SAMPLE_HEADER.copy(verifiedBadge = VerifiedBadge.Verified, liveStatus = status))
+            advanceUntilIdle()
+
+            vm.effects.test {
+                vm.handleEvent(ProfileEvent.LiveAvatarTapped())
+                assertEquals(
+                    ProfileEffect.NavigateTo(
+                        LiveNow(
+                            did = "did:plc:alice",
+                            handle = "alice.bsky.social",
+                            displayName = "Alice",
+                            avatarUrl = null,
+                            verifiedBadge = VerifiedBadge.Verified,
+                            statusUri = status.uri,
+                            statusCid = status.cid,
+                            link = "https://stream.place/marisol.dev",
+                            domain = "stream.place",
+                            title = status.title,
+                            thumbUrl = "https://cdn.example/thumb.jpg",
+                            openedFromProfile = true,
+                        ),
+                    ),
+                    awaitItem(),
+                )
+            }
+        }
+
+    @Test
+    fun `tapping the profile's avatar opens nothing when the status has ended or there is none`() =
+        runTest(mainDispatcher.dispatcher) {
+            listOf(
+                SAMPLE_HEADER.copy(liveStatus = LiveStatusUiFixtures.live(expiresAt = Instant.parse("2020-01-01T00:00:00Z"))),
+                SAMPLE_HEADER,
+            ).forEach { header ->
+                val vm = loadedVm(header)
+                advanceUntilIdle()
+                vm.effects.test {
+                    vm.handleEvent(ProfileEvent.LiveAvatarTapped())
+                    expectNoEvents()
+                }
+            }
+        }
+
+    @Test
+    fun `a live avatar on a post opens that author's card`() =
+        runTest(mainDispatcher.dispatcher) {
+            val status = LiveStatusUiFixtures.live()
+            val vm = loadedVm(SAMPLE_HEADER)
+            advanceUntilIdle()
+            val someoneElse =
+                AuthorUi(did = "did:plc:marisol", handle = "marisol.dev", displayName = "Marisol Vega", avatarUrl = null, liveStatus = status)
+            val profileOwner =
+                AuthorUi(did = SAMPLE_HEADER.did, handle = SAMPLE_HEADER.handle, displayName = "Alice", avatarUrl = null, liveStatus = status)
+
+            vm.effects.test {
+                vm.handleEvent(ProfileEvent.LiveAvatarTapped(someoneElse))
+                assertEquals(ProfileEffect.NavigateTo(LiveNow.from(someoneElse, status)), awaitItem())
+
+                // The profile's own author: "Open profile" on the card must not
+                // push this profile over itself.
+                vm.handleEvent(ProfileEvent.LiveAvatarTapped(profileOwner))
+                assertEquals(
+                    ProfileEffect.NavigateTo(LiveNow.from(profileOwner, status, openedFromProfile = true)),
+                    awaitItem(),
+                )
+
+                vm.handleEvent(ProfileEvent.LiveAvatarTapped(someoneElse.copy(liveStatus = null)))
+                expectNoEvents()
+            }
         }
 
     @Test

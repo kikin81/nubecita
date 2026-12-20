@@ -57,6 +57,7 @@ dependencies {
     implementation(project(":feature:composer:api"))
     // MediaViewerRoute NavKey — pushed onto the back stack when an
     // image (on a timeline PostCard) or a media-tab grid cell is tapped.
+    implementation(project(":feature:livenow:api"))
     implementation(project(":feature:mediaviewer:api"))
     // Report NavKey + ReportSubject sealed sum — pushed onto MainShell's
     // inner back stack from the ProfileHero overflow "Report account"

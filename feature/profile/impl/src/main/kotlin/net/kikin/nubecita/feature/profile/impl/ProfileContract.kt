@@ -9,6 +9,7 @@ import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
+import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.LiveStatusUi
 import net.kikin.nubecita.data.models.OutgoingPostUi
 import net.kikin.nubecita.data.models.PostUi
@@ -638,6 +639,16 @@ sealed interface ProfileEvent : UiEvent {
      * report dialog.
      */
     data object OnReportAccountRequested : ProfileEvent
+
+    /**
+     * A live avatar was tapped: the profile's own big avatar when [postAuthor]
+     * is null, otherwise that author's avatar on a post in one of the tabs.
+     * The VM answers with [ProfileEffect.NavigateTo] carrying the live card's
+     * route, or with nothing when the status has ended since it was shown.
+     */
+    data class LiveAvatarTapped(
+        val postAuthor: AuthorUi? = null,
+    ) : ProfileEvent
 
     /** User tapped the follower or following count on the stats row. */
     data class ConnectionsTapped(

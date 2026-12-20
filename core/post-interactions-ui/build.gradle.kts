@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":data:models"))
     implementation(project(":designsystem"))
     implementation(project(":feature:composer:api"))
+    implementation(project(":feature:livenow:api"))
     implementation(project(":feature:moderation:api"))
     implementation(libs.androidx.browser)
     implementation(libs.androidx.compose.material3)
