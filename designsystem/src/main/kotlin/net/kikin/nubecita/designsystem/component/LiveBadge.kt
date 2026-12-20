@@ -2,6 +2,7 @@ package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,10 @@ val LiveBadgeOutlineWidth: Dp = 2.5.dp
 val LiveBadgeCompactOutlineWidth: Dp = 1.5.dp
 
 private val LiveBadgeMinHeight = 20.dp
+
+private val LiveBadgeCompactTextSize = 8.sp
+
+private val LiveBadgeCompactVerticalPadding = 2.dp
 
 /**
  * The most a [LiveBadgeSize.Compact] badge grows with the reader's font size.
@@ -118,27 +123,30 @@ private fun CompactLiveBadge(
 ) {
     val density = LocalDensity.current
     val capped =
-        remember(density) {
+        remember(density.density, density.fontScale) {
             Density(density.density, density.fontScale.coerceAtMost(LIVE_BADGE_COMPACT_MAX_FONT_SCALE))
         }
+    // The pill's height is set from the font size, not left to the text: once
+    // the font is scaled, the text's line box comes out taller than the line
+    // height asked for. 12dp at the default font size, 14.4dp at the cap.
+    val height = with(capped) { LiveBadgeCompactTextSize.toDp() } + LiveBadgeCompactVerticalPadding * 2
     CompositionLocalProvider(LocalDensity provides capped) {
         Box(
             modifier =
                 modifier
                     .liveBadgeOutline(outlineColor, LiveBadgeCompactOutlineWidth)
                     .background(MaterialTheme.semanticColors.liveAccent, CircleShape)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .height(height)
+                    .padding(horizontal = 4.dp)
                     .clearAndSetSemantics { },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = stringResource(R.string.live_badge),
-                // The line box is exactly the font size, so the pill is the
-                // text plus its padding: 12dp at the default font size.
                 style =
                     MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.sp,
-                        lineHeight = 8.sp,
+                        fontSize = LiveBadgeCompactTextSize,
+                        lineHeight = LiveBadgeCompactTextSize,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
