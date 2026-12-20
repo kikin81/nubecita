@@ -122,14 +122,8 @@ private fun CompactLiveBadge(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val capped =
-        remember(density.density, density.fontScale) {
-            Density(density.density, density.fontScale.coerceAtMost(LIVE_BADGE_COMPACT_MAX_FONT_SCALE))
-        }
-    // The pill's height is set from the font size, not left to the text: once
-    // the font is scaled, the text's line box comes out taller than the line
-    // height asked for. 12dp at the default font size, 14.4dp at the cap.
-    val height = with(capped) { LiveBadgeCompactTextSize.toDp() } + LiveBadgeCompactVerticalPadding * 2
+    val capped = remember(density.density, density.fontScale) { liveBadgeCompactDensity(density.density, density.fontScale) }
+    val height = capped.liveBadgeCompactHeight()
     CompositionLocalProvider(LocalDensity provides capped) {
         Box(
             modifier =
@@ -162,6 +156,20 @@ private fun CompactLiveBadge(
         }
     }
 }
+
+/** The density a compact badge lays its text out with: the screen's, its font scale held at [LIVE_BADGE_COMPACT_MAX_FONT_SCALE]. */
+internal fun liveBadgeCompactDensity(
+    density: Float,
+    fontScale: Float,
+): Density = Density(density, fontScale.coerceAtMost(LIVE_BADGE_COMPACT_MAX_FONT_SCALE))
+
+/**
+ * The compact pill's height: its text size plus 2dp above and below, 12dp at
+ * the default font size and 14.4dp at the cap. It is set from the font size,
+ * not left to the text, because once the font is scaled the text's line box
+ * comes out taller than the line height asked for.
+ */
+internal fun Density.liveBadgeCompactHeight(): Dp = LiveBadgeCompactTextSize.toDp() + LiveBadgeCompactVerticalPadding * 2
 
 private fun Modifier.liveBadgeOutline(
     color: Color,
