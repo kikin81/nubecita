@@ -182,7 +182,7 @@ this document as `2026-12-19-live-status-mark.png`, and the profile options as
   margin, so a test pins it.
 - **Accessibility:** the live avatar's content description says the person is
   live ("Marisol Vega, live"), and its click label says what the tap does
-  ("Open live stream"). All localized.
+  ("View live stream details"). All localized.
 - **Liveness at display time:** the composable decides once when it enters
   composition, `remember(status) { status?.isLiveAt(now) == true }`. Fixtures
   and previews use a far-future expiry so screenshots are deterministic.
@@ -403,6 +403,8 @@ bench build.
 - **One LIVE pill** (`LiveBadge` in `:designsystem`, string `live_badge`) for
   the profile and the card; the profile passes an outline colour.
 - **Post rows ask the clock only for an author who has a status.**
+- **The live avatar's action label is "View live stream details"**, not "Open
+  live stream": the tap opens the card, and the stream is behind Watch now.
 - **Bench:** a fifth account, Nova Reyes (`nova.astro`, live on twitch.tv), is
   the live author in Discover and what a guest sees. The handles `carmen.codes`
   and `bob.dev` each belong to two bench accounts (the timeline's and the

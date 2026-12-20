@@ -312,7 +312,7 @@ Strings (designsystem):
 | Name | en | es-419 | pt-BR |
 |---|---|---|---|
 | `postcard_live_avatar_description` | `%1$s, live` | `%1$s, en vivo` | `%1$s, ao vivo` |
-| `postcard_live_avatar_click_label` | `Open live stream` | `Abrir transmisión en vivo` | `Abrir transmissão ao vivo` |
+| `postcard_live_avatar_click_label` | `View live stream details` | `Ver detalles de la transmisión en vivo` | `Ver detalhes da transmissão ao vivo` |
 
 - [ ] **Step 1: Write the failing unit tests**
 
@@ -328,7 +328,7 @@ private val wired = PostCallbacks(onLiveAvatarTap = {})
 ```
 
 - [ ] **Step 2: Write the failing Compose test** (`createComposeRule`, a `PostCard` with the live fixture author, far-future expiry, both callbacks recording):
-  - the avatar node has content description `"<displayName>, live"` and click label `"Open live stream"`; tapping it calls `onLiveAvatarTap` once and `onAuthorTap` zero times;
+  - the avatar node has content description `"<displayName>, live"` and click label `"View live stream details"`; tapping it calls `onLiveAvatarTap` once and `onAuthorTap` zero times;
   - tapping the display name calls `onAuthorTap` once and `onLiveAvatarTap` zero times;
   - a touch 3dp outside the avatar's left edge still calls `onLiveAvatarTap` (Compose extends a 40dp clickable's hit area to 48dp when nothing else is under the finger; this pins it), and a touch on the first pixel of the name column calls `onAuthorTap`;
   - the avatar's bounds and the name column's left edge are identical for a live and a non-live author;
@@ -669,7 +669,7 @@ Each is a full `app.bsky.actor.defs#statusView` (`status`, `record`, `uri`, `exp
   11. Tap Bob's avatar → his profile, no card.
   12. Open a post by Carmen → the focus post's avatar shows the burst; tapping it opens the card; tapping her name opens the profile.
   13. Tablet width (or unfold): the card is a centered dialog no wider than 560dp; Esc and a scrim tap close it; fold with it open → it becomes a sheet and stays open.
-  14. Turn on TalkBack: the live avatar reads "Carmen …, live" and "Open live stream".
+  14. Turn on TalkBack: the live avatar reads "Carmen …, live" and "View live stream details".
   15. `pm clear`, relaunch with `--es scenario guest`: a live author in Discover shows the burst; the card opens; Watch now works; Report closes the card and shows the sign-in screen.
 - [ ] **Step 2: Docs.** In `CLAUDE.md` after the `adaptiveDialog()` paragraphs: what `adaptiveSheet()` is (sheet below 840dp, dialog from 840dp, same gate as the dialog strategy, content must not draw its own sheet, dismissal pops exactly once, pop the card before pushing anything else), reference impl `LiveNowNavigationModule`. Mirror it in `docs/adaptive-layouts.md`. Add `live_status` to the journeys paragraph with when to run it (after touching `:feature:livenow:impl`, `AdaptiveSheetSceneStrategy` or the avatar burst) and the four bench accounts.
 - [ ] **Step 3: Full gate, from this branch.** Each in its own invocation:
