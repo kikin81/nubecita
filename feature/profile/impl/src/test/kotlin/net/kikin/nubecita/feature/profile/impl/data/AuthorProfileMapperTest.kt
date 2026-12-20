@@ -4,6 +4,7 @@ import io.github.kikin81.atproto.app.bsky.actor.ProfileAssociated
 import io.github.kikin81.atproto.app.bsky.actor.ProfileAssociatedChat
 import io.github.kikin81.atproto.app.bsky.actor.ProfileLinkView
 import io.github.kikin81.atproto.app.bsky.actor.ProfileViewDetailed
+import io.github.kikin81.atproto.app.bsky.actor.StatusView
 import io.github.kikin81.atproto.app.bsky.actor.ViewerState
 import io.github.kikin81.atproto.runtime.AtUri
 import io.github.kikin81.atproto.runtime.Datetime
@@ -230,6 +231,30 @@ internal class AuthorProfileMapperTest {
     }
 
     @Test
+    fun `a trusted live status maps onto the header`() {
+        val ui = sampleView(status = liveStatus()).toProfileHeaderUi()
+
+        assertEquals("https://stream.place/alice.bsky.social", ui.liveStatus?.link)
+        assertEquals("stream.place", ui.liveStatus?.domain)
+        assertEquals("On air", ui.liveStatus?.title)
+        assertEquals("bafyreistatus", ui.liveStatus?.cid)
+    }
+
+    @Test
+    fun `no status, or one off the allowed sites, leaves the header not live`() {
+        assertNull(sampleView().toProfileHeaderUi().liveStatus)
+        assertNull(sampleView(status = liveStatus(link = "https://example.com/live")).toProfileHeaderUi().liveStatus)
+    }
+
+    @Test
+    fun `the live status of someone the viewer blocked or muted is hidden`() {
+        val blocking = ViewerState(blocking = AtUri("at://did:plc:me/app.bsky.graph.block/1"))
+
+        assertNull(sampleView(status = liveStatus(), viewer = blocking).toProfileHeaderUi().liveStatus)
+        assertNull(sampleView(status = liveStatus(), viewer = ViewerState(muted = true)).toProfileHeaderUi().liveStatus)
+    }
+
+    @Test
     fun `viewerModeration defaults to all-false when viewer is null`() {
         val ui = sampleView(viewer = null).toProfileHeaderUi()
         assertEquals(ViewerModerationState(), ui.viewerModeration)
@@ -438,6 +463,7 @@ internal class AuthorProfileMapperTest {
         associated: ProfileAssociated? = null,
         links: List<ProfileLinkView>? = null,
         pronouns: String? = null,
+        status: StatusView? = null,
     ): ProfileViewDetailed =
         ProfileViewDetailed(
             did = Did(did),
@@ -455,5 +481,15 @@ internal class AuthorProfileMapperTest {
             associated = associated,
             links = links,
             pronouns = pronouns,
+            status = status,
+        )
+
+    private fun liveStatus(link: String = "https://stream.place/alice.bsky.social"): StatusView =
+        Json { ignoreUnknownKeys = true }.decodeFromString(
+            StatusView.serializer(),
+            """{"status":"app.bsky.actor.status#live","record":{"${'$'}type":"app.bsky.actor.status"},""" +
+                """"uri":"at://did:plc:alice123/app.bsky.actor.status/self","cid":"bafyreistatus",""" +
+                """"expiresAt":"2099-01-01T00:00:00Z","embed":{"${'$'}type":"app.bsky.embed.external#view",""" +
+                """"external":{"uri":"$link","title":"On air","description":""}}}""",
         )
 }

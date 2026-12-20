@@ -8,6 +8,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.feedmapping.toDisplayPronouns
+import net.kikin.nubecita.core.feedmapping.toLiveStatusUi
 import net.kikin.nubecita.core.feedmapping.toModerationLabels
 import net.kikin.nubecita.core.moderation.ContentModerator
 import net.kikin.nubecita.core.moderation.MediaModerationDecision
@@ -69,6 +70,7 @@ internal fun ProfileViewDetailed.toProfileHeaderUi(
         verifiedBadge = verification.toVerifiedBadge(),
         verifierRefs = verification.toVerifierRefs(),
         links = links.toProfileLinkUis(authorDid = did.raw, viewerDid = viewerDid, prefs = moderationPrefs),
+        liveStatus = status.toLiveStatusUi(viewer),
     )
 
 /**
