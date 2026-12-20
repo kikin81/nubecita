@@ -61,6 +61,11 @@
             "automerge": false,
             "addLabels": ["atproto-sdk"],
             "prBodyNotes": "**Before merging:** this SDK handles sign-in and token refresh. Read the release notes for auth changes, then install a build on a signed-in device and cold-start it ~10 times. Expect no \"Couldn't load\" snackbars and no `use_dpop_nonce` errors in logcat, and stay signed in."
+        },
+        {
+            "description": "kotlinx-datetime: never the -0.6.x-compat builds (they exist only for code still on the old kotlinx.datetime.Instant, which nothing here uses, and Renovate ranks them above the plain version), and not 0.9.0, whose TimeZone.toString() calls java.time.zone.ZoneRulesProvider, a class Android does not have: R8 fails the release build and the call crashes (Kotlin/kotlinx-datetime#700). Drop the 0.9.0 half once a fixed version is out.",
+            "matchPackageNames": ["org.jetbrains.kotlinx:kotlinx-datetime"],
+            "allowedVersions": "!/compat|^0\\.9\\.0$/"
         }
     ]
 }

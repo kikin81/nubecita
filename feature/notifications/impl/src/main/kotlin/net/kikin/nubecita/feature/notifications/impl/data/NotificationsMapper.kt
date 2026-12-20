@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.notifications.impl.data
 
 import io.github.kikin81.atproto.app.bsky.notification.ListNotificationsNotification
 import io.github.kikin81.atproto.app.bsky.notification.ListNotificationsResponse
+import io.github.kikin81.atproto.runtime.toInstant
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -126,12 +127,9 @@ private fun ListNotificationsNotification.decode(): DecodedNotification =
         source = this,
         reason = NotificationReason.fromWireValue(reason),
         actor = author.toAuthorUi(),
-        // Bypass the lexicon's `Datetime.toInstant()` helper because it
-        // returns `kotlinx.datetime.Instant` while UI models standardize
-        // on `kotlin.time.Instant` (mirrors PostUi.createdAt's mapping in
-        // :core:feed-mapping). Server-emitted RFC 3339 timestamps parse
-        // reliably; a malformed value bubbles up as IAE.
-        indexedAtInstant = Instant.parse(indexedAt.raw),
+        // Server-emitted RFC 3339 timestamps parse reliably; a malformed
+        // value bubbles up as IAE.
+        indexedAtInstant = indexedAt.toInstant(),
     )
 
 private fun DecodedNotification.aggregationKeyOrNull(): AggregationKey? =
