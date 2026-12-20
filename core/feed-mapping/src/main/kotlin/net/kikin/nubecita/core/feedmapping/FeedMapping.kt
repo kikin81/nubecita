@@ -209,6 +209,7 @@ fun ProfileViewBasic.toAuthorUi(): AuthorUi =
         verifiedBadge = verification.toVerifiedBadge(),
         pronouns = pronouns.toDisplayPronouns(),
         viewerFollowUri = viewer?.following?.raw,
+        liveStatus = status.toLiveStatusUi(viewer),
     )
 
 /**
@@ -233,6 +234,7 @@ fun ProfileView.toAuthorUi(): AuthorUi =
         verifiedBadge = verification.toVerifiedBadge(),
         pronouns = pronouns.toDisplayPronouns(),
         viewerFollowUri = viewer?.following?.raw,
+        liveStatus = status.toLiveStatusUi(viewer),
     )
 
 /**

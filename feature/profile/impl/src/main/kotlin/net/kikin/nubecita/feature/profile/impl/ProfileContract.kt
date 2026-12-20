@@ -9,6 +9,7 @@ import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
+import net.kikin.nubecita.data.models.LiveStatusUi
 import net.kikin.nubecita.data.models.OutgoingPostUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.VerifiedBadge
@@ -329,6 +330,12 @@ data class ProfileHeaderUi(
      * dropped by the mapper. Empty when the profile has none.
      */
     val links: ImmutableList<ProfileLinkUi> = persistentListOf(),
+    /**
+     * The account's live status when it has one that passed the rule for
+     * trusting it (`toLiveStatusUi`), else null. It can have expired since
+     * the header was loaded: ask `isLiveAt` when showing it.
+     */
+    val liveStatus: LiveStatusUi? = null,
 )
 
 /**

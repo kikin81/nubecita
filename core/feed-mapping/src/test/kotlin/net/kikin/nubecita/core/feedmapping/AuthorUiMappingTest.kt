@@ -67,4 +67,34 @@ internal class AuthorUiMappingTest {
         assertEquals("they/them", author.pronouns)
         assertEquals("at://did:plc:me/app.bsky.graph.follow/9z", author.viewerFollowUri)
     }
+
+    @Test
+    fun `toAuthorUi carries a trusted live status`() {
+        assertEquals("stream.place", basic(""","status":$LIVE_STATUS""").toAuthorUi().liveStatus?.domain)
+        assertEquals("stream.place", full(""","status":$LIVE_STATUS""").toAuthorUi().liveStatus?.domain)
+    }
+
+    @Test
+    fun `toAuthorUi without a status has no live status`() {
+        assertNull(basic("").toAuthorUi().liveStatus)
+        assertNull(full("").toAuthorUi().liveStatus)
+    }
+
+    @Test
+    fun `toAuthorUi hides the live status of someone the viewer muted or blocked`() {
+        assertNull(basic(""","status":$LIVE_STATUS,"viewer":{"muted":true}""").toAuthorUi().liveStatus)
+        assertNull(
+            full(""","status":$LIVE_STATUS,"viewer":{"blocking":"at://did:plc:me/app.bsky.graph.block/1"}""")
+                .toAuthorUi()
+                .liveStatus,
+        )
+    }
+
+    private companion object {
+        const val LIVE_STATUS =
+            """{"status":"app.bsky.actor.status#live","record":{"${'$'}type":"app.bsky.actor.status"},""" +
+                """"uri":"at://did:plc:a/app.bsky.actor.status/self","expiresAt":"2099-01-01T00:00:00Z",""" +
+                """"embed":{"${'$'}type":"app.bsky.embed.external#view","external":""" +
+                """{"uri":"https://stream.place/a.test","title":"T","description":""}}}"""
+    }
 }

@@ -1,6 +1,7 @@
 package net.kikin.nubecita.data.models
 
 import androidx.compose.runtime.Stable
+import kotlin.time.Instant
 
 /**
  * Display-ready snapshot of a Bluesky post author.
@@ -26,6 +27,10 @@ import androidx.compose.runtime.Stable
  * `viewerFollowUri` is the signed-in viewer's `app.bsky.graph.follow` record
  * URI for this author (`viewer.following`), or null when the viewer doesn't
  * follow them. Unfollowing needs the URI, not just a boolean.
+ *
+ * `liveStatus` is the author's live status when they have one that passed the
+ * rule for trusting it, else null. It can have expired since it was mapped:
+ * ask [isLiveAt] when showing it.
  */
 @Stable
 public data class AuthorUi(
@@ -36,4 +41,8 @@ public data class AuthorUi(
     val verifiedBadge: VerifiedBadge = VerifiedBadge.None,
     val pronouns: String? = null,
     val viewerFollowUri: String? = null,
+    val liveStatus: LiveStatusUi? = null,
 )
+
+/** True when this author has a live status that has not expired at [now]. */
+public fun AuthorUi.isLiveAt(now: Instant): Boolean = liveStatus?.isLiveAt(now) == true
