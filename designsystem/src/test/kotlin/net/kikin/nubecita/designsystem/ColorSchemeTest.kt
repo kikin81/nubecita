@@ -232,6 +232,51 @@ class ColorSchemeTest {
         }
     }
 
+    // ---- Requirement: the live mark reads, and its label is legible ---------
+
+    /**
+     * The live mark is a filled shape (WCAG 1.4.11, 3:1 against what it sits on)
+     * that also carries the LIVE label (1.4.3, 4.5:1 for the text on it). White
+     * on the dark theme's red is 4.56:1, so this is the pair a palette tweak
+     * would break first.
+     */
+    @Test
+    fun liveAccentReadsOnAvatarSurfacesAndCarriesItsLabel() {
+        val violations =
+            listOf(
+                "dark" to (nubecitaDarkColorScheme() to nubecitaSemanticColors(darkTheme = true)),
+                "light" to (nubecitaLightColorScheme() to nubecitaSemanticColors(darkTheme = false)),
+            ).flatMap { (theme, pair) ->
+                val (scheme, semantic) = pair
+                val label = contrastRatio(semantic.liveAccent, semantic.onLiveAccent)
+                val surfaces =
+                    listOf(
+                        "surface" to scheme.surface,
+                        "surfaceContainer" to scheme.surfaceContainer,
+                        "surfaceContainerLow" to scheme.surfaceContainerLow,
+                    )
+                listOfNotNull(
+                    if (label < 4.5) "  $theme label %.2f:1 (needs 4.5:1)".format(label) else null,
+                ) +
+                    surfaces.mapNotNull { (name, surface) ->
+                        val ratio = contrastRatio(surface, semantic.liveAccent)
+                        if (ratio < 3.0) "  $theme liveAccent on $name %.2f:1 (needs 3:1)".format(ratio) else null
+                    }
+            }
+
+        assertTrue(violations.isEmpty()) {
+            "Live mark contrast below its floor:\n" + violations.joinToString("\n")
+        }
+    }
+
+    /** The dark `error` role is a salmon; the live mark must not fall back to it. */
+    @Test
+    fun liveAccentIsNotTheErrorRole() {
+        assertTrue(nubecitaSemanticColors(darkTheme = true).liveAccent != nubecitaDarkColorScheme().error)
+        assertEquals(NubecitaPalette.Error50, nubecitaSemanticColors(darkTheme = true).liveAccent)
+        assertEquals(NubecitaPalette.Error40, nubecitaSemanticColors(darkTheme = false).liveAccent)
+    }
+
     // ---- Spec-pinned values ------------------------------------------------
 
     /**

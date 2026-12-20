@@ -21,6 +21,11 @@
     <string name="postcard_relative_time">%1$s</string>
     <!-- Marks a post its author edited after posting: TalkBack label of the pencil after the timestamp, and the text after the focused post's date. -->
     <string name="postcard_edited">Edited</string>
+    <!-- A live author's avatar. The description replaces the plain name; %1$s is the
+         display name. The click label is what TalkBack reads after "double tap to". -->
+    <string name="postcard_live_avatar_description">%1$s, live</string>
+    <string name="postcard_live_avatar_click_label">View live stream details</string>
+    <string name="live_badge">LIVE</string>
 
     <!-- PostCard unsupported-embed chip + friendly type labels.
          Format: "Unsupported embed: <type>" where <type> is the matching

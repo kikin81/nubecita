@@ -79,6 +79,17 @@ data class NubecitaSemanticColors(
      * `colorScheme.surface` in each scheme.
      */
     val supporterAccent: Color,
+    /**
+     * The red of the live mark: the burst behind a live author's avatar and
+     * the LIVE label. Held outside the tonal palette because `colorScheme.error`
+     * is a salmon in dark themes, which reads as a warning tint rather than as
+     * "on air", and because a live mark is not an error. `Error50` in dark,
+     * `Error40` in light: a shape in it reads at 3:1 or better on the surfaces
+     * avatars sit on, and [onLiveAccent] text on it passes AA in both.
+     */
+    val liveAccent: Color,
+    /** Text and icons drawn on [liveAccent]. */
+    val onLiveAccent: Color,
 )
 
 data class NubecitaDurations(

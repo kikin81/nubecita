@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -41,17 +42,27 @@ import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.VerifiedBadge
+import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.InlineSignInPrompt
+import net.kikin.nubecita.designsystem.component.LiveAvatarFocusRingOutset
+import net.kikin.nubecita.designsystem.component.LiveBadge
+import net.kikin.nubecita.designsystem.component.LiveBadgeOutlineWidth
+import net.kikin.nubecita.designsystem.component.LiveBurstPeakOutset
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.SignInPromptVariant
 import net.kikin.nubecita.designsystem.component.SupporterBadge
 import net.kikin.nubecita.designsystem.component.VerificationBadge
+import net.kikin.nubecita.designsystem.component.keyboardFocusRing
+import net.kikin.nubecita.designsystem.component.liveBurst
 import net.kikin.nubecita.designsystem.extendedTypography
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.semanticColors
 import net.kikin.nubecita.feature.profile.impl.ProfileError
 import net.kikin.nubecita.feature.profile.impl.ProfileHeaderUi
 import net.kikin.nubecita.feature.profile.impl.R
+import kotlin.time.Clock
+import net.kikin.nubecita.designsystem.R as DesignSystemR
 
 private val AvatarSize = 96.dp
 private val AvatarRingWidth = 4.dp
@@ -78,6 +89,7 @@ internal fun ProfileHero(
     onFollowersClick: () -> Unit = {},
     onFollowsClick: () -> Unit = {},
     topInset: Dp = 0.dp,
+    onLiveAvatarClick: (() -> Unit)? = null,
 ) {
     when {
         header != null ->
@@ -90,6 +102,7 @@ internal fun ProfileHero(
                 onFollowsClick = onFollowsClick,
                 modifier = modifier,
                 topInset = topInset,
+                onLiveAvatarClick = onLiveAvatarClick,
             )
         // The author shows their profile to signed-in readers only.
         headerError == ProfileError.SignedInOnly -> {
@@ -113,6 +126,103 @@ internal fun ProfileHero(
     }
 }
 
+/**
+ * The avatar over the banner's bottom edge. Its layout box is the same 104dp
+ * either way, so nothing below it moves when a status starts or ends.
+ *
+ * Not live: the 96dp picture inside a clipped disc of the page colour, the 4dp
+ * ring that separates it from the banner.
+ *
+ * Live: the ring gives way to the live mark, which seats itself on the banner
+ * (a slightly larger copy of its own outline, in the page colour), so the red
+ * never sits directly on a red or busy banner. The LIVE pill covers the mark's
+ * bottom lobe and stops short of the name below. Both are drawn outside the
+ * picture and neither is clipped, which is why the disc's clip is dropped here.
+ */
+@Composable
+private fun ProfileHeroAvatar(
+    header: ProfileHeaderUi,
+    isLive: Boolean,
+    onLiveAvatarClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val name = header.displayName ?: header.handle
+    val surface = MaterialTheme.colorScheme.surface
+    if (!isLive) {
+        Box(
+            modifier =
+                modifier
+                    .size(AvatarSize + AvatarRingWidth * 2)
+                    .clip(CircleShape)
+                    .background(surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            NubecitaAsyncImage(
+                model = header.avatarUrl,
+                contentDescription = stringResource(R.string.profile_avatar_content_description, name),
+                modifier =
+                    Modifier
+                        .size(AvatarSize)
+                        .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        return
+    }
+    Box(
+        modifier = modifier.size(AvatarSize + AvatarRingWidth * 2),
+        contentAlignment = Alignment.Center,
+    ) {
+        val openLive =
+            if (onLiveAvatarClick != null) {
+                Modifier.clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(DesignSystemR.string.postcard_live_avatar_click_label),
+                    onClick = onLiveAvatarClick,
+                )
+            } else {
+                Modifier
+            }
+        // Only a tappable avatar takes focus, so only it gets a ring. Before the
+        // burst and the clip: the ring is drawn outside both.
+        val focusRing =
+            if (onLiveAvatarClick != null) {
+                Modifier.keyboardFocusRing(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondary,
+                    outset = LiveAvatarFocusRingOutset,
+                    fixtureTarget = FixtureFocus.Avatar,
+                )
+            } else {
+                Modifier
+            }
+        NubecitaAsyncImage(
+            model = header.avatarUrl,
+            contentDescription = stringResource(DesignSystemR.string.postcard_live_avatar_description, name),
+            modifier =
+                Modifier
+                    .size(AvatarSize)
+                    .then(focusRing)
+                    .liveBurst(
+                        color = MaterialTheme.semanticColors.liveAccent,
+                        gapColor = surface,
+                        seatColor = surface,
+                    ).clip(CircleShape)
+                    .then(openLive),
+            contentScale = ContentScale.Crop,
+        )
+        LiveBadge(
+            outlineColor = surface,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    // May be wider than the avatar at a large font size; grows upward.
+                    .wrapContentSize(align = Alignment.BottomCenter, unbounded = true)
+                    .offset(y = LiveBurstPeakOutset + LiveBadgeOutlineWidth - AvatarRingWidth),
+        )
+    }
+}
+
 @Composable
 private fun ProfileHeroLoaded(
     header: ProfileHeaderUi,
@@ -123,7 +233,10 @@ private fun ProfileHeroLoaded(
     onFollowsClick: () -> Unit,
     modifier: Modifier = Modifier,
     topInset: Dp = 0.dp,
+    onLiveAvatarClick: (() -> Unit)? = null,
 ) {
+    // Read when the header arrives; no ticker. The tap is checked again by its handler.
+    val isLive = remember(header.liveStatus) { header.liveStatus?.isLiveAt(Clock.System.now()) == true }
     val bannerShape =
         RoundedCornerShape(
             topStart = BannerCornerRadius,
@@ -165,30 +278,15 @@ private fun ProfileHeroLoaded(
             )
 
             // 3. Overlapping Avatar
-            Box(
+            ProfileHeroAvatar(
+                header = header,
+                isLive = isLive,
+                onLiveAvatarClick = onLiveAvatarClick,
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .offset(y = AvatarOverlap)
-                        .size(AvatarSize + AvatarRingWidth * 2)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface),
-                contentAlignment = Alignment.Center,
-            ) {
-                NubecitaAsyncImage(
-                    model = header.avatarUrl,
-                    contentDescription =
-                        stringResource(
-                            R.string.profile_avatar_content_description,
-                            header.displayName ?: header.handle,
-                        ),
-                    modifier =
-                        Modifier
-                            .size(AvatarSize)
-                            .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+                        .offset(y = AvatarOverlap),
+            )
         }
 
         Spacer(Modifier.height(AvatarOverlap + 8.dp))

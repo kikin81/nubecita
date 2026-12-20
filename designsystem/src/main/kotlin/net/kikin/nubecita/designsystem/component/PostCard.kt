@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -160,7 +161,19 @@ fun PostCard(
     onTranslate: () -> Unit = {},
     /** Tapped "Show original" or "Show translation". */
     onToggleTranslation: () -> Unit = {},
+    /**
+     * The colour of the surface this card is drawn on, used for the thin ring
+     * between a live author's picture and the live mark. Unspecified means
+     * `colorScheme.surface`, which is what every post list uses today; a host
+     * that paints its cards another colour passes that colour.
+     */
+    avatarGapColor: Color = Color.Unspecified,
 ) {
+    // Read once when the row appears, and the clock only for an author who has
+    // a status at all; the tap asks the clock again. No ticker:
+    // a status that ends while the row is on screen keeps its mark until the
+    // row is next composed, and its tap already opens the profile.
+    val isLive = remember(post.author.liveStatus) { post.author.liveStatus?.isLiveAt(Clock.System.now()) == true }
     // PostCard uses NubecitaAvatar (40dp) with 20dp horizontal + 14dp vertical
     // padding, so the avatar center is at x = 20 + 20 = 40dp, NOT the
     // threadConnector default of 42dp. Override the gutter geometry here so
@@ -170,7 +183,8 @@ fun PostCard(
     // of the avatar so the line doesn't touch the avatar circle — matches
     // TikTok's threaded-reply look (cleaner than bsky-style flush-to-avatar).
     // Avatar occupies y=14 to y=54; the line above ends at y=8, the line
-    // below starts at y=60.
+    // below starts at y=60. A live avatar's mark reaches 6.7dp further (to
+    // y=7.3 and y=60.7), so there the lines stop at y=4 and y=64 instead.
     val connectorModifier =
         if (connectAbove || connectBelow) {
             Modifier.threadConnector(
@@ -178,8 +192,8 @@ fun PostCard(
                 connectBelow = connectBelow,
                 color = MaterialTheme.colorScheme.outlineVariant,
                 gutterX = 40.dp,
-                avatarTop = 8.dp,
-                avatarBottom = 60.dp,
+                avatarTop = if (isLive) 4.dp else 8.dp,
+                avatarBottom = if (isLive) 64.dp else 60.dp,
             )
         } else {
             Modifier
@@ -218,13 +232,34 @@ fun PostCard(
                 // (outside themselves: their content runs to their edges) as well as
                 // the ripple, whose 10% focus layer alone is too faint to find.
                 val focusRingColor = MaterialTheme.colorScheme.secondary
+                // A live avatar is the same 40dp node in the same place: the mark is
+                // drawn outside it and takes no room. Its tap target is Compose's
+                // 48dp minimum, centred on it, which ends 8dp short of the author line.
                 NubecitaAvatar(
                     model = post.author.avatarUrl,
-                    contentDescription = post.author.displayName,
+                    contentDescription =
+                        if (isLive) {
+                            stringResource(R.string.postcard_live_avatar_description, post.author.displayName)
+                        } else {
+                            post.author.displayName
+                        },
                     modifier =
                         Modifier
-                            .keyboardFocusRing(CircleShape, focusRingColor, outset = OutsideFocusRingOutset, fixtureTarget = FixtureFocus.Avatar)
-                            .clickable { callbacks.onAuthorTap(post.author) },
+                            .keyboardFocusRing(
+                                CircleShape,
+                                focusRingColor,
+                                outset = if (isLive) LiveAvatarFocusRingOutset else OutsideFocusRingOutset,
+                                fixtureTarget = FixtureFocus.Avatar,
+                            ).clickable(
+                                onClickLabel =
+                                    if (isLive && callbacks.onLiveAvatarTap != null) {
+                                        stringResource(R.string.postcard_live_avatar_click_label)
+                                    } else {
+                                        null
+                                    },
+                            ) { callbacks.avatarTap(post.author) },
+                    live = isLive,
+                    liveGapColor = avatarGapColor,
                 )
                 // weight(1f) — claim the remaining width after the avatar. Was
                 // fillMaxWidth() which overflows past the avatar on narrow screens.
