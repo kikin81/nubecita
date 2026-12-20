@@ -19,10 +19,11 @@
       Elena (@elena.draws)             disabled. No mark.
       Alice Chen (@alice.bsky.social)  links to a site that is not allowed. No mark.
     A status goes by handle in the fixtures, and two bench accounts share @carmen.codes: Carmen
-    Ortiz and Carmen Ruiz (the gallery posts, "three favourites from the weekend"). Both are live
-    and both open the same card; this journey uses Carmen Ortiz. @bob.dev is shared the same way
-    and neither account has a mark. "Carmen" (@carmen.alpine) on the older timeline pages is
-    someone else and is not live.
+    Ortiz and Carmen Ruiz (the gallery posts, "three favourites from the weekend"). Both are live,
+    with the same stream on their cards; this journey uses Carmen Ortiz. Name taps, avatar taps and
+    the card's Open profile all go by account, not handle, so each opens its own profile. @bob.dev
+    is shared the same way and neither account has a mark. "Carmen" (@carmen.alpine) on the older
+    timeline pages is someone else and is not live.
 
     Watch now needs a browser on the device; the stream's page itself does not have to load.
     Scroll by swiping along the right edge of the screen: a swipe that starts on an avatar can
@@ -39,7 +40,7 @@
     <action>Verify that Carmen Ortiz's name and post text start at the same distance from the left edge as the name and text of the posts above and below</action>
     <action>Verify that no post by Alice Chen on screen or passed on the way has the mark</action>
     <action>Tap Carmen Ortiz's name</action>
-    <action>Verify that her profile opens, not a card, and that the large avatar has the red mark and a small red "LIVE" label on its lower edge</action>
+    <action>Verify that Carmen Ortiz's profile opens, not a card, and that the large avatar has the red mark and a small red "LIVE" label on its lower edge</action>
     <action>Tap the large avatar</action>
     <action>Verify that a card opens over the profile showing a picture with a "LIVE" label, the title "Shape morphing in Compose, from scratch", "stream.place", a Watch now button, Carmen Ortiz with an Open profile button, and Report</action>
     <action>Tap Open profile</action>
@@ -76,7 +77,7 @@
     <action>Verify that only the card closed: Carmen Ortiz's profile is still shown, not the Home feed</action>
     <action>On a wide screen only (840dp or more): open the app, tap Carmen Ortiz's avatar, and verify that the card is a centered dialog with the rest of the screen dimmed, no wider than about half of a tablet's width</action>
     <action>On a foldable only: with the card open, fold the device, and verify that the card is still open as a bottom sheet; unfold it and verify that it is a centered dialog again, then close it</action>
-    <action>Turn on TalkBack, move focus to Carmen Ortiz's avatar in the feed, and verify that it is announced as "Carmen Ortiz, live" with the action "Open live stream"; open the card and verify that Watch now is announced as "Watch now on stream.place, opens another app"; turn TalkBack off</action>
+    <action>Turn on TalkBack, move focus to Carmen Ortiz's avatar in the feed, and verify that it is announced as "Carmen Ortiz, live" with the action "View live stream details"; open the card and verify that Watch now is announced as "Watch now on stream.place, opens another app"; turn TalkBack off</action>
     <action>Clear the app's data and start it in the guest scenario (adb shell pm clear net.kikin.nubecita, then adb shell am start -n net.kikin.nubecita/.MainActivity --es scenario guest)</action>
     <action>Verify that the first post in Discover is by Nova Reyes and that her avatar has the red mark</action>
     <action>Tap Nova Reyes's avatar and verify that the card opens with "twitch.tv" and a Watch now button</action>
