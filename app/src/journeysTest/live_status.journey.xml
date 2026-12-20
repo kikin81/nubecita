@@ -30,13 +30,13 @@
     open it. Run it on a phone first (the card is a bottom sheet), then on a tablet or a foldable
     unfolded, 840dp wide or more (the card is a centered dialog); the last actions say which
     width they need. Run it after touching :feature:livenow:impl, AdaptiveSheetSceneStrategy, the
-    avatar mark in :designsystem (LiveBurst, LiveAvatarTap), or the status mapping in
+    avatar mark in :designsystem (LiveBurst, LiveBadge, LiveAvatarTap), or the status mapping in
     :core:feed-mapping.
   </description>
   <actions>
     <action>Verify that the app is open on the Home feed with the Following chip selected</action>
     <action>Scroll the feed down until the post by Carmen Ortiz that starts "a thread on what a week of profiling" is fully on screen</action>
-    <action>Verify that Carmen Ortiz's avatar has a red scalloped mark around it, and that the avatars of the other authors on screen (other than Carmen Ruiz, @carmen.codes) do not</action>
+    <action>Verify that Carmen Ortiz's avatar has a red scalloped mark around it with a very small red "LIVE" label on its lower edge that leaves most of the picture showing, and that the avatars of the other authors on screen (other than Carmen Ruiz, @carmen.codes) have neither</action>
     <action>Verify that Carmen Ortiz's name and post text start at the same distance from the left edge as the name and text of the posts above and below</action>
     <action>Verify that no post by Alice Chen on screen or passed on the way has the mark</action>
     <action>Tap Carmen Ortiz's name</action>

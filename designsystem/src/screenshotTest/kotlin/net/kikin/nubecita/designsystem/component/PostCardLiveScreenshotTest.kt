@@ -67,10 +67,19 @@ private fun PostCardLiveScreenshot() {
     OnSurface { PostCard(post = livePost()) }
 }
 
-/** A live reply between two plain posts: the thread line stops clear of the mark, and the three pictures line up. */
+/**
+ * A live reply between two plain posts: the thread line stops clear of the mark, and the three pictures line up.
+ *
+ * The Spanish and Portuguese labels are the wide ones ("EN VIVO", "AO VIVO"):
+ * the pill must stay clear of the text column. At twice the font size it stops
+ * growing at 1.3, so it still leaves most of the picture showing.
+ */
 @PreviewTest
 @Preview(name = "live-in-thread-light", showBackground = true)
 @Preview(name = "live-in-thread-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "live-in-thread-es419", showBackground = true, locale = "b+es+419")
+@Preview(name = "live-in-thread-ptBR", showBackground = true, locale = "pt-rBR")
+@Preview(name = "live-in-thread-es419-font-scale-2", showBackground = true, locale = "b+es+419", fontScale = 2f)
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun PostCardLiveInThreadScreenshot() {
@@ -106,6 +115,7 @@ private fun PostCardLiveOnContainerScreenshot() {
 @PreviewTest
 @Preview(name = "focus-live-light", showBackground = true)
 @Preview(name = "focus-live-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "focus-live-es419", showBackground = true, locale = "b+es+419")
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun FocusPostCardLiveScreenshot() {

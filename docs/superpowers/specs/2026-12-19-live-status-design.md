@@ -402,6 +402,15 @@ bench build.
   profile) popped the profile too.
 - **One LIVE pill** (`LiveBadge` in `:designsystem`, string `live_badge`) for
   the profile and the card; the profile passes an outline colour.
+- **List avatars got the pill too (2026-12-20).** The burst alone did not say
+  what it meant, so `NubecitaAvatar(live = true)` now adds a compact pill
+  (`LiveBadgeSize.Compact`): 8sp bold in a 12dp pill with a 1.5dp outline, its
+  bottom edge on the tip of the burst's bottom lobe. 8sp is the smallest size
+  at which the capitals stay open and the largest at which "EN VIVO" stays
+  inside the burst; it covers about a tenth of a 40dp picture, the share the
+  profile's pill covers of its own. It follows the font size only up to 1.3
+  times, because the picture it sits on does not grow. This replaces "Profile
+  hero only" in section 2. The thread line below a live row starts at y=66.
 - **Post rows ask the clock only for an author who has a status.**
 - **The live avatar's action label is "View live stream details"**, not "Open
   live stream": the tap opens the card, and the stream is behind Watch now.

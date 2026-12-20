@@ -6,7 +6,7 @@ Someone who is live on Bluesky (an `app.bsky.actor.status` record pointing at a 
 
 ## What Changes
 
-- A post author with a trusted live status gets a static live mark on their avatar on post cards, on the focus post in a thread, and on their profile, where a localized LIVE label is added.
+- A post author with a trusted live status gets a static live mark on their avatar on post cards, on the focus post in a thread, and on their profile, each with a localized LIVE label (a compact one on the 40dp list avatars).
 - Tapping a live avatar opens a live card with the stream's preview, title and site, a "Watch now" action, the author with "Open profile", and "Report".
 - "Watch now" opens the stream's own app when it is installed, otherwise an in-app browser tab. Only `https` links on a built-in list of streaming sites are ever shown or opened.
 - The card is a bottom sheet on narrow windows and a centered dialog on wide ones, through a new reusable presentation for `MainShell` routes.

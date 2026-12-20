@@ -184,7 +184,8 @@ fun PostCard(
     // TikTok's threaded-reply look (cleaner than bsky-style flush-to-avatar).
     // Avatar occupies y=14 to y=54; the line above ends at y=8, the line
     // below starts at y=60. A live avatar's mark reaches 6.7dp further (to
-    // y=7.3 and y=60.7), so there the lines stop at y=4 and y=64 instead.
+    // y=7.3 and y=60.7), and its LIVE pill ends in a flat edge at y=60.7 with
+    // a 1.5dp outline below that, so there the lines stop at y=4 and y=66.
     val connectorModifier =
         if (connectAbove || connectBelow) {
             Modifier.threadConnector(
@@ -193,7 +194,7 @@ fun PostCard(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 gutterX = 40.dp,
                 avatarTop = if (isLive) 4.dp else 8.dp,
-                avatarBottom = if (isLive) 64.dp else 60.dp,
+                avatarBottom = if (isLive) 66.dp else 60.dp,
             )
         } else {
             Modifier
@@ -232,8 +233,8 @@ fun PostCard(
                 // (outside themselves: their content runs to their edges) as well as
                 // the ripple, whose 10% focus layer alone is too faint to find.
                 val focusRingColor = MaterialTheme.colorScheme.secondary
-                // A live avatar is the same 40dp node in the same place: the mark is
-                // drawn outside it and takes no room. Its tap target is Compose's
+                // A live avatar is the same 40dp node in the same place: the mark and
+                // its LIVE pill are drawn outside it and take no room. Its tap target is Compose's
                 // 48dp minimum, centred on it, which ends 8dp short of the author line.
                 NubecitaAvatar(
                     model = post.author.avatarUrl,
