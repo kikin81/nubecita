@@ -2,7 +2,9 @@ package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,12 +69,15 @@ fun avatarFallbackFor(member: AuthorUi): AvatarFallback = avatarFallbackFor(did 
  * disc + initial instead of the flat placeholder — the single owner of the
  * avatarless fallback used across chats, profile, settings, and AvatarGroup.
  *
- * [live] draws the live mark around the picture: a static burst in the live
- * colour with a thin ring of [liveGapColor] between the two. Pass the colour of
- * the surface the avatar sits on as [liveGapColor]; unspecified means
- * `surface`, the screen canvas every post list is drawn on. The mark reaches
- * [LiveBurstPeakOutset] past the avatar without taking part in layout, so the
- * caller needs that much unclipped room around it.
+ * [live] draws the live mark: a static burst in the live colour around the
+ * picture, with a thin ring of [liveGapColor] between the two, and a compact
+ * [LiveBadge] over the burst's bottom lobe that says what the burst means.
+ * Pass the colour of the surface the avatar sits on as [liveGapColor];
+ * unspecified means `surface`, the screen canvas every post list is drawn on.
+ * Neither takes part in layout. The burst reaches [LiveBurstPeakOutset] past
+ * the avatar and the badge [LiveBadgeCompactOutlineWidth] further below it; in
+ * Spanish and Portuguese the badge is also a little wider than a 40dp picture.
+ * The caller needs that much unclipped room around the avatar.
  */
 @Composable
 fun NubecitaAvatar(
@@ -85,17 +90,46 @@ fun NubecitaAvatar(
     live: Boolean = false,
     liveGapColor: Color = Color.Unspecified,
 ) {
-    // The live mark is drawn behind the picture and outside this node's bounds
-    // (see liveBurst), so `live` never changes the avatar's size or position.
-    val sized =
-        if (live) {
+    if (!live) {
+        AvatarPicture(model, contentDescription, fallback, initialTextStyle, modifier.size(size))
+        return
+    }
+    // The live mark is drawn outside this node's bounds: the burst behind the
+    // picture (see liveBurst), the badge in an unbounded overlay. So `live`
+    // never changes the avatar's size or position.
+    val gapColor = liveGapColor.takeOrElse { MaterialTheme.colorScheme.surface }
+    Box(
+        modifier =
             modifier.size(size).liveBurst(
                 color = MaterialTheme.semanticColors.liveAccent,
-                gapColor = liveGapColor.takeOrElse { MaterialTheme.colorScheme.surface },
-            )
-        } else {
-            modifier.size(size)
-        }
+                gapColor = gapColor,
+            ),
+    ) {
+        AvatarPicture(model, contentDescription, fallback, initialTextStyle, Modifier.matchParentSize())
+        LiveBadge(
+            outlineColor = gapColor,
+            size = LiveBadgeSize.Compact,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    // Wider than the picture in some languages, and taller at a
+                    // large font size: it overflows sideways and grows upward.
+                    .wrapContentSize(align = Alignment.BottomCenter, unbounded = true)
+                    // The pill's own bottom edge lands on the tip of the bottom lobe.
+                    .offset(y = LiveBurstPeakOutset + LiveBadgeCompactOutlineWidth),
+        )
+    }
+}
+
+/** The picture itself, clipped to a circle: [model], or the [fallback] disc when there is none. */
+@Composable
+private fun AvatarPicture(
+    model: Any?,
+    contentDescription: String?,
+    fallback: AvatarFallback?,
+    initialTextStyle: TextStyle,
+    modifier: Modifier = Modifier,
+) {
     if (model == null && fallback != null) {
         val hueColor = Color.hsv(fallback.hue.toFloat(), saturation = 0.5f, value = 0.55f)
         Box(
@@ -103,7 +137,7 @@ fun NubecitaAvatar(
             // supplies one (image branch already forwards it) doesn't lose it when
             // the avatar is null.
             modifier =
-                sized
+                modifier
                     .clip(CircleShape)
                     .background(hueColor)
                     .then(
@@ -128,7 +162,7 @@ fun NubecitaAvatar(
         NubecitaAsyncImage(
             model = model,
             contentDescription = contentDescription,
-            modifier = sized.clip(CircleShape),
+            modifier = modifier.clip(CircleShape),
             contentScale = ContentScale.Crop,
         )
     }

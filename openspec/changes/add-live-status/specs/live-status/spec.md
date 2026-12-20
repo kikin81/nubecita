@@ -66,13 +66,21 @@ A live author's avatar SHALL show a filled eight-lobe shape in the live colour b
 - **WHEN** a live author appears in a chat, a notification, a people list or a quoted post
 - **THEN** no live mark SHALL be shown
 
-### Requirement: The profile shows a localized LIVE label
+### Requirement: A live avatar shows a localized LIVE label
 
-The profile's avatar SHALL show the live mark and a label reading "LIVE" in English, "EN VIVO" in Latin American Spanish and "AO VIVO" in Brazilian Portuguese. The label SHALL NOT appear on list avatars.
+Wherever the live mark is shown, the avatar SHALL also show a label over the mark's lower edge reading "LIVE" in English, "EN VIVO" in Latin American Spanish and "AO VIVO" in Brazilian Portuguese. On post cards and the focus post of a thread the label SHALL be the compact one (8sp), SHALL NOT change the avatar's size or position, and SHALL stop growing with the reader's font size at 1.3 times.
 
 #### Scenario: Spanish
 - **WHEN** the app language is Latin American Spanish and the profile's account is live
 - **THEN** the label SHALL read "EN VIVO"
+
+#### Scenario: A post card
+- **WHEN** a live author's post is shown in a list
+- **THEN** the avatar SHALL show the compact label, and the label SHALL NOT reach the post's text
+
+#### Scenario: A very large font size
+- **WHEN** the reader's font size is twice the default and a live author's post is shown in a list
+- **THEN** the label SHALL be no larger than at 1.3 times the default
 
 ### Requirement: A live avatar is announced as live
 
