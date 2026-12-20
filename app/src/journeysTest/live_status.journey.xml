@@ -18,7 +18,11 @@
       Bob Iglesias (@bob.dev)          expired. No mark.
       Elena (@elena.draws)             disabled. No mark.
       Alice Chen (@alice.bsky.social)  links to a site that is not allowed. No mark.
-    "Carmen" (@carmen.alpine) on the older timeline pages is someone else and is not live.
+    A status goes by handle in the fixtures, and two bench accounts share @carmen.codes: Carmen
+    Ortiz and Carmen Ruiz (the gallery posts, "three favourites from the weekend"). Both are live
+    and both open the same card; this journey uses Carmen Ortiz. @bob.dev is shared the same way
+    and neither account has a mark. "Carmen" (@carmen.alpine) on the older timeline pages is
+    someone else and is not live.
 
     Watch now needs a browser on the device; the stream's page itself does not have to load.
     Scroll by swiping along the right edge of the screen: a swipe that starts on an avatar can
@@ -31,7 +35,7 @@
   <actions>
     <action>Verify that the app is open on the Home feed with the Following chip selected</action>
     <action>Scroll the feed down until the post by Carmen Ortiz that starts "a thread on what a week of profiling" is fully on screen</action>
-    <action>Verify that Carmen Ortiz's avatar has a red scalloped mark around it, and that the avatars of the other authors on screen do not</action>
+    <action>Verify that Carmen Ortiz's avatar has a red scalloped mark around it, and that the avatars of the other authors on screen (other than Carmen Ruiz, @carmen.codes) do not</action>
     <action>Verify that Carmen Ortiz's name and post text start at the same distance from the left edge as the name and text of the posts above and below</action>
     <action>Verify that no post by Alice Chen on screen or passed on the way has the mark</action>
     <action>Tap Carmen Ortiz's name</action>
