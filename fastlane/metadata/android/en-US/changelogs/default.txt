@@ -1,7 +1,6 @@
 Thanks for using nubecita! What's new:
-• Read Bluesky without an account: open the app and the Discover feed is right there.
-• Browse posts, threads, profiles, feeds and starter packs, and search for people.
-• Want to like, follow or reply? Sign in from that tap, and nubecita finishes it for you.
-• Signing in keeps your place in the feed.
-• Edit your own posts from the ⋯ menu. Edited posts are marked.
+• Write a thread: add up to 25 posts in the composer, reorder them, and post them all at once.
+• Not finished? Save the whole thread as a draft and pick it up later.
+• See who's live: a LIVE badge marks the avatar. Tap it to preview the stream and start watching.
+• New here? You can browse without an account.
 Thanks for being here. 💙
