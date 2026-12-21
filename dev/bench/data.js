@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797666811538,
+  "lastUpdate": 1797839277412,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -699,6 +699,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 602,
             "range": "+/- 3.8%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "10a2b89298a46d505ef803c8b17e04165025fcf6",
+          "message": "ci(release): 1.401.2\n\n## [1.401.2](https://github.com/kikin81/nubecita/compare/v1.401.1...v1.401.2) (2026-12-21)\n\n### Documentation\n\n* **release:** announce threads and live status in the release notes ([#1432](https://github.com/kikin81/nubecita/issues/1432)) ([81609c0](https://github.com/kikin81/nubecita/commit/81609c00ee0f115980d5787277935ea6efd75d7f))\n\n### Performance Improvements\n\n* **app:** regenerate the production baseline profile ([#1433](https://github.com/kikin81/nubecita/issues/1433)) ([f1aa79b](https://github.com/kikin81/nubecita/commit/f1aa79ba892a76b13aec065f23088f0650555421))",
+          "timestamp": "2026-12-21T03:10:05Z",
+          "url": "https://github.com/kikin81/nubecita/commit/10a2b89298a46d505ef803c8b17e04165025fcf6"
+        },
+        "date": 1797839275997,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 67,
+            "range": "+/- 5.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 356,
+            "range": "+/- 2.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 113,
+            "range": "+/- 48.5%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1128.775,
+            "range": "+/- 2.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1040.651,
+            "range": "+/- 6.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 845.558,
+            "range": "+/- 19.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 746.529,
+            "range": "+/- 20.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 740,
+            "range": "+/- 1.3%",
             "unit": "frames"
           }
         ]
