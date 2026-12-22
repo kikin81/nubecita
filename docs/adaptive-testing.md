@@ -257,6 +257,65 @@ only for what the last column says was rechecked.
 
 The two builds are within run-to-run noise of each other; the battery warmed from 22.8 to 24.6 °C over the four runs. With several devices attached, do not use the Gradle `connected…` task for this (it installs on every device): build `:app:assembleBenchBenchmarkRelease` and `:benchmark:assembleBenchmarkRelease` with `-PdebugSignedRelease=true`, install both APKs with `adb -s <serial> install -r`, and run `adb -s <serial> shell am instrument -w -e class net.kikin.nubecita.benchmark.FeedScrollBenchmark net.kikin.nubecita.benchmark/androidx.test.runner.AndroidJUnitRunner`.
 
+### Re-run for the Tier 2 request
+
+Run on 2026-12-22 for `nubecita-96l4.1.2`, on a bench debug build of `main`
+at `5e807c955` (1.401.5), installed by serial: every Tier 3 and Tier 2 test
+again, after the right-click menu at the pointer (#1436), the sign-in focus
+(#1435) and the focus rings on the player, the Live card (#1438) and in
+`onSurface` (#1439). `desktop_keyboard_mouse` was refreshed for those
+surfaces first (106 actions; the Live card's Report ring and Tab staying inside the card were checked in the run and added as steps after review). AVD names drop the `Nubecita_Bench_` prefix.
+
+**Result: 17 pass, 3 n/a, 3 fail**, from two bugs that both block the Tier 2 request
+(`nubecita-96l4.1.3`).
+
+| Test ID | Tier | AVD | Result | Evidence |
+|---|---|---|---|---|
+| `T-Config_Orientation` | 3 | Fold_1x1, Fold_4x3, Desktop | pass | No letterbox or compat mode (`areBoundsLetterboxed=false`, task bounds equal activity bounds): both foldables folded and unfolded in both rotations and in split at 280–681dp; the Desktop window at 280dp, 600dp, 940dp and maximized. |
+| `T-Config_State` | 3 | Fold_1x1, Fold_4x3, Desktop | **fail** | **The selected feed is lost on entering split screen**: Discover switches to Following on both foldables, and leaving split lands on Following too (`nubecita-96l4.1.4`; this is the report the 2026-12-03 run could not reproduce). Kept: composer text, an open thread and its list position, Settings scrolled to its end, Notifications scroll across fold, unfold and rotation, the feed position and an open thread across Desktop resizes. |
+| `T-Config_Combinations` | 3 | Fold_1x1, Fold_4x3 | **fail** | `config_combinations` stops at action 22 on both foldables (21 of 57), for the same feed switch. The remaining actions, run for information on Fold_1x1, all held. `nubecita-kxgl` was not seen. |
+| `T-Multi-Window_Functionality` | 3 | Fold_1x1, Fold_4x3 | pass | In split at 574dp and 507dp: all five tabs, opening a post, typing in the composer, the media viewer, scrolling. |
+| `T-Multi-Window_Focus` | 3 | Fold_1x1, Fold_4x3 | pass | A video keeps playing while Settings holds focus in the other half (frames 1.5 s apart differ; `mCurrentFocus` is the other app). |
+| `T-Multi-Window_Resources` | 3 | — | n/a | Unchanged: no camera or microphone. |
+| `T-Camera_Preview` | 3 | — | n/a | Unchanged: no in-app camera. |
+| `T-Media_Projection` | 3 | — | n/a | Unchanged: not used. |
+| `T-Keyboard_Input` | 3 | Desktop | pass | Hardware-keyboard text lands in the composer, the thread composer's second post, Search, the DM field and the sign-in handle field. |
+| `T-Mouse_Trackpad_Basic` | 3 | Tablet | pass | Clicks on tabs, like, an overflow item, a radio, a switch, a checkbox and the Lists drop-down; vertical and horizontal wheel; double-click and drag select text. |
+| `T-Stylus_Basic` | 3 | Tablet | pass | Stylus taps and swipes switch tabs, scroll, open and like a post, open and close the composer. |
+| `T-Stylus_Text_Input` | 3 | Tablet | pass | Handwriting becomes text in the composer and in Search, with Gboard's stylus toolbar. The first stroke on the collapsed search bar only expands it. |
+| `T-Layout_Flow` | 2 | Desktop, Fold_1x1, Fold_4x3 | pass | `desktop_keyboard_mouse` at 280, 600, 900 × 450 and 940dp; the right-click menu opens at the pointer and flips to stay inside the window near its edges. |
+| `T-Touch_Targets` | 2 | Tablet | **fail** | On the You tab at rest, the Compose button covers the right third of Edit profile and part of the Media tab; `nubecita-3aa1.8` only made the end of the list scroll clear of it. Also on Search results the bookmark and share buttons are 47 × 48dp (`nubecita-96l4.1.5`). Home, a thread, Chats, a chat thread, Settings and the composer have no target under 48dp. |
+| `T-Drawable_Focus` | 2 | Desktop | pass | `desktop_keyboard_mouse`: a ring at every stop on a post card, a filled highlight on a hashtag, rings on the send button, every media-viewer control including the author row and caption, every player control including the centre button, the seek bar and the action pill, the Live card's Watch now, Open profile and Report, and the sign-in button. |
+| `T-Keyboard_Navigation` | 2 | Desktop | pass | Enter on a post moves focus into the detail pane; Tab leaves the message field and the thread composer's fields without typing a tab; Tab stays inside the Live card; the sign-in screen opens with the handle field focused. |
+| `T-Keyboard_Shortcuts` | 2 | Desktop | pass | Ctrl+A, C, X, V, Z, Ctrl+Shift+Z and Ctrl+Y in the composer; Ctrl+A, X, V, Z and Y in the DM field (checked by the field text after each). |
+| `T-Keyboard_Media_Playback` | 2 | Desktop | pass | Space and K toggle, Left / J and Right / L seek 10 s, M mutes in the fullscreen player (read from the control labels and the elapsed time). |
+| `T-Keyboard_Send` | 2 | Desktop | pass | Enter sends, Shift+Enter adds a line. |
+| `T-Keyboard_Exit` | 2 | Desktop | pass | Esc closes the thread, a hashtag, the message menu, the conversation, Search's query, the right-click menu, the overflow sheet, the media viewer, the player, the Live card, the save-draft dialog, the Drafts list, the composer (with the save-draft prompt when it has text), Settings and the sign-in screen, one level per press. |
+| `T-Context_Menus` | 2 | Desktop, Tablet | pass | A right-click on a post opens its actions at the pointer without opening the thread, with the same items as the "…" button's sheet; on a message bubble it opens the message menu. |
+| `T-Content_Zoom` | 2 | Desktop | pass | Ctrl + wheel zooms around the pointer and back to the fitted size and no further; a plain wheel changes nothing (identical frames). |
+| `T-Hover_States` | 2 | Desktop, Tablet | pass | Post card, its action buttons, avatar, author line, rail items, chips, Compose, Translate chip, Search, chat and Settings rows. |
+
+Found in passing, not failures of a Play test:
+
+- After Ctrl+2 the search field does not take focus, so typing does nothing
+  until the field is clicked. Tier 1's Keyboard_Navigation asks for the first
+  field of a typing screen to hold focus; the composer, the DM thread and
+  sign-in already do.
+- On a 600dp window the Settings footer wraps to two lines and its second
+  line sits just below the edge: the list keeps its offset instead of staying
+  at its end. Settings rows are unaffected.
+- On the Tablet the right-click menu opens upward from the pointer even with
+  room below, and near the bottom edge sits 50–80dp above it; the filter-chip
+  hover draws a grey fill with a lighter rectangle behind the label; the
+  avatar's hover tint is square; Settings › Feed preferences radios and
+  switches did not change state by mouse or touch on the bench build.
+- LeakCanary once reported a `PostDetailViewModel` retained for half a second
+  through Compose's accessibility `URLSpanCache` (a hashtag's click listener
+  in a weak map not yet purged), not through app code.
+- Space in the fullscreen player clicks the focused control when a control
+  has keyboard focus (after Tab), as a button should; on the video alone it
+  toggles playback.
+
 ### What the audit needed that the sections above do not cover
 
 - **Use an AVD that reports a hardware keyboard for keyboard rows.**
@@ -341,6 +400,8 @@ serial. AVD names drop the `Nubecita_Bench_` prefix.
 | `video_player_tabletop` | Fold | pass, 19 of 19 | Tabletop with `adb emu posture 2` (half-open), flat again with `emu posture 3`. |
 | folded phone-shaped video check (no journey file) | Fold, folded | pass, 9 of 9 | Play / pause, skips, rotation, close button, Back, the vertical video feed. |
 | `desktop_keyboard_mouse` | Desktop | pass, every check | Observations below. |
+| `desktop_keyboard_mouse` (refreshed, 106 actions), 2026-12-22 | Desktop | pass, every check | On `5e807c955`; see "Re-run for the Tier 2 request". |
+| `config_combinations`, 2026-12-22 | Fold_1x1, Fold_4x3 | **fail** at action 22 on both (21 of 57) | The selected feed switches to Following on entering split (`nubecita-96l4.1.4`). |
 | `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
 | `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |
 
@@ -352,10 +413,9 @@ Open reports from `config_combinations` on Fold_4x3:
   opened fresh in that same window lays out correctly. Filed as `nubecita-kxgl`.
 - The tester saw the selected Discover feed switch back to Following when the app
   entered split screen, and again on rotation and fold while in split screen.
-  Four attempts to reproduce it afterwards (a plain rotation; split, rotate,
-  fold, unfold and leaving split with Discover scrolled; the journey's own
-  order; a relaunch from the launcher) all kept Discover selected. Recorded as
-  not reproduced; no issue filed.
+  Four attempts to reproduce it afterwards all kept Discover selected; it was
+  reproduced on 2026-12-22 on both foldables and is `nubecita-96l4.1.4` (see
+  "Re-run for the Tier 2 request").
 
 Observations from `desktop_keyboard_mouse` (not failures of the journey):
 
