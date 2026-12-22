@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797926019110,
+  "lastUpdate": 1797926023745,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -1313,6 +1313,124 @@ window.BENCHMARK_DATA = {
             "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
             "value": 270.998,
             "range": "+/- 42.9%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "5e807c955c12665378eff0c6eac9a3f7999db15c",
+          "message": "ci(release): 1.401.5\n\n## [1.401.5](https://github.com/kikin81/nubecita/compare/v1.401.4...v1.401.5) (2026-12-22)\n\n### Miscellaneous\n\n* **release-slides:** stamp slide copies so the picker keeps their order ([#1440](https://github.com/kikin81/nubecita/issues/1440)) ([28c59c2](https://github.com/kikin81/nubecita/commit/28c59c2c1b2e750abf25a6956899214e58669309))\n\n### Bug Fixes\n\n* **designsystem:** draw the keyboard focus ring in onSurface and on the primary button ([#1439](https://github.com/kikin81/nubecita/issues/1439)) ([b86374c](https://github.com/kikin81/nubecita/commit/b86374c11c4d4f0898418eecc86bb201dc1e4a5e))",
+          "timestamp": "2026-12-22T07:29:42Z",
+          "url": "https://github.com/kikin81/nubecita/commit/5e807c955c12665378eff0c6eac9a3f7999db15c"
+        },
+        "date": 1797926022849,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitCount",
+            "value": 193,
+            "range": "+/- 0.2%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitSumMs",
+            "value": 20.256,
+            "range": "+/- 75.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationCount",
+            "value": 77,
+            "range": "+/- 13.5%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationSumMs",
+            "value": 210.043,
+            "range": "+/- 16.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitCount",
+            "value": 139,
+            "range": "+/- 0.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitSumMs",
+            "value": 15.599,
+            "range": "+/- 61.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationCount",
+            "value": 1,
+            "range": "+/- 83.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationSumMs",
+            "value": 0.535,
+            "range": "+/- 126.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitCount",
+            "value": 2,
+            "range": "+/- 94.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitSumMs",
+            "value": 0.086,
+            "range": "+/- 126.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationCount",
+            "value": 377,
+            "range": "+/- 71.4%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationSumMs",
+            "value": 976.894,
+            "range": "+/- 38.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitCount",
+            "value": 0,
+            "range": "+/- 136.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitSumMs",
+            "value": 0,
+            "range": "+/- 153.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationCount",
+            "value": 59,
+            "range": "+/- 43.2%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
+            "value": 442.923,
+            "range": "+/- 54.8%",
             "unit": "ms"
           }
         ]
