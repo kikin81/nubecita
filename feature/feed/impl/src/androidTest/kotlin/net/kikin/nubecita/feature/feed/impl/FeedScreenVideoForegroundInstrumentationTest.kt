@@ -1,8 +1,13 @@
 package net.kikin.nubecita.feature.feed.impl
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -18,6 +23,7 @@ import net.kikin.nubecita.core.video.SharedVideoPlayer
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.impl.testing.FakeFeedRepository
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +111,35 @@ class FeedScreenVideoForegroundInstrumentationTest {
         composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { wantsToPlay() }
     }
 
+    /**
+     * A video that comes into view because the window grows, with no scroll,
+     * starts playing: unfolding a foldable brings back a card the fold had
+     * pushed off screen (nubecita-m9eu). The feed used to pick its video only
+     * when a scroll ended, so the card stayed on its poster.
+     */
+    @Test
+    fun aVideoBroughtIntoViewByAResize_startsPlaying() {
+        val height = mutableStateOf(1.dp)
+        composeTestRule.setContent {
+            NubecitaTheme {
+                CompositionLocalProvider(LocalMainShellNavState provides navState) {
+                    Box(Modifier.fillMaxWidth().height(height.value)) {
+                        FeedScreen(onNavigateToVideoPlayer = {})
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        // Give the feed time to load and settle while the video cannot be seen.
+        composeTestRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeTestRule.waitForIdle()
+        assertFalse(wantsToPlay())
+
+        height.value = 800.dp
+
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { wantsToPlay() }
+    }
+
     /** ExoPlayer must be read on the main thread. */
     private fun wantsToPlay(): Boolean {
         var playing = false
@@ -121,6 +156,7 @@ class FeedScreenVideoForegroundInstrumentationTest {
 
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val SETTLE_MILLIS = 2_000L
         const val VIDEO_POST_URI = "at://did:plc:video/app.bsky.feed.post/foreground"
         const val VIDEO_ALT_TEXT = "Foreground test video"
     }
