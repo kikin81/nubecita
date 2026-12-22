@@ -243,13 +243,18 @@ internal fun PostFeedList(
         indicatorPadding = contentPadding,
     ) {
         // Hardware keyboard: the list takes focus so j / k land on a post (no-op on touch).
+        // Only the settled page's list is an anchor. The pager keeps a page it has left
+        // composed while its list holds focus, and the shell hands focus back to an
+        // anchor when the window regains it (entering split screen, a resize): an
+        // anchor on that page would take the focus back and scroll the pager to it,
+        // which the selection sync reads as a swipe to that feed (nubecita-96l4.1.4).
         val keyboardAnchors = LocalKeyboardFocusAnchors.current
         LazyColumn(
             state = listState,
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .listKeyboardAnchor(enabled = keyboardAnchors != null, anchors = keyboardAnchors)
+                    .listKeyboardAnchor(enabled = keyboardAnchors != null && isPageActive, anchors = keyboardAnchors)
                     // Stable selector for the :benchmark Macrobenchmark
                     // module's FeedScrollBenchmark. Surfaces as a UIAutomator
                     // resource-id via the testTagsAsResourceId flag set on
