@@ -33,10 +33,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -56,6 +59,7 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaActorRow
 import net.kikin.nubecita.designsystem.component.NubecitaActorRowDensity
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
+import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spacing
 import timber.log.Timber
 
@@ -124,6 +128,9 @@ internal fun LoginScreen(
 ) {
     val errorText = state.errorMessage?.let { displayStringFor(it) }
     val focusManager = LocalFocusManager.current
+
+    val hasHardwareKeyboard = rememberHasHardwareKeyboard()
+    val handleFocus = remember { FocusRequester() }
 
     // Scaffold + WindowInsets.safeDrawing (which includes IME) is the canonical
     // edge-to-edge pattern for a screen with a TextField — keeps the handle
@@ -239,8 +246,19 @@ internal fun LoginScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .focusRequester(handleFocus)
                             .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
                 )
+                // With a hardware keyboard, start in the handle field (nubecita-hjov). Nothing
+                // else on the screen takes focus, so in the sign-in overlay a keyboard user had
+                // nothing to Tab from: Tab left the app for the taskbar and never reached the
+                // form. Touch-only devices are untouched, so the soft keyboard doesn't pop up on
+                // open. The request lives here, beside the field, because Scaffold and
+                // BoxWithConstraints compose this content during layout: an effect at the top
+                // of the screen runs before the field, and its requester, exist.
+                LaunchedEffect(hasHardwareKeyboard) {
+                    if (hasHardwareKeyboard) handleFocus.requestFocus()
+                }
 
                 // Suggestions sit BELOW the field as a sibling — deliberately not
                 // an ExposedDropdownMenuBox, which wraps the field and rewrites its
