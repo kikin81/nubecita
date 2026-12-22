@@ -20,7 +20,7 @@ A fast, lightweight, native Android client for [Bluesky](https://bsky.app) and t
 - **OAuth login** with system Custom Tabs handoff and session persistence — no embedded WebView.
 - **Edge-to-edge rendering** with system-bar inset propagation through every screen state.
 - **Material 3 Expressive theming** with Material You dynamic color on Android 12+ and a brand fallback palette below.
-- **Nubecita Pro** — an optional auto-renewing subscription (via Google Play Billing, mediated by RevenueCat) behind a custom Compose paywall. Unlocks picture-in-picture video and a self-visible Supporter badge; the honest-indie "support the developer" framing keeps the whole free app usable and never gates moderation/safety.
+- **Nubecita Pro** — an optional supporter purchase (monthly, annual or lifetime, via Google Play Billing, mediated by RevenueCat) behind a custom Compose paywall. Adds a self-visible Supporter badge (picture-in-picture video is free for everyone); the honest-indie "support the developer" framing keeps the whole free app usable and never gates moderation/safety.
 
 <details>
 <summary><b>Embed-renderer deep dive</b></summary>
