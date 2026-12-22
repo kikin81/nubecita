@@ -9,6 +9,11 @@
 # Needs the `android` CLI (https://developer.android.com/tools/agents).
 set -euo pipefail
 
+if ! command -v android >/dev/null 2>&1; then
+  echo "error: the 'android' CLI is not on PATH; install it from https://developer.android.com/tools/agents" >&2
+  exit 1
+fi
+
 out="$(git rev-parse --show-toplevel)/docs/references/adaptive-app-quality"
 mkdir -p "$out"
 
