@@ -433,7 +433,14 @@ private fun VideoPlayerSeekBar(
                 amplitude = { amplitude },
             )
         },
-        modifier = modifier.semantics { contentDescription = seekContentDescription },
+        // Material's slider marks focus only with a faint state layer on the thumb, which
+        // a keyboard user can't find over video. The ring goes in `modifier`, which the
+        // slider applies outside its own focusable, so it hears that focus; white like the
+        // overlay controls' rings, drawn inside the bar so the time labels stay clear.
+        modifier =
+            modifier
+                .keyboardFocusRing(CircleShape, MaterialTheme.semanticColors.onVideoOverlay, fixtureTarget = FixtureFocus.SeekBar)
+                .semantics { contentDescription = seekContentDescription },
     )
 }
 
@@ -540,6 +547,7 @@ internal fun VideoPlayerActionGroup(
             accessibilityLabel = stringResource(R.string.video_player_action_like),
             onClick = { onEvent(VideoPlayerEvent.LikeClicked) },
             testTag = "video_player_like_button",
+            fixtureFocus = FixtureFocus.VideoPlayerLike,
         )
 
         Box(
@@ -588,6 +596,7 @@ private fun VideoPlayerActionItem(
     active: Boolean = false,
     activeColor: Color? = null,
     testTag: String? = null,
+    fixtureFocus: FixtureFocus? = null,
 ) {
     val contentColor = MaterialTheme.semanticColors.onVideoOverlay
     Row(
@@ -596,6 +605,9 @@ private fun VideoPlayerActionItem(
         modifier =
             modifier
                 .minimumInteractiveComponentSize()
+                // The ripple's focus layer is a faint fill on the dark scrim. Inside the
+                // item, not outset: the pill clips its children to its own shape.
+                .keyboardFocusRing(CircleShape, contentColor, fixtureTarget = fixtureFocus)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = accessibilityLabel,
