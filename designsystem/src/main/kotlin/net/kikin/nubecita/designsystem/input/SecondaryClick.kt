@@ -1,6 +1,7 @@
 package net.kikin.nubecita.designsystem.input
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -9,6 +10,7 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntSize
 
@@ -28,10 +30,27 @@ import androidx.compose.ui.unit.IntSize
  * every other event (touch, stylus, hover, a primary click, the Main and Final passes) it
  * returns after a field comparison or two, and it never recomposes or invalidates anything.
  */
-fun Modifier.onSecondaryClick(onSecondaryClick: () -> Unit): Modifier = this then SecondaryClickElement(onSecondaryClick)
+fun Modifier.onSecondaryClick(onSecondaryClick: () -> Unit): Modifier = this then SecondaryClickElement(IgnorePosition(onSecondaryClick))
+
+/**
+ * [onSecondaryClick], also told where the press landed, in window coordinates: for a context
+ * menu that opens at the pointer.
+ */
+fun Modifier.onSecondaryClickAt(onSecondaryClick: (positionInWindow: Offset) -> Unit): Modifier = this then SecondaryClickElement(onSecondaryClick)
+
+/** Drops the position; equal when the wrapped lambda is the same instance, like a lambda itself. */
+private class IgnorePosition(
+    private val block: () -> Unit,
+) : (Offset) -> Unit {
+    override fun invoke(positionInWindow: Offset) = block()
+
+    override fun equals(other: Any?): Boolean = other is IgnorePosition && other.block === block
+
+    override fun hashCode(): Int = block.hashCode()
+}
 
 private class SecondaryClickElement(
-    private val onSecondaryClick: () -> Unit,
+    private val onSecondaryClick: (Offset) -> Unit,
 ) : ModifierNodeElement<SecondaryClickNode>() {
     override fun create() = SecondaryClickNode(onSecondaryClick)
 
@@ -39,7 +58,7 @@ private class SecondaryClickElement(
         node.onSecondaryClick = onSecondaryClick
     }
 
-    override fun equals(other: Any?): Boolean = other is SecondaryClickElement && other.onSecondaryClick === onSecondaryClick
+    override fun equals(other: Any?): Boolean = other is SecondaryClickElement && other.onSecondaryClick == onSecondaryClick
 
     override fun hashCode(): Int = onSecondaryClick.hashCode()
 
@@ -49,7 +68,7 @@ private class SecondaryClickElement(
 }
 
 private class SecondaryClickNode(
-    var onSecondaryClick: () -> Unit,
+    var onSecondaryClick: (Offset) -> Unit,
 ) : Modifier.Node(),
     PointerInputModifierNode {
     override fun onPointerEvent(
@@ -66,7 +85,7 @@ private class SecondaryClickNode(
             if (change.type != PointerType.Mouse || !change.changedToDownIgnoreConsumed() || change.isConsumed) return
         }
         for (i in changes.indices) changes[i].consume()
-        onSecondaryClick()
+        onSecondaryClick(requireLayoutCoordinates().localToWindow(changes[0].position))
     }
 
     override fun onCancelPointerInput() = Unit
