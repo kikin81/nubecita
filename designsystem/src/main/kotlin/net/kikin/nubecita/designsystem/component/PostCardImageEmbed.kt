@@ -146,7 +146,7 @@ private fun SingleImage(
     // clip so it is not cut off; the ripple stays inside the rounded corners.
     val focusRing =
         if (onClick != null) {
-            Modifier.keyboardFocusRing(IMAGE_SHAPE, MaterialTheme.colorScheme.secondary, outset = OutsideFocusRingOutset, fixtureTarget = FixtureFocus.Image)
+            Modifier.keyboardFocusRing(IMAGE_SHAPE, MaterialTheme.colorScheme.onSurface, outset = OutsideFocusRingOutset, fixtureTarget = FixtureFocus.Image)
         } else {
             Modifier
         }

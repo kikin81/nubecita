@@ -224,7 +224,7 @@ fun PostCard(
                         onClick = { callbacks.onTap(post) },
                     ).indication(
                         cardInteractionSource,
-                        FocusRingIndication(RectangleShape, MaterialTheme.colorScheme.secondary),
+                        FocusRingIndication(RectangleShape, MaterialTheme.colorScheme.onSurface),
                     ).padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             post.repostedBy?.let { name ->
@@ -234,7 +234,7 @@ fun PostCard(
                 // The avatar and the author line each draw the card's focus ring
                 // (outside themselves: their content runs to their edges) as well as
                 // the ripple, whose 10% focus layer alone is too faint to find.
-                val focusRingColor = MaterialTheme.colorScheme.secondary
+                val focusRingColor = MaterialTheme.colorScheme.onSurface
                 // A live avatar is the same 40dp node in the same place: the mark and
                 // its LIVE pill are drawn outside it and take no room. Its tap target is Compose's
                 // 48dp minimum, centred on it, which ends 8dp short of the author line.
@@ -595,7 +595,7 @@ internal fun TranslationFooter(
                             // 2.2 AA's floor.
                             .keyboardFocusRing(
                                 ShowOriginalFocusShape,
-                                MaterialTheme.colorScheme.secondary,
+                                MaterialTheme.colorScheme.onSurface,
                                 outset = OutsideFocusRingOutset,
                                 fixtureTarget = FixtureFocus.ShowOriginal,
                             ).clickable(role = Role.Button, onClickLabel = showOriginal, onClick = onToggle)
@@ -658,7 +658,7 @@ private fun TranslateChip(
                         // PostStat's contract. The focus ring sits inside the pill
                         // (it is clipped) over the 1dp border.
                         Modifier
-                            .keyboardFocusRing(TranslateChipShape, MaterialTheme.colorScheme.secondary, fixtureTarget = FixtureFocus.TranslateChip)
+                            .keyboardFocusRing(TranslateChipShape, MaterialTheme.colorScheme.onSurface, fixtureTarget = FixtureFocus.TranslateChip)
                             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                     } else {
                         Modifier
