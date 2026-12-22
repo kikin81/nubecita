@@ -251,6 +251,9 @@ enum class FixtureFocus {
 
     /** The Live card's Open profile button. */
     LiveNowOpenProfile,
+
+    /** [NubecitaPrimaryButton]. */
+    PrimaryButton,
 }
 
 /**

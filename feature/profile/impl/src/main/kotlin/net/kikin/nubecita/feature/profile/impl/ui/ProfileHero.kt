@@ -189,7 +189,7 @@ private fun ProfileHeroAvatar(
             if (onLiveAvatarClick != null) {
                 Modifier.keyboardFocusRing(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     outset = LiveAvatarFocusRingOutset,
                     fixtureTarget = FixtureFocus.Avatar,
                 )

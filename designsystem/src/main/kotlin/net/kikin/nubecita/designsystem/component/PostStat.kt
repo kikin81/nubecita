@@ -281,7 +281,7 @@ private fun PostStatPill(
             Modifier
                 .clip(CircleShape)
                 .indication(interactionSource, ripple())
-                .indication(interactionSource, FocusRingIndication(CircleShape, MaterialTheme.colorScheme.secondary)),
+                .indication(interactionSource, FocusRingIndication(CircleShape, MaterialTheme.colorScheme.onSurface)),
         measurePolicy = PostStatPillMeasurePolicy,
     )
 }

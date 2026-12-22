@@ -118,7 +118,7 @@ internal fun LiveNowContent(
                     Modifier
                         .align(Alignment.End)
                         .padding(top = 4.dp)
-                        .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.secondary)
+                        .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onSurface)
                         .testTag(LiveNowTestTags.REPORT),
             ) {
                 Text(stringResource(R.string.livenow_report))
@@ -174,7 +174,7 @@ private fun WatchButton(
                 // ring, outside the button, is what a keyboard user looks for.
                 .keyboardFocusRing(
                     CircleShape,
-                    MaterialTheme.colorScheme.secondary,
+                    MaterialTheme.colorScheme.onSurface,
                     outset = OutsideFocusRingOutset,
                     fixtureTarget = FixtureFocus.LiveNowWatch,
                 ).testTag(LiveNowTestTags.WATCH)
@@ -254,7 +254,7 @@ private fun OpenProfileButton(
             modifier
                 .keyboardFocusRing(
                     CircleShape,
-                    MaterialTheme.colorScheme.secondary,
+                    MaterialTheme.colorScheme.onSurface,
                     outset = OutsideFocusRingOutset,
                     fixtureTarget = FixtureFocus.LiveNowOpenProfile,
                 ).testTag(LiveNowTestTags.OPEN_PROFILE),

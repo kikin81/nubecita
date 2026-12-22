@@ -231,7 +231,7 @@ private fun FocusHeader(
     avatarGapColor: Color,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val focusRingColor = MaterialTheme.colorScheme.secondary
+        val focusRingColor = MaterialTheme.colorScheme.onSurface
         if (isLive) {
             // Live: the avatar becomes its own target (the live card), and the two
             // identity lines keep opening the profile. Same sizes and spacing as

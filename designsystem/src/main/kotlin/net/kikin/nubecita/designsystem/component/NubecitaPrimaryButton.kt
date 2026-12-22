@@ -2,8 +2,10 @@ package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,6 +24,10 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
  * each call site re-importing the experimental API and re-sizing the
  * indicator. When [isLoading] is true the button is non-interactive, the
  * label is hidden, and the wavy indicator takes its place.
+ *
+ * It also draws the app's keyboard focus ring, outside the button: on a filled
+ * button M3's focus state layer alone is too faint to find. Leave room around it
+ * (4dp gap plus the 2dp ring) where a parent would clip it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -40,9 +46,15 @@ fun NubecitaPrimaryButton(
         // intrinsic label; without this semantics override TalkBack would announce only
         // "loading" / "progress indicator" with no hint about which action is loading.
         modifier =
-            modifier.semantics {
-                contentDescription = text
-            },
+            modifier
+                .keyboardFocusRing(
+                    ButtonDefaults.shape,
+                    MaterialTheme.colorScheme.onSurface,
+                    outset = OutsideFocusRingOutset,
+                    fixtureTarget = FixtureFocus.PrimaryButton,
+                ).semantics {
+                    contentDescription = text
+                },
     ) {
         if (isLoading) {
             CircularWavyProgressIndicator(
