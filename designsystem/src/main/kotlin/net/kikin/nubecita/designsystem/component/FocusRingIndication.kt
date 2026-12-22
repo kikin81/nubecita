@@ -239,6 +239,18 @@ enum class FixtureFocus {
 
     /** The fullscreen video player's centre play / pause button. */
     PlayPause,
+
+    /** The fullscreen video player's seek bar. */
+    SeekBar,
+
+    /** The like button in the fullscreen video player's like / repost / comments pill. */
+    VideoPlayerLike,
+
+    /** The Live card's Watch now button. */
+    LiveNowWatch,
+
+    /** The Live card's Open profile button. */
+    LiveNowOpenProfile,
 }
 
 /**
@@ -252,7 +264,8 @@ val LocalFocusShownInFixture = staticCompositionLocalOf<FixtureFocus?> { null }
 
 /**
  * The outset for a ring drawn outside a target whose content runs to its edges (the
- * avatar, the author line, an image): the 2dp stroke plus 2dp of clear space, so the ring
- * never touches what it surrounds.
+ * avatar, the author line, an image, a filled button): the 2dp stroke plus 2dp of clear
+ * space, so the ring never touches what it surrounds. Public for feature modules' own
+ * buttons on a surface.
  */
-internal val OutsideFocusRingOutset = 4.dp
+val OutsideFocusRingOutset = 4.dp

@@ -173,6 +173,64 @@ private fun VideoPlayerContentReadyFocusPlayPauseScreenshot() {
     }
 }
 
+/**
+ * The seek bar's keyboard focus ring (T-Drawable_Focus). Forced through
+ * [LocalFocusShownInFixture]: the screenshot host renders one frame with no focus owner.
+ */
+@PreviewTest
+@Preview(name = "ready-focus-seek-bar-light", showBackground = true, heightDp = CANVAS_HEIGHT_DP)
+@Preview(name = "ready-focus-seek-bar-dark", showBackground = true, heightDp = CANVAS_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun VideoPlayerContentReadyFocusSeekBarScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.SeekBar) {
+            VideoPlayerContent(
+                state =
+                    VideoPlayerState(
+                        loadStatus = VideoPlayerLoadStatus.Ready,
+                        aspectRatio = 16f / 9f,
+                        isPlaying = false,
+                        isMuted = false,
+                        positionMs = 5_400L,
+                        durationMs = 30_000L,
+                        chromeVisible = true,
+                    ),
+                player = null,
+                onEvent = {},
+            )
+        }
+    }
+}
+
+/**
+ * The like button's keyboard focus ring, inside the like / repost / comments pill (T-Drawable_Focus). Forced through
+ * [LocalFocusShownInFixture]: the screenshot host renders one frame with no focus owner.
+ */
+@PreviewTest
+@Preview(name = "ready-focus-like-light", showBackground = true, heightDp = CANVAS_HEIGHT_DP)
+@Preview(name = "ready-focus-like-dark", showBackground = true, heightDp = CANVAS_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun VideoPlayerContentReadyFocusLikeScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.VideoPlayerLike) {
+            VideoPlayerContent(
+                state =
+                    VideoPlayerState(
+                        loadStatus = VideoPlayerLoadStatus.Ready,
+                        aspectRatio = 16f / 9f,
+                        isPlaying = false,
+                        isMuted = false,
+                        positionMs = 5_400L,
+                        durationMs = 30_000L,
+                        chromeVisible = true,
+                    ),
+                player = null,
+                onEvent = {},
+            )
+        }
+    }
+}
+
 @PreviewTest
 @Preview(name = "ready-chrome-hidden-light", showBackground = true, heightDp = CANVAS_HEIGHT_DP)
 @Preview(name = "ready-chrome-hidden-dark", showBackground = true, heightDp = CANVAS_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)

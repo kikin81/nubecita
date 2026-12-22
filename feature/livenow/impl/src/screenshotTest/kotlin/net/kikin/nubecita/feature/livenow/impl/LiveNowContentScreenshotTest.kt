@@ -13,12 +13,15 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.component.FixtureFocus
+import net.kikin.nubecita.designsystem.component.LocalFocusShownInFixture
 
 private val STATE =
     LiveNowState(
@@ -129,5 +132,29 @@ private fun LiveNowCardLongTitleLargeFontScreenshot() {
                 ),
             )
         }
+    }
+}
+
+/**
+ * The Watch now and Open profile buttons' keyboard focus rings (T-Drawable_Focus). Forced
+ * through [LocalFocusShownInFixture]: the screenshot host renders one frame with no focus owner.
+ */
+@PreviewTest
+@Preview(name = "card-focus-watch-light", widthDp = 412)
+@Preview(name = "card-focus-watch-dark", widthDp = 412, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LiveNowCardFocusWatchScreenshot() {
+    CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.LiveNowWatch) {
+        CardFixture(STATE)
+    }
+}
+
+@PreviewTest
+@Preview(name = "card-focus-open-profile-light", widthDp = 412)
+@Preview(name = "card-focus-open-profile-dark", widthDp = 412, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LiveNowCardFocusOpenProfileScreenshot() {
+    CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.LiveNowOpenProfile) {
+        CardFixture(STATE)
     }
 }

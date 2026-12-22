@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -33,11 +34,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.LiveBadge
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
+import net.kikin.nubecita.designsystem.component.OutsideFocusRingOutset
 import net.kikin.nubecita.designsystem.component.VerificationBadge
 import net.kikin.nubecita.designsystem.component.avatarFallbackFor
+import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 
@@ -114,6 +118,7 @@ internal fun LiveNowContent(
                     Modifier
                         .align(Alignment.End)
                         .padding(top = 4.dp)
+                        .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.secondary)
                         .testTag(LiveNowTestTags.REPORT),
             ) {
                 Text(stringResource(R.string.livenow_report))
@@ -165,7 +170,14 @@ private fun WatchButton(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .testTag(LiveNowTestTags.WATCH)
+                // Material's focus state layer barely changes a filled button; the app's
+                // ring, outside the button, is what a keyboard user looks for.
+                .keyboardFocusRing(
+                    CircleShape,
+                    MaterialTheme.colorScheme.secondary,
+                    outset = OutsideFocusRingOutset,
+                    fixtureTarget = FixtureFocus.LiveNowWatch,
+                ).testTag(LiveNowTestTags.WATCH)
                 .semantics { contentDescription = description },
     ) {
         NubecitaIcon(
@@ -238,7 +250,14 @@ private fun OpenProfileButton(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.testTag(LiveNowTestTags.OPEN_PROFILE),
+        modifier =
+            modifier
+                .keyboardFocusRing(
+                    CircleShape,
+                    MaterialTheme.colorScheme.secondary,
+                    outset = OutsideFocusRingOutset,
+                    fixtureTarget = FixtureFocus.LiveNowOpenProfile,
+                ).testTag(LiveNowTestTags.OPEN_PROFILE),
     ) {
         Text(text = stringResource(R.string.livenow_open_profile), maxLines = 1)
     }
