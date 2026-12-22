@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
@@ -34,6 +36,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -627,21 +630,38 @@ internal fun PostFeedList(
         // than at the next scroll settle. Back on: the snapshotFlow re-emits
         // the current scroll state at once, so a resting feed rebinds without
         // waiting for the user to scroll.
-        LaunchedEffect(listState, coordinator, videoAutoplayEnabled, isPageActive) {
+        //
+        // Also unbound while the screen is stopped (nubecita-m9eu). Going to
+        // the background pauses the shared player, and a card that stayed bound
+        // would never play again: rebinding the same post is a no-op, so the
+        // video froze until a scroll picked a target anew. Unbinding on stop
+        // and rebinding on start resumes it (muted, like any fresh bind) and
+        // lets the player's idle release free the decoder meanwhile.
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(listState, coordinator, videoAutoplayEnabled, isPageActive, lifecycle) {
             if (!videoAutoplayEnabled || !isPageActive) {
                 coordinator.bindMostVisibleVideo(null)
                 return@LaunchedEffect
             }
-            snapshotFlow { listState.isScrollInProgress }
+            lifecycle.currentStateFlow
+                .map { state -> state.isAtLeast(Lifecycle.State.STARTED) }
                 .distinctUntilChanged()
-                .filter { scrolling -> !scrolling }
-                .map {
-                    mostVisibleVideoTarget(
-                        layoutInfo = listState.layoutInfo,
-                        postsById = currentPostsById,
-                    )
-                }.distinctUntilChanged()
-                .collect { target -> coordinator.bindMostVisibleVideo(target) }
+                .collectLatest { started ->
+                    if (!started) {
+                        coordinator.bindMostVisibleVideo(null)
+                        return@collectLatest
+                    }
+                    snapshotFlow { listState.isScrollInProgress }
+                        .distinctUntilChanged()
+                        .filter { scrolling -> !scrolling }
+                        .map {
+                            mostVisibleVideoTarget(
+                                layoutInfo = listState.layoutInfo,
+                                postsById = currentPostsById,
+                            )
+                        }.distinctUntilChanged()
+                        .collect { target -> coordinator.bindMostVisibleVideo(target) }
+                }
         }
     }
 }
