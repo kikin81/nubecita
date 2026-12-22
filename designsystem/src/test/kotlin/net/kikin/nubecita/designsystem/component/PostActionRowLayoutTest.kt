@@ -64,6 +64,35 @@ internal class PostActionRowLayoutTest {
     }
 
     @Test
+    fun `a row with room for it gives every cell a 48dp touch target`() {
+        // The tablet Search result (nubecita-96l4.1.5), at 2x: a 302dp (604px) row.
+        // Even gaps of 17dp left the three 30dp icon-only pills 47dp apart, so their
+        // touch areas met at 47dp. Each gap now leaves the pills either side room to
+        // reach 48dp (96px), and the rest is shared out evenly.
+        val widths = intArrayOf(90, 90, 100, 60, 60, 60)
+        val gaps = postActionRowGaps(widths, rowWidth = 604, touchTarget = 96)
+        assertEquals(listOf(15, 12, 27, 45, 45), gaps?.toList())
+        assertEquals(604, widths.sum() + requireNotNull(gaps).sum())
+    }
+
+    @Test
+    fun `a row whose even gaps already clear the touch target keeps them`() {
+        // A 412dp phone: even gaps of 19dp already give the icon-only pills 49dp.
+        assertEquals(null, postActionRowGaps(intArrayOf(96, 84, 96, 60, 60, 60), rowWidth = 646, touchTarget = 96))
+    }
+
+    @Test
+    fun `a row too narrow for six touch targets keeps even gaps`() {
+        // A 360dp phone's 268dp row cannot give every cell 48dp, whatever the gaps.
+        assertEquals(null, postActionRowGaps(intArrayOf(96, 84, 96, 60, 60, 60), rowWidth = 536, touchTarget = 96))
+    }
+
+    @Test
+    fun `no touch target keeps even gaps`() {
+        assertEquals(null, postActionRowGaps(intArrayOf(90, 90, 100, 60, 60, 60), rowWidth = 604, touchTarget = 0))
+    }
+
+    @Test
     fun `an unbounded row offers unbounded cells`() {
         val reserve = postActionCellReserve(iconOnly, Constraints(), 6)
         assertEquals(iconOnly, reserve)
