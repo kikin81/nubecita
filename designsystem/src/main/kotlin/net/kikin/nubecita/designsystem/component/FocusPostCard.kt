@@ -179,6 +179,11 @@ fun FocusPostCard(
             animateLikeTap = animateLikeTap,
             animateRepostTap = animateRepostTap,
         )
+        // A right-click's context menu, at the pointer. Composes nothing while it is closed.
+        val onOverflowAction = callbacks.onOverflowAction
+        if (onOverflowAction != null && overflowMenu != null) {
+            PostContextMenu(post = post, menu = overflowMenu, onAction = { onOverflowAction(post, it) })
+        }
     }
 }
 

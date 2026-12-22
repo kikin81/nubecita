@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -88,6 +89,7 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.isPlainPress
 import net.kikin.nubecita.designsystem.input.onSecondaryClick
+import net.kikin.nubecita.designsystem.input.onSecondaryClickAt
 import net.kikin.nubecita.designsystem.semanticColors
 import java.util.Locale
 import kotlin.time.Clock
@@ -351,6 +353,11 @@ fun PostCard(
                     )
                 }
             }
+        }
+        // A right-click's context menu, at the pointer. Composes nothing while it is closed.
+        val onOverflowAction = callbacks.onOverflowAction
+        if (onOverflowAction != null && overflowMenu != null) {
+            PostContextMenu(post = post, menu = overflowMenu, onAction = { onOverflowAction(post, it) })
         }
     }
 }
@@ -1197,20 +1204,25 @@ private fun PostOverflowAffordance(
 }
 
 /**
- * Whether a post's overflow sheet is open. Shared by the "…" button and by a mouse
- * right-click anywhere on the post ([secondaryClick]), which open the same sheet.
+ * A post's overflow actions, open in one of two places: the bottom sheet the "…" button
+ * opens ([expanded]), or the context menu a mouse right-click anywhere on the post opens
+ * at the pointer ([contextMenuAt], drawn by [PostContextMenu]). Large-screen quality asks
+ * for a context menu next to the item, not a sheet at the edge of the window.
  */
 @Stable
 internal class PostOverflowMenu {
     var expanded by mutableStateOf(false)
 
+    /** Where the right-click that opened the context menu landed, in window coordinates; null while it is closed. */
+    var contextMenuAt: Offset? by mutableStateOf(null)
+
     /**
-     * On the post's outermost container: a right-click opens the sheet and does not
-     * run the click under the pointer (thread, profile, image viewer, hashtag).
+     * On the post's outermost container: a right-click opens the context menu and does
+     * not run the click under the pointer (thread, profile, image viewer, hashtag).
      * Built once per menu, so the modifier compares equal across recompositions and
      * its node is never updated while the card scrolls.
      */
-    val secondaryClick: Modifier = Modifier.onSecondaryClick { expanded = true }
+    val secondaryClick: Modifier = Modifier.onSecondaryClickAt { contextMenuAt = it }
 }
 
 /**
