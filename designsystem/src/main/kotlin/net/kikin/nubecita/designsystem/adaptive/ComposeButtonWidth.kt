@@ -42,3 +42,27 @@ fun showsExtendedComposeButton(
  * rest or at the top of the list), and only while the button is shown.
  */
 val FloatingButtonBottomClearance: Dp = 88.dp
+
+/**
+ * Whether a row of a list sits under the floating button at the list's bottom end, in
+ * pixels of the list: [rowTop] / [rowBottom] are the row's edges, [containerHeight] the
+ * list's height, [bottomPadding] what the Scaffold reserves below the button (the
+ * system bars), [edgeSpacing] Material's 16dp FAB spacing and [buttonHeight] the button's.
+ *
+ * A screen hides the button while this holds for a row of controls the button would
+ * otherwise cover at rest, such as the You tab's Edit profile and tabs row on a tablet
+ * (Play's T-Touch_Targets, nubecita-96l4.1.5). Only the vertical extent is compared:
+ * such rows span the list's width.
+ */
+fun floatingButtonCovers(
+    rowTop: Int,
+    rowBottom: Int,
+    containerHeight: Int,
+    bottomPadding: Int,
+    edgeSpacing: Int,
+    buttonHeight: Int,
+): Boolean {
+    val buttonBottom = containerHeight - bottomPadding - edgeSpacing
+    val buttonTop = buttonBottom - buttonHeight
+    return rowTop < buttonBottom && rowBottom > buttonTop
+}

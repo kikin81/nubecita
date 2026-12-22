@@ -1,5 +1,10 @@
 package net.kikin.nubecita.feature.profile.impl
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -21,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,12 +42,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.distinctUntilChanged
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.designsystem.adaptive.FloatingButtonBottomClearance
+import net.kikin.nubecita.designsystem.adaptive.floatingButtonCovers
 import net.kikin.nubecita.designsystem.adaptive.showsExtendedComposeButton
 import net.kikin.nubecita.designsystem.component.NubecitaPullToRefreshBox
 import net.kikin.nubecita.designsystem.component.OutgoingPostCard
@@ -141,6 +149,28 @@ internal fun ProfileScreenContent(
     val density = LocalDensity.current
     var paneWidth by remember { mutableStateOf(Dp.Unspecified) }
 
+    // The Compose button hides while it would sit over the Edit profile / Follow and
+    // tabs row, which a tablet shows right above it at rest (nubecita-96l4.1.5), and
+    // comes back once that row scrolls clear. Read from the list's layout, so it
+    // recomposes only when the answer flips. The list's bottom content padding is the
+    // Scaffold's bottom padding plus the button clearance added below.
+    val composeButtonCoversActions by remember(listState, density) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.key == VERBS_AND_TABS_KEY } ?: return@derivedStateOf false
+            with(density) {
+                floatingButtonCovers(
+                    rowTop = row.offset,
+                    rowBottom = row.offset + row.size,
+                    containerHeight = info.viewportSize.height,
+                    bottomPadding = info.afterContentPadding - FloatingButtonBottomClearance.roundToPx(),
+                    edgeSpacing = FloatingButtonEdgeSpacing.roundToPx(),
+                    buttonHeight = FloatingButtonHeight.roundToPx(),
+                )
+            }
+        }
+    }
+
     Scaffold(
         modifier = modifier.onSizeChanged { paneWidth = with(density) { it.width.toDp() } },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -156,35 +186,41 @@ internal fun ProfileScreenContent(
             )
         },
         floatingActionButton = {
-            if (!showsExtendedComposeButton(windowIsAtLeastMedium = !isCompact, paneWidth = paneWidth)) {
-                FloatingActionButton(onClick = { onComposeClick(composeMentionHandle) }) {
-                    NubecitaIcon(
-                        name = NubecitaIconName.Edit,
-                        contentDescription = stringResource(R.string.profile_compose_new_post),
-                        filled = true,
-                    )
-                }
-            } else {
-                // Small Extended FAB in a tablet-width pane — a "Compose" pill label
-                // for discoverability. The visible label is cleared from the
-                // semantics tree so TalkBack reads the icon's full
-                // "Compose new post" description once (matches FeedScreen).
-                SmallExtendedFloatingActionButton(
-                    onClick = { onComposeClick(composeMentionHandle) },
-                    text = {
-                        Text(
-                            text = stringResource(R.string.profile_compose_fab_label),
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
-                    },
-                    icon = {
+            AnimatedVisibility(
+                visible = !composeButtonCoversActions,
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut(),
+            ) {
+                if (!showsExtendedComposeButton(windowIsAtLeastMedium = !isCompact, paneWidth = paneWidth)) {
+                    FloatingActionButton(onClick = { onComposeClick(composeMentionHandle) }) {
                         NubecitaIcon(
                             name = NubecitaIconName.Edit,
                             contentDescription = stringResource(R.string.profile_compose_new_post),
                             filled = true,
                         )
-                    },
-                )
+                    }
+                } else {
+                    // Small Extended FAB in a tablet-width pane — a "Compose" pill label
+                    // for discoverability. The visible label is cleared from the
+                    // semantics tree so TalkBack reads the icon's full
+                    // "Compose new post" description once (matches FeedScreen).
+                    SmallExtendedFloatingActionButton(
+                        onClick = { onComposeClick(composeMentionHandle) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.profile_compose_fab_label),
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        },
+                        icon = {
+                            NubecitaIcon(
+                                name = NubecitaIconName.Edit,
+                                contentDescription = stringResource(R.string.profile_compose_new_post),
+                                filled = true,
+                            )
+                        },
+                    )
+                }
             }
         },
     ) { padding ->
@@ -231,7 +267,7 @@ internal fun ProfileScreenContent(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item(key = "verbs_and_tabs", contentType = "verbs_and_tabs") {
+                item(key = VERBS_AND_TABS_KEY, contentType = "verbs_and_tabs") {
                     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
                         ProfileVerbsRow(
                             ownProfile = state.ownProfile,
@@ -435,3 +471,12 @@ private fun ProfileScreenViewState.activeTabIsRefreshing(): Boolean {
 
 /** The pinned slot's index on the Posts tab: after the hero and the verbs + tabs row. */
 private const val PINNED_POST_ITEM_INDEX = 2
+
+/** The list item holding Edit profile / Follow and the tabs; the Compose button hides while it would cover it. */
+private const val VERBS_AND_TABS_KEY = "verbs_and_tabs"
+
+/** Material's spacing between a Scaffold's FAB and the edge. */
+private val FloatingButtonEdgeSpacing = 16.dp
+
+/** The Compose button's height, the icon-only and the small extended one alike. */
+private val FloatingButtonHeight = 56.dp
