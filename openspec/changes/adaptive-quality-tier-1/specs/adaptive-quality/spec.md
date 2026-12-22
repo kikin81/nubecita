@@ -28,13 +28,13 @@ On a foldable in tabletop or book posture, the app SHALL keep text, text fields,
 - **WHEN** a list-detail route is shown with the device half-opened and the hinge vertical
 - **THEN** the pane boundary SHALL sit on the hinge and no text SHALL cross it
 
-### Requirement: Picture-in-picture is testable by any reviewer
+### Requirement: Picture-in-picture works in every posture and window
 
-Video SHALL enter and leave picture-in-picture folded and unfolded, in portrait and landscape and in multi-window, with working play and pause controls, for an account a Play reviewer can use. (Play: Multitasking_PiP, Foldables_PiP.)
+Video SHALL enter and leave picture-in-picture folded and unfolded, in portrait and landscape and in multi-window, with working play and pause controls, for every account (PiP is not a paid feature). (Play: Multitasking_PiP, Foldables_PiP.)
 
-#### Scenario: Entering PiP from a free account
-- **WHEN** a reviewer without a paid subscription leaves the app while a video plays
-- **THEN** the behaviour SHALL match what the badge request documents for PiP
+#### Scenario: Entering PiP on an unfolded foldable in split screen
+- **WHEN** a signed-in user without Pro taps the pop-out button in the fullscreen player while the app shares the screen
+- **THEN** the video SHALL continue in a PiP window whose play and pause control works, and the window SHALL be resizable
 
 ### Requirement: The app can run in more than one window
 

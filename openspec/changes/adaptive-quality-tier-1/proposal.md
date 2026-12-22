@@ -12,7 +12,7 @@ Tier 1 is a different kind of bar. It is not one checklist: an app chooses the *
 
 - **A local requirements index** (design.md, "Requirements index"): every guideline and test ID for Tiers 3, 2 and the chosen Tier 1 experiences, with its source URL, a one-line summary, Nubecita's status and the bd issue that owns it. `scripts/fetch-adaptive-quality-guidelines.sh` pulls the full pages through the Android CLI (`android docs fetch`) into the gitignored `docs/references/adaptive-app-quality/` when the original wording is needed.
 - **Tier 2 sign-off** (`nubecita-96l4.1`): visible focus on the last three controls without it, a refreshed `desktop_keyboard_mouse` journey, a full Tier 2/3 regression, and the badge request.
-- **Tier 1 Foldables experience** (`nubecita-96l4.2`): tabletop placement for Login and dialogs, book posture, picture-in-picture that a reviewer can reach, multiple windows, and links and attachments in an adjacent window.
+- **Tier 1 Foldables experience** (`nubecita-96l4.2`): tabletop placement for Login and dialogs, book posture, a full picture-in-picture pass (PiP is free; verify every posture, orientation and window size), multiple windows, and links and attachments in an adjacent window.
 - **Tier 1 Desktop experience** (`nubecita-96l4.3`): scrollbars, hover parity, desktop menus, panel reconfiguration, fullscreen from a window, keyboard shortcut parity, text selection, pointer icons, drag and drop, and an applicability review of the guidelines that may not apply to a social client.
 - **Tier 1 audit and badge request** (`nubecita-96l4.4`).
 
