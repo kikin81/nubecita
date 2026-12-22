@@ -264,7 +264,7 @@ at `5e807c955` (1.401.5), installed by serial: every Tier 3 and Tier 2 test
 again, after the right-click menu at the pointer (#1436), the sign-in focus
 (#1435) and the focus rings on the player, the Live card (#1438) and in
 `onSurface` (#1439). `desktop_keyboard_mouse` was refreshed for those
-surfaces first (104 actions). AVD names drop the `Nubecita_Bench_` prefix.
+surfaces first (106 actions; the Live card's Report ring and Tab staying inside the card were checked in the run and added as steps after review). AVD names drop the `Nubecita_Bench_` prefix.
 
 **Result: 17 pass, 3 n/a, 3 fail**, from two bugs that both block the Tier 2 request
 (`nubecita-96l4.1.3`).
@@ -400,7 +400,7 @@ serial. AVD names drop the `Nubecita_Bench_` prefix.
 | `video_player_tabletop` | Fold | pass, 19 of 19 | Tabletop with `adb emu posture 2` (half-open), flat again with `emu posture 3`. |
 | folded phone-shaped video check (no journey file) | Fold, folded | pass, 9 of 9 | Play / pause, skips, rotation, close button, Back, the vertical video feed. |
 | `desktop_keyboard_mouse` | Desktop | pass, every check | Observations below. |
-| `desktop_keyboard_mouse` (refreshed, 104 actions), 2026-12-22 | Desktop | pass, every check | On `5e807c955`; see "Re-run for the Tier 2 request". |
+| `desktop_keyboard_mouse` (refreshed, 106 actions), 2026-12-22 | Desktop | pass, every check | On `5e807c955`; see "Re-run for the Tier 2 request". |
 | `config_combinations`, 2026-12-22 | Fold_1x1, Fold_4x3 | **fail** at action 22 on both (21 of 57) | The selected feed switches to Following on entering split (`nubecita-96l4.1.4`). |
 | `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
 | `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |

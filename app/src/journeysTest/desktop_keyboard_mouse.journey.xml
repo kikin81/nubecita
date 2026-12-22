@@ -90,6 +90,8 @@
     <action>Verify that a card opens as a centered dialog with a Watch now button and an Open profile button</action>
     <action>Press Tab until Watch now has focus, and verify that it shows a focus ring drawn just outside the button</action>
     <action>Press Tab until Open profile has focus, and verify that it shows a focus ring drawn just outside the button</action>
+    <action>Press Tab until Report has focus, and verify that it shows a focus ring drawn just outside it</action>
+    <action>Press Tab until focus moves past Report, and verify that focus is on a control inside the card and not on anything behind it</action>
     <action>Press Esc and verify that the card closes and the Following feed is visible with Carmen Ortiz's post where it was</action>
     <action>Move the mouse pointer over a post, then over its like button, its repost button, its avatar and its author line, one at a time</action>
     <action>Verify that a hover highlight appears on the post, on each action button, on the avatar and on the author line while the pointer is over it, and goes away when the pointer leaves</action>
