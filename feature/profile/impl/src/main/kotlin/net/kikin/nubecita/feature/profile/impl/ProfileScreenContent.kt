@@ -163,7 +163,7 @@ internal fun ProfileScreenContent(
                     rowTop = row.offset,
                     rowBottom = row.offset + row.size,
                     containerHeight = info.viewportSize.height,
-                    bottomPadding = info.afterContentPadding - FloatingButtonBottomClearance.roundToPx(),
+                    bottomPadding = (info.afterContentPadding - FloatingButtonBottomClearance.roundToPx()).coerceAtLeast(0),
                     edgeSpacing = FloatingButtonEdgeSpacing.roundToPx(),
                     buttonHeight = FloatingButtonHeight.roundToPx(),
                 )
