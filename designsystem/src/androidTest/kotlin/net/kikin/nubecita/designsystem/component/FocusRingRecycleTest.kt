@@ -91,7 +91,7 @@ class FocusRingRecycleTest {
         composeTestRule.setContent {
             NubecitaTheme(dynamicColor = false) {
                 inputModeManager = LocalInputModeManager.current
-                ringColor = MaterialTheme.colorScheme.secondary
+                ringColor = MaterialTheme.colorScheme.onSurface
                 listState = rememberLazyListState()
                 Box(modifier = Modifier.width(400.dp).height(600.dp)) {
                     LazyColumn(state = listState) {

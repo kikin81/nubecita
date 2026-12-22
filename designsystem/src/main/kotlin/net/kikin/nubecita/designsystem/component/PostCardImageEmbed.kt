@@ -215,7 +215,7 @@ private fun MultiImageCarousel(
             }
         }
 
-    val ringColor = MaterialTheme.colorScheme.secondary
+    val ringColor = MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(
         modifier =
             modifier

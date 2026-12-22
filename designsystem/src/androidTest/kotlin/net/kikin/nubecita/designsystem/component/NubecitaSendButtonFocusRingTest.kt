@@ -83,7 +83,7 @@ class NubecitaSendButtonFocusRingTest {
         composeTestRule.setContent {
             NubecitaTheme(dynamicColor = false) {
                 inputModeManager = LocalInputModeManager.current
-                ringColor = MaterialTheme.colorScheme.secondary
+                ringColor = MaterialTheme.colorScheme.onSurface
                 Row(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(16.dp)) {
                     // Stands in for the message field the composer row tabs out of.
                     Box(

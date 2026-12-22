@@ -87,7 +87,7 @@ class PostCardFocusRingTest {
         composeTestRule.setContent {
             NubecitaTheme(dynamicColor = false) {
                 inputModeManager = LocalInputModeManager.current
-                ringColor = MaterialTheme.colorScheme.secondary
+                ringColor = MaterialTheme.colorScheme.onSurface
                 Box(modifier = Modifier.width(400.dp).padding(top = 16.dp)) {
                     PostCard(post = POST)
                 }
