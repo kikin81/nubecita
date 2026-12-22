@@ -140,6 +140,49 @@ internal class FeedVideoPlayerCoordinatorTest {
             coordinator.release()
         }
 
+    /**
+     * Each feed page has its own coordinator over the one shared player
+     * (nubecita-m9eu). A page that never bound a video, such as the inactive
+     * Following page composing beside a playing Discover page when the window
+     * resizes, must not pause the shared player or drop the other page's
+     * surface count.
+     */
+    @Test
+    fun `bindMostVisibleVideo null with nothing bound leaves the shared player alone`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+
+            coordinator.bindMostVisibleVideo(null)
+            advanceUntilIdle()
+
+            verify(exactly = 0) { mockPlayer.pause() }
+            verify(exactly = 0) { holder.detachSurface() }
+
+            coordinator.release()
+        }
+
+    @Test
+    fun `release with nothing bound does not detach a surface`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+
+            coordinator.release()
+
+            verify(exactly = 0) { holder.detachSurface() }
+        }
+
+    @Test
+    fun `release after a bind detaches its surface once`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            advanceUntilIdle()
+
+            coordinator.release()
+
+            verify(exactly = 1) { holder.detachSurface() }
+        }
+
     @Test
     fun `bindMostVisibleVideo null pauses and detaches without clearing holder bound url`() =
         runTest(dispatcher) {
