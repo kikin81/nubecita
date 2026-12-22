@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797839277412,
+  "lastUpdate": 1797926019110,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -769,6 +769,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 740,
             "range": "+/- 1.3%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "5e807c955c12665378eff0c6eac9a3f7999db15c",
+          "message": "ci(release): 1.401.5\n\n## [1.401.5](https://github.com/kikin81/nubecita/compare/v1.401.4...v1.401.5) (2026-12-22)\n\n### Miscellaneous\n\n* **release-slides:** stamp slide copies so the picker keeps their order ([#1440](https://github.com/kikin81/nubecita/issues/1440)) ([28c59c2](https://github.com/kikin81/nubecita/commit/28c59c2c1b2e750abf25a6956899214e58669309))\n\n### Bug Fixes\n\n* **designsystem:** draw the keyboard focus ring in onSurface and on the primary button ([#1439](https://github.com/kikin81/nubecita/issues/1439)) ([b86374c](https://github.com/kikin81/nubecita/commit/b86374c11c4d4f0898418eecc86bb201dc1e4a5e))",
+          "timestamp": "2026-12-22T07:29:42Z",
+          "url": "https://github.com/kikin81/nubecita/commit/5e807c955c12665378eff0c6eac9a3f7999db15c"
+        },
+        "date": 1797926014675,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 65,
+            "range": "+/- 3%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 358,
+            "range": "+/- 2.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 113,
+            "range": "+/- 31.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1316.442,
+            "range": "+/- 6.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1153.318,
+            "range": "+/- 4.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1116.154,
+            "range": "+/- 6.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 925.597,
+            "range": "+/- 34.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 677,
+            "range": "+/- 2.2%",
             "unit": "frames"
           }
         ]
