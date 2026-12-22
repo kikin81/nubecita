@@ -212,6 +212,9 @@ def main():
     for slide in reversed(slides):
         target = f"{DEVICE_DIR}/release-{slide.name}"
         adb(serial, "push", str(slide), target)
+        # adb push keeps the file's time from this computer, where every slide was
+        # rendered in the same second: stamp the copy now so the spacing counts.
+        adb(serial, "shell", "touch", target)
         scan(serial, target)
         time.sleep(1.1)
 
