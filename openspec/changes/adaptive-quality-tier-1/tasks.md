@@ -5,7 +5,9 @@ Each section is a bd epic that lands as its own `gh stack`, one PR per task. Bef
 ## 1. Tier 2 sign-off (`nubecita-96l4.1`)
 
 - [ ] 1.1 Visible focus on the player seek bar, engagement pill and Live card buttons (`nubecita-96l4.1.1`; skill: `adaptive`)
-- [ ] 1.2 Refresh `desktop_keyboard_mouse` and re-run every Tier 2 and Tier 3 test (`nubecita-96l4.1.2`; skill: `android-cli` journeys; after #1435 / `nubecita-hjov` and #1436 / `nubecita-1eap` merge)
+- [x] 1.2 Refresh `desktop_keyboard_mouse` and re-run every Tier 2 and Tier 3 test (`nubecita-96l4.1.2`; skill: `android-cli` journeys; after #1435 / `nubecita-hjov` and #1436 / `nubecita-1eap` merge)
+- [ ] 1.4 Keep the selected feed when the app enters split screen (`nubecita-96l4.1.4`)
+- [ ] 1.5 Keep the Compose button off Edit profile and make Search-result buttons 48dp (`nubecita-96l4.1.5`)
 - [ ] 1.3 Play listing screenshots and the Tier 2 badge request (`nubecita-96l4.1.3`)
 
 ## 2. Tier 1 Foldables experience (`nubecita-96l4.2`)

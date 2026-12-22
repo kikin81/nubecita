@@ -1,11 +1,13 @@
 <journey name="Desktop - Keyboard, Mouse and Window Resize">
   <description>
     Verifies the app on a desktop-class device with a hardware keyboard, a mouse and a
-    resizable window: every stop in the feed shows a visible focus state, Enter and Shift+Enter
-    behave in a conversation, Esc steps back one level, a right-click opens a post's overflow
-    menu, Ctrl plus the mouse wheel zooms an image, hovering shows a highlight, and the
-    composer, Settings and the feed keep their state while the window is resized across the
-    840dp dialog width (nubecita-3aa1.3).
+    resizable window: every stop in the feed, the media viewer, the video player and the Live
+    card shows a visible focus state, Enter and Shift+Enter behave in a conversation, Esc steps
+    back one level (also in a thread being written and in the Drafts list), a right-click opens
+    a menu of the post's actions at the pointer, Ctrl plus the mouse wheel zooms an image,
+    hovering shows a highlight, the composer, Settings and the feed keep their state while the
+    window is resized across the 840dp dialog width, and the guest sign-in screen takes keyboard
+    focus in its handle field (nubecita-3aa1.3, nubecita-96l4.1.2).
 
     Run on the Nubecita_Bench_Desktop AVD with the bench build (offline fake data, already
     signed in). Build once, install by serial: never use a Gradle install or connected task,
@@ -14,8 +16,20 @@
     launch"). A right-click needs a virtual mouse, and the window is resized by task id; both
     are described in the same doc under "Keyboard and mouse" and "Desktop windowing".
 
+    Typed words may come out with a capital first letter: whether a word is capitalised after
+    a line break or at the start of a field depends on the keyboard, not on the app, so the
+    checks below accept either case.
+
+    The last section signs out to check the sign-in screen as a guest. When an action says to
+    start the app signed out, run (with the AVD's serial):
+      adb -s SERIAL shell pm clear net.kikin.nubecita
+      adb -s SERIAL shell am start -n net.kikin.nubecita/.MainActivity --es scenario guest
+    and when it says to start the app signed in again:
+      adb -s SERIAL shell pm clear net.kikin.nubecita
+      adb -s SERIAL shell am start -n net.kikin.nubecita/.MainActivity
+
     Start with the app open on the Home feed at the default window size. The journey ends on
-    the Home feed.
+    the Home feed, signed in.
   </description>
   <actions>
     <action>Verify that the app is open on the Home feed in a window at least 840dp wide, with a navigation rail on the side</action>
@@ -29,15 +43,15 @@
     <action>Scroll to the second post of the Following feed, by Edith, whose text ends in hashtags such as #ColorADay, and press Tab until one of its hashtags has focus</action>
     <action>Verify that the focused hashtag shows a filled highlight with an underline, then press Enter and verify that the hashtag opens, then press Esc to return to the feed</action>
     <action>Press Ctrl+4 to switch to the Chats tab, then tap the first conversation to open it</action>
-    <action>Tap the message field and type the word first (the field capitalises the first letter)</action>
+    <action>Tap the message field and type the word first</action>
     <action>Press Shift+Enter</action>
-    <action>Type the word second (the field shows it as typed, with the first letter capitalised by the field)</action>
-    <action>Verify that the message field shows the two words as typed, with the first letter capitalised by the field (First and Second), on two lines, and that no message has been sent</action>
+    <action>Type the word second</action>
+    <action>Verify that the message field shows the words first and second on two lines, in either case, and that no message has been sent</action>
     <action>Press Tab</action>
     <action>Verify that focus left the message field without typing a tab character and is now on the send button</action>
     <action>Record whether the send button shows a visible focus state, such as a ring, while it holds keyboard focus (an observation, not a pass condition)</action>
     <action>Tap the message field, then press Enter</action>
-    <action>Verify that a message with the two lines (First and Second) was sent and appears in the conversation, and that the message field is empty</action>
+    <action>Verify that a message with the two lines (first and second, in either case) was sent and appears in the conversation, and that the message field is empty</action>
     <action>Right-click the new message bubble with the mouse</action>
     <action>Verify that the message's menu opens</action>
     <action>Press Esc to close the menu, then press Esc again to leave the conversation</action>
@@ -46,9 +60,13 @@
     <action>Press Esc and verify that the query is cleared and the search field is collapsed</action>
     <action>Press Ctrl+1 to switch to the Home feed</action>
     <action>Right-click the text of the first post with the mouse</action>
-    <action>Verify that the post's overflow menu sheet opens, the same one the three-dot button opens, and that the thread did not open</action>
-    <action>Press Esc to close the menu</action>
-    <action>Tap the Discover feed chip and scroll to the post by Diego Santos that starts "four frames, four seasons" (four images)</action>
+    <action>Verify that a menu of the post's actions opens next to the mouse pointer, not a sheet rising from the bottom edge of the window, with the same items as the post's three-dot button, and that the thread did not open</action>
+    <action>Press Esc and verify that the menu closes and the Home feed is unchanged</action>
+    <action>Right-click the text of a post near the bottom edge of the window with the mouse</action>
+    <action>Verify that the menu opens next to the pointer and lies entirely inside the window, then press Esc to close it</action>
+    <action>Click the three-dot button of the first post with the mouse</action>
+    <action>Verify that the post's overflow sheet opens from the bottom edge, then press Esc to close it</action>
+    <action>Scroll the Following feed to the post by Diego Santos that starts "four frames, four seasons" (four images)</action>
     <action>Tap the first image of that post to open the media viewer</action>
     <action>Verify that the media viewer is open with the image fitted to the window and the viewer shows 1/4</action>
     <action>Hold Ctrl and turn the mouse wheel away from you with the pointer over a corner of the image, and verify that the image zooms in around the pointer</action>
@@ -58,14 +76,21 @@
     <action>Press Tab until the viewer's controls are reached, then verify that the close and download controls are visible and show a focus state</action>
     <action>Record whether the Tab stop on the author row shows a visible focus state (an observation, not a pass condition)</action>
     <action>Record whether the Tab stop on the caption shows a visible focus state (an observation, not a pass condition)</action>
-    <action>Press Esc and verify that the viewer closes and the Home feed is visible, then tap the Following feed chip to return to the Following feed</action>
+    <action>Press Esc and verify that the viewer closes and the Following feed is visible</action>
     <action>Scroll the Home feed until a video post is visible, tap it to open the fullscreen video player, and verify that the video is playing</action>
     <action>If the player shows a play icon at the end of the clip (the fixture clip is about 15 seconds long and may be at its end when the player opens), press Left to seek back before the next step</action>
     <action>Press Space, then K, and verify that each press toggles between paused and playing</action>
     <action>Press Right and L, then Left and J, and verify that each seeks 10 seconds forward or back; press M and verify that the video is muted</action>
     <action>Press Tab until the player controls are reached and verify that they show a focus state</action>
     <action>Record whether the large centre play / pause button shows a visible focus state when it is focused (an observation, not a pass condition)</action>
+    <action>Press Tab until the seek bar has focus, and verify that it shows a focus ring</action>
+    <action>Press Tab until the like button in the player's action pill has focus, and verify that it shows a focus ring</action>
     <action>Press Esc and verify that the player closes</action>
+    <action>Scroll the Following feed to a post by Carmen Ortiz (@carmen.codes) and click her avatar, which has a red LIVE mark</action>
+    <action>Verify that a card opens as a centered dialog with a Watch now button and an Open profile button</action>
+    <action>Press Tab until Watch now has focus, and verify that it shows a focus ring drawn just outside the button</action>
+    <action>Press Tab until Open profile has focus, and verify that it shows a focus ring drawn just outside the button</action>
+    <action>Press Esc and verify that the card closes and the Following feed is visible with Carmen Ortiz's post where it was</action>
     <action>Move the mouse pointer over a post, then over its like button, its repost button, its avatar and its author line, one at a time</action>
     <action>Verify that a hover highlight appears on the post, on each action button, on the avatar and on the author line while the pointer is over it, and goes away when the pointer leaves</action>
     <action>Scroll the Home feed down slowly until the first post is off screen, then record the text of the topmost fully visible post</action>
@@ -75,7 +100,18 @@
     <action>Resize the window to about 600dp wide with the mouse, dragging its edge</action>
     <action>Verify that the composer now fills the content area beside the navigation rail, not a centered dialog, that it contains the text Resize draft as typed, and that the window's caption bar does not cover the composer's top bar</action>
     <action>Resize the window back to a width of at least 900dp and verify that the composer is a centered dialog again and still contains the text Resize draft</action>
-    <action>Press Esc, discard the draft if asked, and verify that the composer closes and the topmost fully visible post of the Home feed is the recorded one</action>
+    <action>Click the "Add another post" button in the composer toolbar, and type the word thread</action>
+    <action>Verify that the composer shows two posts, the first with resize draft and the second with thread, in either case, and that the second post's field has focus</action>
+    <action>Press Shift+Tab</action>
+    <action>Verify that focus left the second post's field without typing a tab character, and that the second post's text is unchanged</action>
+    <action>Press Esc</action>
+    <action>Verify that a "Save this post as a draft?" dialog appears and the composer is still open behind it</action>
+    <action>Press Esc and verify that the dialog closes and the composer still shows both posts</action>
+    <action>Click the "Drafts" button in the composer's top bar</action>
+    <action>Verify that the drafts list is shown</action>
+    <action>Press Esc and verify that the drafts list closes and the composer still shows both posts</action>
+    <action>Press Esc, then choose to discard the post in the dialog</action>
+    <action>Verify that the composer closes and the topmost fully visible post of the Home feed is the recorded one</action>
     <action>Press Ctrl+5 to switch to the You tab, tap the gear icon, and scroll the Settings content to the bottom</action>
     <action>Verify that Settings is a dialog, and record the text of its last fully visible row</action>
     <action>Resize the window to about 600dp wide</action>
@@ -91,5 +127,14 @@
     <action>Resize the window to about 280dp wide with the Home feed open</action>
     <action>Verify that every post shows all six action buttons including the three-dot overflow button, and that the Compose button shows as an icon without its label</action>
     <action>Resize the window back to the default size, press Ctrl+1, and verify that the app is on the Home feed at the default window size</action>
+    <action>Start the app signed out, as the description says</action>
+    <action>Verify that the Home feed shows the Discover chip selected and a Sign in button at the top</action>
+    <action>Click the Sign in button</action>
+    <action>Verify that the sign-in screen is shown and that its handle field has keyboard focus without being clicked</action>
+    <action>Type the word nubecita with the hardware keyboard, without clicking anything first</action>
+    <action>Verify that nubecita appears in the handle field</action>
+    <action>Press Tab until the Sign in button has focus, and verify that it shows a focus ring drawn just outside the button</action>
+    <action>Press Esc and verify that the sign-in screen closes and the guest Home feed is visible</action>
+    <action>Start the app signed in again, as the description says, and verify that it opens on the Home feed with the Following chip</action>
   </actions>
 </journey>
