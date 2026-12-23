@@ -344,6 +344,33 @@ class SharedVideoPlayerTest {
         }
 
     @Test
+    fun play_atTheEnd_startsAgainFromTheBeginning() =
+        runTest {
+            // The fullscreen player plays once (REPEAT_MODE_OFF), so a Play
+            // pressed on a finished clip, in the player or in the PiP window,
+            // must rewind: ExoPlayer.play() alone leaves STATE_ENDED frozen on
+            // the last frame (nubecita-96l4.2.3).
+            val (holder, player) = newHolder(testScope = this)
+            holder.play()
+            io.mockk.every { player.playbackState } returns androidx.media3.common.Player.STATE_ENDED
+            holder.play()
+            io.mockk.verifyOrder {
+                player.seekTo(0L)
+                player.play()
+            }
+        }
+
+    @Test
+    fun play_midClip_doesNotSeek() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            io.mockk.every { player.playbackState } returns androidx.media3.common.Player.STATE_READY
+            holder.play()
+            io.mockk.verify(exactly = 0) { player.seekTo(any<Long>()) }
+            io.mockk.verify { player.play() }
+        }
+
+    @Test
     fun pause_callsPlayerPause() =
         runTest {
             val (holder, player) = newHolder(testScope = this)

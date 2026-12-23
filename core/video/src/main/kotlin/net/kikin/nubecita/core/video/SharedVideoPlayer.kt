@@ -428,7 +428,13 @@ class SharedVideoPlayer
 
         /** Resume playback. Volume + audio-focus state come from the current [mode]. */
         fun play() {
-            requirePlayer().play()
+            val p = requirePlayer()
+            // A fullscreen clip plays once (REPEAT_MODE_OFF) and then sits in
+            // STATE_ENDED, where play() alone does nothing: the frame stays
+            // frozen while the controls flip to Pause. Play on a finished clip
+            // means "again", as in Media3's own play button (nubecita-96l4.2.3).
+            if (p.playbackState == androidx.media3.common.Player.STATE_ENDED) p.seekTo(0)
+            p.play()
             // _isPlaying.value driven by playerStateListener.onIsPlayingChanged.
         }
 

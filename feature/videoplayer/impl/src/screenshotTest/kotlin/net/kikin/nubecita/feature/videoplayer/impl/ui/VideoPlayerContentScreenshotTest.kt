@@ -52,6 +52,8 @@ import kotlin.time.Instant
  */
 
 private const val CANVAS_HEIGHT_DP = 600
+private const val SHORT_LANDSCAPE_WIDTH_DP = 880
+private const val SHORT_LANDSCAPE_HEIGHT_DP = 330
 private const val COMPACT_WIDTH_DP = 412
 private const val MEDIUM_WIDTH_DP = 700
 private const val EXPANDED_WIDTH_DP = 1000
@@ -102,6 +104,41 @@ private fun VideoPlayerContentReadyPopOutScreenshot() {
     // Pop-out / enter-PiP affordance shown (PiP-capable device) — locks the
     // glyph into the mute + PiP utility row under play/pause (nubecita-6rdb.6);
     // when onPopOut is null (other previews) mute sits there alone.
+    NubecitaCanvasPreviewTheme {
+        VideoPlayerContent(
+            state =
+                VideoPlayerState(
+                    loadStatus = VideoPlayerLoadStatus.Ready,
+                    aspectRatio = 16f / 9f,
+                    isPlaying = true,
+                    isMuted = false,
+                    positionMs = 5_400L,
+                    durationMs = 30_000L,
+                    chromeVisible = true,
+                ),
+            player = null,
+            onEvent = {},
+            onPopOut = {},
+        )
+    }
+}
+
+// A folded phone in landscape (880 x 330dp, its height once the status and
+// navigation bars are taken off): too short for the chrome to
+// overlay its bands, so it stacks them, and too short for the utility row
+// under the transport, so mute and pop-out sit beside it. Locks the pop-out
+// clear of the seek bar (nubecita-96l4.2.3); before, the seek bar covered it.
+@PreviewTest
+@Preview(name = "ready-popout-short-landscape-light", showBackground = true, widthDp = SHORT_LANDSCAPE_WIDTH_DP, heightDp = SHORT_LANDSCAPE_HEIGHT_DP)
+@Preview(
+    name = "ready-popout-short-landscape-dark",
+    showBackground = true,
+    widthDp = SHORT_LANDSCAPE_WIDTH_DP,
+    heightDp = SHORT_LANDSCAPE_HEIGHT_DP,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun VideoPlayerContentReadyPopOutShortLandscapeScreenshot() {
     NubecitaCanvasPreviewTheme {
         VideoPlayerContent(
             state =

@@ -74,13 +74,25 @@ internal object VideoPlayerChromeGridConfiguration {
     /**
      * Overlay: one cell, the bands are pinned to its top, center and bottom
      * edges by their `gridItem` alignment. Identical to the previous `Box`.
+     *
+     * Below [OVERLAY_MIN_HEIGHT] the centered transport cluster (with its mute
+     * / pop-out row) reaches down into the bottom band, and the seek bar,
+     * drawn later, takes the touches: on a folded phone in landscape (443dp)
+     * the pop-out button seeked the video instead of opening picture-in-picture
+     * (nubecita-96l4.2.3). So a short window gets the [Stacked] rows. The
+     * choice is made here, in the measure pass, so resizing or rotating is a
+     * relayout and never a recomposition.
      */
     val Overlay: GridConfigurationScope.() -> Unit = {
-        column(1f)
-        row(1f)
-        area(areaId = VideoPlayerChromeArea.TopBar, row = 1, column = 1)
-        area(areaId = VideoPlayerChromeArea.Transport, row = 1, column = 1)
-        area(areaId = VideoPlayerChromeArea.BottomBar, row = 1, column = 1)
+        if (constraints.maxHeight.toDp() < OVERLAY_MIN_HEIGHT) {
+            stackedTracks()
+        } else {
+            column(1f)
+            row(1f)
+            area(areaId = VideoPlayerChromeArea.TopBar, row = 1, column = 1)
+            area(areaId = VideoPlayerChromeArea.Transport, row = 1, column = 1)
+            area(areaId = VideoPlayerChromeArea.BottomBar, row = 1, column = 1)
+        }
     }
 
     /**
@@ -89,7 +101,9 @@ internal object VideoPlayerChromeGridConfiguration {
      * cell, so each band gets its own track. The middle track takes whatever
      * the two content-sized bands leave.
      */
-    val Stacked: GridConfigurationScope.() -> Unit = {
+    val Stacked: GridConfigurationScope.() -> Unit = { stackedTracks() }
+
+    private fun GridConfigurationScope.stackedTracks() {
         column(1f)
         row(GridTrackSize.Auto)
         row(minmax(0.dp, 1.fr))
@@ -114,6 +128,15 @@ internal object VideoPlayerChromeGridConfiguration {
         area(areaId = VideoPlayerChromeArea.BottomBar, row = 3, column = 1)
     }
 }
+
+/**
+ * The shortest chrome that can overlay its three bands in one cell without the
+ * centered transport cluster (about 130dp) reaching the bottom band (about
+ * 145dp plus the navigation bar): about 470dp, with some room to spare. Phones
+ * in portrait, tablets and unfolded foldables are taller; phones and folded
+ * foldables in landscape, and short desktop windows, are not.
+ */
+internal val OVERLAY_MIN_HEIGHT = 520.dp
 
 /** Width of the XR controls Orbiter: wide enough for a usable seek bar. */
 private val ORBITER_CHROME_WIDTH = 480.dp
