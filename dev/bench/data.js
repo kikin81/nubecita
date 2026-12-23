@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797926023745,
+  "lastUpdate": 1798011947783,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -839,6 +839,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 677,
             "range": "+/- 2.2%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "ff3519b7bd7449218490b3246dc516067bdda6df",
+          "message": "ci(release): 1.401.8\n\n## [1.401.8](https://github.com/kikin81/nubecita/compare/v1.401.7...v1.401.8) (2026-12-23)\n\n### Bug Fixes\n\n* **xr:** stop R8 stripping the spatial state callback on headsets ([#1445](https://github.com/kikin81/nubecita/issues/1445)) ([e64c272](https://github.com/kikin81/nubecita/commit/e64c272d71387198440bf7b49758a92689ef43f2))",
+          "timestamp": "2026-12-23T05:54:57Z",
+          "url": "https://github.com/kikin81/nubecita/commit/ff3519b7bd7449218490b3246dc516067bdda6df"
+        },
+        "date": 1798011946715,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 68,
+            "range": "+/- 7.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 355,
+            "range": "+/- 1.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 106,
+            "range": "+/- 25.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1158.067,
+            "range": "+/- 6.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1045.782,
+            "range": "+/- 3.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 883.48,
+            "range": "+/- 32%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 815.673,
+            "range": "+/- 28.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 737,
+            "range": "+/- 1.3%",
             "unit": "frames"
           }
         ]
