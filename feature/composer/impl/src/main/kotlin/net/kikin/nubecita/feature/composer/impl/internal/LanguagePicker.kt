@@ -17,11 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.designsystem.component.NubecitaLanguagePicker
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
+import net.kikin.nubecita.designsystem.input.textEntryPopupProperties
 import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
 
 /**
@@ -78,12 +78,7 @@ internal fun LanguagePicker(
         Popup(
             alignment = Alignment.Center,
             onDismissRequest = onDismiss,
-            properties =
-                PopupProperties(
-                    focusable = true,
-                    dismissOnBackPress = true,
-                    dismissOnClickOutside = true,
-                ),
+            properties = textEntryPopupProperties(),
         ) {
             Box(
                 modifier = modifier.fillMaxSize(),
