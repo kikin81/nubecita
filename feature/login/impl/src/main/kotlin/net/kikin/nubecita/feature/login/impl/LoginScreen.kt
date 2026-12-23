@@ -56,6 +56,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.aboveHinge
+import net.kikin.nubecita.designsystem.adaptive.tabletopHingeBounds
 import net.kikin.nubecita.designsystem.component.NubecitaActorRow
 import net.kikin.nubecita.designsystem.component.NubecitaActorRowDensity
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
@@ -131,6 +133,7 @@ internal fun LoginScreen(
 
     val hasHardwareKeyboard = rememberHasHardwareKeyboard()
     val handleFocus = remember { FocusRequester() }
+    val hingeBounds = tabletopHingeBounds()
 
     // Scaffold + WindowInsets.safeDrawing (which includes IME) is the canonical
     // edge-to-edge pattern for a screen with a TextField — keeps the handle
@@ -152,7 +155,11 @@ internal fun LoginScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding),
+                    .consumeWindowInsets(innerPadding)
+                    // Tabletop posture: the form centres in the half above the
+                    // hinge, so the handle field, its error and Sign in never
+                    // sit on the fold (nubecita-96l4.2.1).
+                    .aboveHinge(hingeBounds),
         ) {
             // The form scrolls. It previously filled the viewport exactly and
             // handed the suggestion list whatever height was left over

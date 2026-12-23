@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.ImmutableList
+import net.kikin.nubecita.designsystem.adaptive.OffHingePopupPositionProvider
+import net.kikin.nubecita.designsystem.adaptive.dialogHingeGeometry
+import net.kikin.nubecita.designsystem.adaptive.dialogOffHinge
+import net.kikin.nubecita.designsystem.adaptive.tabletopHingeBounds
 import net.kikin.nubecita.feature.composer.impl.R
 
 /**
@@ -71,13 +76,22 @@ internal fun ComposerDiscardDialog(
     // `modifier` argument size two different surfaces — a footgun for
     // anyone wiring `widthIn` / `padding` etc. through the public
     // signature.
+    // In tabletop posture both branches keep the card off the hinge
+    // (nubecita-96l4.2.1): the dialog window moves, the popup is placed.
     if (!inContainer) {
+        val hingeGeometry = dialogHingeGeometry()
         BasicAlertDialog(onDismissRequest = onDismiss) {
-            ComposerDiscardDialogContent(actions = actions, modifier = modifier, title = title, message = message)
+            ComposerDiscardDialogContent(
+                actions = actions,
+                modifier = modifier.dialogOffHinge(hingeGeometry),
+                title = title,
+                message = message,
+            )
         }
     } else {
+        val hingeBounds = tabletopHingeBounds()
         Popup(
-            alignment = Alignment.Center,
+            popupPositionProvider = remember(hingeBounds) { OffHingePopupPositionProvider(hingeBounds) },
             onDismissRequest = onDismiss,
             properties =
                 PopupProperties(

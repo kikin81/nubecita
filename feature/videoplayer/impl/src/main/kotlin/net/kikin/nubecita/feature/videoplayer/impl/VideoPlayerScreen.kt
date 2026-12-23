@@ -41,6 +41,7 @@ import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsSheetCon
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsViewModel
 import net.kikin.nubecita.core.review.requestReviewIfEligible
 import net.kikin.nubecita.designsystem.adaptive.PostCommentsSheetScaffold
+import net.kikin.nubecita.designsystem.adaptive.isTabletopPosture
 import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 import net.kikin.nubecita.designsystem.spatial.rememberTheaterMode
@@ -48,7 +49,6 @@ import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.videoplayer.impl.ui.VideoPlayerContent
-import net.kikin.nubecita.feature.videoplayer.impl.ui.isTabletopPosture
 
 /**
  * Stateful entry for the fullscreen video player.

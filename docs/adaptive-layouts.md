@@ -305,7 +305,8 @@ without a second layout composable.
   recreate the `PlayerSurface`; this never does. Verified on device: same
   SurfaceFlinger layer, no activity lifecycle events, position keeps advancing.
 - Posture comes from `mediaQuery { windowPosture.isTabletop }`,
-  read **in composition** by the stateful screen (`isTabletopPosture()`) and
+  read **in composition** by the stateful screen (`isTabletopPosture()`, in
+  `:designsystem` `adaptive/TabletopPosture.kt`) and
   passed down as a `Boolean`. Never call `mediaQuery` inside the
   `Grid(config = { ... })` block, and keep it out of stateless `*Content`
   composables so previews and screenshot fixtures need no `LocalUiMediaScope`.
@@ -328,6 +329,33 @@ without a second layout composable.
    a half-height row always is. In tabletop the player uses `aspectRatio(r)`
    alone. Flat posture deliberately keeps the old chain so phones are untouched;
    its crop in wide windows is tracked as `nubecita-b8ke`.
+
+### Keeping other screens off the hinge
+
+Screens that are not built for tabletop still must not put text, fields,
+buttons or dialogs on the fold (Play `Foldables_Postures`). Three tools in
+`:designsystem` `adaptive/TabletopHinge.kt` cover them. All three read the hinge
+from material3-adaptive (`currentWindowAdaptiveInfoV2().windowPosture`), not
+`mediaQuery`, so they need no startup flag:
+
+- **`NubecitaAlertDialog`** (`component/`): use it instead of M3 `AlertDialog`
+  everywhere on the phone app. Same parameters. In tabletop it moves the
+  dialog window to the middle of the half above the hinge, or the half below
+  when the dialog is too tall, and moves it back if the device flattens while
+  it is open. For a `BasicAlertDialog`, put
+  `Modifier.dialogOffHinge(dialogHingeGeometry())` on the card inside it, with
+  `dialogHingeGeometry()` read outside the dialog (reference:
+  `ComposerDiscardDialog`).
+- **`OffHingePopupPositionProvider(tabletopHingeBounds())`** for a `Popup`
+  that would otherwise use `alignment = Alignment.Center`. It keeps the
+  horizontal centre and moves the popup clear of the hinge.
+- **`Modifier.aboveHinge(tabletopHingeBounds())`** for a form or other short
+  screen body: its content is capped at the space above the hinge, so a
+  centred column centres in the upper half. Login uses it on the box under its
+  `Scaffold`.
+
+The `adaptiveDialog()` card at 840dp and wider is not covered: on an unfolded
+Pixel Fold in tabletop the Settings or composer card still spans the fold.
 4. **Controls get their own stacked config.** A half-height panel is too short
    for edge-pinned bands that share one cell, so `VideoPlayerChrome` is a nested
    grid: one cell when overlaid, three rows when `stacked`.

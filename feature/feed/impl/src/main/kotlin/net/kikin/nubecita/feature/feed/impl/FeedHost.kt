@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -66,6 +65,7 @@ import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.feature.feed.impl.ui.FeedChipRow
 import net.kikin.nubecita.feature.feed.impl.ui.PinnedListsSheet
 import net.kikin.nubecita.feature.feed.impl.ui.selectedFeedChipIndex
@@ -434,7 +434,7 @@ private fun SessionEndedDialog(
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    NubecitaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.feed_session_ended_title)) },
         text = { Text(stringResource(R.string.feed_session_ended_body)) },

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.klipy.KlipyReportReason
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.data.models.previewAspectRatio
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.feature.composer.impl.R
 
@@ -38,7 +38,7 @@ internal fun KlipyGifPreviewDialog(
     modifier: Modifier = Modifier,
 ) {
     var reportMenuOpen by remember { mutableStateOf(false) }
-    AlertDialog(
+    NubecitaAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         confirmButton = {

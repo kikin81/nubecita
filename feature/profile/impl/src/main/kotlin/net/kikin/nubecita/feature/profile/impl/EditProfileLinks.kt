@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaLinkFavicon
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -332,7 +332,7 @@ internal fun LinkEditorDialog(
     editor: LinkEditorState,
     onEvent: (EditProfileEvent) -> Unit,
 ) {
-    AlertDialog(
+    NubecitaAlertDialog(
         onDismissRequest = { onEvent(EditProfileEvent.LinkEditorDismissed) },
         modifier = Modifier.testTag(EditProfileLinksTestTags.DIALOG),
         title = {

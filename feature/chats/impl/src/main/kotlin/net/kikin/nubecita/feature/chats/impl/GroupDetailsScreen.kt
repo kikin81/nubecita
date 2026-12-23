@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.designsystem.component.AvatarGroup
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -317,7 +317,7 @@ private fun LoadedBody(
     }
 
     pendingRemoval?.let { target ->
-        AlertDialog(
+        NubecitaAlertDialog(
             onDismissRequest = { pendingRemoval = null },
             title = { Text(stringResource(R.string.group_details_remove_confirm_title)) },
             text = {
@@ -347,7 +347,7 @@ private fun LoadedBody(
     }
 
     if (confirmingLeave) {
-        AlertDialog(
+        NubecitaAlertDialog(
             onDismissRequest = { confirmingLeave = false },
             title = { Text(stringResource(R.string.group_details_leave_confirm_title)) },
             text = { Text(stringResource(R.string.group_details_leave_confirm_body)) },
