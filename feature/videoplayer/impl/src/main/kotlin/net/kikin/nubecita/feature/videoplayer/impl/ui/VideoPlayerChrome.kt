@@ -43,12 +43,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.text.rememberCompactCount
 import net.kikin.nubecita.designsystem.component.FixtureFocus
@@ -63,6 +66,7 @@ import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerError
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerEvent
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerState
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Chrome overlay for the fullscreen player. Tap-to-toggle visibility +
@@ -150,110 +154,111 @@ internal fun VideoPlayerChrome(
         // the play/pause. Mute + pop-out are grouped here as *player* controls —
         // kept close to the transport, distinct from the post actions — rather
         // than in the bottom row (nubecita-6rdb.6, design option a).
-        Column(
+        TransportCluster(
             modifier = Modifier.gridItem(areaId = VideoPlayerChromeArea.Transport, alignment = Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Transport: skip-back 10s · large morphing play/pause · skip-forward 10s.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NubecitaOverlayIconButton(
-                    icon = NubecitaIconName.Replay10,
-                    accessibilityLabel = stringResource(R.string.video_player_skip_back_content_description),
-                    onClick = { onEvent(VideoPlayerEvent.SkipBack) },
-                    size = SKIP_BUTTON_SIZE,
-                    glyphSize = SKIP_ICON_SIZE,
-                )
-                // The one element that breaks from the surrounding circular shape
-                // language: a large filled primary button that morphs round→squircle
-                // on press (design panel C). The `shapes` overload animates between
-                // `shape` and `pressedShape` from the interaction source.
-                // Not an overlay control, so it draws its own keyboard focus ring:
-                // inside its edge like the overlay controls' rings, and like theirs in
-                // the colour of its own content (onPrimary). The overlay controls' white
-                // would vanish on the dark theme's light primary fill.
-                FilledIconButton(
-                    onClick = { onEvent(VideoPlayerEvent.PlayPauseClicked) },
-                    modifier =
-                        Modifier
-                            .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, fixtureTarget = FixtureFocus.PlayPause)
-                            .size(PLAY_PAUSE_BUTTON_SIZE),
-                    shapes = playPauseShapes,
+            transport = {
+                // Transport: skip-back 10s · large morphing play/pause · skip-forward 10s.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NubecitaIcon(
-                        name = if (state.isPlaying) NubecitaIconName.Pause else NubecitaIconName.PlayArrow,
-                        contentDescription =
-                            stringResource(
-                                if (state.isPlaying) {
-                                    R.string.video_player_pause_content_description
-                                } else {
-                                    R.string.video_player_play_content_description
-                                },
-                            ),
-                        opticalSize = PLAY_PAUSE_ICON_SIZE,
+                    NubecitaOverlayIconButton(
+                        icon = NubecitaIconName.Replay10,
+                        accessibilityLabel = stringResource(R.string.video_player_skip_back_content_description),
+                        onClick = { onEvent(VideoPlayerEvent.SkipBack) },
+                        size = SKIP_BUTTON_SIZE,
+                        glyphSize = SKIP_ICON_SIZE,
+                    )
+                    // The one element that breaks from the surrounding circular shape
+                    // language: a large filled primary button that morphs round→squircle
+                    // on press (design panel C). The `shapes` overload animates between
+                    // `shape` and `pressedShape` from the interaction source.
+                    // Not an overlay control, so it draws its own keyboard focus ring:
+                    // inside its edge like the overlay controls' rings, and like theirs in
+                    // the colour of its own content (onPrimary). The overlay controls' white
+                    // would vanish on the dark theme's light primary fill.
+                    FilledIconButton(
+                        onClick = { onEvent(VideoPlayerEvent.PlayPauseClicked) },
+                        modifier =
+                            Modifier
+                                .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, fixtureTarget = FixtureFocus.PlayPause)
+                                .size(PLAY_PAUSE_BUTTON_SIZE),
+                        shapes = playPauseShapes,
+                    ) {
+                        NubecitaIcon(
+                            name = if (state.isPlaying) NubecitaIconName.Pause else NubecitaIconName.PlayArrow,
+                            contentDescription =
+                                stringResource(
+                                    if (state.isPlaying) {
+                                        R.string.video_player_pause_content_description
+                                    } else {
+                                        R.string.video_player_play_content_description
+                                    },
+                                ),
+                            opticalSize = PLAY_PAUSE_ICON_SIZE,
+                        )
+                    }
+                    NubecitaOverlayIconButton(
+                        icon = NubecitaIconName.Forward10,
+                        accessibilityLabel = stringResource(R.string.video_player_skip_forward_content_description),
+                        onClick = { onEvent(VideoPlayerEvent.SkipForward) },
+                        size = SKIP_BUTTON_SIZE,
+                        glyphSize = SKIP_ICON_SIZE,
                     )
                 }
-                NubecitaOverlayIconButton(
-                    icon = NubecitaIconName.Forward10,
-                    accessibilityLabel = stringResource(R.string.video_player_skip_forward_content_description),
-                    onClick = { onEvent(VideoPlayerEvent.SkipForward) },
-                    size = SKIP_BUTTON_SIZE,
-                    glyphSize = SKIP_ICON_SIZE,
-                )
-            }
-            // Utility row: mute + optional pop-out (PiP), centered under the
-            // play/pause. The pop-out shows only on PiP-capable devices
-            // (onPopOut != null); otherwise mute sits alone, centered. PiP keeps
-            // its device × Pro gating + resolvePopOut routing (design D5) — only
-            // the placement moves here.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Stays a Role.Button with a state-dependent label rather than
-                // becoming a Role.Switch like the trending feed's mute cell. The
-                // switch form wants a plain noun ("Mute") and these strings are
-                // inverse verbs ("Unmute"/"Mute"), so converting would change
-                // TalkBack output and need new strings in three locales. That is
-                // a deliberate follow-up, not a silent side effect of restyling.
-                NubecitaOverlayIconButton(
-                    icon = if (state.isMuted) NubecitaIconName.VolumeOff else NubecitaIconName.VolumeUp,
-                    accessibilityLabel =
-                        stringResource(
-                            if (state.isMuted) {
-                                R.string.video_player_unmute_content_description
-                            } else {
-                                R.string.video_player_mute_content_description
-                            },
-                        ),
-                    onClick = { onEvent(VideoPlayerEvent.MuteClicked) },
-                )
-                if (onPopOut != null) {
+            },
+            utility = {
+                // Utility row: mute + optional pop-out (PiP), centered under the
+                // play/pause. The pop-out shows only on PiP-capable devices
+                // (onPopOut != null); otherwise mute sits alone, centered. PiP keeps
+                // its device × Pro gating + resolvePopOut routing (design D5) — only
+                // the placement moves here.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Stays a Role.Button with a state-dependent label rather than
+                    // becoming a Role.Switch like the trending feed's mute cell. The
+                    // switch form wants a plain noun ("Mute") and these strings are
+                    // inverse verbs ("Unmute"/"Mute"), so converting would change
+                    // TalkBack output and need new strings in three locales. That is
+                    // a deliberate follow-up, not a silent side effect of restyling.
                     NubecitaOverlayIconButton(
-                        icon = NubecitaIconName.PictureInPictureAlt,
-                        accessibilityLabel = stringResource(R.string.video_player_pip_content_description),
-                        onClick = onPopOut,
-                    )
-                }
-                if (onTheaterModeToggle != null) {
-                    NubecitaOverlayIconButton(
-                        icon = if (isTheaterMode) NubecitaIconName.CloseFullscreen else NubecitaIconName.Theaters,
+                        icon = if (state.isMuted) NubecitaIconName.VolumeOff else NubecitaIconName.VolumeUp,
                         accessibilityLabel =
                             stringResource(
-                                if (isTheaterMode) {
-                                    R.string.video_player_theater_mode_exit_content_description
+                                if (state.isMuted) {
+                                    R.string.video_player_unmute_content_description
                                 } else {
-                                    R.string.video_player_theater_mode_content_description
+                                    R.string.video_player_mute_content_description
                                 },
                             ),
-                        onClick = onTheaterModeToggle,
+                        onClick = { onEvent(VideoPlayerEvent.MuteClicked) },
                     )
+                    if (onPopOut != null) {
+                        NubecitaOverlayIconButton(
+                            icon = NubecitaIconName.PictureInPictureAlt,
+                            accessibilityLabel = stringResource(R.string.video_player_pip_content_description),
+                            onClick = onPopOut,
+                        )
+                    }
+                    if (onTheaterModeToggle != null) {
+                        NubecitaOverlayIconButton(
+                            icon = if (isTheaterMode) NubecitaIconName.CloseFullscreen else NubecitaIconName.Theaters,
+                            accessibilityLabel =
+                                stringResource(
+                                    if (isTheaterMode) {
+                                        R.string.video_player_theater_mode_exit_content_description
+                                    } else {
+                                        R.string.video_player_theater_mode_content_description
+                                    },
+                                ),
+                            onClick = onTheaterModeToggle,
+                        )
+                    }
                 }
-            }
-        }
+            },
+        )
 
         // Bottom band: seek bar + transport row.
         Column(
@@ -296,6 +301,61 @@ internal fun VideoPlayerChrome(
         }
     }
 }
+
+/**
+ * The center band: the [transport] row with the [utility] row (mute, pop-out)
+ * beneath it, or beside it when the band is too short for both. A folded phone
+ * in landscape gives the band about 110dp, less than the 128dp the two rows
+ * need, and the utility row was clipped away, taking the only way into
+ * picture-in-picture with it (nubecita-96l4.2.3). Decided while measuring, so
+ * a rotation or a window resize relayouts the cluster without recomposing it.
+ * When neither arrangement fits it keeps the column.
+ */
+@Composable
+private fun TransportCluster(
+    transport: @Composable () -> Unit,
+    utility: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        contents = listOf(transport, utility),
+        modifier = modifier,
+    ) { (transportMeasurables, utilityMeasurables), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val transportRow = transportMeasurables.map { it.measure(loose) }
+        val utilityRow = utilityMeasurables.map { it.measure(loose) }
+        val all = transportRow + utilityRow
+        val columnGap = TRANSPORT_UTILITY_ROW_GAP.roundToPx()
+        val rowGap = TRANSPORT_UTILITY_SIDE_GAP.roundToPx()
+        val columnHeight = all.sumOf { it.height } + columnGap * (all.size - 1).coerceAtLeast(0)
+        val rowWidth = all.sumOf { it.width } + rowGap * (all.size - 1).coerceAtLeast(0)
+        val sideBySide = columnHeight > constraints.maxHeight && rowWidth <= constraints.maxWidth
+        if (sideBySide) {
+            val height = all.maxOf { it.height }
+            layout(constraints.constrainWidth(rowWidth), constraints.constrainHeight(height)) {
+                var x = 0
+                all.forEach { placeable ->
+                    placeable.place(x, ((height - placeable.height) / 2f).roundToInt())
+                    x += placeable.width + rowGap
+                }
+            }
+        } else {
+            val width = all.maxOf { it.width }
+            layout(constraints.constrainWidth(width), constraints.constrainHeight(columnHeight)) {
+                var y = 0
+                all.forEach { placeable ->
+                    // Rounded like Column's CenterHorizontally, so the column is
+                    // pixel-identical to the Column it replaced.
+                    placeable.place(((width - placeable.width) / 2f).roundToInt(), y)
+                    y += placeable.height + columnGap
+                }
+            }
+        }
+    }
+}
+
+private val TRANSPORT_UTILITY_ROW_GAP = 8.dp
+private val TRANSPORT_UTILITY_SIDE_GAP = 24.dp
 
 // Centered transport cluster sizing. The play/pause is intentionally larger
 // than the skip buttons so it reads as the primary control; the pressed corner
