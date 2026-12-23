@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="video_player_play_content_description">Reproduzir</string>
+    <string name="video_player_replay_content_description">Assistir de novo</string>
     <string name="video_player_pause_content_description">Pausar</string>
     <string name="video_player_skip_back_content_description">Voltar 10 segundos</string>
     <string name="video_player_skip_forward_content_description">Avançar 10 segundos</string>

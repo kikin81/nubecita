@@ -186,7 +186,9 @@ internal fun VideoPlayerScreen(
         }
     }
 
-    LaunchedEffect(state.isPlaying, state.aspectRatio, pipEnabled, sourceRect) {
+    // hasEnded is a key so the PiP window's action turns into Replay when the
+    // clip finishes: the bridge reads the ended state when it builds it.
+    LaunchedEffect(state.isPlaying, state.hasEnded, state.aspectRatio, pipEnabled, sourceRect) {
         pipBridge.updateParams(
             aspectRatio = state.aspectRatio,
             isPlaying = state.isPlaying,

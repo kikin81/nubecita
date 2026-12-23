@@ -64,6 +64,7 @@ internal class VideoPlayerViewModelTest {
     private lateinit var playbackErrorFlow: MutableStateFlow<PlaybackException?>
     private lateinit var boundPlaylistUrlFlow: MutableStateFlow<String?>
     private lateinit var videoAspectRatioFlow: MutableStateFlow<Float?>
+    private lateinit var isEndedFlow: MutableStateFlow<Boolean>
     private lateinit var holder: SharedVideoPlayer
 
     @BeforeEach
@@ -75,6 +76,7 @@ internal class VideoPlayerViewModelTest {
         playbackErrorFlow = MutableStateFlow<PlaybackException?>(null)
         boundPlaylistUrlFlow = MutableStateFlow<String?>(null)
         videoAspectRatioFlow = MutableStateFlow<Float?>(null)
+        isEndedFlow = MutableStateFlow(false)
 
         holder = mockk(relaxed = true)
         every { holder.isPlaying } returns isPlayingFlow.asStateFlow()
@@ -83,6 +85,7 @@ internal class VideoPlayerViewModelTest {
         every { holder.playbackError } returns playbackErrorFlow.asStateFlow()
         every { holder.boundPlaylistUrl } returns boundPlaylistUrlFlow.asStateFlow()
         every { holder.videoAspectRatio } returns videoAspectRatioFlow.asStateFlow()
+        every { holder.isEnded } returns isEndedFlow.asStateFlow()
     }
 
     @AfterEach
@@ -482,6 +485,56 @@ internal class VideoPlayerViewModelTest {
             runCurrent()
 
             verify { holder.seekTo(0L) }
+        }
+
+    @Test
+    fun clipEnds_showsTheControls_andKeepsThemUp() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            isPlayingFlow.value = true
+            vm.handleEvent(VideoPlayerEvent.ToggleChrome) // hidden while it plays
+            runCurrent()
+            assertEquals(false, vm.uiState.value.chromeVisible)
+
+            isPlayingFlow.value = false
+            isEndedFlow.value = true
+            runCurrent()
+            assertEquals(true, vm.uiState.value.hasEnded)
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            // No fade while the clip is over, even after a tap restarted it.
+            vm.handleEvent(VideoPlayerEvent.SkipBack)
+            isEndedFlow.value = true
+            advanceTimeBy(5_000L)
+            runCurrent()
+            assertEquals(true, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
+    fun replay_afterTheEnd_playsAgain_andTheControlsFadeOnceItPlays() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            isEndedFlow.value = true
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.PlayPauseClicked)
+            verify(atLeast = 2) { holder.play() } // once on Ready, once for Replay
+            isEndedFlow.value = false
+            isPlayingFlow.value = true
+            runCurrent()
+            assertEquals(false, vm.uiState.value.hasEnded)
+
+            vm.handleEvent(VideoPlayerEvent.PlayPauseClicked) // pause...
+            isPlayingFlow.value = false
+            vm.handleEvent(VideoPlayerEvent.PlayPauseClicked) // ...and play, arming the fade
+            isPlayingFlow.value = true
+            advanceTimeBy(5_000L)
+            runCurrent()
+            assertEquals(false, vm.uiState.value.chromeVisible)
         }
 
     @Test

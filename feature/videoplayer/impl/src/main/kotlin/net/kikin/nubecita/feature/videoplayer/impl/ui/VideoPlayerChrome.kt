@@ -185,14 +185,21 @@ internal fun VideoPlayerChrome(
                                 .size(PLAY_PAUSE_BUTTON_SIZE),
                         shapes = playPauseShapes,
                     ) {
+                        // A finished clip offers Replay (nubecita-96l4.2.7): Play would
+                        // read as "carry on", and there is nothing left to carry on.
                         NubecitaIcon(
-                            name = if (state.isPlaying) NubecitaIconName.Pause else NubecitaIconName.PlayArrow,
+                            name =
+                                when {
+                                    state.hasEnded -> NubecitaIconName.Replay
+                                    state.isPlaying -> NubecitaIconName.Pause
+                                    else -> NubecitaIconName.PlayArrow
+                                },
                             contentDescription =
                                 stringResource(
-                                    if (state.isPlaying) {
-                                        R.string.video_player_pause_content_description
-                                    } else {
-                                        R.string.video_player_play_content_description
+                                    when {
+                                        state.hasEnded -> R.string.video_player_replay_content_description
+                                        state.isPlaying -> R.string.video_player_pause_content_description
+                                        else -> R.string.video_player_play_content_description
                                     },
                                 ),
                             opticalSize = PLAY_PAUSE_ICON_SIZE,

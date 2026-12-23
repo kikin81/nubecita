@@ -412,7 +412,7 @@ unfolded, 10:16 folded outer) and the tablet set in `tenInchScreenshots/`.
 
 The fixes: `SharedVideoPlayer.play()` seeks to the start in `STATE_ENDED`; the player chrome stacks its bands below 520dp of height (`OVERLAY_MIN_HEIGHT` in `VideoPlayerGrid.kt`), and its transport cluster puts mute and pop-out beside the transport when the column does not fit (`TransportCluster` in `VideoPlayerChrome.kt`). Both choices are made while measuring, so a rotation or resize never recreates the player. The `ready-popout-short-landscape` screenshot fixture (880 × 330dp) pins the single row; with the old layout it shows mute and pop-out on the seek bar.
 
-Left open: once a clip has ended, a new video surface (a fold round trip in PiP, a PiP resize, expanding back) shows black instead of the last frame until Play is pressed (`nubecita-96l4.2.7`). While a clip plays, every one of those changes keeps the picture.
+The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPlayer draws nothing onto a new surface, so a fold round trip in PiP, a PiP resize or expanding back showed black. A finished clip now shows its cover over the surface, the play / pause button becomes Replay (Material Symbols `replay`, U+E042, not the skip-back `replay_10` beside it), the controls stay up, and the PiP window's action becomes Replay (`ic_pip_replay`, traced from the same glyph). Rechecked on `Nubecita_Bench_Fold`: the cover and Replay show in the player, in PiP, after unfolding in PiP, after resizing PiP and after expanding back; Replay plays from the start in the player and in PiP; skipping back from the end leaves the ended state.
 
 ### What the audit needed that the sections above do not cover
 

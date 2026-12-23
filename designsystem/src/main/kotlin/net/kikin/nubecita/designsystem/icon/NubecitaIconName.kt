@@ -86,6 +86,10 @@ enum class NubecitaIconName(
     PostAdd("\uEA20"),
     Public("\uE80B"),
     Repeat("\uE040"),
+
+    // The fullscreen player's play / pause button once a clip has ended
+    // (nubecita-96l4.2.7). Not Replay10: that is the skip-back button beside it.
+    Replay("\uE042"),
     Replay10("\uE059"),
     Reply("\uE15E"),
     Search("\uE8B6"),

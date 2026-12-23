@@ -262,6 +262,21 @@ internal fun VideoPlayerContent(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
+                        // A finished clip shows its cover again (nubecita-96l4.2.7).
+                        // Drawn over the surface rather than by removing it: the
+                        // SurfaceView stays put (no teardown, no black flash on
+                        // Replay), and once a clip has ended ExoPlayer draws
+                        // nothing onto a new surface, so after a fold, a PiP
+                        // resize or a return from PiP the surface is black. The
+                        // poster below already carries the alt text.
+                        if (state.hasEnded && state.posterUrl != null) {
+                            NubecitaAsyncImage(
+                                model = state.posterUrl,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize().background(Color.Black),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
                     }
                     if (!spatialControls) {
                         AnimatedVisibility(
