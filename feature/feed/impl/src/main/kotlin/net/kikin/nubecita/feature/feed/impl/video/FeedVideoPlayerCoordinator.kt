@@ -280,7 +280,9 @@ class FeedVideoPlayerCoordinator(
         // signal to tear down playback. The holder's idle-release
         // timer + the auth-state-cleared broadcaster (out of scope for
         // zak.2) own the holder's lifecycle. Feed just stops driving.
-        sharedVideoPlayer.detachSurface()
+        // Only a coordinator with a bound card attached a surface; detaching
+        // for one that never did would release another page's.
+        if (_boundPostId.value != null) sharedVideoPlayer.detachSurface()
         _boundPostId.value = null
         _isUnmuted.value = false
         _playbackHint.value = PlaybackHint.None
@@ -295,6 +297,12 @@ class FeedVideoPlayerCoordinator(
             if (target?.postId == current && target != null) {
                 return@withLock
             }
+            // Nothing bound here, so nothing to unbind (nubecita-m9eu). Each
+            // feed page has its own coordinator over the one shared player: an
+            // inactive page that composes beside a playing one (a resize into
+            // or out of split screen) must not pause that page's video or drop
+            // a surface it never attached.
+            if (target == null && current == null) return@withLock
             // Cross-card transition (or unbind): drop the unmute state +
             // audio focus + NOISY receiver first per the "scroll-away
             // from an unmuted card auto-mutes" contract.

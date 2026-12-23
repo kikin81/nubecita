@@ -39,7 +39,7 @@ import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import net.kikin.nubecita.core.feedcache.CachedFeedRow
 import net.kikin.nubecita.core.feedcache.FeedAnchor
@@ -62,6 +62,7 @@ import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.listKeyboardAnchor
 import net.kikin.nubecita.feature.feed.impl.FeedTestTags
 import net.kikin.nubecita.feature.feed.impl.video.FeedVideoPlayerCoordinator
+import net.kikin.nubecita.feature.feed.impl.video.VideoBindingTarget
 import net.kikin.nubecita.feature.feed.impl.video.mostVisibleVideoTarget
 
 /**
@@ -651,20 +652,41 @@ internal fun PostFeedList(
                         coordinator.bindMostVisibleVideo(null)
                         return@collectLatest
                     }
-                    snapshotFlow { listState.isScrollInProgress }
-                        .distinctUntilChanged()
-                        .filter { scrolling -> !scrolling }
-                        .map {
-                            mostVisibleVideoTarget(
-                                layoutInfo = listState.layoutInfo,
-                                postsById = currentPostsById,
+                    // Re-picked whenever the resting layout changes, not only when
+                    // a scroll ends: unfolding or growing the window brings a card
+                    // back with no scroll (nubecita-m9eu). While a scroll runs the
+                    // block reads only isScrollInProgress, so it does no per-frame
+                    // work and the bound card stays bound until the scroll settles.
+                    snapshotFlow {
+                        if (listState.isScrollInProgress) {
+                            Scrolling
+                        } else {
+                            Settled(
+                                mostVisibleVideoTarget(
+                                    layoutInfo = listState.layoutInfo,
+                                    postsById = currentPostsById,
+                                ),
                             )
-                        }.distinctUntilChanged()
+                        }
+                    }.filterIsInstance<Settled>()
+                        .map { it.target }
+                        .distinctUntilChanged()
                         .collect { target -> coordinator.bindMostVisibleVideo(target) }
                 }
         }
     }
 }
+
+/** Where the feed's list is, for picking the video to play. */
+private sealed interface VideoScrollState
+
+/** A scroll is running: keep whatever is bound. */
+private data object Scrolling : VideoScrollState
+
+/** The list is at rest, with [target] the video to play (null: none). */
+private data class Settled(
+    val target: VideoBindingTarget?,
+) : VideoScrollState
 
 /**
  * Whether the list had a header the last time it composed, so the composition
