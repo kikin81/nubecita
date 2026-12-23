@@ -25,8 +25,8 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 | Test | Summary | Status | Owner |
 |---|---|---|---|
 | T-Config_Orientation | Fills the window in every orientation, no letterbox or compatibility mode | pass (3aa1) | — |
-| T-Config_State | State survives rotation, fold, unfold and resize | **gap**: selected feed lost on entering split (re-run 2026-12-22) | `96l4.1.4` |
-| T-Config_Combinations | State survives combinations (resize then rotate, fold then resize) | **gap**: same feed switch stops `config_combinations` | `96l4.1.4` |
+| T-Config_State | State survives rotation, fold, unfold and resize | pass after #1442 and #1446 (re-run 2026-12-22) | — |
+| T-Config_Combinations | State survives combinations (resize then rotate, fold then resize) | pass after #1442 and #1446 (`config_combinations`, re-run 2026-12-22) | — |
 | T-Multi-Window_Functionality | Fully usable in split screen | pass | — |
 | T-Multi-Window_Focus | Keeps working (video) when the other window has focus | pass | — |
 | T-Multi-Window_Resources | Releases camera / mic in multi-window | n/a: no camera or mic | — |
@@ -43,7 +43,7 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 |---|---|---|---|---|
 | Responsive_adaptive_layouts | T-Layout_Flow | Responsive, adaptive layouts at every size | pass (3aa1.7) | — |
 | UI_Secondary_Elements | T-Layout_Flow | Modals, sheets and menus sized for the screen; context menus by the item | pass (re-run 2026-12-22) | — |
-| Touch_Targets | T-Touch_Targets | Targets at least 48dp | **gap**: Compose button over Edit profile at rest; 47dp Search-result buttons (re-run 2026-12-22) | `96l4.1.5` |
+| Touch_Targets | T-Touch_Targets | Targets at least 48dp | pass after #1443 (Tablet, 1.401.6) | — |
 | Drawable_Focus | T-Drawable_Focus | Custom interactive drawables show focus | pass (re-run 2026-12-22) | — |
 | Keyboard_Navigation | T-Keyboard_Navigation | Main flows work with Tab and arrows | pass (re-run 2026-12-22) | — |
 | Keyboard_Shortcuts | T-Keyboard_Shortcuts | Select, cut, copy, paste, undo, redo | pass | — |
@@ -54,7 +54,7 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 | Content_Zoom | T-Content_Zoom | Ctrl + wheel and pinch zoom content | pass (media viewer) | — |
 | Hover_States | T-Hover_States | Hover states on actionable elements | pass | — |
 
-**Is Tier 2 safe after #1435 and #1436?** Nearly. Every row passes except Drawable_Focus, where three controls show weak or no focus. That is `nubecita-96l4.1.1`, a small change. Then `96l4.1.2` re-runs the whole regression so the badge request rests on one recent pass, not on the December audit plus spot checks.
+**Is Tier 2 ready?** Yes, once #1446 is in production: every Tier 3 and Tier 2 row passes on the 2026-12-22 re-runs (`docs/adaptive-testing.md`, "Re-run after the fixes"). The request and its drafted answers are in the same file, "The Tier 2 badge request".
 
 ### Tier 1: Foldables experience ([page](https://developer.android.com/docs/quality-guidelines/adaptive-app-quality/experiences/foldables))
 

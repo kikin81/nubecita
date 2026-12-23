@@ -316,6 +316,83 @@ Found in passing, not failures of a Play test:
   has keyboard focus (after Tab), as a button should; on the video alone it
   toggles playback.
 
+### Re-run after the fixes
+
+Run on 2026-12-22 for `nubecita-96l4.1.3`, after the three failures above and
+the feed video freeze were fixed: the selected feed on entering split (#1442),
+the Compose button and 47dp buttons (#1443), the video after a return to the
+foreground (#1444), and the video through split screen and unfold (#1446).
+Bench debug builds of `main` installed by serial; the foldable rows on `main`
+at 1.401.7 with #1446 on top.
+
+| Test ID | Tier | AVD | Result | Evidence |
+|---|---|---|---|---|
+| `T-Config_State` | 3 | Fold_1x1, Fold_4x3 | pass | Discover stays selected through split, rotation, fold, unfold and leaving split. Kept: composer text, an open thread and its position, the Following feed's position, Settings scrolled to its end. The feed video keeps playing through each change while it is on screen. |
+| `T-Config_Combinations` | 3 | Fold_1x1, Fold_4x3 | pass | `config_combinations`: Fold_1x1 56 of 57, Fold_4x3 55 of 57, no crash, letterbox or state loss. The video plays after entering split, rotating in split, unfolding and leaving split (frames compared with no threshold). Not counted: action 27 on both, where the fold leaves the video fully off screen, and action 25 on the 4:3, where rotating in split leaves a quarter of it on screen and the feed rightly shows its poster (it plays a video only above 60% visible); #1446 rewords those checks. |
+| `T-Touch_Targets` | 2 | Tablet | pass | On 1.401.6, no clickable under 48dp on Home, You at rest (the Compose button hides while it would cover Edit profile or the tabs), Chats, a chat thread, a thread, Search results, Settings and the composer. Only nodes clipped by a screen edge measure less. |
+
+The feed video freeze (`nubecita-m9eu`) had three causes, each found by this
+journey. Going to the background paused the shared player and the bound card
+was never played again (#1444). Each feed page has its own video coordinator
+over the one shared player, and a resize composes the inactive page, whose
+unbind paused the visible page's video (#1446). And the feed picked its video
+only when a scroll ended, so a card the unfold brought back stayed on its
+poster (#1446). A plain return to the foreground, the most common case, was
+covered by a device test and a control run on 1.401.6 before the journey found
+the other two; the journey with a logging build (tag `M9EU`) is what showed
+them.
+
+The profile listing images (`foldableScreenshots/store/08_10x16_profile.jpg`
+and `tenInchScreenshots/08_profile_framed.jpg` in three languages) showed the
+Compose button over Edit profile and were taken again on 1.401.7.
+
+### The Tier 2 badge request
+
+The request is a Google Form, linked from the
+[adaptive app quality overview](https://developer.android.com/docs/quality-guidelines/adaptive-app-quality).
+Google tests the version live on the production track, and its review takes
+four to six weeks; status updates go to the Play Console account's email.
+Before submitting: a version with #1446 (the first release after 1.401.8) is in
+production, and Play Console › App content › App access lists working
+sign-in details for the reviewers.
+
+Answers, as drafted on 2026-12-22:
+
+| Question | Answer |
+|---|---|
+| Published on Google Play | Yes |
+| App access | Login required: test credentials in Play Console under App access. (Logged-out browsing of Discover also works without them.) |
+| Self-certified tier | Tier 2, Adaptive optimized |
+| Package | `net.kikin.nubecita` |
+| Primary UI framework | Jetpack Compose |
+| Target form factors | Foldables, Tablets, Googlebooks |
+| Testing devices and emulators | Pixel Fold (physical, tabletop posture); emulators `Nubecita_Bench_Fold_1x1` (1:1 inner display), `Nubecita_Bench_Fold_4x3` (4:3 inner, 10:16 outer), `Nubecita_Bench_Fold` (Pixel 10 Pro Fold), `Nubecita_Bench_Tablet` (Medium Tablet, 1280 × 800dp), `Nubecita_Bench_Desktop` (desktop windowing, hardware keyboard and mouse); API 37 |
+| Core user journeys | Read the Following and Discover feeds; open a thread in the detail pane; like, repost, reply and quote; write and post a post or a thread; search posts and people; read and send direct messages; notifications; profiles; the media viewer and the video player |
+
+Tier 3 grid:
+
+| Item | Answer | Evidence (Test IDs above) |
+|---|---|---|
+| Display compatibility | Implemented | `T-Config_Orientation` |
+| State and layout continuity | Implemented | `T-Config_State`, `T-Config_Combinations`, `T-Multi-Window_*` |
+| Camera and screenshare continuity | Not applicable | No camera, microphone or media projection |
+| Hardware keyboard connection | Implemented | `T-Keyboard_Input` |
+| Basic mouse and trackpad input | Implemented | `T-Mouse_Trackpad_Basic` |
+| Basic stylus input | Implemented | `T-Stylus_Basic`, `T-Stylus_Text_Input` |
+
+Tier 2 grid:
+
+| Item | Answer | Evidence |
+|---|---|---|
+| Window size class adaptation | Implemented | `T-Layout_Flow`, `T-Touch_Targets` |
+| Canonical multi-pane | Implemented | List-detail on the feed, profile, notifications, chats and search (with a second pane); dialogs from 840dp |
+| Keyboard focus and traversal | Implemented | `T-Drawable_Focus`, `T-Keyboard_Navigation` |
+| Action shortcuts and key navigation | Implemented | `T-Keyboard_Shortcuts`, `T-Keyboard_Send`, `T-Keyboard_Exit`, `T-Keyboard_Media_Playback` |
+| Mouse and trackpad precision | Implemented | `T-Hover_States`, `T-Context_Menus`, `T-Content_Zoom` |
+
+Listing images: the foldable set in `foldableScreenshots/store/` (1:1 and 4:3
+unfolded, 10:16 folded outer) and the tablet set in `tenInchScreenshots/`.
+
 ### What the audit needed that the sections above do not cover
 
 - **Use an AVD that reports a hardware keyboard for keyboard rows.**
