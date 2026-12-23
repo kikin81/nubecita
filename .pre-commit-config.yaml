@@ -119,6 +119,16 @@ repos:
         files: '\.kt$'
         pass_filenames: false
 
+      - id: brand-alert-dialog
+        name: brand alert dialog (no raw AlertDialog)
+        # Every phone alert dialog goes through NubecitaAlertDialog, which keeps
+        # it off a foldable's hinge in tabletop posture. Pure shell; scans the
+        # whole src/main tree itself.
+        entry: ./scripts/check_alert_dialogs.sh
+        language: system
+        files: '\.kt$'
+        pass_filenames: false
+
       - id: runcatching-cancellation
         name: no bare runCatching inside a suspend fun
         # runCatching catches Throwable, which includes CancellationException,

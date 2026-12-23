@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -51,6 +50,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.data.models.BillingPeriod
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.moderation.api.SafetyAndReporting
@@ -757,7 +757,7 @@ private fun SignOutConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    NubecitaAlertDialog(
         onDismissRequest = { if (!isSigningOut) onDismiss() },
         title = { Text(stringResource(R.string.settings_signout_dialog_title)) },
         text = { Text(stringResource(R.string.settings_signout_dialog_body)) },

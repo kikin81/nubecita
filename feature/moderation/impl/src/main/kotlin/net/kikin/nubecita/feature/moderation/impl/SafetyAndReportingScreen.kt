@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaListGroup
 import net.kikin.nubecita.designsystem.component.NubecitaListItem
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -386,7 +386,7 @@ internal fun ReportAccountEntryDialog(
     var input by remember { mutableStateOf(initialInput) }
     var showError by remember { mutableStateOf(initialError) }
 
-    AlertDialog(
+    NubecitaAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

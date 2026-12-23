@@ -7,7 +7,6 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import net.kikin.nubecita.core.postinteractions.PostTapMarkers
 import net.kikin.nubecita.core.postinteractions.sharing.launchPostShare
 import net.kikin.nubecita.core.review.requestReviewIfEligible
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
@@ -365,7 +365,7 @@ fun rememberPostInteractions(
     }
 
     pendingDelete?.let { post ->
-        AlertDialog(
+        NubecitaAlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(currentStrings.deleteTitle) },
             text = { Text(currentStrings.deleteBody) },
