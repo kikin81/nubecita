@@ -135,7 +135,7 @@ class FeedScreenVideoForegroundInstrumentationTest {
         composeTestRule.waitForIdle()
         assertFalse(wantsToPlay())
 
-        height.value = 800.dp
+        composeTestRule.runOnUiThread { height.value = 800.dp }
 
         composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { wantsToPlay() }
     }
