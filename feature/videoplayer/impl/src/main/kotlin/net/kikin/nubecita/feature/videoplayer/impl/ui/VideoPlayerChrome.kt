@@ -330,23 +330,26 @@ private fun TransportCluster(
         val columnHeight = all.sumOf { it.height } + columnGap * (all.size - 1).coerceAtLeast(0)
         val rowWidth = all.sumOf { it.width } + rowGap * (all.size - 1).coerceAtLeast(0)
         val sideBySide = columnHeight > constraints.maxHeight && rowWidth <= constraints.maxWidth
+        // Placed against the final (constrained) size, and with placeRelative,
+        // so the row mirrors in a right-to-left locale as the Row it replaced did.
         if (sideBySide) {
-            val height = all.maxOf { it.height }
-            layout(constraints.constrainWidth(rowWidth), constraints.constrainHeight(height)) {
-                var x = 0
+            val layoutWidth = constraints.constrainWidth(rowWidth)
+            val layoutHeight = constraints.constrainHeight(all.maxOf { it.height })
+            layout(layoutWidth, layoutHeight) {
+                var x = ((layoutWidth - rowWidth) / 2f).roundToInt().coerceAtLeast(0)
                 all.forEach { placeable ->
-                    placeable.place(x, ((height - placeable.height) / 2f).roundToInt())
+                    placeable.placeRelative(x, ((layoutHeight - placeable.height) / 2f).roundToInt())
                     x += placeable.width + rowGap
                 }
             }
         } else {
-            val width = all.maxOf { it.width }
-            layout(constraints.constrainWidth(width), constraints.constrainHeight(columnHeight)) {
+            val layoutWidth = constraints.constrainWidth(all.maxOf { it.width })
+            layout(layoutWidth, constraints.constrainHeight(columnHeight)) {
                 var y = 0
                 all.forEach { placeable ->
                     // Rounded like Column's CenterHorizontally, so the column is
                     // pixel-identical to the Column it replaced.
-                    placeable.place(((width - placeable.width) / 2f).roundToInt(), y)
+                    placeable.placeRelative(((layoutWidth - placeable.width) / 2f).roundToInt(), y)
                     y += placeable.height + columnGap
                 }
             }
