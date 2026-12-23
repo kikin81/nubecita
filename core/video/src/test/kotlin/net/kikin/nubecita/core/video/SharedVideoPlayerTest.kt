@@ -545,6 +545,37 @@ class SharedVideoPlayerTest {
         }
 
     @Test
+    fun listener_onPlaybackStateEnded_setsIsEnded_untilTheStateLeavesEnded() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            val listenerSlot = slot<androidx.media3.common.Player.Listener>()
+            every { player.addListener(capture(listenerSlot)) } returns Unit
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            assertEquals(false, holder.isEnded.value)
+
+            listenerSlot.captured.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
+            assertEquals(true, holder.isEnded.value)
+
+            // A replay or a seek moves the player back through buffering.
+            listenerSlot.captured.onPlaybackStateChanged(androidx.media3.common.Player.STATE_BUFFERING)
+            assertEquals(false, holder.isEnded.value)
+        }
+
+    @Test
+    fun bind_aNewClip_clearsIsEnded() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            val listenerSlot = slot<androidx.media3.common.Player.Listener>()
+            every { player.addListener(capture(listenerSlot)) } returns Unit
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            listenerSlot.captured.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
+            holder.bind("https://video.cdn/hls/b.m3u8", null)
+            assertEquals(false, holder.isEnded.value)
+        }
+
+    @Test
     fun positionPolling_runsWhilePlaying_updatesPositionMsEvery250ms() =
         runTest {
             val (holder, player) = newHolder(testScope = this)

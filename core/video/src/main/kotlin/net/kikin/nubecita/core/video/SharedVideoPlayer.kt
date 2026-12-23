@@ -105,6 +105,15 @@ class SharedVideoPlayer
         private val _isPlaying = MutableStateFlow(false)
         val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+        /**
+         * True while the clip has played to its end and stopped there
+         * (`STATE_ENDED`). Only the fullscreen player gets there, since it
+         * plays once; the feed preview loops. Any seek or [play] leaves the
+         * state, and so clears this (nubecita-96l4.2.7).
+         */
+        private val _isEnded = MutableStateFlow(false)
+        val isEnded: StateFlow<Boolean> = _isEnded.asStateFlow()
+
         // The clip we've already logged a `video_play` for, so play/pause toggles
         // and the feed→fullscreen mode flip on the SAME clip don't re-log. Reset
         // on a new bind and on release. Touched only on the application thread
@@ -235,6 +244,7 @@ class SharedVideoPlayer
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    _isEnded.value = playbackState == androidx.media3.common.Player.STATE_ENDED
                     if (playbackState == androidx.media3.common.Player.STATE_READY) {
                         val p = cachedExoPlayer ?: return
                         _durationMs.value = p.duration.coerceAtLeast(0L)
@@ -331,6 +341,7 @@ class SharedVideoPlayer
                         cachedTrackSelector = null
                         _player.value = null
                         _isPlaying.value = false
+                        _isEnded.value = false
                         _positionMs.value = 0L
                         _durationMs.value = 0L
                         _playbackError.value = null
@@ -487,6 +498,7 @@ class SharedVideoPlayer
             _boundPlaylistUrl.value = null
             loggedPlayForUrl = null
             _isPlaying.value = false
+            _isEnded.value = false
             _positionMs.value = 0L
             _durationMs.value = 0L
             _playbackError.value = null
@@ -533,6 +545,7 @@ class SharedVideoPlayer
             // fall back to the lexicon hint rather than the prior clip's
             // measured ratio.
             _playbackError.value = null
+            _isEnded.value = false
             _videoAspectRatio.value = null
             p.setMediaItem(
                 androidx.media3.common.MediaItem
