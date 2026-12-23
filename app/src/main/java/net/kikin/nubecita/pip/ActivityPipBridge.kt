@@ -187,8 +187,23 @@ class ActivityPipBridge(
     }
 
     private fun toggleAction(isPlaying: Boolean): RemoteAction {
-        val labelRes = if (isPlaying) R.string.pip_action_pause else R.string.pip_action_play
-        val iconRes = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        // A finished clip offers Replay, as the player's own button does
+        // (nubecita-96l4.2.7). The toggle needs no change for it: the clip is
+        // not playing, so the receiver calls play(), which rewinds an ended
+        // clip first.
+        val hasEnded = !isPlaying && sharedVideoPlayer.isEnded.value
+        val labelRes =
+            when {
+                hasEnded -> R.string.pip_action_replay
+                isPlaying -> R.string.pip_action_pause
+                else -> R.string.pip_action_play
+            }
+        val iconRes =
+            when {
+                hasEnded -> R.drawable.ic_pip_replay
+                isPlaying -> android.R.drawable.ic_media_pause
+                else -> android.R.drawable.ic_media_play
+            }
         val label = activity.getString(labelRes)
         val pendingIntent =
             PendingIntent.getBroadcast(

@@ -45,6 +45,12 @@ internal data class VideoPlayerState(
     val aspectRatio: Float? = null,
     val isMuted: Boolean = false,
     val isPlaying: Boolean = false,
+    /**
+     * The clip has played to its end and stopped (the fullscreen player plays
+     * once). The screen covers the frozen last frame with the poster and the
+     * play / pause button becomes Replay (nubecita-96l4.2.7).
+     */
+    val hasEnded: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val chromeVisible: Boolean = true,

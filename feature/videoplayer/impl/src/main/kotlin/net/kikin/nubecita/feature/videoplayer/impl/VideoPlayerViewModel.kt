@@ -148,9 +148,15 @@ internal class VideoPlayerViewModel
                 sharedVideoPlayer.positionMs,
                 sharedVideoPlayer.durationMs,
                 sharedVideoPlayer.playbackError,
-            ) { isPlaying, positionMs, durationMs, playbackError ->
-                Quad(isPlaying, positionMs, durationMs, playbackError)
-            }.onEach { (isPlaying, positionMs, durationMs, playbackError) ->
+                sharedVideoPlayer.isEnded,
+            ) { isPlaying, positionMs, durationMs, playbackError, isEnded ->
+                PlayerSnapshot(isPlaying, positionMs, durationMs, playbackError, isEnded)
+            }.onEach { (isPlaying, positionMs, durationMs, playbackError, isEnded) ->
+                // The clip just finished: bring the controls up and keep them
+                // there, so its Replay button is in reach over the cover
+                // (nubecita-96l4.2.7). They fade again once it plays.
+                val justEnded = isEnded && !uiState.value.hasEnded
+                if (justEnded) cancelChromeAutoHide()
                 if (playbackError != null) {
                     val mapped = playbackError.toVideoPlayerError()
                     // Read the code off the exception, not off `mapped`: only
@@ -182,6 +188,8 @@ internal class VideoPlayerViewModel
                             isPlaying = isPlaying,
                             positionMs = positionMs,
                             durationMs = durationMs,
+                            hasEnded = isEnded,
+                            chromeVisible = chromeVisible || justEnded,
                             // If we previously transitioned to Error because of a
                             // playback failure that has since cleared (ExoPlayer
                             // internally recovered → STATE_READY clears
@@ -472,7 +480,9 @@ internal class VideoPlayerViewModel
             autoHideJob =
                 viewModelScope.launch {
                     delay(CHROME_AUTO_HIDE_MS)
-                    if (!uiState.value.isCommentsOpen) {
+                    // A finished clip keeps its controls: the Replay button
+                    // is the only thing left to do on it.
+                    if (!uiState.value.isCommentsOpen && !uiState.value.hasEnded) {
                         setState { copy(chromeVisible = false) }
                     }
                 }
@@ -493,12 +503,13 @@ internal class VideoPlayerViewModel
             const val NO_VIDEO_EMBED: String = "Post has no video embed"
         }
 
-        // Tiny helper for combine destructuring readability — the 4-flow
-        // combine uses a generic lambda; Quad gives named component functions.
-        private data class Quad<A, B, C, D>(
-            val a: A,
-            val b: B,
-            val c: C,
-            val d: D,
+        // The holder flows the screen state projects, named for the combine's
+        // destructuring.
+        private data class PlayerSnapshot(
+            val isPlaying: Boolean,
+            val positionMs: Long,
+            val durationMs: Long,
+            val playbackError: Throwable?,
+            val isEnded: Boolean,
         )
     }

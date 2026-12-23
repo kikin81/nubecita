@@ -158,6 +158,34 @@ private fun VideoPlayerContentReadyPopOutShortLandscapeScreenshot() {
     }
 }
 
+// The clip has played to its end (nubecita-96l4.2.7): the play / pause button
+// offers Replay (Material Symbols "replay", not the skip-back "replay_10"
+// beside it) and the controls stay up.
+@PreviewTest
+@Preview(name = "ready-ended-light", showBackground = true, heightDp = CANVAS_HEIGHT_DP)
+@Preview(name = "ready-ended-dark", showBackground = true, heightDp = CANVAS_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun VideoPlayerContentReadyEndedScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        VideoPlayerContent(
+            state =
+                VideoPlayerState(
+                    loadStatus = VideoPlayerLoadStatus.Ready,
+                    aspectRatio = 16f / 9f,
+                    isPlaying = false,
+                    hasEnded = true,
+                    isMuted = false,
+                    positionMs = 30_000L,
+                    durationMs = 30_000L,
+                    chromeVisible = true,
+                ),
+            player = null,
+            onEvent = {},
+            onPopOut = {},
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "ready-paused-light", showBackground = true, heightDp = CANVAS_HEIGHT_DP)
 @Preview(name = "ready-paused-dark", showBackground = true, heightDp = CANVAS_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
