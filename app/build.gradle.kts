@@ -461,6 +461,13 @@ dependencies {
     debugImplementation(libs.firebase.appcheck.debug)
     debugImplementation(libs.leakcanary.android)
 
+    // Stubs of the XR system library that headsets provide at runtime, so that R8
+    // can see the interfaces scenecore implements. Without them R8 strips
+    // `Consumer.accept` from its callbacks and the app crashes on a headset with
+    // AbstractMethodError; a `-dontwarn` only hides that. Must stay compileOnly:
+    // packaging the stubs breaks the app at runtime.
+    compileOnly(libs.androidx.xr.extensions)
+
     testImplementation(project(":core:testing"))
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
