@@ -62,8 +62,8 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 |---|---|---|---|---|
 | Foldables_Postures | T-Foldables_Postures | Use tabletop (video, calls) and book (long reading) postures; controls move to the right half | **gap**: video player passes on hardware; Login and dialogs straddle the hinge; nothing for book posture | `96l4.2.1`, `96l4.2.2` |
 | Foldables_Camera | T-Foldables_Camera | Camera preview folded, unfolded, both screens | n/a: no camera | — |
-| Foldables_Multitasking_Scenarios | T-Foldables_PiP, T-Foldables_Attachments | PiP and attachments folded and unfolded | check: PiP is free for everyone (since #949), entered from the fullscreen player's pop-out button; attachments never open in their own window (**gap**) | `96l4.2.3`, `96l4.2.5` |
-| Foldables_PiP | T-Foldables_PiP | Interactive PiP with working custom controls | check: verify the controls in the PiP window | `96l4.2.3` |
+| Foldables_Multitasking_Scenarios | T-Foldables_PiP, T-Foldables_Attachments | PiP and attachments folded and unfolded | PiP pass (`96l4.2.3`: folded and unfolded, both orientations, fold while in PiP, split screen, resize); attachments never open in their own window (**gap**) | `96l4.2.3`, `96l4.2.5` |
+| Foldables_PiP | T-Foldables_PiP | Interactive PiP with working custom controls | pass (`96l4.2.3`: play and pause work in every posture; the pop-out button in folded landscape and Play on a finished clip were fixed) | `96l4.2.3` |
 | Foldables_Multi-Instance | T-Foldables_Multi-Instance | Several windows of the app, folded and unfolded | **gap**: `singleTask` allows one | `96l4.2.4` |
 
 ### Tier 1: Desktop experience ([page](https://developer.android.com/docs/quality-guidelines/adaptive-app-quality/experiences/desktop))
@@ -79,8 +79,8 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 | Keyboard_Parity | T-Keyboard_Parity | Conventional shortcuts and parity with the web client | partial: j / k / r / l | `96l4.3.6` |
 | Input_Combinations | T-Input_Combinations | Ctrl / Shift + click multi-select | check applicability | `96l4.3.10` |
 | Triple_Click | T-Triple_Click | Triple click selects a line or paragraph | **gap**: post text is not selectable | `96l4.3.7` |
-| Multitasking_Scenarios | T-Multitasking_PiP, _Split-Screen, _Attachments | PiP, open another app beside, attachments in a window | PiP check (free); split-screen launch and attachments **gap** | `96l4.2.3`, `96l4.2.5` |
-| Multitasking_PiP | T-Multitasking_PiP | Interactive PiP | check | `96l4.2.3` |
+| Multitasking_Scenarios | T-Multitasking_PiP, _Split-Screen, _Attachments | PiP, open another app beside, attachments in a window | PiP pass (`96l4.2.3`, including from split screen and a desktop window); split-screen launch and attachments **gap** | `96l4.2.3`, `96l4.2.5` |
+| Multitasking_PiP | T-Multitasking_PiP | Interactive PiP | pass (`96l4.2.3`) | `96l4.2.3` |
 | Multi-Instance | T-Multi-Instance | Several windows of the app | **gap** | `96l4.2.4` |
 | Drag_Drop_Support | T-Drag_Drop_Support, T-Drag_Drop_Batch | Drag and drop within and between apps, several items at once | **gap**: none | `96l4.3.9` |
 | Printing_Support | T-Printing_Support | Print or export to PDF | check applicability | `96l4.3.10` |

@@ -393,6 +393,27 @@ Tier 2 grid:
 Listing images: the foldable set in `foldableScreenshots/store/` (1:1 and 4:3
 unfolded, 10:16 folded outer) and the tablet set in `tenInchScreenshots/`.
 
+### Picture-in-picture matrix
+
+`nubecita-96l4.2.3`, 2026-12-23, bench build. Covers `T-Foldables_PiP`, `T-Foldables_Multitasking_Scenarios` (PiP) and `T-Multitasking_PiP`. PiP is free for every account (since #949) and is entered from the fullscreen player's "Play in a floating window" button; the video is the Lena Hofer post in Discover (a 15-second clip, which plays once). "Plays" means the PiP window's pixels change over 2 seconds with its controls hidden; the PiP action is read from the system log (`WindowManagerShell: PIP remote actions=[Pause]`), which is more reliable than a screenshot of the controls.
+
+| Case | Device | Result |
+|---|---|---|
+| Folded, portrait: enter, play, pause, expand back to the player | `Nubecita_Bench_Fold` | pass |
+| Folded, landscape: enter | `Nubecita_Bench_Fold` | **failed, fixed**: the mute and pop-out buttons sat under the seek bar, so tapping pop-out seeked the video. Now pass |
+| Unfolded, both orientations: enter, play, pause | `Nubecita_Bench_Fold` | pass |
+| Fold and unfold while in PiP, playing | `Nubecita_Bench_Fold` | pass: PiP moves screens and keeps playing |
+| Enter from split screen (beside Settings) | `Nubecita_Bench_Fold`, unfolded | pass: Settings takes the screen, the video plays in PiP |
+| Resize: double-tap between the small and large PiP sizes, playing | `Nubecita_Bench_Fold` | pass at both sizes |
+| Play pressed on a finished clip, in PiP or in the player | all | **failed, fixed**: the icon switched to Pause and the frame stayed frozen. Now restarts from the beginning |
+| Enter from a desktop window, play, pause, expand back | `Nubecita_Bench_Desktop` | pass: returns to the same freeform window and bounds |
+| Short desktop windows (533, 400 and 300dp tall) | `Nubecita_Bench_Desktop` | pass: mute and pop-out stay clear of the seek bar; at 300dp they move beside the transport |
+| Tabletop, after the layout fix | `Nubecita_Bench_Fold` | unchanged: the controls stay in a column below the hinge |
+
+The fixes: `SharedVideoPlayer.play()` seeks to the start in `STATE_ENDED`; the player chrome stacks its bands below 520dp of height (`OVERLAY_MIN_HEIGHT` in `VideoPlayerGrid.kt`), and its transport cluster puts mute and pop-out beside the transport when the column does not fit (`TransportCluster` in `VideoPlayerChrome.kt`). Both choices are made while measuring, so a rotation or resize never recreates the player. The `ready-popout-short-landscape` screenshot fixture (880 × 330dp) pins the single row; with the old layout it shows mute and pop-out on the seek bar.
+
+Left open: once a clip has ended, a new video surface (a fold round trip in PiP, a PiP resize, expanding back) shows black instead of the last frame until Play is pressed (`nubecita-96l4.2.7`). While a clip plays, every one of those changes keeps the picture.
+
 ### What the audit needed that the sections above do not cover
 
 - **Use an AVD that reports a hardware keyboard for keyboard rows.**
