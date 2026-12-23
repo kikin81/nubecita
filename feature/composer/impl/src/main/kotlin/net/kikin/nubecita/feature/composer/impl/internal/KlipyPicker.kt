@@ -16,12 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
+import net.kikin.nubecita.designsystem.input.textEntryPopupProperties
 import net.kikin.nubecita.feature.composer.impl.KlipyPickerViewModel
 import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEffect
 import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEvent
@@ -94,7 +94,7 @@ internal fun KlipyPicker(
         Popup(
             alignment = Alignment.Center,
             onDismissRequest = onDismiss,
-            properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
+            properties = textEntryPopupProperties(),
         ) {
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Surface(

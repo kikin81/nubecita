@@ -23,6 +23,11 @@
     separate window that injected taps never reach (they land on the panel underneath), so
     tap the Orbiter's destinations by hand with the emulator's mouse.
 
+    Typing steps: press the on-screen keys with the emulator's mouse, or with
+    `adb emu event mouse <x> <y> 0 1` then `... 0 0` in screenshot pixels. Those go through the
+    XR pointer, as a pinch does. `adb shell input tap` and `input text` skip it, so they type
+    fine even when a real key press closes the popup (nubecita-xckz).
+
     Video on the emulator: the Android XR emulator cannot play video at all (checked
     2026-11-24, emulator image UP1A.231005.007.A1). Its only AVC decoder is the software one,
     and the GPU cannot import its YV12 frames: a TextureView player (inline feed video,
@@ -42,6 +47,9 @@
     <action>On the emulator only, open Settings, set Media and animations > Autoplay videos to Never, then return to the Home feed</action>
     <action>Verify that the navigation capsule (Feed, Search, Notifications, Chats, You) is drawn inside the panel at its leading edge, vertically centered, and does not overlap the feed</action>
     <action>Tap the Search destination in the capsule and verify that the Search screen opens, then tap Feed to return to the Home feed</action>
+    <action>Open Search, select the search field, press three letters on the on-screen keyboard with the pointer, and verify that all three appear in the field and the search bar stays open</action>
+    <action>Select an empty area of the panel outside the search bar and verify that the bar closes, then return to the Home feed</action>
+    <action>Open the composer, open the GIF picker, select its search field, press two letters on the on-screen keyboard with the pointer, verify that they appear and the picker stays open, then close the picker and the composer</action>
     <action>Tap a post in the feed and verify that the post thread opens in a detail pane beside the feed, with the feed still visible on the leading side</action>
     <action>Drag the feed pane up several posts and verify that it scrolls smoothly while the detail pane stays in place</action>
 

@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.input.isExitKeyUp
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.input.textEntryPopupProperties
 
 /**
  * The text the field reverts to when the search bar collapses without a
@@ -263,7 +264,12 @@ internal fun SearchBarSection(
     // The contained full-screen variant is deliberately NOT used — it covers
     // the whole window even inside a list-detail pane (verified on-device).
     if (isAtLeastMedium) {
-        ExpandedDockedSearchBar(state = searchBarState, inputField = inputField) { overlayContent() }
+        ExpandedDockedSearchBar(
+            state = searchBarState,
+            inputField = inputField,
+            // The default properties close the bar on the first key typed on Android XR.
+            properties = textEntryPopupProperties(clippingEnabled = false),
+        ) { overlayContent() }
     } else {
         ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) { overlayContent() }
     }
