@@ -21,6 +21,7 @@ private const val COMPACT_WIDTH_DP: Int = 360
 private const val MEDIUM_WIDTH_DP: Int = 600
 private const val XR_WIDTH_DP: Int = 1000
 private const val HEIGHT_DP: Int = 640
+private const val XR_SHORT_HEIGHT_DP: Int = 320
 
 @PreviewTest
 @Preview(name = "spatial-scaffold-compact", widthDp = COMPACT_WIDTH_DP, heightDp = HEIGHT_DP)
@@ -96,6 +97,7 @@ private fun SpatialScaffoldXrHomeSpacePreview() {
     ) {
         NubecitaCanvasPreviewTheme {
             SpatialScaffold(
+                onToggleFullSpace = {},
                 navigationSuiteType = NavigationSuiteType.NavigationRail,
                 navigationItems = {
                     NavigationSuiteItem(
@@ -112,6 +114,44 @@ private fun SpatialScaffoldXrHomeSpacePreview() {
                         icon = { NubecitaIcon(name = NubecitaIconName.Search, contentDescription = "Search") },
                         label = null,
                     )
+                },
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(text = "Spatial Scaffold Content")
+                }
+            }
+        }
+    }
+}
+
+/** A panel too short for five destinations and the Full Space button: the capsule scrolls. */
+@PreviewTest
+@Preview(name = "spatial-scaffold-xr-home-space-short", widthDp = XR_WIDTH_DP, heightDp = XR_SHORT_HEIGHT_DP)
+@Composable
+private fun SpatialScaffoldXrHomeSpaceShortPreview() {
+    CompositionLocalProvider(
+        LocalSpatialSessionEnvironment provides DefaultSpatialSessionEnvironment(isXr = true),
+    ) {
+        NubecitaCanvasPreviewTheme {
+            SpatialScaffold(
+                onToggleFullSpace = {},
+                navigationSuiteType = NavigationSuiteType.NavigationRail,
+                navigationItems = {
+                    listOf(
+                        NubecitaIconName.Home,
+                        NubecitaIconName.Search,
+                        NubecitaIconName.Notifications,
+                        NubecitaIconName.ChatBubble,
+                        NubecitaIconName.Person,
+                    ).forEachIndexed { index, icon ->
+                        NavigationSuiteItem(
+                            navigationSuiteType = NavigationSuiteType.NavigationRail,
+                            selected = index == 0,
+                            onClick = {},
+                            icon = { NubecitaIcon(name = icon, contentDescription = null) },
+                            label = null,
+                        )
+                    }
                 },
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

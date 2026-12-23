@@ -126,7 +126,7 @@ internal interface XrSpaceControls {
     fun setPassthroughOpacity(opacity: Float?)
 }
 
-private class SessionSpaceControls(
+internal class SessionSpaceControls(
     private val session: Session,
 ) : XrSpaceControls {
     override fun requestFullSpace() = session.scene.requestFullSpace()

@@ -126,8 +126,9 @@
             <!--
                 Start mode for Android XR: a content client launches into Home Space
                 as a resizable panel alongside the user's other apps. Full Space is
-                reserved for the explicit Theater Mode request (xr-spatial-media spec),
-                which returns here on exit.
+                entered only when the user asks: the button in the navigation capsule,
+                or Theater Mode (xr-spatial-media spec), which on exit returns to the
+                space it was started from.
             -->
             <property
                 android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
