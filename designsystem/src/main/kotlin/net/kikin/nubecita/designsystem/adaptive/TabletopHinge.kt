@@ -1,5 +1,8 @@
 package net.kikin.nubecita.designsystem.adaptive
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.View
 import android.view.Window
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -120,13 +123,14 @@ private class AboveHingeNode(
 }
 
 /**
- * Where a dialog window sits: the hinge and the app window, both in screen
- * coordinates. Read once in the composable that opens the dialog, since the
- * dialog's own window knows nothing about the activity's hinge.
+ * The hinge a dialog must avoid, in the app window's coordinates. Read it in
+ * the composable that opens the dialog, since the dialog's own window knows
+ * nothing about the activity's hinge. The app window's place on screen is read
+ * later, each time the dialog is moved, so a window that moves (split screen,
+ * a desktop window) is followed.
  */
 class DialogHingeGeometry internal constructor(
     internal val hinge: Rect,
-    internal val window: Rect,
 )
 
 /**
@@ -135,17 +139,7 @@ class DialogHingeGeometry internal constructor(
  * from inside the dialog.
  */
 @Composable
-fun dialogHingeGeometry(): DialogHingeGeometry? {
-    val hinge = tabletopHingeBounds() ?: return null
-    val view = LocalView.current.rootView
-    val origin = IntArray(2).also(view::getLocationOnScreen)
-    val dx = origin[0].toFloat()
-    val dy = origin[1].toFloat()
-    return DialogHingeGeometry(
-        hinge = hinge.translate(dx, dy),
-        window = Rect(dx, dy, dx + view.width, dy + view.height),
-    )
-}
+fun dialogHingeGeometry(): DialogHingeGeometry? = tabletopHingeBounds()?.let(::DialogHingeGeometry)
 
 /**
  * Moves the dialog window this element is drawn in so that the element lies
@@ -155,30 +149,26 @@ fun dialogHingeGeometry(): DialogHingeGeometry? {
  * M3 `AlertDialog`'s `modifier`, or the surface inside a `BasicAlertDialog`).
  * With [geometry] null it does nothing.
  */
-fun Modifier.dialogOffHinge(geometry: DialogHingeGeometry?): Modifier = if (geometry == null) this else this then DialogOffHingeElement(geometry.hinge, geometry.window)
+fun Modifier.dialogOffHinge(geometry: DialogHingeGeometry?): Modifier = if (geometry == null) this else this then DialogOffHingeElement(geometry.hinge)
 
 private data class DialogOffHingeElement(
     val hinge: Rect,
-    val window: Rect,
 ) : ModifierNodeElement<DialogOffHingeNode>() {
-    override fun create(): DialogOffHingeNode = DialogOffHingeNode(hinge, window)
+    override fun create(): DialogOffHingeNode = DialogOffHingeNode(hinge)
 
     override fun update(node: DialogOffHingeNode) {
         node.hinge = hinge
-        node.window = window
         node.scheduleAdjust()
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "dialogOffHinge"
         properties["hinge"] = hinge
-        properties["window"] = window
     }
 }
 
 private class DialogOffHingeNode(
     var hinge: Rect,
-    var window: Rect,
 ) : Modifier.Node(),
     GlobalPositionAwareModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -230,15 +220,25 @@ private class DialogOffHingeNode(
     /** Returns true while the window is still being moved. */
     private fun moveWindow(): Boolean {
         val coordinates = coordinates?.takeIf { it.isAttached } ?: return false
-        val dialogWindow = (view?.parent as? DialogWindowProvider)?.window ?: return false
+        val view = view ?: return false
+        val dialogWindow = view.findDialogWindow() ?: return false
+        // The app window, where the hinge bounds are measured from. Read here
+        // rather than in composition so it is where the window is now.
+        val appWindow =
+            view.context
+                .findActivity()
+                ?.window
+                ?.decorView ?: return false
+        val origin = IntArray(2).also(appWindow::getLocationOnScreen)
+        val dy = origin[1].toFloat()
         val top = coordinates.positionOnScreen().y
         val target =
             offHingeTop(
                 height = coordinates.size.height.toFloat(),
-                hingeTop = hinge.top,
-                hingeBottom = hinge.bottom,
-                windowTop = window.top,
-                windowBottom = window.bottom,
+                hingeTop = dy + hinge.top,
+                hingeBottom = dy + hinge.bottom,
+                windowTop = dy,
+                windowBottom = dy + appWindow.height,
             ) ?: return false
         val delta = (target - top).roundToInt()
         if (abs(delta) <= 1) return false
@@ -252,6 +252,23 @@ private class DialogOffHingeNode(
 }
 
 private const val MAX_CHECKS = 3
+
+/** The window of the dialog this view is drawn in, found up the view tree. */
+private fun View.findDialogWindow(): Window? {
+    var node: Any? = this
+    while (node != null) {
+        if (node is DialogWindowProvider) return node.window
+        node = (node as? View)?.parent
+    }
+    return null
+}
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
 
 /**
  * The screen y at which an element [height] tall should start so it misses the
