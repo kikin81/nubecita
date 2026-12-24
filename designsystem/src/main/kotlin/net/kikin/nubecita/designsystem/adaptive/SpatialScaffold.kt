@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -33,6 +36,8 @@ import androidx.xr.compose.spatial.OrbiterDefaults
 import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
 import androidx.xr.compose.unit.DpVolumeOffset
+import net.kikin.nubecita.designsystem.spatial.FullSpaceButton
+import net.kikin.nubecita.designsystem.spatial.rememberFullSpaceToggle
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 
 /**
@@ -49,6 +54,10 @@ import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
  * elevates it, and Home Space does not honour a transparent window, so an inset
  * "floating" content card would render as a black frame.
  *
+ * Either way the capsule ends with a button, set apart from the destinations, that switches
+ * between the two spaces. [onToggleFullSpace] replaces what it does; by default it asks the XR
+ * session, and without a session (previews) there is no button.
+ *
  * On standard devices (phones, foldables, tablets), renders standard [NavigationSuiteScaffold]
  * (NavigationBar on compact widths, NavigationRail on medium/expanded widths).
  */
@@ -59,6 +68,7 @@ fun SpatialScaffold(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    onToggleFullSpace: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val spatialEnvironment = rememberSpatialSessionEnvironment()
@@ -92,6 +102,8 @@ fun SpatialScaffold(
         else -> {
             SpatialXrScaffold(
                 isSpatialUiEnabled = spatialEnvironment.isSpatialUiEnabled,
+                onToggleFullSpace =
+                    onToggleFullSpace ?: rememberFullSpaceToggle(spatialEnvironment.isSpatialUiEnabled),
                 navigationItems = navigationItems,
                 containerColor = containerColor,
                 contentColor = contentColor,
@@ -108,13 +120,15 @@ fun SpatialScaffold(
 @Composable
 private fun SpatialXrScaffold(
     isSpatialUiEnabled: Boolean,
+    onToggleFullSpace: (() -> Unit)?,
     navigationItems: @Composable () -> Unit,
     containerColor: Color,
     contentColor: Color,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val navCapsule: @Composable () -> Unit = {
+    // columnModifier: the caller's scrolling, applied outside the capsule's own padding.
+    val navCapsule: @Composable (columnModifier: Modifier) -> Unit = { columnModifier ->
         Surface(
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -128,14 +142,26 @@ private fun SpatialXrScaffold(
         ) {
             Column(
                 modifier =
-                    Modifier
+                    columnModifier
                         .width(80.dp)
-                        .padding(vertical = 16.dp)
-                        .selectableGroup(),
+                        .padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                navigationItems()
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    navigationItems()
+                }
+                if (onToggleFullSpace != null) {
+                    HorizontalDivider(
+                        modifier = Modifier.width(32.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    FullSpaceButton(isFullSpace = isSpatialUiEnabled, onClick = onToggleFullSpace)
+                }
             }
         }
     }
@@ -154,7 +180,7 @@ private fun SpatialXrScaffold(
                 ),
             shape = SpatialRoundedCornerShape(CornerSize(32.dp)),
         ) {
-            navCapsule()
+            navCapsule(Modifier)
         }
         Surface(
             modifier = modifier.fillMaxSize(),
@@ -172,7 +198,8 @@ private fun SpatialXrScaffold(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                    navCapsule()
+                    // A short panel cannot fit every item, so the capsule scrolls inside it.
+                    navCapsule(Modifier.verticalScroll(rememberScrollState()))
                 }
                 Box(
                     modifier =

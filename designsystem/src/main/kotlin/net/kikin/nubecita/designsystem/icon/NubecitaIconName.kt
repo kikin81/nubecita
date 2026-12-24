@@ -75,6 +75,9 @@ enum class NubecitaIconName(
     // `filled = true`, matching the notifications-surface design intent.
     Notifications("\uE7F7"),
     NotificationsOff("\uE7F6"),
+
+    // Android XR: enter Full Space (nubecita-wexz). Its exit glyph is CloseFullscreen.
+    OpenInFull("\uF1CE"),
     Palette("\uE3B7"),
     Pause("\uE034"),
     Person("\uF0D3"),
@@ -97,6 +100,7 @@ enum class NubecitaIconName(
     Settings("\uE8B8"),
 
     // Video player Theater Mode on Android XR (nubecita-h6kf.5): enter / exit.
+    // CloseFullscreen is also the exit from Full Space.
     Theaters("\uE8DA"),
     CloseFullscreen("\uF1CF"),
     Translate("\uE8E2"),

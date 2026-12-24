@@ -8,7 +8,8 @@
     Home Space / Full Space switch; check that by hand with the title-bar button on a device.
 
     Run with the bench build. Launch in Home Space normally; to enter Full Space without the
-    title-bar button (adb input taps on it do not register on the emulator), relaunch with
+    title-bar button or the capsule's own (adb input taps cannot reach the title bar or the
+    Full Space capsule on the emulator), relaunch with
       adb shell am force-stop net.kikin.nubecita
       adb shell am start --xrActivityStartMode 1 -n net.kikin.nubecita/.MainActivity
     and confirm with: adb shell dumpsys activity activities | grep -o "xrDesktopMode=[a-z-]*"
@@ -24,7 +25,7 @@
     tap the Orbiter's destinations by hand with the emulator's mouse.
 
     Typing steps: press the on-screen keys with the emulator's mouse, or with
-    `adb emu event mouse <x> <y> 0 1` then `... 0 0` in screenshot pixels. Those go through the
+    `adb emu event mouse X Y 0 1` then `... 0 0` in screenshot pixels. Those go through the
     XR pointer, as a pinch does. `adb shell input tap` and `input text` skip it, so they type
     fine even when a real key press closes the popup (nubecita-xckz).
 
@@ -52,6 +53,10 @@
     <action>Open the composer, open the GIF picker, select its search field, press two letters on the on-screen keyboard with the pointer, verify that they appear and the picker stays open, then close the picker and the composer</action>
     <action>Tap a post in the feed and verify that the post thread opens in a detail pane beside the feed, with the feed still visible on the leading side</action>
     <action>Drag the feed pane up several posts and verify that it scrolls smoothly while the detail pane stays in place</action>
+
+    <!-- Full Space button -->
+    <action>Open Notifications, then select the Enter Full Space button at the bottom of the capsule, below a divider under You, and verify that the app moves to Full Space with Notifications still open and the room not darkened</action>
+    <action>Verify that the button now reads Exit Full Space, select it, and verify that the app returns to Home Space with Notifications still open, then return to the Home feed</action>
 
     <!-- Full Space -->
     <action>Relaunch the app in Full Space</action>

@@ -142,4 +142,8 @@
     <string name="sign_in_prompt_signed_in_only_author_body">Esta conta pediu para ser mostrada só para pessoas que entraram na conta.</string>
     <string name="sign_in_prompt_generic_title">Entre para continuar</string>
     <string name="sign_in_prompt_generic_body">Esta parte do Bluesky requer uma conta.</string>
+
+    <!-- Android XR: button in the navigation capsule that switches between Home Space and Full Space (nubecita-wexz). -->
+    <string name="full_space_enter">Entrar no espaço completo</string>
+    <string name="full_space_exit">Sair do espaço completo</string>
 </resources>
