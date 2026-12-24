@@ -108,7 +108,7 @@ Home Space / not XR: the strategy declines, so today's ListDetailSceneStrategy r
 - **Move and resize:** `.resizable(minSize = 360×480dp, maxSize = clampToMaxSafePanelSize)` on A and C. B's size is handled by the system. `.movable()` stays **off** in v1, because the curved row *is* the layout and the SDK does not persist positions. A follow-up could reconsider it with a custom `MovePolicy` and persisted offsets.
 - **Nav Orbiter:** `SpatialScaffold`'s capsule stays attached to B. On a wide row its `CenterStart` position falls between A and B, where panel A hides it (seen on the emulator, §6.1). PR 3 moves it to `BottomCenter` of B as a horizontal bar, which worked in the spike. It has to stay visible when a detail is open. That gets a screenshot plus a device check.
 - **State:** entries are still decorated by `MainShellNavState.rememberDecoratedEntries`, and the strategy only chooses *where* `entry.Content()` composes. `SaveableStateHolder` and `ViewModelStore` are CompositionLocal-scoped, and spike S1 confirmed that both hold when an entry moves into a `SpatialPanel` and back (§6.1). Plain `remember` does not survive the move into the panel, so anything a list screen must keep goes in `rememberSaveable` or the ViewModel.
-- **Popups from panel A (open):** a bottom sheet or the expanded search opened from A is drawn over B (§6.1). PR 3 decides whether to accept that or host them in A.
+- **Popups from panel A (open question):** a bottom sheet or the expanded search opened from A is drawn over B (§6.1). PR 3 decides whether to accept that or host them in A.
 
 **Keyboard focus across panels.** Every `SpatialPanel` is its own window, so Compose focus does not move between panels. Hardware keys go to whichever panel has window focus: the system gives it on pinch, gaze or a trackpad click.
 
@@ -176,7 +176,9 @@ Run on 2026-12-23 on the `Nubecita_Bench_XR` emulator: bench debug build, `andro
 |---|---|---|
 | S1 | **Yes** | The Feed entry kept its `rememberSaveable` value, `ViewModelStore` and scroll position on Home → Full → Home, and an open post stayed open on exit. Switching tabs in Full Space also restored the Feed. `movableContentOf` does **not** carry an entry into the panel: the entry is disposed and entered again, so plain `remember` values are lost on the way in (they survived the way out). No duplicate-key crash |
 | S2 | **Partly answered** | With two panels, hardware keys go to the panel that was clicked last. With the list panel focused, Back and `/` did nothing. An `OnUnhandledKeyEventListener` on the panel's view that sends Back to the back dispatcher and other keys to the main window's `rootView.dispatchKeyEvent` fixed both. Not tested: requesting focus from code, three panels, and a physical keyboard (keys were sent with `adb`) |
-| S3, S4, S5 | Not started | |
+| S3 | Not started | |
+| S4 | Not started | |
+| S5 | Not started | |
 | S6 | Not started | Needs the glasses |
 
 Layout notes from the same run, which S6 still has to confirm on the glasses:
