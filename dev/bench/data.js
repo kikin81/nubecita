@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798011951221,
+  "lastUpdate": 1798098423132,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -909,6 +909,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 737,
             "range": "+/- 1.3%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "15438937b57dcca94abc6b61b8d1adf33b71d3c8",
+          "message": "docs(xr): record two-panel spike results in the spatial epic (#1454)\n\n* docs(xr): record two-panel spike results in the spatial epic\n\nRecord the emulator answers for S1 and part of S2, plus layout\nnotes, and update the workspace design where they settle a question.\n\nRefs: nubecita-l8ls.1\n\n* docs(xr): clarify open question and split spike rows\n\nRefs: nubecita-l8ls.1",
+          "timestamp": "2026-12-24T02:58:27Z",
+          "url": "https://github.com/kikin81/nubecita/commit/15438937b57dcca94abc6b61b8d1adf33b71d3c8"
+        },
+        "date": 1798098420268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 68,
+            "range": "+/- 6.8%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 361,
+            "range": "+/- 52.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 42,
+            "range": "+/- 55.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1106.216,
+            "range": "+/- 6.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1057.116,
+            "range": "+/- 8.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 624.576,
+            "range": "+/- 45.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 708.88,
+            "range": "+/- 42.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 747,
+            "range": "+/- 1.4%",
             "unit": "frames"
           }
         ]
