@@ -31,6 +31,8 @@ Work is tracked in [beads](https://github.com/steveyegge/beads) (`bd`); every ch
 - **Branch:** `<type>/<bd-id>-<slug>`, for example `feat/nubecita-aew-create-mviviewmodel-base-class`. bd `feature` → `feat`, `bug` → `fix`, `task` / `chore` → `chore`, `decision` → `docs`. The slug is the kebab-cased title, at most 50 characters.
 - **Commits:** Conventional Commits, with `Refs: <bd-id>` in the footer. `Closes: <bd-id>` goes in the PR body only, or the squash-merge closes the issue twice.
 - **PR title:** a Conventional Commit. It becomes the squash subject and decides the release: `feat` is a minor version; `fix`, `perf` and `revert` are a patch; anything else ships nothing.
+- **Task tracking:** when `bd` is installed (`command -v bd`), track tasks and follow-ups there, not in a todo tool or a markdown list. When it isn't, skip the `bd` steps and say which issues need filing.
+- **Pushing:** push and open a PR when asked, or when code work is ready for review. Ending a session requires neither, whatever `bd prime` says.
 - `bd close` only after the merge. If scope grows, open a new bd issue instead of widening the branch.
 - `main` takes changes through PRs only.
 
