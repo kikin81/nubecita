@@ -34,7 +34,7 @@ The push site is always a plain `navState.add(route)`. Metadata on the `entry` p
 - `adaptiveSheet()`: a short card over the screen it came from: a bottom sheet below 840dp, a centered card from 840dp. Never full-screen. The entry draws only the body, wraps its height, does not scroll itself, and keeps state in `rememberSaveable` or a ViewModel. To go elsewhere it pops itself first (`removeLast()`, then `add`).
 - In `MainShell`'s `sceneStrategies`, overlay strategies come before the list-detail one.
 - A route that is both a tab and a sub-route (`Profile`) needs instance-dependent pane metadata (`profilePaneMetadata`), or opening it from a detail pane replaces the list.
-- A picker or dialog opened inside a screen chooses sheet or in-card popup with `isNarrowerThanNavHost(own, LocalNavHostWidth.current)`, measuring `own` with `onSizeChanged`. Not the window size class (the rail makes a full-screen route narrower than the window) and not `BoxWithConstraints` (it runs a frame ahead and the overlay flips during a resize).
+- A picker or dialog opened inside a screen chooses sheet or in-card popup with `isNarrowerThanNavHost(own, LocalNavHostWidth.current)`, measuring `own` with `onSizeChanged`, kept in pixels and converted with `LocalDensity` during composition so a density change is picked up. Not the window size class (the rail makes a full-screen route narrower than the window) and not `BoxWithConstraints` (it runs a frame ahead and the overlay flips during a resize).
 
 `navigationSuiteLayoutType` (`shell/ShellNavigationLayout.kt`) decides between bar, rail and no navigation; its KDoc lists every case.
 
