@@ -224,7 +224,7 @@ A surprise in any of 1 to 4 stops the work and returns to design.
 
 Only a live session can be affected by the flip, so the gate counts signed-in users, not every active install. In GA4, over the last 7 full days:
 
-1. Count users who sent `token_refresh`, or `view_feed` with the user property `session_state` not equal to `guest`. `view_feed` alone is not enough: since 1.398.0 it also fires for people browsing without an account. Builds before 1.398.0 leave `session_state` unset, and nobody could load a feed on them without signing in.
+1. Count users who sent `token_refresh`, or `view_feed` with the user property `session_state` either unset or not equal to `guest`. In a GA4 report, exclude the value `guest` and keep `(not set)`; in SQL, `session_state != 'guest'` alone drops the unset rows, so add `OR session_state IS NULL`. `view_feed` alone is not enough: since 1.398.0 it also fires for people browsing without an account. Builds before 1.398.0 leave `session_state` unset, and nobody could load a feed on them without signing in.
 2. Break the count down by `mobileDeviceModel`, `country` and `appVersion`. Drop the models `(not set)`, blank and `IN2025`: those are emulators and the OnePlus 8 Pro bot traffic.
 3. Count a device once, on its newest build, and take the share on 1.388.1 or later.
 
