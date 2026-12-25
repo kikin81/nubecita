@@ -13,7 +13,7 @@ context: |
     - Persistence: Room
     - Images: Coil
     - Networking: atproto-kotlin SDK (no web views)
-    - Min SDK 24, Target/Compile SDK 37
+    - Min SDK 28 (Wear 33), Target/Compile SDK 37
 
   Conventions:
     - Conventional Commits enforced by commitlint

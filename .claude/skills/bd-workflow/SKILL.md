@@ -3,7 +3,7 @@ name: bd-workflow
 description: Use when starting or finishing a beads (bd) task in this repo. Handles claiming an issue, creating a Conventional-Commit-prefixed branch with the bd id embedded, and opening a PR with a `Closes:` footer — as a standalone PR for a standalone issue, or as a `gh stack` PR stack for an epic's children. Trigger on phrases like "start nubecita-xxx", "pick up <bd-id>", "open a PR for this", "add this to the stack", "land the stack", or "finish this task".
 ---
 
-Automate the bd-driven branch/commit/PR ceremony documented in `CLAUDE.md`'s Workflow section. Three flows: **start** (claim + branch), **finish** (push + PR), and **land** (merge an epic's stack). Never close the bd issue here — closure happens after merge.
+Automate the bd-driven branch/commit/PR ceremony summarized in `CLAUDE.md`'s Workflow section; this skill is the full procedure. Three flows: **start** (claim + branch), **finish** (push + PR), and **land** (merge an epic's stack). Never close the bd issue here — closure happens after merge.
 
 ## Two landing paths
 
@@ -105,15 +105,14 @@ Run these before pushing. If any fails, stop and fix the underlying issue; never
 1. `./gradlew :app:assembleDebug` — proves the app graph still links. Cheaper than the full build and catches missing deps / Hilt graph breaks the IDE wouldn't flag.
 2. Lint each Android Gradle module touched. Lint catches Compose-rule violations (stability, unused state, modifier order) and other correctness issues that compilation and unit tests don't. Run on the specific modules rather than the umbrella `lint` task so the loop stays fast.
 
-   **Pick the task name by flavor.** Every `:feature:*:impl` module carries the `bench` / `production` flavor dimension and therefore has **no** `lintDebug` task — the unqualified name fails with `task 'lintDebug' is ambiguous in project ':feature:…'`. Same trap for `testDebugUnitTest` and the screenshot tasks:
+   **Pick the task name by flavor.** A module that applies `nubecita.android.flavors` carries the `bench` / `production` dimension and has **no** `lintDebug` task — the unqualified name fails with `task 'lintDebug' is ambiguous`. The module path does not tell you: some `:feature:*:impl` and some `:core:*` modules are flavored, and the rest are not. Check with `git grep -l nubecita.android.flavors -- <module-directory>` (a slash path; no output = unflavored). Same trap for `testDebugUnitTest`:
 
-   | Flavored (`:feature:*:impl`) | Unflavored (`:designsystem`, `:core:*`) |
+   | Flavored | Unflavored |
    |---|---|
    | `:<module>:lintProductionDebug` | `:<module>:lintDebug` |
    | `:<module>:testProductionDebugUnitTest` | `:<module>:testDebugUnitTest` |
-   | `:<module>:updateProductionDebugScreenshotTestDefaultTestSuite` | `:<module>:updateDebugScreenshotTestDefaultTestSuite` |
 
-   When unsure: `./gradlew :<module>:tasks --all | grep -i lint`. Modules outside the main Android build (e.g. `build-logic`, plain JVM libs) have no lint task at all — skip them here, the convention plugins already gate them at compile time.
+   The screenshot aliases `:<module>:validateScreenshots` / `:<module>:updateScreenshots` work in both. Modules outside the main Android build (e.g. `build-logic`, plain JVM libs) have no lint task at all — skip them here, the convention plugins already gate them at compile time.
 3. Pre-commit hook on the commit itself already ran spotless + commitlint + secret scan — no extra step needed here. If the hook reports a failure, fix the underlying issue rather than re-running with `--no-verify`.
 4. **Compose review gate.** Run the detector below; it decides whether a Compose-specific review is warranted before the PR opens:
 
@@ -123,7 +122,7 @@ Run these before pushing. If any fails, stop and fix the underlying issue; never
    ```
 
    - `compose-touched` → invoke the **`compose-expert` Review Mode** skill on this branch's diff (it runs the recomposition / stability / modifier / M3-motion / lists-keys checklist) and fold any Critical findings into the branch before pushing. Suggestions are optional.
-   - `headless` → **skip it.** A diff with no added `@Composable` lines (repository, mapper, DI, test-only changes) yields zero Compose signal — running the reviewer just burns tokens. `./gradlew :<module>:lintDebug` from step 2 already covers Compose lint rules for any incidental UI touch.
+   - `headless` → **skip it.** A diff with no added `@Composable` lines (repository, mapper, DI, test-only changes) yields zero Compose signal — running the reviewer just burns tokens. The lint run from step 2 already covers Compose lint rules for any incidental UI touch.
 
    Rationale: gate the heavyweight Compose lens on the one cheap signal that predicts whether it'll find anything. Empirically, PR #340 (headless send-path) was correctly skipped by this gate.
 
@@ -160,7 +159,7 @@ gh stack sync
 gh stack submit --auto --open
 ```
 
-Every restack re-fires CI on all branches above, so batch fixes rather than pushing one at a time.
+Every restack re-fires CI on all branches above, so batch fixes rather than pushing one at a time. The `update-baselines` label also pushes a commit to the PR's head branch: if that is a lower branch, run the same two commands afterwards.
 
 **Post-PR — Copilot review: there is nothing to run.**
 
@@ -178,7 +177,7 @@ Verified on `nubecita-oljt`: repeated calls with both `-f` and `-F` produced **n
 
 Two consequences:
 
-- **Stack children never get Copilot.** They target the branch below them, so the ruleset skips them. Widening it is a repo-settings change, not a workflow one.
+- **Don't count on Copilot for stack children.** The ruleset covers PRs that target `main`. Some children based on a stack branch got a review at open anyway (#1306 and #1314–#1317 in the `nubecita-3aa1` stack) and the others did not; what decides it is not known. Widening the ruleset is a repo-settings change, not a workflow one.
 - **No PR gets a Copilot *re*-review after a push**, including on `main`-targeting PRs. Copilot's verdict always describes the PR as of its opening commit.
 
 **Gemini is the re-requestable one** — `gh pr comment <n> --body "/gemini review"` works on every PR in a stack. Lean on Gemini per-PR plus the top-of-stack full gate, and never assume a stack child, or a pushed-to PR, carries a current Copilot pass.
@@ -271,8 +270,8 @@ Only for an epic's stack. Runs once, when every child is written and reviewed.
 3. Every PR's newest bot review is **newer than its last commit** (the review-currency check above). A restack rewrites every branch above the one you touched, silently invalidating their reviews while leaving the thread count at zero — so in a stack this check is per-PR and must be re-run after any `gh stack sync`.
 4. The full pre-PR gate has been run on the stack's **top** branch — `:app:assembleDebug`, touched-module lint (flavored names per the table above), and the compose-expert review over `origin/main...HEAD`.
 
-   If the stack touched any screenshot baselines, confirm only the genuinely-changed images were committed. Regeneration rewrites every baseline in the module and macOS adds 1/255 antialiasing noise to most of them; local `validate*ScreenshotTest` fails even on a clean `main`, so it is **not** a gate — CI's `screenshot` job is the authority.
-5. Every child PR's title is a valid Conventional Commit, and at least one is `feat:` if this epic should reach Play (the release type is the maximum across the stack; an all-`chore:`/`refactor:` stack cuts no version).
+   If the stack touched any screenshot baselines, confirm only the genuinely-changed images were committed. Regeneration rewrites every baseline in the module and macOS adds 1/255 antialiasing noise to most of them; local `validateScreenshots` fails on macOS even on a clean `main`, so it is **not** a gate — CI's `screenshot` job is the authority.
+5. Every child PR's title is a valid Conventional Commit, and at least one is `feat:` if this epic should reach Play (the release type is the maximum across the stack; an all-`chore:`/`refactor:` stack cuts no version). To make an epic reach Play, relabel one child PR's title to `feat`.
 
 **Execute:**
 
@@ -292,7 +291,7 @@ gh stack sync --prune                           # drop local branches for the me
 bd close <child-1> <child-2> ... <epic-id>
 ```
 
-If that run count is **N instead of 1**, the atomic merge is landing sequential ref updates and the whole one-release premise is broken. Stop, tell the user, and switch the next epic to the integration-branch fallback documented in `CLAUDE.md` (stack trunk = `feat/<epic-id>-<slug>`, landed with one rebase-merge PR to `main`).
+One run is the established behaviour: the composer-threads and live-status stacks each landed as one push and one release (1.399.0 and 1.400.0). If you ever see **N runs**, the atomic merge landed sequential ref updates and the epic cut N versions. Stop, tell the user, and use an integration branch for the next epic: make `feat/<epic-id>-<slug>` the stack trunk (`gh stack init --base feat/<epic-id>-<slug> …`), merge the children into it, and land it with one rebase-merge PR from the trunk to `main`.
 
 Then archive the openspec change for the feature.
 
