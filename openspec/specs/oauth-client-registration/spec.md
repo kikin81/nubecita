@@ -78,7 +78,8 @@ The production metadata SHALL change from public to confidential only when every
 #### Scenario: Adoption gates
 
 - **WHEN** the production change is proposed
-- **THEN** at least 95% of 7-day active users, excluding test devices and known bot traffic, SHALL be on a version that uses the backend, and at least 14 days SHALL have passed since that version reached full rollout
+- **THEN** at least 95% of 7-day signed-in users, excluding test devices and known bot traffic, SHALL be on a version that uses the backend, and at least 14 days SHALL have passed since that version reached full rollout
+- **AND** a signed-in user SHALL be one whose app refreshed a session, or loaded a feed while not browsing as a guest, within those 7 days
 
 #### Scenario: Readiness gates
 

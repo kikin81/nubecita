@@ -172,6 +172,8 @@ Pixel 11 Pro unless a row says otherwise, debug build, real account on `bsky.soc
 | 2026-11-26 | rehearsal (confidential) | Build with the backend URL reinstalled | First refresh `200`, relayed, `private_key_jwt`; the timeline loaded. The session survived the 18 unauthenticated attempts. |
 | 2026-11-26 | rehearsal (confidential) | SDK 10.5.0 build, four forced refreshes | One token request per cold start, each `200`, through the backend revision that has the replay store. |
 | 2026-11-26 | production (public) | A refresh whose response is lost, Galaxy Z Fold 8 | A proxy between the app and the backend threw away the first successful refresh response. The app saw the connection drop, retried with the same (now spent) refresh token 12 ms later, and the backend answered from its store in 48 ms: `200`, `Nubecita-Replayed: 1`, nothing forwarded. The app stayed signed in, and the next refresh, with the token from the replayed answer, was a normal `200`. |
+| 2026-12-20 | second rehearsal (flipped 21:57 PST, guard **off**), emulator | Forced refreshes right after the flip | The new manifest was visible at 21:58:02. Refreshes at 21:58:05 and 21:58:10 got `200`, and one of them bound the session to the key. The refresh at 21:58:34 got `invalid_grant` and the app signed out: a server process still caching the public manifest judged a session that was already confidential. **Without the guard, two refreshes close together after the flip can lose the session.** |
+| 2026-12-21 | third rehearsal (flipped 11:31 PST, guard at **30 minutes**), Galaxy Z Fold 8 | Sign-in at 11:03 while public, then forced refreshes after the flip | Guard on at 11:30:26, new manifest visible at 11:31:59, refresh at 11:33:02 `200`. Repeats over the next 25 minutes were all answered `429 rate_limited` by the backend and never reached the server. The refresh at 12:03:53 got `200`. The phone was asleep and missed that answer; its retry at 12:04:50 was served from the replay store. Still signed in. |
 
 Two things that run were not designed to show, and did:
 
@@ -198,9 +200,9 @@ How to run it:
 | 2 | A build with no backend URL cannot refresh after the flip, is not signed out, and resumes once rebuilt with the URL | **Observed** (2026-11-26): every direct attempt answered `400`, the app stayed signed in, and the same session refreshed again as soon as the build with the URL was back. |
 | 3 | The server accepts requests carrying an assertion while the client is public | **Observed** (2026-11-26, Pixel 11 Pro, `bsky.social`) for a sign-in start, a code exchange and a refresh: each succeeded with the backend reporting `none`. |
 | 4 | A `web` client completes sign-in through the App Link redirect | **Observed** (2026-11-26, Pixel 11 Pro, test client): full sign-in, code returned through the App Link, exchanged through the backend. The redirect was automatic (see above), so the consent-page tap was not exercised for a `web` client. |
-| 5 | Two refreshes in quick succession right after the flip (sizes the flip guard) | **Not observed where it matters.** Nothing refreshed in the first 47 minutes after the flip, so the window in which servers can disagree about the client was never exercised. Refreshes 36 seconds apart an hour later were both fine. Needs a second rehearsal client and forced refreshes through the first 20 minutes; do it before the production flip. |
-| 6 | On a disposable session: reverting to public deletes a bound session | Belongs to the flip issue (`nubecita-xg9g`) |
-| 7 | The session from outcome 1 is still valid on day 15 | Belongs to the flip issue |
+| 5 | Two refreshes in quick succession right after the flip (sizes the flip guard) | **Observed**, both ways. Guard off (2026-12-20): the session was lost about 30 seconds after the new manifest appeared. Guard at 30 minutes (2026-12-21): the session survived. Limits of the second run: one session, one device, and because the guard held back every repeat, servers disagreeing about the client was prevented, not survived. |
+| 6 | On a disposable session: reverting to public deletes a bound session | **Open.** Needs a disposable session; the third rehearsal's can be used once outcome 7 is recorded. |
+| 7 | A session signed in before the flip is still valid on day 15 | **Open.** The first rehearsal's day 15 (2026-12-11) was not recorded and the second's session was lost, so the clock restarted with the third: signed in 2026-12-21 11:03 PST, due 2027-01-05 11:03 PST. Do not sign out, clear or uninstall that build before then. |
 
 A surprise in any of 1 to 4 stops the work and returns to design.
 
@@ -208,9 +210,9 @@ A surprise in any of 1 to 4 stops the work and returns to design.
 
 **Irreversible.** Once a session has refreshed as confidential, reverting the manifest deletes it on its next refresh. Do not start unless every line is true, and state the evidence for each in the pull request.
 
-- [ ] Rehearsal outcomes 1 to 5 recorded above (5 still needs its run inside the first 20 minutes after a flip, on a second rehearsal client); outcome 6 observed on a disposable session
-- [ ] The rehearsal session from outcome 1 is still valid more than 14 days after its sign-in
-- [ ] At least 95% of 7-day active users are on a version that uses the backend (exclude `sdk_gphone*` devices and the `OnePlus8Pro` bot traffic)
+- [ ] Rehearsal outcomes 1 to 5 recorded above (they are, since 2026-12-21); outcome 6 observed on a disposable session
+- [ ] A rehearsal session is still valid more than 14 days after its sign-in (outcome 7)
+- [ ] At least 95% of 7-day **signed-in** users are on a version that uses the backend (see "Measuring adoption" below)
 - [ ] At least 14 days since that version reached full rollout
 - [ ] Replay-safe refresh (`nubecita-dcvt.9`) is live (deployed 2026-11-26 and shown to recover a lost response on a device; confirm it is still enabled and its alert is quiet)
 - [ ] The redundant second refresh (`nubecita-kjmk`) is fixed in the build users have: it shipped in 1.388.1 (SDK 10.5.0), so this is covered by the 95% line above once that line is measured against 1.388.1 or later.
@@ -218,11 +220,34 @@ A surprise in any of 1 to 4 stops the work and returns to design.
 - [ ] The share of sessions with `issuer_kind = other` has been reviewed (a non-reference server may make those users sign in once)
 - [ ] A release at in-app-update priority 5 is live, so older builds see the update screen
 
+### Measuring adoption
+
+Only a live session can be affected by the flip, so the gate counts signed-in users, not every active install. In GA4, over the last 7 full days:
+
+1. Count users who sent `token_refresh`, or `view_feed` with the user property `session_state` either unset or not equal to `guest`. In a GA4 report, exclude the value `guest` and keep `(not set)`; in SQL, `session_state != 'guest'` alone drops the unset rows, so add `OR session_state IS NULL`. `view_feed` alone is not enough: since 1.398.0 it also fires for people browsing without an account. Builds before 1.398.0 leave `session_state` unset, and nobody could load a feed on them without signing in.
+2. Break the count down by `mobileDeviceModel`, `country` and `appVersion`. Drop the models `(not set)`, blank and `IN2025`: those are emulators and the OnePlus 8 Pro bot traffic.
+3. Count a device once, on its newest build, and take the share on 1.388.1 or later.
+
+### Evidence so far (2026-12-25)
+
+App data is GA4 for December 18 to 24; backend data is the request log for `prod-1` from December 18 to 25. Measure again for the pull request that makes the change.
+
+| Gate | Reading | State |
+|---|---|---|
+| Adoption | 44 signed-in users. One was still on 1.382.4 early in the week; the same model and country is on newer builds from December 20, so the reading is 44 of 44, or 43 of 44 if that is a second person. Across all active installs it is about 70%. | Holds; measure again 7 days after the priority-5 release reaches 100% |
+| 14 days since full rollout | 1.391.1 reached 100% on 2026-12-03 UTC | Holds since 2026-12-17 |
+| Replay-safe refresh | 17 refreshes answered from the store. Its alert has never fired. | Holds |
+| Sign-in App Check | 30 of 57 completed sign-ins carried a valid token. Of the 27 without one, 17 match emulator sign-ins that follow each release, 5 match a development phone and 5 are unidentified. All 11 sign-ins matched to other people's phones were valid. All six "sign-in attestation failures" alerts that week fell in the bursts that follow a release. | Reviewed |
+| App Check token lifetime | 1 hour, so at most 24 tokens per device per day: under 3,000 a day for 113 active installs. The project's actual Play Integrity quota has not been read. | Lifetime reviewed; quota still to confirm |
+| Other authorization servers | `eurosky.social` served 84 of 1,023 successful refreshes (8%). `margin.cafe` refused all six sign-in starts on 2026-12-23 with `invalid_client`; the cause is not known. | Reviewed |
+| Priority-5 release | The last two promotions, 1.401.2 (2026-12-21) and 1.401.8 (2026-12-23), were at priority 3 | **Open** (`nubecita-fcpo`) |
+| Outcomes 6 and 7 | See the rehearsal table | **Open**; 2027-01-05 at the earliest |
+
 On the day:
 
-1. Set the backend's minimum refresh interval for the hour around the change (above the combined metadata cache window, about 20 minutes).
+1. Set the backend's minimum refresh interval to 30 minutes **before** the manifest change merges, confirm the revision with it is serving, and keep it for the hour around the change. It has to outlast the combined metadata cache window (about 20 minutes). Without it a session was lost in rehearsal. A deploy of the backend resets it, so do not deploy during that hour.
 2. Merge the manifest change: `application_type` `web`, `token_endpoint_auth_method` `private_key_jwt`, `token_endpoint_auth_signing_alg` `ES256`, the production public key embedded, and `app.nubecita:/oauth-redirect` removed. The validator in `oauth/` must pass.
-3. Turn on `MEDIATOR_ENFORCE_SIGN_IN_ATTESTATION`.
+3. Turn on `MEDIATOR_ENFORCE_SIGN_IN_ATTESTATION`. From then on the emulator sign-ins that follow each release, and any development build without a valid App Check token, are refused.
 4. Watch `token_refresh` by `client_auth`, the relayed `invalid_grant` alert, and `session_cleared`.
 5. Do not change the default signing key for 24 hours.
 
