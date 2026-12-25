@@ -1,6 +1,6 @@
 Thanks for using nubecita! What's new:
-• Write a thread: add up to 25 posts in the composer, reorder them, and post them all at once.
-• Not finished? Save the whole thread as a draft and pick it up later.
-• See who's live: a LIVE badge marks the avatar. Tap it to preview the stream and start watching.
-• New here? You can browse without an account.
+• Videos: tap Replay when a clip ends. The feed video keeps playing when you split the screen or unfold your phone.
+• Foldables: sign-in and dialogs stay off the hinge when the phone is half open.
+• Android XR: enter or exit Full Space from the navigation, and type in search again.
+• Also new: threads of up to 25 posts, and a LIVE badge on avatars.
 Thanks for being here. 💙

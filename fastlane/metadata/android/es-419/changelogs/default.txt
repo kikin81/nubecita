@@ -1,6 +1,6 @@
 ¡Gracias por usar nubecita! Novedades:
-• Escribe un hilo: agrega hasta 25 publicaciones en el editor, reordénalas y publícalas juntas.
-• ¿No terminaste? Guarda todo el hilo como borrador y síguelo después.
-• Mira quién está en vivo: la etiqueta EN VIVO aparece en el avatar. Tócalo para ver la transmisión.
-• ¿Primera vez? Puedes explorar sin una cuenta.
+• Videos: al terminar, toca Volver a reproducir. El video del feed sigue al dividir la pantalla o abrir el plegable.
+• Plegables: el inicio de sesión y los diálogos evitan la bisagra con el teléfono a medio abrir.
+• Android XR: entra o sal del espacio completo desde la navegación y vuelve a escribir en la búsqueda.
+• También: hilos de hasta 25 publicaciones y la etiqueta EN VIVO en los avatares.
 Gracias por estar aquí. 💙
