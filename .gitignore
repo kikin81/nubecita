@@ -55,15 +55,18 @@ __pycache__/
 # copy — git will not overwrite an untracked file with a newly tracked one.
 .beads.gate.lock
 
-# Claude Code: share skills, rules, slash commands + workflows, ignore local
-# settings/logs. (Overrides a global .claude/ ignore that would otherwise hide
-# everything.)
+# Claude Code: share skills, rules, hooks, slash commands, workflows and the
+# project settings.json; ignore settings.local.json and logs. (Overrides a
+# global .claude/ ignore that would otherwise hide everything.)
 !.claude/
 .claude/*
 !.claude/skills/
 !.claude/skills/**
 !.claude/rules/
 !.claude/rules/**
+!.claude/hooks/
+!.claude/hooks/**
+!.claude/settings.json
 !.claude/commands/
 !.claude/commands/**
 !.claude/workflows/
