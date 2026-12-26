@@ -140,8 +140,9 @@ internal fun PostFeedList(
      */
     translations: PostTranslationsHandle? = null,
     /**
-     * Puts a list that left composition back on the row it rested on. Null
-     * in previews and screenshot fixtures, which have no saved state.
+     * Puts a list that left composition back on the row it rested on, and
+     * keeps track of what a refresh put above the reader. Null in previews and
+     * screenshot fixtures, which have no saved state.
      */
     listRestore: FeedListState? = null,
 ) {
@@ -176,6 +177,9 @@ internal fun PostFeedList(
     }
     if (listRestore?.isRestorePending == true) {
         RestoreSavedRow(listRestore = listRestore, items = items, leadingItems = leadingItems)
+    }
+    if (listRestore != null) {
+        TrackRefreshArrivals(arrivals = listRestore.refreshArrivals, listState = listState, items = items)
     }
     // A header can arrive after the rows: the Discover carousel loads on its
     // own request, and usually loses that race to the posts. It is inserted

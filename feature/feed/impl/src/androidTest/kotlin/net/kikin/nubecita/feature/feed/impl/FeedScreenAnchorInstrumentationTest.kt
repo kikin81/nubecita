@@ -3,8 +3,10 @@ package net.kikin.nubecita.feature.feed.impl
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,10 +21,12 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShellNavState
+import net.kikin.nubecita.core.feedcache.CachedFeedRow
 import net.kikin.nubecita.core.feedcache.FeedAnchor
 import net.kikin.nubecita.core.feedcache.FeedRepository
 import net.kikin.nubecita.core.testing.android.HiltTestActivity
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.FeedItemUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.impl.testing.FakeFeedRepository
@@ -217,6 +221,81 @@ class FeedScreenAnchorInstrumentationTest {
 
             composeTestRule.onNodeWithContentDescription(NEW_POSTS_LABEL).assertDoesNotExist()
         }
+
+    @Test
+    fun refreshLandingWhileTheReaderIsAtTheTop_showsTheNewestPost() {
+        // LazyListState follows the old first row's key, which parks a post
+        // arriving above it out of sight (nubecita-mj5w).
+        val posts = FakeFeedRepository.posts(FIXTURE_SIZE)
+        fake.rows = stored(posts.drop(1), from = 0)
+        setFeedContent()
+        awaitPost(1)
+        val topOfTheList = topOf(1)
+
+        fake.rows = stored(posts, from = 0)
+        awaitPost(0)
+
+        // Geometry, not "is displayed": the list draws behind the top bar, so a
+        // post parked above the viewport can still have a sliver on screen.
+        assertEquals(topOfTheList, topOf(0))
+        composeTestRule.onNodeWithContentDescription(NEW_POSTS_LABEL).assertDoesNotExist()
+    }
+
+    @Test
+    fun catchUpLandingWhileTheReaderIsAtTheTop_leavesThemThere() {
+        val posts = FakeFeedRepository.posts(FIXTURE_SIZE)
+        fake.rows = stored(posts.drop(1), from = 0)
+        setFeedContent()
+        awaitPost(1)
+        val before = topOf(1)
+
+        fake.rows = stored(posts, from = -1)
+        composeTestRule.waitForIdle()
+
+        assertEquals(before, topOf(1))
+    }
+
+    @Test
+    fun refreshLandingWhileTheReaderIsDownTheFeed_keepsTheirPlaceAndOffersTheTop() {
+        val posts = FakeFeedRepository.posts(FIXTURE_SIZE)
+        fake.rows = stored(posts.drop(1), from = 0)
+        setFeedContent()
+        awaitPost(1)
+        composeTestRule.onNodeWithTag(FeedTestTags.LIST).performScrollToIndex(SCROLL_TARGET - 1)
+        awaitPost(SCROLL_TARGET)
+        val before = topOf(SCROLL_TARGET)
+
+        fake.rows = stored(posts, from = 0)
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) {
+            composeTestRule.onAllNodesWithContentDescription(NEW_POSTS_LABEL).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(before, topOf(SCROLL_TARGET))
+
+        composeTestRule.onNodeWithContentDescription(NEW_POSTS_LABEL).performClick()
+        awaitPost(0)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(postText(0), substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(NEW_POSTS_LABEL).assertDoesNotExist()
+    }
+
+    /** [posts] as the cache would hold them, from position [from] on. */
+    private fun stored(
+        posts: List<FeedItemUi>,
+        from: Int,
+    ): List<CachedFeedRow> = posts.mapIndexed { index, item -> CachedFeedRow.Item(item, position = from + index) }
+
+    private fun setFeedContent() {
+        composeTestRule.setContent {
+            NubecitaTheme {
+                CompositionLocalProvider(LocalMainShellNavState provides navState) {
+                    FeedScreen()
+                }
+            }
+        }
+    }
+
+    /** Matches the whole text: as a substring, post 1 is also posts 10 to 19. */
+    private fun topOf(index: Int) = composeTestRule.onNodeWithText(postText(index)).getUnclippedBoundsInRoot().top
 
     private fun awaitPost(index: Int) {
         composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) {

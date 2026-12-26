@@ -232,7 +232,8 @@ class FeedViewModel
          * Gated on the feed supporting a bounded catch-up rather than on a
          * hardcoded list of kinds: a pill means "entries arrived above you",
          * and only a feed that can prepend has those. A generator refreshes on
-         * open instead (D14), so its reader is already at the newest content.
+         * open instead (D14); what that puts above a reader who has scrolled is
+         * worked out from the loaded rows, in `RefreshArrivals`.
          */
         val newPosts: StateFlow<ImmutableList<AuthorUi>> =
             feedKey

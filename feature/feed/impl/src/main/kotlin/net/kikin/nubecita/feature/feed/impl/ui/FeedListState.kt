@@ -37,6 +37,9 @@ internal class FeedListState private constructor(
     // like tap, and nothing needs to recompose for it after that.
     private var pendingKey by mutableStateOf(pendingKey)
 
+    /** What a refresh put above the reader; see [RefreshArrivals]. */
+    val refreshArrivals = RefreshArrivals()
+
     /** Whether a restore is still waiting for rows. */
     val isRestorePending: Boolean get() = pendingKey != null
 
