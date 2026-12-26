@@ -147,6 +147,24 @@ internal class FeedProjectionWriterTest {
         }
 
     @Test
+    fun `the preferences are known only when both kinds are, and both are always loaded`() =
+        runTest {
+            val did = "did:plc:me"
+            for (moderationKnown in listOf(true, false)) {
+                for (feedViewKnown in listOf(true, false)) {
+                    coEvery { moderationPreferences.restore(did) } returns moderationKnown
+                    coEvery { feedViewPreferences.restore(did) } returns feedViewKnown
+
+                    assertEquals(moderationKnown && feedViewKnown, writer().restorePreferences(did))
+                }
+            }
+
+            // One kind missing must not leave the other at its defaults.
+            coVerify(exactly = 4) { moderationPreferences.restore(did) }
+            coVerify(exactly = 4) { feedViewPreferences.restore(did) }
+        }
+
+    @Test
     fun `a destructive refresh forgets the pill's dismissal mark`() =
         runTest {
             // The mark is a position, and a refresh restarts positions at 0.

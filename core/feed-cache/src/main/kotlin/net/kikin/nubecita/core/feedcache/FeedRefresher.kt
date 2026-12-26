@@ -45,6 +45,7 @@ internal class FeedRefresher
          * escapes this method rather than being miscollapsed into a failure.
          */
         suspend fun refresh(feedKey: FeedKey): Result<Boolean> {
+            projectionWriter.restorePreferences(feedKey.accountDid)
             val result = networkSource.fetchPage(feedKey, cursor = null)
             val fetched = result.getOrElse { return Result.failure(it) }
             val page = fetched.posts

@@ -27,7 +27,8 @@ import javax.inject.Singleton
  *
  * **State-flow → action mapping:**
  *
- * - [SessionState.SignedIn] → [ModerationPreferencesRepository.refresh]. A
+ * - [SessionState.SignedIn] → [ModerationPreferencesRepository.restore], then
+ *   [ModerationPreferencesRepository.refresh]. A
  *   failure is logged (error identity only) and swallowed — the repo keeps its
  *   current (fail-safe DEFAULT or last-good) value, and the next session
  *   emission retries.
@@ -69,6 +70,9 @@ class ModerationPreferencesCoordinator
                         when (state) {
                             is SessionState.SignedIn ->
                                 try {
+                                    // The device's copy first: the network can take
+                                    // seconds, and readers act on prefs meanwhile.
+                                    repository.restore(state.did)
                                     repository.refresh()
                                 } catch (cancellation: kotlinx.coroutines.CancellationException) {
                                     throw cancellation

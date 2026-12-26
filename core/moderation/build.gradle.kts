@@ -21,6 +21,7 @@ dependencies {
     // content-filter prefs), so `:core:posting`'s PostAudience is a domain model
     // here — not a consumer relationship. See design decision D5.
     implementation(project(":core:posting"))
+    implementation(project(":core:preferences"))
     implementation(libs.atproto.models)
     implementation(libs.atproto.runtime)
     implementation(libs.kotlinx.coroutines.core)

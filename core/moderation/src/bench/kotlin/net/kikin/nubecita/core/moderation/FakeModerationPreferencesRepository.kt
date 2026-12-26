@@ -19,6 +19,8 @@ internal class FakeModerationPreferencesRepository
         private val _prefs = MutableStateFlow(ModerationPrefs.DEFAULT)
         override val prefs: StateFlow<ModerationPrefs> = _prefs.asStateFlow()
 
+        override suspend fun restore(accountDid: String): Boolean = true
+
         override suspend fun refresh() = Unit
 
         override fun resetToDefault() {

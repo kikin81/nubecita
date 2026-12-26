@@ -365,6 +365,8 @@ class DefaultSearchPostsRepositoryTest {
         object : ModerationPreferencesRepository {
             override val prefs = MutableStateFlow(ModerationPrefs.DEFAULT)
 
+            override suspend fun restore(accountDid: String): Boolean = true
+
             override suspend fun refresh() = Unit
 
             override fun resetToDefault() = Unit

@@ -46,6 +46,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -65,6 +66,7 @@ import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
+import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.feature.feed.impl.ui.FeedChipRow
 import net.kikin.nubecita.feature.feed.impl.ui.PinnedListsSheet
@@ -144,6 +146,16 @@ internal fun FeedHost(
             }
         }
 
+    // Until the pinned feeds are read there is no telling which feed to open.
+    // Opening Following meanwhile cost a second feed's worth of database reads,
+    // and its re-projection, ahead of the one the reader will see
+    // (nubecita-k0qm). The pager below is therefore first created with the real
+    // pages, on the selected one.
+    if (state.isAwaitingFeeds) {
+        FeedHostLoading(snackbarHostState = snackbarHostState, modifier = modifier)
+        return
+    }
+
     val followingDisplayName = stringResource(R.string.feed_following)
     val initialFollowingFeed =
         remember(followingDisplayName) {
@@ -217,9 +229,8 @@ internal fun FeedHost(
             .windowSizeClass
             .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
 
-    val chipRowHeightDp = 48.dp
     val density = LocalDensity.current
-    val chipRowHeightPx = remember(density) { with(density) { chipRowHeightDp.toPx() } }
+    val chipRowHeightPx = remember(density) { with(density) { ChipRowHeight.toPx() } }
     var chipRowOffsetHeightPx by remember { mutableFloatStateOf(0f) }
 
     val nestedScrollConnection =
@@ -285,7 +296,7 @@ internal fun FeedHost(
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (state.feedChips.isNotEmpty() || state.pinnedLists.isNotEmpty() || state.status == FeedHostStatus.Loading) {
+            if (state.feedChips.isNotEmpty() || state.pinnedLists.isNotEmpty()) {
                 Surface(
                     color = Color.Transparent,
                     modifier = Modifier.fillMaxWidth(),
@@ -296,7 +307,7 @@ internal fun FeedHost(
                                 Modifier
                                     .fillMaxWidth()
                                     .statusBarsPadding()
-                                    .height(chipRowHeightDp)
+                                    .height(ChipRowHeight)
                                     .offset { IntOffset(x = 0, y = chipRowOffsetHeightPx.roundToInt()) }
                                     .background(MaterialTheme.colorScheme.surface),
                         ) {
@@ -375,6 +386,50 @@ internal fun FeedHost(
             },
             onDismiss = { showPinnedListsSheet = false },
         )
+    }
+}
+
+/**
+ * The host before the pinned feeds are known: placeholder chips over
+ * placeholder posts, laid out where the real ones will be. Opens no feed.
+ */
+@Composable
+private fun FeedHostLoading(
+    snackbarHostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            Box(modifier = Modifier.fillMaxWidth().statusBarsPadding().height(ChipRowHeight)) {
+                FeedChipRow(
+                    feedChips = persistentListOf(),
+                    pinnedLists = persistentListOf(),
+                    selectedFeedUri = null,
+                    chipListState = rememberLazyListState(),
+                    status = FeedHostStatus.Loading,
+                    onSelectFeed = {},
+                    onSelectList = {},
+                    onRetry = {},
+                    onManageFeedsClick = {},
+                    onOpenListsSheet = {},
+                )
+            }
+        },
+    ) { padding ->
+        FeedInitialLoading(contentPadding = padding)
+    }
+}
+
+private val ChipRowHeight = 48.dp
+
+@Preview(name = "Loading", showBackground = true)
+@Composable
+private fun FeedHostLoadingPreview() {
+    NubecitaTheme {
+        FeedHostLoading(snackbarHostState = remember { SnackbarHostState() })
     }
 }
 

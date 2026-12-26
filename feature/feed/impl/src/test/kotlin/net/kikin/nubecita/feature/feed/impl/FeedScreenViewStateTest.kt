@@ -67,6 +67,24 @@ internal class FeedScreenViewStateTest {
         assertEquals(FeedLoadStatus.Idle, loadStates().toFeedLoadStatus(itemCount = 0))
     }
 
+    @Test
+    fun `saved posts still being read are not an empty feed`() {
+        // The mediator has nothing to fetch and says so at once; the read of
+        // the saved posts is still running, and nothing is on screen yet.
+        val status =
+            loadStates(
+                refresh = LoadState.NotLoading(endOfPaginationReached = false),
+                sourceRefresh = LoadState.Loading,
+            ).toFeedLoadStatus(itemCount = 0)
+        assertEquals(FeedLoadStatus.InitialLoading, status)
+    }
+
+    @Test
+    fun `re-reading saved posts under a list on screen shows no indicator`() {
+        val status = loadStates(sourceRefresh = LoadState.Loading).toFeedLoadStatus(itemCount = 5)
+        assertEquals(FeedLoadStatus.Idle, status)
+    }
+
     // --- status x item count -> render branch -----------------------------
 
     @Test
@@ -155,13 +173,14 @@ private fun loadStates(
     refresh: LoadState = LoadState.NotLoading(endOfPaginationReached = false),
     append: LoadState = LoadState.NotLoading(endOfPaginationReached = false),
     prepend: LoadState = LoadState.NotLoading(endOfPaginationReached = false),
+    sourceRefresh: LoadState = refresh,
 ): CombinedLoadStates {
     val states = LoadStates(refresh = refresh, prepend = prepend, append = append)
     return CombinedLoadStates(
         refresh = refresh,
         prepend = prepend,
         append = append,
-        source = states,
+        source = states.copy(refresh = sourceRefresh),
         mediator = states,
     )
 }

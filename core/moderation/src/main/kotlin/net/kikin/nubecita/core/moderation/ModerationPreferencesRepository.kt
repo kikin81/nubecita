@@ -8,12 +8,22 @@ import io.github.kikin81.atproto.app.bsky.actor.GetPreferencesResponsePreference
 import io.github.kikin81.atproto.app.bsky.actor.PutPreferencesRequest
 import io.github.kikin81.atproto.app.bsky.actor.PutPreferencesRequestPreferencesUnion
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.preferences.AccountSettingsStore
+import net.kikin.nubecita.core.preferences.LastKnownSetting
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,15 +33,26 @@ import javax.inject.Singleton
  * content-filters screen drives the two mutators.
  *
  * [prefs] starts at [ModerationPrefs.DEFAULT] (adult content **off**) so any
- * reader that observes before the first [refresh] completes fails safe — adult
- * media is hidden, never shown, on a cold cache.
+ * reader that observes before anything is known about the account fails safe —
+ * adult media is hidden, never shown, on a cold cache. [restore] replaces that
+ * with the account's own last known choices, and [refresh] with the server's.
  */
 interface ModerationPreferencesRepository {
     /**
      * Hot stream of the resolved preferences. Seeded with
-     * [ModerationPrefs.DEFAULT] and updated by [refresh] and the mutators.
+     * [ModerationPrefs.DEFAULT] and updated by [restore], [refresh] and the
+     * mutators.
      */
     val prefs: StateFlow<ModerationPrefs>
+
+    /**
+     * Starts [prefs] from the values this device last saw for [accountDid],
+     * without the network. A no-op once anything is known for that account.
+     *
+     * @return whether [prefs] is known for [accountDid]. False means [prefs]
+     *   may still be the default, so nothing lasting should be decided from it.
+     */
+    suspend fun restore(accountDid: String): Boolean
 
     /** Re-read `app.bsky.actor.getPreferences` and publish to [prefs]. */
     suspend fun refresh()
@@ -69,26 +90,39 @@ internal class DefaultModerationPreferencesRepository
     @Inject
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
+        private val sessionStateProvider: SessionStateProvider,
+        accountSettingsStore: AccountSettingsStore,
     ) : ModerationPreferencesRepository {
         // Serializes the read-modify-write in [update] (and [refresh]'s publish)
         // so concurrent setters can't clobber each other with a stale read.
         private val writeMutex = Mutex()
 
-        private val _prefs = MutableStateFlow(ModerationPrefs.DEFAULT)
-        override val prefs: StateFlow<ModerationPrefs> = _prefs.asStateFlow()
+        private val setting =
+            LastKnownSetting(
+                name = "moderation",
+                default = ModerationPrefs.DEFAULT,
+                store = accountSettingsStore,
+                encode = ::encodeModerationPrefs,
+                decode = ::decodeModerationPrefs,
+                currentAccountDid = ::accountDid,
+            )
+        override val prefs: StateFlow<ModerationPrefs> = setting.value
+
+        override suspend fun restore(accountDid: String): Boolean = setting.restore(accountDid)
 
         override suspend fun refresh() {
+            val accountDid = accountDid()
             val parsed = parseModerationPrefs(fetchPreferences())
-            writeMutex.withLock { _prefs.value = parsed }
+            writeMutex.withLock { setting.publish(accountDid, parsed) }
         }
 
-        // A plain StateFlow write — atomic and last-write-wins. The coordinator
+        // Atomic and last-write-wins. The coordinator
         // calls this on SignedOut, after collectLatest has already cancelled any
         // in-flight refresh, so there is no concurrent publish to order against;
         // the next account's refresh re-publishes over this DEFAULT.
-        override fun resetToDefault() {
-            _prefs.value = ModerationPrefs.DEFAULT
-        }
+        override fun resetToDefault() = setting.reset()
+
+        private fun accountDid(): String? = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
 
         override suspend fun setAdultContentEnabled(enabled: Boolean) = update { it.copy(adultContentEnabled = enabled) }
 
@@ -116,20 +150,21 @@ internal class DefaultModerationPreferencesRepository
          * next [refresh] reconciles.
          */
         private suspend fun update(transform: (ModerationPrefs) -> ModerationPrefs) {
-            val previous = _prefs.value
+            val accountDid = accountDid()
+            val previous = prefs.value
             val optimistic = transform(previous)
-            _prefs.value = optimistic
+            setting.showOptimistic(optimistic)
             try {
                 writeMutex.withLock {
                     val original = fetchPreferences()
                     val reconciled = transform(parseModerationPrefs(original))
                     writePreferences(mergeModerationPrefs(original, reconciled))
-                    _prefs.value = reconciled
+                    setting.publish(accountDid, reconciled)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
-                if (_prefs.value == optimistic) _prefs.value = previous
+                setting.rollBack(optimistic, previous)
                 throw throwable
             }
         }
@@ -140,6 +175,45 @@ internal class DefaultModerationPreferencesRepository
             ActorService(xrpcClientProvider.authenticated()).putPreferences(PutPreferencesRequest(preferences))
         }
     }
+
+/** [prefs] as text for the device's own copy. Read back by [decodeModerationPrefs]. */
+internal fun encodeModerationPrefs(prefs: ModerationPrefs): String =
+    buildJsonObject {
+        put(KEY_ADULT, prefs.adultContentEnabled)
+        putJsonObject(KEY_VISIBILITIES) {
+            prefs.visibilities.forEach { (label, visibility) -> put(label.value, visibility.wireValue) }
+        }
+    }.toString()
+
+/**
+ * Reads [encodeModerationPrefs]'s text, or null if any of it is not
+ * understood: a half-read copy could show what the viewer chose to hide.
+ */
+internal fun decodeModerationPrefs(text: String): ModerationPrefs? =
+    try {
+        val json = Json.parseToJsonElement(text).jsonObject
+        val adultContentEnabled = json[KEY_ADULT]?.jsonPrimitive?.booleanOrNull
+        val stored = json[KEY_VISIBILITIES]?.jsonObject
+        val visibilities =
+            stored
+                ?.mapNotNull { (label, visibility) ->
+                    val known = ContentLabel.fromValue(label) ?: return@mapNotNull null
+                    LabelVisibility.fromWire(visibility.jsonPrimitive.content)?.let { known to it }
+                }?.toMap()
+        if (adultContentEnabled == null || visibilities == null || visibilities.size != stored.size) {
+            null
+        } else {
+            ModerationPrefs(adultContentEnabled, visibilities)
+        }
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        // A member of the wrong JSON kind.
+        null
+    }
+
+private const val KEY_ADULT = "adultContentEnabled"
+private const val KEY_VISIBILITIES = "visibilities"
 
 /**
  * Pure projection of the typed `preferences` list into [ModerationPrefs]. Reads

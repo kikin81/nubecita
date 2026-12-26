@@ -75,6 +75,12 @@ sealed interface FeedScreenViewState {
  * normal case for this feature — reports here too, rather than looking idle
  * because the local source answered instantly.
  *
+ * With nothing on screen the source is asked as well. The combined state takes
+ * the mediator's word, and a mediator with nothing to fetch settles while the
+ * saved posts are still being read: for that moment `refresh` is `NotLoading`
+ * over an empty list, which would flash "No posts" at a reader who has plenty
+ * (nubecita-k0qm).
+ *
  * `prepend` is deliberately unmapped: a `since`-bounded catch-up gets its own
  * affordances — the new-posts pill and the seam row — rather than the tail
  * shimmer or the pull indicator. Mapping it to `Appending` would hang a tail
@@ -85,7 +91,7 @@ sealed interface FeedScreenViewState {
  */
 fun CombinedLoadStates.toFeedLoadStatus(itemCount: Int): FeedLoadStatus =
     when {
-        itemCount == 0 && refresh is LoadState.Loading -> FeedLoadStatus.InitialLoading
+        itemCount == 0 && (refresh is LoadState.Loading || source.refresh is LoadState.Loading) -> FeedLoadStatus.InitialLoading
         itemCount == 0 && refresh is LoadState.Error ->
             FeedLoadStatus.InitialError((refresh as LoadState.Error).error.toFeedError())
         append is LoadState.Loading -> FeedLoadStatus.Appending
@@ -106,8 +112,8 @@ fun CombinedLoadStates.toFeedLoadStatus(itemCount: Int): FeedLoadStatus =
  * | > 0         | anything else       | [FeedScreenViewState.Loaded]            |
  *
  * An empty feed never opens on "No posts": [toFeedLoadStatus] only leaves
- * `InitialLoading` once a load settles, so empty + settled unambiguously means
- * "loaded, nothing to show" (lq9t.3.6).
+ * `InitialLoading` once both the fetch and the read of the saved posts settle,
+ * so empty + settled unambiguously means "loaded, nothing to show" (lq9t.3.6).
  *
  * The `InitialLoading` / `InitialError` rows with items present cannot occur —
  * [toFeedLoadStatus] gates both on an empty list — and are handled for total

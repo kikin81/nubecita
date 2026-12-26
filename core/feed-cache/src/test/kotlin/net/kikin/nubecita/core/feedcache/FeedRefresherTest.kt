@@ -90,6 +90,22 @@ internal class FeedRefresherTest {
         }
 
     @Test
+    fun `the reader's preferences are loaded before the page is projected`() =
+        runTest {
+            // The background worker runs this in a process where nothing else
+            // has loaded them; the defaults would be written instead.
+            coEvery { networkSource.fetchPage(key, cursor = null) } returns
+                Result.success(FeedNetworkPage(listOf(feedPost("a", "first")), "next-cursor"))
+
+            refresher.refresh(key)
+
+            coVerifyOrder {
+                projectionWriter.restorePreferences("did:plc:me")
+                projectionWriter.writeRefresh(key, any())
+            }
+        }
+
+    @Test
     fun `the page's posts are written before its envelopes`() =
         runTest {
             // Without this the refresher can stop writing cached_post and every

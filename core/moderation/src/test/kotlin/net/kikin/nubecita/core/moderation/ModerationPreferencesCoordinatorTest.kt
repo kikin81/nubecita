@@ -34,6 +34,16 @@ internal class ModerationPreferencesCoordinatorTest {
         }
 
     @Test
+    fun `the device's copy is loaded before the network is asked`() =
+        runTest {
+            val repo = CountingModerationPreferencesRepository()
+            newCoordinator(FakeSessionStateProvider(SessionState.SignedIn(handle = "alice.test", did = "did:plc:alice")), repo).start()
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("restore did:plc:alice", "refresh"), repo.calls)
+        }
+
+    @Test
     fun `does not refresh while signed out`() =
         runTest {
             val session = FakeSessionStateProvider(SessionState.SignedOut)
@@ -172,7 +182,16 @@ private class CountingModerationPreferencesRepository(
 
     override val prefs: StateFlow<ModerationPrefs> = MutableStateFlow(ModerationPrefs.DEFAULT)
 
+    /** What was asked for, in order. */
+    val calls = mutableListOf<String>()
+
+    override suspend fun restore(accountDid: String): Boolean {
+        calls += "restore $accountDid"
+        return false
+    }
+
     override suspend fun refresh() {
+        calls += "refresh"
         refreshCount++
         if (throwOnRefresh) error("boom")
     }

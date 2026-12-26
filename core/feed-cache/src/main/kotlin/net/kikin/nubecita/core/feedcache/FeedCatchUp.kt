@@ -127,6 +127,7 @@ internal class FeedCatchUp
                 // A cold partition has no head to prepend above.
                 return Result.success(CatchUpOutcome.NOT_POSSIBLE)
             }
+            projectionWriter.restorePreferences(feedKey.accountDid)
 
             // Member rows a pre-reservation marker write left under a seam: the
             // marker replaced an item, the item's members stayed. Cheap and

@@ -6,12 +6,21 @@ import io.github.kikin81.atproto.app.bsky.actor.GetPreferencesResponsePreference
 import io.github.kikin81.atproto.app.bsky.actor.PutPreferencesRequest
 import io.github.kikin81.atproto.app.bsky.actor.PutPreferencesRequestPreferencesUnion
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.preferences.AccountSettingsStore
+import net.kikin.nubecita.core.preferences.LastKnownSetting
 import net.kikin.nubecita.data.models.FeedViewPrefs
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,8 +30,8 @@ import javax.inject.Singleton
  * single reactive source of truth, read by the Following and List feeds.
  *
  * [prefs] seeds at [FeedViewPrefs.DEFAULT], which has
- * `hideRepliesByUnfollowed = true` — so a reader observing before the first
- * [refresh] behaves like the official client rather than showing an unfiltered
+ * `hideRepliesByUnfollowed = true` — so a reader observing before anything is
+ * known about the account ([restore], then [refresh]) behaves like the official client rather than showing an unfiltered
  * timeline. That default is the fail-safe direction here: briefly hiding a few
  * replies is recoverable, briefly flooding the feed with stranger threads is the
  * exact bug this exists to fix (nubecita-1fmx).
@@ -34,6 +43,15 @@ import javax.inject.Singleton
 interface FeedViewPreferencesRepository {
     /** Hot stream of the resolved preferences, seeded with [FeedViewPrefs.DEFAULT]. */
     val prefs: StateFlow<FeedViewPrefs>
+
+    /**
+     * Starts [prefs] from the values this device last saw for [accountDid],
+     * without the network. A no-op once anything is known for that account.
+     *
+     * @return whether [prefs] is known for [accountDid]. False means [prefs]
+     *   may still be the default, so nothing lasting should be decided from it.
+     */
+    suspend fun restore(accountDid: String): Boolean
 
     /** Re-read `app.bsky.actor.getPreferences` and publish to [prefs]. */
     suspend fun refresh()
@@ -64,13 +82,25 @@ internal class DefaultFeedViewPreferencesRepository
     @Inject
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
+        private val sessionStateProvider: SessionStateProvider,
+        accountSettingsStore: AccountSettingsStore,
     ) : FeedViewPreferencesRepository {
         // Serializes the read-modify-write in [update] (and [refresh]'s publish)
         // so concurrent setters can't clobber each other with a stale read.
         private val writeMutex = Mutex()
 
-        private val _prefs = MutableStateFlow(FeedViewPrefs.DEFAULT)
-        override val prefs: StateFlow<FeedViewPrefs> = _prefs.asStateFlow()
+        private val setting =
+            LastKnownSetting(
+                name = "feed_view",
+                default = FeedViewPrefs.DEFAULT,
+                store = accountSettingsStore,
+                encode = ::encodeFeedViewPrefs,
+                decode = ::decodeFeedViewPrefs,
+                currentAccountDid = ::accountDid,
+            )
+        override val prefs: StateFlow<FeedViewPrefs> = setting.value
+
+        override suspend fun restore(accountDid: String): Boolean = setting.restore(accountDid)
 
         /**
          * The fetch happens INSIDE [writeMutex], not before it. Fetching outside
@@ -83,13 +113,14 @@ internal class DefaultFeedViewPreferencesRepository
          */
         override suspend fun refresh() {
             writeMutex.withLock {
-                _prefs.value = parseFeedViewPrefs(fetchPreferences())
+                val accountDid = accountDid()
+                setting.publish(accountDid, parseFeedViewPrefs(fetchPreferences()))
             }
         }
 
-        override fun resetToDefault() {
-            _prefs.value = FeedViewPrefs.DEFAULT
-        }
+        override fun resetToDefault() = setting.reset()
+
+        private fun accountDid(): String? = (sessionStateProvider.state.value as? SessionState.SignedIn)?.did
 
         override suspend fun setReplyVisibility(visibility: ReplyVisibility) = update { it.withReplyVisibility(visibility) }
 
@@ -116,20 +147,21 @@ internal class DefaultFeedViewPreferencesRepository
          * reconciles.
          */
         private suspend fun update(transform: (FeedViewPrefs) -> FeedViewPrefs) {
-            val previous = _prefs.value
+            val accountDid = accountDid()
+            val previous = prefs.value
             val optimistic = transform(previous)
-            _prefs.value = optimistic
+            setting.showOptimistic(optimistic)
             try {
                 writeMutex.withLock {
                     val original = fetchPreferences()
                     val reconciled = transform(parseFeedViewPrefs(original))
                     writePreferences(mergeFeedViewPrefs(original, reconciled))
-                    _prefs.value = reconciled
+                    setting.publish(accountDid, reconciled)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
-                if (_prefs.value == optimistic) _prefs.value = previous
+                setting.rollBack(optimistic, previous)
                 throw throwable
             }
         }
@@ -140,3 +172,36 @@ internal class DefaultFeedViewPreferencesRepository
             ActorService(xrpcClientProvider.authenticated()).putPreferences(PutPreferencesRequest(preferences))
         }
     }
+
+/** [prefs] as text for the device's own copy. Read back by [decodeFeedViewPrefs]. */
+internal fun encodeFeedViewPrefs(prefs: FeedViewPrefs): String =
+    buildJsonObject {
+        put(KEY_HIDE_REPLIES, prefs.hideReplies)
+        put(KEY_HIDE_REPLIES_BY_UNFOLLOWED, prefs.hideRepliesByUnfollowed)
+        put(KEY_HIDE_REPOSTS, prefs.hideReposts)
+        put(KEY_HIDE_QUOTE_POSTS, prefs.hideQuotePosts)
+    }.toString()
+
+/** Reads [encodeFeedViewPrefs]'s text, or null if any of it is missing or not understood. */
+internal fun decodeFeedViewPrefs(text: String): FeedViewPrefs? =
+    try {
+        val json = Json.parseToJsonElement(text).jsonObject
+
+        fun flag(key: String): Boolean = requireNotNull(json[key]?.jsonPrimitive?.booleanOrNull) { key }
+        FeedViewPrefs(
+            hideReplies = flag(KEY_HIDE_REPLIES),
+            hideRepliesByUnfollowed = flag(KEY_HIDE_REPLIES_BY_UNFOLLOWED),
+            hideReposts = flag(KEY_HIDE_REPOSTS),
+            hideQuotePosts = flag(KEY_HIDE_QUOTE_POSTS),
+        )
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        // A missing member, or one of the wrong JSON kind.
+        null
+    }
+
+private const val KEY_HIDE_REPLIES = "hideReplies"
+private const val KEY_HIDE_REPLIES_BY_UNFOLLOWED = "hideRepliesByUnfollowed"
+private const val KEY_HIDE_REPOSTS = "hideReposts"
+private const val KEY_HIDE_QUOTE_POSTS = "hideQuotePosts"
