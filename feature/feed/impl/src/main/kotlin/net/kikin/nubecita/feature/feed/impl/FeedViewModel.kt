@@ -405,18 +405,23 @@ class FeedViewModel
         }
 
         /**
-         * Reconcile the interactions cache with a newly loaded set of posts,
-         * and log `view_feed` the first time a binding shows content.
+         * Give the interactions cache an entry for every loaded post it does not
+         * know, and log `view_feed` the first time a binding shows content.
          *
          * Dispatched by the screen, because the "pages changed" signal lives in
-         * `LazyPagingItems` and a `ViewModel` cannot see it. Seeding is not
-         * optional: it is how wire data that is NEWER than the cache (a like
-         * made on another device) replaces a cached overlay, and without it an
-         * overlay would pin a stale count for as long as the process lives.
+         * `LazyPagingItems` and a `ViewModel` cannot see it. Rows read from disk
+         * were never fetched in this process, and a like on a post without an
+         * entry would start from zero counts.
+         *
+         * Posts the cache does know are left alone. Their rows carry its own
+         * overlay, so seeding them would write old counts over the ones a fetch
+         * just brought. Newer wire data gets in where a page is fetched.
          */
         private fun onItemsLoaded(posts: List<PostUi>) {
             if (posts.isEmpty()) return
-            postInteractionsCache.seed(posts)
+            val known = postInteractionsCache.state.value
+            val unknown = posts.filterNot { it.id in known }
+            if (unknown.isNotEmpty()) postInteractionsCache.seed(unknown)
             val bound = binding.value
             if (loggedViewFeedFor != bound) {
                 loggedViewFeedFor = bound

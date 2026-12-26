@@ -200,8 +200,8 @@ internal fun FeedScreen(
     val feedListState = rememberFeedListState()
     val listState = feedListState.lazyListState
 
-    // Reconcile the interactions cache with what is loaded, and let the VM log
-    // `view_feed` once per feed. Paging has no VM-visible "pages changed"
+    // Tell the VM which posts are loaded: it seeds the ones the interactions
+    // cache does not know and logs `view_feed` once per feed. Paging has no VM-visible "pages changed"
     // callback, so the screen carries the signal across.
     //
     // Keyed on the loaded posts' URIs, NOT on the snapshot. Seeding makes the
