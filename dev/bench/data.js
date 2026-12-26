@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798184800641,
+  "lastUpdate": 1798271593876,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -1049,6 +1049,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 726,
             "range": "+/- 1.4%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "fc6a7a1c8ac82ec9fa9edd405244beb1c7d8c28e",
+          "message": "chore(claude): block edits to Room schemas already on main (#1461)\n\n* docs(claude): track tasks in bd and stop requiring a PR per session\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01BeqmfG1n9E24jh6sxBghTp\n\n* chore(claude): block edits to Room schemas already on main\n\nA PreToolUse hook on Edit and Write exits 2 when the target is an exported\nschema JSON that exists on main. New versions are allowed.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01BeqmfG1n9E24jh6sxBghTp\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T06:28:26Z",
+          "url": "https://github.com/kikin81/nubecita/commit/fc6a7a1c8ac82ec9fa9edd405244beb1c7d8c28e"
+        },
+        "date": 1798271591587,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 64,
+            "range": "+/- 4.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 336,
+            "range": "+/- 3%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 105,
+            "range": "+/- 48.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1380.564,
+            "range": "+/- 9.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1308.753,
+            "range": "+/- 7.6%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1111.461,
+            "range": "+/- 14%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 919.313,
+            "range": "+/- 26.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 585,
+            "range": "+/- 1.3%",
             "unit": "frames"
           }
         ]
