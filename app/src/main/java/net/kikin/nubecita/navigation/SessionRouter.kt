@@ -53,7 +53,11 @@ internal class SessionRouter(
             }
             is SessionState.SignedIn -> {
                 routeSignedIn()
-                if (previous is SessionState.SignedIn) SessionChange.None else SessionChange.Started
+                when (previous) {
+                    is SessionState.SignedIn -> SessionChange.None
+                    SessionState.SignedOut -> SessionChange.SignedIn
+                    else -> SessionChange.Restored
+                }
             }
             SessionState.Loading -> SessionChange.None
         }
@@ -99,8 +103,11 @@ internal class SessionRouter(
 internal enum class SessionChange {
     None,
 
-    /** A session started (cold start or sign-in). */
-    Started,
+    /** The app started with a session already there. */
+    Restored,
+
+    /** A guest signed in. */
+    SignedIn,
 
     /** A session ended (sign-out or expiry). */
     Ended,

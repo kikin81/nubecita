@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.auth
 
+import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +27,9 @@ internal class FakeAuthRepository
 
         override suspend fun completeLogin(redirectUri: String): Result<Unit> {
             sessionStateProvider.setSignedIn(true)
+            // Production still has a write to do after it publishes the session, and the login
+            // screen closes meanwhile. Without a pause here bench hides bugs in that window.
+            delay(POST_PUBLISH_WORK_MILLIS)
             return Result.success(Unit)
         }
 
@@ -37,5 +41,9 @@ internal class FakeAuthRepository
             sessionEndNotice.onSignOutRequested()
             sessionStateProvider.setSignedIn(false)
             return Result.success(Unit)
+        }
+
+        private companion object {
+            const val POST_PUBLISH_WORK_MILLIS = 100L
         }
     }
