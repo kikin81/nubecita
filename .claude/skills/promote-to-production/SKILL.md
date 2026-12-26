@@ -82,7 +82,7 @@ Per-track behavior handled by the lane (both apps): **rollout % and update prior
 8. **Store screenshots go with the promote, and only on a yes.** Merging images to `main` does not publish them: `.github/workflows/screenshots-upload.yaml` runs on manual dispatch only. When the promotion ships something the listing images show, check whether the committed images differ from the last upload, then ask the user whether to send them now:
    ```bash
    last=$(gh run list --workflow=screenshots-upload.yaml --status success --limit 1 --json headSha --jq '.[0].headSha')
-   git diff --stat "$last" origin/main -- 'fastlane/metadata/android/*/images/**'   # without the /** it matches nothing
+   git diff --stat "$last" origin/main -- 'fastlane/metadata/android/*/images/*'   # without the /* it matches nothing
    gh workflow run screenshots-upload.yaml --ref main    # only after a yes
    ```
    The listing is global (no track) and changing it while a Play review is pending restarts that review, so never dispatch it on its own between promotes. The foldable, desktop and XR sets have no Play API image type: they are uploaded by hand in Play Console from the images committed on `main` (`docs/adaptive-testing.md`, "Store screenshots").
