@@ -15,7 +15,7 @@ We use [Conventional Commits](https://www.conventionalcommits.org/), enforced by
 ## Before opening a PR
 
 - Run `pre-commit run --all-files` and fix anything flagged.
-- Run `./gradlew spotlessCheck lint testDebugUnitTest assembleDebug` locally.
+- Run `./gradlew spotlessCheck lint lintProductionDebug jacocoTestReportAggregated assembleDebug` locally. Use these names: `testDebugUnitTest` skips every module with product flavors, and `lint` alone checks their `bench` variant instead of production.
 - If you changed the rename script, run `RUN_FULL_BUILD=1 python3 -m unittest scripts/test_rename.py`.
 
 ## PR expectations

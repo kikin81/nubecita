@@ -59,7 +59,7 @@ live in `:app`'s manifest.
 
 ## Testing
 
-JVM unit tests (`./gradlew :core:auth:testDebugUnitTest`) cover serializer
+JVM unit tests (`./gradlew :core:auth:testProductionDebugUnitTest`) cover serializer
 round-trip, store contract (`save`/`load`/`clear`), corruption tolerance,
 and file-backed DataStore round-trip without Keystore.
 
