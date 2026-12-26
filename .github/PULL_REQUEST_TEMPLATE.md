@@ -5,7 +5,7 @@
 ## Test plan
 
 - [ ] Unit tests updated / added
-- [ ] `./gradlew spotlessCheck lint testDebugUnitTest assembleDebug` passes locally
+- [ ] `./gradlew spotlessCheck lint lintProductionDebug jacocoTestReportAggregated assembleDebug` passes locally
 - [ ] Manual smoke test on a device / emulator (if applicable)
 
 ## Screenshots / recordings
