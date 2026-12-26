@@ -149,6 +149,11 @@ Once `completeLogin` has started, `LoginViewModel` SHALL finish it and log the o
 - **WHEN** the state goes from `SignedOut` to `SignedIn` on Android 13 or later, and this install has not asked before
 - **THEN** `MainActivity` SHALL request `POST_NOTIFICATIONS` once
 
+#### Scenario: The user leaves the app before the sign-in finishes
+
+- **WHEN** the first sign-in completes while `MainActivity` is not visible
+- **THEN** `MainActivity` SHALL request `POST_NOTIFICATIONS` when it is next visible, not before
+
 #### Scenario: A restored session does not ask
 
 - **WHEN** the app starts with a stored session

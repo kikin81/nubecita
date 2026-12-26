@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.invoke
 import dagger.hilt.android.AndroidEntryPoint
@@ -350,9 +351,15 @@ class MainActivity : ComponentActivity() {
             .launchIn(lifecycleScope)
     }
 
-    /** Once per install, on the first sign-in. Launched apart so routing never waits for it. */
+    /**
+     * Once per install, on the first sign-in. Launched apart so routing never waits for it.
+     *
+     * The user can leave the app before the sign-in finishes, so this waits until the activity
+     * is visible before it spends the only prompt.
+     */
     private fun promptForNotifications() {
         lifecycleScope.launch {
+            lifecycle.withStarted { }
             if (notificationsPromptDecider.claimPrompt()) {
                 notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
