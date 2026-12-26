@@ -82,8 +82,8 @@ internal class RefreshArrivals {
         return false
     }
 
-    /** The reader has reached the top, so there is nothing left to tell them. */
-    fun onTopReached() {
+    /** The reader has reached the newest post, so there is nothing left to tell them. */
+    fun onNewestReached() {
         authors = persistentListOf()
     }
 }
@@ -91,12 +91,16 @@ internal class RefreshArrivals {
 /**
  * Feeds [arrivals] the loaded rows and applies its answer to [listState]. Its
  * own scope, so a new snapshot recomposes this and not the list around it.
+ *
+ * [leadingItems] is how many rows sit above the first post: a header, posts
+ * still being sent.
  */
 @Composable
 internal fun TrackRefreshArrivals(
     arrivals: RefreshArrivals,
     listState: LazyListState,
     items: LazyPagingItems<CachedFeedRow>,
+    leadingItems: Int,
 ) {
     val rows = items.itemSnapshotList.items
     // A SideEffect for the reason PostFeedList's header uses one: it runs before
@@ -107,10 +111,10 @@ internal fun TrackRefreshArrivals(
         if (arrivals.onRows(rows, restsAtTop)) listState.requestScrollToItem(0)
     }
     val hasArrivals = arrivals.authors.isNotEmpty()
-    LaunchedEffect(arrivals, listState, hasArrivals) {
+    LaunchedEffect(arrivals, listState, hasArrivals, leadingItems) {
         if (hasArrivals) {
-            snapshotFlow { listState.firstVisibleItemIndex }.first { it == 0 }
-            arrivals.onTopReached()
+            snapshotFlow { listState.firstVisibleItemIndex }.first { it <= leadingItems }
+            arrivals.onNewestReached()
         }
     }
 }

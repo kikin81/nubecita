@@ -111,8 +111,8 @@ internal fun NewPostsPill(
 /**
  * The pill for what a refresh put above the reader; see [RefreshArrivals].
  *
- * Tapping only scrolls. The posts are loaded already, and reaching the top is
- * what clears them.
+ * Tapping only scrolls. The posts are loaded already, and reaching the newest
+ * one is what clears them.
  */
 @Composable
 internal fun RefreshArrivalsPill(

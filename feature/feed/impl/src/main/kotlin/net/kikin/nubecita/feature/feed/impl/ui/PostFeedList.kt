@@ -179,7 +179,7 @@ internal fun PostFeedList(
         RestoreSavedRow(listRestore = listRestore, items = items, leadingItems = leadingItems)
     }
     if (listRestore != null) {
-        TrackRefreshArrivals(arrivals = listRestore.refreshArrivals, listState = listState, items = items)
+        TrackRefreshArrivals(arrivals = listRestore.refreshArrivals, listState = listState, items = items, leadingItems = leadingItems)
     }
     // A header can arrive after the rows: the Discover carousel loads on its
     // own request, and usually loses that race to the posts. It is inserted

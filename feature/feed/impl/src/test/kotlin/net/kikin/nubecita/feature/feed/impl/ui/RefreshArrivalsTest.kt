@@ -41,11 +41,11 @@ internal class RefreshArrivalsTest {
     }
 
     @Test
-    fun `reaching the top clears the announcement`() {
+    fun `reaching the newest post clears the announcement`() {
         arrivals.onRows(rows("a", "b"), restsAtTop = true)
         arrivals.onRows(rows("x1", "a", "b"), restsAtTop = false)
 
-        arrivals.onTopReached()
+        arrivals.onNewestReached()
 
         assertEquals(emptyList<String>(), announced())
     }
