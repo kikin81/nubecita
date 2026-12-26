@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -45,12 +46,14 @@ import net.kikin.nubecita.core.database.model.CachedPostEntity
 import net.kikin.nubecita.core.database.model.FeedItemEntity
 import net.kikin.nubecita.core.database.model.FeedPartitionRef
 import net.kikin.nubecita.core.database.model.FeedPartitionStateEntity
+import net.kikin.nubecita.core.database.model.FeedRemoteKeyEntity
 import net.kikin.nubecita.core.moderation.ModerationPreferencesRepository
 import net.kikin.nubecita.core.moderation.ModerationPrefs
 import net.kikin.nubecita.data.models.FeedItemUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 @OptIn(ExperimentalPagingApi::class, ExperimentalCoroutinesApi::class)
 internal class FeedRepositoryTest {
@@ -97,6 +100,7 @@ internal class FeedRepositoryTest {
 
     private fun repository(
         seed: List<FeedItemUi>,
+        rowsLeftAbove: Boolean = false,
         onSourceCreated: () -> Unit = {},
     ): DefaultFeedRepository {
         val factory =
@@ -141,6 +145,7 @@ internal class FeedRepositoryTest {
             threadSnapshotDao = threadSnapshotDao,
             testMediator = noopMediator,
             testRows = seed,
+            rowsLeftAbove = rowsLeftAbove,
             onSourceCreated = onSourceCreated,
         )
     }
@@ -456,6 +461,44 @@ internal class FeedRepositoryTest {
             repo.pagedFeed(list).first()
 
             coVerify { feedItemDao.deleteOlderThan("did:plc:me", "FOLLOWING", "", 620) }
+        }
+
+    @Test
+    fun `a feed opened well below the top fetches what arrived above it, once`() =
+        runTest {
+            // Paging prepends only once it has loaded up to the top, which a
+            // reader this far down does not reach.
+            stubCatchUp()
+            val repo = repository(emptyList(), rowsLeftAbove = true)
+
+            val reading = launch { repo.pagedFeed(key, initialPosition = 60).collect { } }
+            advanceUntilIdle()
+            reading.cancel()
+
+            coVerify(exactly = 1) { networkSource.fetchPage(key, cursor = null, since = "boundary", limit = any()) }
+        }
+
+    @Test
+    fun `a feed opened near the top leaves the catch-up to Paging`() =
+        runTest {
+            stubCatchUp()
+
+            val reading = launch { repository(emptyList()).pagedFeed(key, initialPosition = 3).collect { } }
+            advanceUntilIdle()
+            reading.cancel()
+
+            coVerify(exactly = 0) { networkSource.fetchPage(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `a catch-up that fails on open does not stop the feed`() =
+        runTest {
+            stubCatchUp()
+            val repo = repository(listOf(item("a", text = "cached", position = 60)), rowsLeftAbove = true)
+
+            val items = repo.pagedFeed(key, initialPosition = 60).asSnapshot()
+
+            assertEquals(listOf("cached"), items.map { it.asSingle().post.text })
         }
 
     @Test
@@ -1132,6 +1175,19 @@ internal class FeedRepositoryTest {
         )
     }
 
+    /** A partition that can catch up, over a network that cannot be reached. */
+    private fun stubCatchUp() {
+        coEvery { remoteKeyDao.remoteKey("did:plc:me", "FOLLOWING", "") } returns
+            FeedRemoteKeyEntity(
+                accountDid = "did:plc:me",
+                feedType = "FOLLOWING",
+                feedUri = "",
+                nextCursor = "older",
+                boundarySince = "boundary",
+            )
+        coEvery { networkSource.fetchPage(any(), any(), any(), any()) } returns Result.failure(IOException("offline"))
+    }
+
     /** The rendered post inside a paged row — the shape every assertion here is about. */
     private fun CachedFeedRow.asSingle(): FeedItemUi.Single = (this as CachedFeedRow.Item).item as FeedItemUi.Single
 
@@ -1207,6 +1263,7 @@ private class TestFeedRepository(
     threadSnapshotDao: ThreadSnapshotDao,
     private val testMediator: RemoteMediator<Int, CachedFeedRow>,
     private val testRows: List<FeedItemUi>,
+    private val rowsLeftAbove: Boolean,
     private val onSourceCreated: () -> Unit,
 ) : DefaultFeedRepository(
         feedPostDao,
@@ -1229,8 +1286,10 @@ private class TestFeedRepository(
     override fun pagingSourceFor(
         feedKey: FeedKey,
         initialPosition: Int?,
+        onRowsLeftAbove: () -> Unit,
     ): PagingSource<Int, CachedFeedRow> {
         onSourceCreated()
+        if (rowsLeftAbove) onRowsLeftAbove()
         return FakePagingSource(testRows)
     }
 }

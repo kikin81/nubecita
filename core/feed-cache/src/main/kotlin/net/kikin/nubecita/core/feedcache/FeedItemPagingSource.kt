@@ -31,6 +31,9 @@ import net.kikin.nubecita.core.moderation.ModerationPrefs
  * starts at that key, so the first frame is already in the right place rather
  * than being scrolled there afterwards.
  *
+ * [onRowsLeftAbove] is called when an upward load lands and the partition still
+ * holds rows above it, so the window has not reached the top.
+ *
  * Invalidation is wired by hand for the same reason the source is: the
  * generated one would have done it, this one must. The observer is removed when
  * the source is invalidated, because a `PagingSource` is single-use and Paging
@@ -45,6 +48,7 @@ internal class FeedItemPagingSource(
     private val viewerDid: () -> String?,
     private val prefs: () -> ModerationPrefs,
     private val viewerIsGuest: () -> Boolean = { false },
+    private val onRowsLeftAbove: () -> Unit = {},
 ) : PagingSource<Int, CachedFeedRow>() {
     private val observer =
         object : InvalidationTracker.Observer(
@@ -132,11 +136,10 @@ internal class FeedItemPagingSource(
             feedItemDao
                 .itemsBefore(feedKey.accountDid, feedKey.feedType.name, feedKey.feedUri, key, loadSize)
                 .reversed()
-        return LoadResult.Page(
-            data = rows.toUi(),
-            prevKey = rows.firstOrNull()?.position?.takeIf { hasRowsAbove(it) },
-            nextKey = key,
-        )
+        val prevKey = rows.firstOrNull()?.position?.takeIf { hasRowsAbove(it) }
+        val data = rows.toUi()
+        if (prevKey != null) onRowsLeftAbove()
+        return LoadResult.Page(data = data, prevKey = prevKey, nextKey = key)
     }
 
     private suspend fun hasRowsAbove(position: Int): Boolean = (minPosition() ?: position) < position

@@ -9,18 +9,22 @@ import androidx.paging.RemoteMediator
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.viewerIsGuest
+import net.kikin.nubecita.core.common.coroutines.runCatchingCancellable
 import net.kikin.nubecita.core.database.NubecitaDatabase
 import net.kikin.nubecita.core.database.dao.CachedPostDao
 import net.kikin.nubecita.core.database.dao.CachedProfileDao
@@ -334,14 +338,25 @@ internal open class DefaultFeedRepository
                 // count can be left one too high, and that partition is then
                 // never trimmed again in this process.
                 try {
-                    emitAll(
-                        Pager(
-                            config = PagingConfig(pageSize = FeedRepository.PAGE_SIZE),
-                            initialKey = initialPosition,
-                            remoteMediator = mediatorFor(feedKey),
-                            pagingSourceFactory = { pagingSourceFor(feedKey, initialPosition) },
-                        ).flow,
-                    )
+                    coroutineScope {
+                        val rowsLeftAbove = CompletableDeferred<Unit>()
+                        val catchUp =
+                            launch {
+                                rowsLeftAbove.await()
+                                catchUpOnOpen(feedKey)
+                            }
+                        emitAll(
+                            Pager(
+                                config = PagingConfig(pageSize = FeedRepository.PAGE_SIZE),
+                                initialKey = initialPosition,
+                                remoteMediator = mediatorFor(feedKey),
+                                pagingSourceFactory = {
+                                    pagingSourceFor(feedKey, initialPosition, onRowsLeftAbove = { rowsLeftAbove.complete(Unit) })
+                                },
+                            ).flow,
+                        )
+                        catchUp.cancel()
+                    }
                 } finally {
                     synchronized(readers) {
                         val remaining = (readers[feedKey] ?: 1) - 1
@@ -349,6 +364,34 @@ internal open class DefaultFeedRepository
                     }
                 }
             }
+
+        /**
+         * Fetches what arrived above a feed that opened further down than Paging
+         * looks by itself. Runs at most once per open.
+         *
+         * Paging asks the mediator to PREPEND only once the loaded window
+         * reaches the top of the partition. A reader who left the feed deep in
+         * it opens on a window that stops short of there, so nothing would ask
+         * for newer posts, and the new-posts pill would stay away until they
+         * had scrolled most of the way back up (nubecita-u39v).
+         *
+         * It waits for the first page above the reader to load, for two
+         * reasons. Whether rows are left above that page is what tells this open
+         * apart from one near the top, where Paging prepends without help. And
+         * the write below reloads the window: with nothing loaded above the
+         * reader yet, the reload returns the rows already on screen, no row is
+         * read again, and Paging never loads upwards. The reader is then at the
+         * top of the list, where scrolling up is a pull to refresh.
+         *
+         * Never throws, cancellation aside, and reports nothing: the reader did
+         * not ask for this, and the feed they are looking at is complete
+         * without it. Reaching the top asks again.
+         */
+        private suspend fun catchUpOnOpen(feedKey: FeedKey) {
+            if (!feedKey.feedType.supportsSince) return
+            runCatchingCancellable { catchUp(feedKey).getOrThrow() }
+                .onFailure { Timber.tag(TAG).w(it, "catch-up on open failed: %s", feedKey.feedType) }
+        }
 
         /**
          * Empties the guest partitions before the first guest feed opens after
@@ -484,6 +527,7 @@ internal open class DefaultFeedRepository
         protected open fun pagingSourceFor(
             feedKey: FeedKey,
             initialPosition: Int?,
+            onRowsLeftAbove: () -> Unit,
         ): PagingSource<Int, CachedFeedRow> =
             // A hand-rolled source keyed on `position`, not Room's generated
             // one. The generated source's refresh key is an offset, so any
@@ -501,6 +545,7 @@ internal open class DefaultFeedRepository
                 viewerDid = { (sessionStateProvider.state.value as? SessionState.SignedIn)?.did },
                 prefs = { moderationPreferences.prefs.value },
                 viewerIsGuest = { sessionStateProvider.viewerIsGuest },
+                onRowsLeftAbove = onRowsLeftAbove,
             )
 
         override fun head(

@@ -747,7 +747,10 @@ private fun RememberReadingPosition(
     val onAnchorChanged by rememberUpdatedState(anchoring.onAnchorChanged)
     LaunchedEffect(listState) {
         snapshotFlow {
-            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            // Not the first of `visibleItemsInfo`: a row that has scrolled under
+            // the app bar is still listed there, and the offset is not its own.
+            val index = listState.firstVisibleItemIndex
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
             (first?.key as? String) to listState.firstVisibleItemScrollOffset
         }.debounce(ANCHOR_SETTLE_MS)
             .distinctUntilChanged()
