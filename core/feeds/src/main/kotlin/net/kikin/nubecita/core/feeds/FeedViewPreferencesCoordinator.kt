@@ -19,7 +19,8 @@ import javax.inject.Singleton
  * `AppInitializer` multibinding (production flavor only).
  *
  * **State-flow → action mapping:**
- * - [SessionState.SignedIn] → [FeedViewPreferencesRepository.refresh]. Failures
+ * - [SessionState.SignedIn] → [FeedViewPreferencesRepository.restore], then
+ *   [FeedViewPreferencesRepository.refresh]. Failures
  *   are logged (error identity only) and swallowed so the collector survives and
  *   the next session emission retries; the repo keeps its DEFAULT / last-good
  *   value meanwhile.
@@ -52,6 +53,9 @@ class FeedViewPreferencesCoordinator
                         when (state) {
                             is SessionState.SignedIn ->
                                 try {
+                                    // The device's copy first: the network can take
+                                    // seconds, and readers act on prefs meanwhile.
+                                    repository.restore(state.did)
                                     repository.refresh()
                                 } catch (cancellation: CancellationException) {
                                     throw cancellation

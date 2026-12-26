@@ -9,7 +9,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,13 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallExtendedFloatingActionButton
@@ -60,7 +57,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -96,7 +92,6 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.adaptive.FloatingButtonBottomClearance
 import net.kikin.nubecita.designsystem.adaptive.showsExtendedComposeButton
 import net.kikin.nubecita.designsystem.component.PostCallbacks
-import net.kikin.nubecita.designsystem.component.PostCardShimmer
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.feed.impl.ui.FeedAnchoring
@@ -119,8 +114,6 @@ import net.kikin.nubecita.feature.videos.api.VideoFeed
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
-
-private const val SHIMMER_PREVIEW_COUNT = 6
 
 /**
  * Hilt-aware Following timeline screen.
@@ -688,23 +681,7 @@ internal fun FeedScreenContent(
         // accept a contentPadding parameter and apply it to their root.
         when (viewState) {
             FeedScreenViewState.InitialLoading ->
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().testTag(FeedTestTags.SHIMMER),
-                    contentPadding = effectivePadding,
-                ) {
-                    items(count = SHIMMER_PREVIEW_COUNT, key = { "shimmer-$it" }) { index ->
-                        Surface(
-                            color = cardColor,
-                            shape = cardShape,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column {
-                                PostCardShimmer(showImagePlaceholder = index % 2 == 0)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                        }
-                    }
-                }
+                FeedInitialLoading(contentPadding = effectivePadding)
             FeedScreenViewState.Empty ->
                 FeedEmptyState(
                     onRefresh = onRefresh,

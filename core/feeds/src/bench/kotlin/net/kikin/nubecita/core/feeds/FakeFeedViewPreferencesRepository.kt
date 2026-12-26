@@ -24,6 +24,8 @@ internal class FakeFeedViewPreferencesRepository
         private val _prefs = MutableStateFlow(FeedViewPrefs.DEFAULT)
         override val prefs: StateFlow<FeedViewPrefs> = _prefs.asStateFlow()
 
+        override suspend fun restore(accountDid: String): Boolean = true
+
         override suspend fun refresh() = Unit
 
         override fun resetToDefault() {

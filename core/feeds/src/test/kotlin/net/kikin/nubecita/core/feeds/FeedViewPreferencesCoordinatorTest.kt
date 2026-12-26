@@ -92,6 +92,16 @@ internal class FeedViewPreferencesCoordinatorTest {
         }
 
     @Test
+    fun `the device's copy is loaded before the network is asked`() =
+        runTest {
+            val repo = RecordingFeedViewPreferencesRepository()
+            newCoordinator(FakeSessionStateProvider(signedIn()), repo, backgroundScope).start()
+            testScheduler.runCurrent()
+
+            assertEquals(listOf("restore did:plc:alice", "refresh"), repo.calls)
+        }
+
+    @Test
     fun `start is idempotent`() =
         runTest {
             val session = FakeSessionStateProvider(signedIn())
@@ -132,7 +142,16 @@ internal class FeedViewPreferencesCoordinatorTest {
         private val _prefs = MutableStateFlow(FeedViewPrefs.DEFAULT)
         override val prefs: StateFlow<FeedViewPrefs> = _prefs.asStateFlow()
 
+        /** What was asked for, in order. */
+        val calls = mutableListOf<String>()
+
+        override suspend fun restore(accountDid: String): Boolean {
+            calls += "restore $accountDid"
+            return false
+        }
+
         override suspend fun refresh() {
+            calls += "refresh"
             refreshCount++
             if (failRefresh) error("boom")
         }

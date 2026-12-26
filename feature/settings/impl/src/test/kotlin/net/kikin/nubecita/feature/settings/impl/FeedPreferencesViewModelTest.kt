@@ -166,6 +166,8 @@ internal class FeedPreferencesViewModelTest {
             _prefs.value = prefs
         }
 
+        override suspend fun restore(accountDid: String): Boolean = true
+
         override suspend fun refresh() {
             if (failRefresh) error("refresh boom")
         }

@@ -34,7 +34,14 @@ data class FeedHostState(
     val selectedFeedUri: String? = null,
     val isGuest: Boolean = false,
     val showSessionEnded: Boolean = false,
-) : UiState
+) : UiState {
+    /**
+     * Nothing is known about the reader's feeds yet, so there is none to open.
+     * False once there are chips to show, even if they are being loaded again.
+     */
+    val isAwaitingFeeds: Boolean
+        get() = status == FeedHostStatus.Loading && feedChips.isEmpty() && pinnedLists.isEmpty()
+}
 
 /**
  * The host's mutually-exclusive lifecycle. [ErrorFallback] still carries

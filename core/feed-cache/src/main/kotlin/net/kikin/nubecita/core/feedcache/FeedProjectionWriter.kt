@@ -71,6 +71,23 @@ internal class FeedProjectionWriter
         private val feedViewPreferences: FeedViewPreferencesRepository,
     ) {
         /**
+         * Loads the preferences [accountDid] last used from the device, if
+         * nothing newer is known. Call it before anything here is asked to
+         * write: until then the preferences are the defaults, and a projection
+         * built with those hides and shows the wrong posts, and has to be
+         * rebuilt at the next launch before the feed can open (nubecita-k0qm).
+         * The background worker is the usual case — it runs in a process
+         * nothing else has loaded them in.
+         *
+         * @return whether the preferences are known, rather than the defaults.
+         */
+        suspend fun restorePreferences(accountDid: String): Boolean {
+            val moderationKnown = moderationPreferences.restore(accountDid)
+            val feedViewKnown = feedViewPreferences.restore(accountDid)
+            return moderationKnown && feedViewKnown
+        }
+
+        /**
          * The viewer and preferences the projection is computed with.
          *
          * Read here so the two call sites stay simple, and read **live** for

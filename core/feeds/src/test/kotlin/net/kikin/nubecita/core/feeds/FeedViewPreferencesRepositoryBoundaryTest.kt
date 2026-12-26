@@ -10,16 +10,23 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.preferences.AccountSettingsStore
 import net.kikin.nubecita.data.models.FeedViewPrefs
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 /**
  * Drives [DefaultFeedViewPreferencesRepository] end-to-end over the REAL
@@ -66,7 +73,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
 
     @Test
     fun `prefs starts at the defaults before any refresh`() {
-        val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(allOffBody))
+        val repo = repository(stubProviderReturning(allOffBody))
 
         // Not refreshed yet — a reader observing this early must see the
         // official-client defaults, not an unfiltered feed.
@@ -77,7 +84,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `refresh decodes the real wire body and publishes it`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(allOnBody))
+            val repo = repository(stubProviderReturning(allOnBody))
 
             repo.refresh()
 
@@ -97,7 +104,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `refresh applies a server value that differs from the defaults`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(allOffBody))
+            val repo = repository(stubProviderReturning(allOffBody))
 
             repo.refresh()
 
@@ -116,7 +123,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `resetToDefault clears a previously fetched value`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(allOffBody))
+            val repo = repository(stubProviderReturning(allOffBody))
             repo.refresh()
             assertFalse(repo.prefs.value.hideRepliesByUnfollowed)
 
@@ -130,7 +137,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     fun `a body carrying no feedViewPref leaves the defaults in place`() =
         runTest {
             val repo =
-                DefaultFeedViewPreferencesRepository(
+                repository(
                     stubProviderReturning("""{"preferences":[{"${'$'}type":"app.bsky.actor.defs#adultContentPref","enabled":true}]}"""),
                 )
 
@@ -144,7 +151,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `setReplyVisibility publishes optimistically before the network settles`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(allOnBody))
+            val repo = repository(stubProviderReturning(allOnBody))
 
             repo.setReplyVisibility(ReplyVisibility.ALL)
 
@@ -161,7 +168,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `setHideReposts leaves the reply preference alone`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(repliesHiddenBody))
+            val repo = repository(stubProviderReturning(repliesHiddenBody))
             repo.refresh()
             assertEquals(ReplyVisibility.NONE, repo.prefs.value.replyVisibility)
 
@@ -174,7 +181,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `setHideQuotePosts publishes the new value`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderReturning(allOffBody))
+            val repo = repository(stubProviderReturning(allOffBody))
 
             repo.setHideQuotePosts(true)
 
@@ -190,7 +197,7 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
     @Test
     fun `a failed write rolls back and rethrows`() =
         runTest {
-            val repo = DefaultFeedViewPreferencesRepository(stubProviderFailingWrite(allOffBody))
+            val repo = repository(stubProviderFailingWrite(allOffBody))
             repo.refresh()
             val before = repo.prefs.value
 
@@ -210,6 +217,65 @@ internal class FeedViewPreferencesRepositoryBoundaryTest {
             assertEquals(before, repo.prefs.value)
             assertFalse(repo.prefs.value.hideReposts)
         }
+
+    // ---------- the device's copy (nubecita-k0qm) ----------
+
+    @Test
+    fun `the next run starts from this account's own choices, without the network`() =
+        runTest {
+            val store = InMemoryAccountSettingsStore()
+            repository(stubProviderReturning(repliesHiddenBody), store = store).refresh()
+
+            val nextRun = repository(offline(), store = store)
+            assertTrue(nextRun.restore("did:plc:me"))
+            assertTrue(nextRun.prefs.value.hideReplies)
+
+            val otherAccount = repository(offline(), did = "did:plc:other", store = store)
+            assertFalse(otherAccount.restore("did:plc:other"))
+            assertEquals(FeedViewPrefs.DEFAULT, otherAccount.prefs.value)
+        }
+
+    @Test
+    fun `every flag survives the copy, and a partial copy is ignored`() {
+        listOf(
+            FeedViewPrefs(true, false, false, false),
+            FeedViewPrefs(false, true, false, false),
+            FeedViewPrefs(false, false, true, false),
+            FeedViewPrefs(false, false, false, true),
+        ).forEach { assertEquals(it, decodeFeedViewPrefs(encodeFeedViewPrefs(it))) }
+        listOf("", "[]", "{}", """{"hideReplies":true}""").forEach { assertNull(decodeFeedViewPrefs(it), it) }
+    }
+
+    private fun offline(): XrpcClientProvider = mockk<XrpcClientProvider>().also { coEvery { it.authenticated() } throws IOException("offline") }
+
+    private fun repository(
+        provider: XrpcClientProvider,
+        did: String = "did:plc:me",
+        store: AccountSettingsStore = InMemoryAccountSettingsStore(),
+    ) = DefaultFeedViewPreferencesRepository(provider, signedIn(did), store)
+
+    private fun signedIn(did: String): SessionStateProvider =
+        mockk<SessionStateProvider>().also {
+            every { it.state } returns MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = did))
+        }
+
+    /** The device's copy, shared by the repositories of consecutive runs. */
+    private class InMemoryAccountSettingsStore : AccountSettingsStore {
+        val values = mutableMapOf<Pair<String, String>, String>()
+
+        override suspend fun read(
+            name: String,
+            accountDid: String,
+        ): String? = values[name to accountDid]
+
+        override suspend fun write(
+            name: String,
+            accountDid: String,
+            value: String,
+        ) {
+            values[name to accountDid] = value
+        }
+    }
 
     /**
      * Builds a real [XrpcClient] over a Ktor [MockEngine] returning [body] as

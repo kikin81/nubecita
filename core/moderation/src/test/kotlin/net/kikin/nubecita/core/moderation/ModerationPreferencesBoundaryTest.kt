@@ -10,8 +10,10 @@ import io.ktor.content.TextContent
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -19,11 +21,17 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.preferences.AccountSettingsStore
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 /**
  * Drives [DefaultModerationPreferencesRepository] end-to-end over a Ktor
@@ -49,7 +57,7 @@ internal class ModerationPreferencesBoundaryTest {
                   {"${'$'}type":"app.bsky.actor.defs#contentLabelPref","label":"porn","visibility":"warn"}
                 ]}
                 """.trimIndent()
-            val repo = DefaultModerationPreferencesRepository(provider(getBody = body))
+            val repo = repository(provider(getBody = body))
 
             repo.refresh()
 
@@ -60,7 +68,7 @@ internal class ModerationPreferencesBoundaryTest {
     @Test
     fun `prefs default to adult-off before any refresh`() =
         runTest {
-            val repo = DefaultModerationPreferencesRepository(provider(getBody = """{"preferences":[]}"""))
+            val repo = repository(provider(getBody = """{"preferences":[]}"""))
             // Fail-safe: nothing fetched yet, adult content stays hidden.
             assertEquals(ModerationPrefs.DEFAULT, repo.prefs.value)
         }
@@ -76,7 +84,7 @@ internal class ModerationPreferencesBoundaryTest {
                   {"${'$'}type":"app.bsky.actor.defs#adultContentPref","enabled":false}
                 ]}
                 """.trimIndent()
-            val repo = DefaultModerationPreferencesRepository(provider(getBody = getBody, onRequest = captured::add))
+            val repo = repository(provider(getBody = getBody, onRequest = captured::add))
 
             repo.setAdultContentEnabled(true)
 
@@ -113,7 +121,7 @@ internal class ModerationPreferencesBoundaryTest {
             // can't complete — yet the cache must already reflect HIDE.
             val putGate = CompletableDeferred<Unit>()
             val repo =
-                DefaultModerationPreferencesRepository(
+                repository(
                     gatedPutProvider(getBody = """{"preferences":[]}""", putGate = putGate),
                 )
             val job = launch { repo.setVisibility(ContentLabel.GRAPHIC_MEDIA, LabelVisibility.HIDE) }
@@ -133,7 +141,7 @@ internal class ModerationPreferencesBoundaryTest {
         runTest {
             val putGate = CompletableDeferred<Unit>()
             val repo =
-                DefaultModerationPreferencesRepository(
+                repository(
                     gatedPutProvider(getBody = """{"preferences":[]}""", putGate = putGate, failAfterGate = true),
                 )
             val before = repo.prefs.value
@@ -147,6 +155,90 @@ internal class ModerationPreferencesBoundaryTest {
 
             assertEquals(before, repo.prefs.value, "a failed write must roll the cache back to the prior value")
         }
+
+    // --- the device's copy (nubecita-k0qm) ---
+
+    @Test
+    fun `the next run starts from this account's own choices, without the network`() =
+        runTest {
+            val store = InMemoryAccountSettingsStore()
+            val body =
+                """
+                {"preferences":[
+                  {"${'$'}type":"app.bsky.actor.defs#adultContentPref","enabled":true},
+                  {"${'$'}type":"app.bsky.actor.defs#contentLabelPref","label":"porn","visibility":"warn"}
+                ]}
+                """.trimIndent()
+            val firstRun = repository(provider(getBody = body), store = store)
+            firstRun.refresh()
+
+            val nextRun = repository(offline(), store = store)
+            assertTrue(nextRun.restore("did:plc:me"))
+            assertEquals(firstRun.prefs.value, nextRun.prefs.value)
+
+            // Another account must not inherit "adult on".
+            val otherAccount = repository(offline(), did = "did:plc:other", store = store)
+            assertFalse(otherAccount.restore("did:plc:other"))
+            assertEquals(ModerationPrefs.DEFAULT, otherAccount.prefs.value)
+        }
+
+    @Test
+    fun `a setting changed here is what the next run starts from`() =
+        runTest {
+            val store = InMemoryAccountSettingsStore()
+            repository(provider(getBody = """{"preferences":[]}"""), store = store)
+                .setVisibility(ContentLabel.GRAPHIC_MEDIA, LabelVisibility.HIDE)
+
+            val nextRun = repository(offline(), store = store)
+            nextRun.restore("did:plc:me")
+
+            assertEquals(LabelVisibility.HIDE, nextRun.prefs.value.visibilityFor(ContentLabel.GRAPHIC_MEDIA))
+        }
+
+    @Test
+    fun `a copy that is not fully understood is ignored`() {
+        listOf(
+            "",
+            "not json",
+            "[]",
+            "{}",
+            """{"adultContentEnabled":true}""",
+            """{"adultContentEnabled":true,"visibilities":{"porn":"someday"}}""",
+            """{"adultContentEnabled":true,"visibilities":{"unheard-of":"hide"}}""",
+        ).forEach { assertNull(decodeModerationPrefs(it), it) }
+        assertEquals(ModerationPrefs.DEFAULT, decodeModerationPrefs(encodeModerationPrefs(ModerationPrefs.DEFAULT)))
+    }
+
+    private fun offline(): XrpcClientProvider = mockk<XrpcClientProvider>().also { coEvery { it.authenticated() } throws IOException("offline") }
+
+    private fun repository(
+        provider: XrpcClientProvider,
+        did: String = "did:plc:me",
+        store: AccountSettingsStore = InMemoryAccountSettingsStore(),
+    ) = DefaultModerationPreferencesRepository(provider, signedIn(did), store)
+
+    private fun signedIn(did: String): SessionStateProvider =
+        mockk<SessionStateProvider>().also {
+            every { it.state } returns MutableStateFlow<SessionState>(SessionState.SignedIn(handle = "me.test", did = did))
+        }
+
+    /** The device's copy, shared by the repositories of consecutive runs. */
+    private class InMemoryAccountSettingsStore : AccountSettingsStore {
+        val values = mutableMapOf<Pair<String, String>, String>()
+
+        override suspend fun read(
+            name: String,
+            accountDid: String,
+        ): String? = values[name to accountDid]
+
+        override suspend fun write(
+            name: String,
+            accountDid: String,
+            value: String,
+        ) {
+            values[name to accountDid] = value
+        }
+    }
 
     /**
      * Builds a stub [XrpcClientProvider] over a Ktor [MockEngine]. GET requests

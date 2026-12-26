@@ -74,6 +74,7 @@ internal class FeedRemoteMediatorTest {
             // Default to a productive page; the top-up tests override it.
             coEvery { it.writeAppend(any(), any()) } returns 1
             coEvery { it.writePrepend(any(), any(), any()) } returns 1
+            coEvery { it.restorePreferences(any()) } returns true
         }
     private val remoteKeyDao = mockk<FeedRemoteKeyDao>(relaxed = true)
     private val networkSource = mockk<FeedNetworkSource>()
@@ -718,6 +719,63 @@ internal class FeedRemoteMediatorTest {
 
             assertEquals(RemoteMediator.InitializeAction.SKIP_INITIAL_REFRESH, action)
             coVerify { projectionWriter.reproject(key) }
+        }
+
+    @Test
+    fun `initialize never re-projects against preferences that are not known yet`() =
+        runTest {
+            // Nothing stored on the device and no answer from the server: the
+            // live preferences are only the defaults, and rebuilding the
+            // partition with them delays the feed to make it wrong.
+            coEvery { projectionWriter.restorePreferences("did:plc:me") } returns false
+            coEvery { feedPostDao.maxPosition("did:plc:me", "FOLLOWING", "") } returns 12
+            coEvery { partitionStateDao.state("did:plc:me", "FOLLOWING", "") } returns
+                FeedPartitionStateEntity("did:plc:me", "FOLLOWING", "", prefsFingerprint = "the reader's own")
+
+            assertEquals(RemoteMediator.InitializeAction.SKIP_INITIAL_REFRESH, mediator().initialize())
+            coVerify(exactly = 0) { projectionWriter.reproject(any()) }
+        }
+
+    @Test
+    fun `initialize compares against the stored preferences, not the defaults`() =
+        runTest {
+            val own = FeedViewPrefs(hideReposts = true)
+            val live = MutableStateFlow(FeedViewPrefs.DEFAULT)
+            coEvery { feedViewPreferences.prefs } returns live
+            coEvery { projectionWriter.restorePreferences("did:plc:me") } answers {
+                live.value = own
+                true
+            }
+            coEvery { feedPostDao.maxPosition("did:plc:me", "FOLLOWING", "") } returns 12
+            coEvery { partitionStateDao.state("did:plc:me", "FOLLOWING", "") } returns
+                FeedPartitionStateEntity(
+                    "did:plc:me",
+                    "FOLLOWING",
+                    "",
+                    prefsFingerprint = projectionPrefsFingerprint(ModerationPrefs.DEFAULT, own),
+                )
+
+            mediator().initialize()
+
+            coVerify(exactly = 0) { projectionWriter.reproject(any()) }
+        }
+
+    @Test
+    fun `a catch-up loads the preferences before it writes`() =
+        runTest {
+            coEvery { remoteKeyDao.remoteKey(any(), any(), any()) } returns keyWith()
+            coEvery { feedPostDao.minPosition("did:plc:me", "FOLLOWING", "") } returns 0
+            coEvery { feedPostDao.firstPositionAtOrAbove(any(), any(), any(), any()) } returns 0
+            coEvery {
+                networkSource.fetchPage(key, cursor = null, since = "boundary-1", limit = any())
+            } returns Result.success(FeedNetworkPage(listOf(post("n1")), "fill-1", "newest-1"))
+
+            mediator().load(LoadType.PREPEND, emptyState())
+
+            coVerifyOrder {
+                projectionWriter.restorePreferences("did:plc:me")
+                projectionWriter.writePrepend(any(), any(), any())
+            }
         }
 
     @Test

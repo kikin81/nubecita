@@ -61,6 +61,9 @@ internal class FeedRemoteMediator
          * a freshness check here; the foundation only needs "cached ⇒ skip".
          */
         override suspend fun initialize(): InitializeAction {
+            // First, and for every feed: Paging reads no row until this returns,
+            // so the rows are mapped with the reader's own settings as well.
+            val preferencesKnown = projectionWriter.restorePreferences(feedKey.accountDid)
             val cached = feedPostDao.maxPosition(feedKey.accountDid, feedKey.feedType.name, feedKey.feedUri) != null
             if (!cached) return InitializeAction.LAUNCH_INITIAL_REFRESH
             // A feed that cannot bound a catch-up refreshes on open, which is
@@ -79,7 +82,12 @@ internal class FeedRemoteMediator
             // reason the envelope carries its wire context: the preference
             // applies and the reader keeps their place. A refetch would apply
             // it just as correctly and lose the position this cache exists for.
-            if (projectionIsStale()) {
+            //
+            // Only once the preferences are known. Comparing against the
+            // defaults would find a difference that is not there and rebuild
+            // the partition wrongly, holding the feed back while it did
+            // (nubecita-k0qm). The next open with known preferences catches up.
+            if (preferencesKnown && projectionIsStale()) {
                 transactionRunner.run { projectionWriter.reproject(feedKey) }
             }
             return InitializeAction.SKIP_INITIAL_REFRESH

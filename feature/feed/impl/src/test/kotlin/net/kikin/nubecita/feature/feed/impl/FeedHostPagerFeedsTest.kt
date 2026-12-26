@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.feed.impl
 
+import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.data.models.PinnedFeedUi
@@ -48,6 +49,17 @@ class FeedHostPagerFeedsTest {
 
     private val feedChips = listOf(following, discover, science)
     private val pinnedLists = listOf(techList)
+
+    @Test
+    fun `no feed is opened until the pinned feeds are known`() {
+        assertTrue(FeedHostState().isAwaitingFeeds)
+        assertFalse(FeedHostState(status = FeedHostStatus.Ready, feedChips = persistentListOf(discover)).isAwaitingFeeds)
+        assertFalse(FeedHostState(status = FeedHostStatus.ErrorFallback, feedChips = persistentListOf(following)).isAwaitingFeeds)
+        // Loading again over chips already shown must not close the open feed.
+        assertFalse(FeedHostState(status = FeedHostStatus.Loading, feedChips = persistentListOf(following)).isAwaitingFeeds)
+        // Loaded, with nothing in it: the host falls back to Following.
+        assertFalse(FeedHostState(status = FeedHostStatus.Ready).isAwaitingFeeds)
+    }
 
     @Test
     fun `pagerFeeds contains feedChips when no pinned list is selected`() {
