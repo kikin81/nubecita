@@ -102,7 +102,7 @@ Feature modules use the **api / impl** split required by Navigation 3:
 ./gradlew :app:assembleDebug                              # build
 ./gradlew jacocoTestReportAggregated                      # all unit tests + coverage
 ./gradlew :designsystem:validateScreenshots             # screenshot baselines
-./gradlew spotlessCheck lint lintProductionDebug          # lint + format
+./gradlew spotlessCheck lint lintProductionDebug          # lint + format check
 pre-commit run --all-files                                # all hooks
 ```
 
