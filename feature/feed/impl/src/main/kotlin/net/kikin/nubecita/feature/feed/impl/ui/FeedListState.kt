@@ -1,5 +1,7 @@
 package net.kikin.nubecita.feature.feed.impl.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -85,13 +87,36 @@ internal class FeedListState private constructor(
                 restore = { saved ->
                     val index = saved[0] as Int
                     val offset = saved[1] as Int
-                    FeedListState(LazyListState(index, offset), pendingKey = saved[2] as String?, pendingOffset = offset)
+                    FeedListState(feedLazyListState(index, offset), pendingKey = saved[2] as String?, pendingOffset = offset)
                 },
             )
     }
 
-    internal constructor() : this(LazyListState(), pendingKey = null, pendingOffset = 0)
+    internal constructor() : this(feedLazyListState(), pendingKey = null, pendingOffset = 0)
 }
+
+/**
+ * A list state that prefetches one row ahead, the way lists did before Compose
+ * Foundation 1.13.
+ *
+ * The default there is a cache window: a range of row indices the list keeps
+ * composed around the viewport. Its start is only moved by a scroll. When a
+ * page is loaded ABOVE a reader who is not scrolling, the viewport moves down
+ * with its rows but the start of the window stays at 0, so the list composes
+ * every row that was just inserted. That costs a long frame, and each of those
+ * rows reads its item, which tells Paging the reader is at the top. The next
+ * reload is then placed around the top, without the rows on screen, and the
+ * feed jumps to other posts by itself (nubecita-u39v).
+ *
+ * Passing any `LazyLayoutCacheWindow` instead uses the same window, so it has
+ * the same fault. Remove this once the window follows the rows it was built on.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("DEPRECATION")
+private fun feedLazyListState(
+    index: Int = 0,
+    offset: Int = 0,
+): LazyListState = LazyListState(index, offset, LazyListPrefetchStrategy())
 
 /** A [FeedListState] that survives the feed leaving composition, restored by row key. */
 @Composable

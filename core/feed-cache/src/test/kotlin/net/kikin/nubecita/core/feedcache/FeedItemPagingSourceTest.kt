@@ -24,6 +24,8 @@ internal class FeedItemPagingSourceTest {
     private val cachedPostDao = mockk<CachedPostDao>(relaxed = true)
     private val database = mockk<NubecitaDatabase>(relaxed = true)
 
+    private var rowsLeftAbove = 0
+
     private fun source(initialPosition: Int? = null) =
         FeedItemPagingSource(
             feedKey = key,
@@ -33,6 +35,7 @@ internal class FeedItemPagingSourceTest {
             initialPosition = initialPosition,
             viewerDid = { ACCOUNT },
             prefs = { ModerationPrefs.DEFAULT },
+            onRowsLeftAbove = { rowsLeftAbove++ },
         )
 
     /** Rows at the given positions, each a single-post item. */
@@ -113,6 +116,21 @@ internal class FeedItemPagingSourceTest {
 
             assertEquals(listOf("at://post/-2", "at://post/-1"), page.data.map { it.key })
             assertEquals(0, page.nextKey)
+        }
+
+    @Test
+    fun `an upward load reports rows left above it, and only then`() =
+        runTest {
+            stub(listOf(0, 1, 2, 3, 4))
+
+            source(initialPosition = 4).load(refresh(null, loadSize = 2))
+            assertEquals(0, rowsLeftAbove, "a first load says nothing: nothing above the reader is loaded yet")
+
+            source().load(prepend(4, loadSize = 2))
+            assertEquals(1, rowsLeftAbove)
+
+            source().load(prepend(2, loadSize = 2))
+            assertEquals(1, rowsLeftAbove, "that load reached the top, where Paging prepends by itself")
         }
 
     @Test

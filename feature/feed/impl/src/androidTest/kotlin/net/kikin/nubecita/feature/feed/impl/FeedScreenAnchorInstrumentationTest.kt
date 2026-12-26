@@ -99,6 +99,24 @@ class FeedScreenAnchorInstrumentationTest {
     }
 
     @Test
+    fun aSettledScroll_recordsTheRowBelowTheTopBar_notTheOneHiddenUnderIt() {
+        // The list draws behind the top bar, so rows above the place are still
+        // laid out. Recording one of those with the offset of the row below it
+        // moved the reader up a post on every launch (nubecita-u39v).
+        setFeedContent()
+        awaitPost(0)
+        // Opening the feed settles and records the top. Let that one land, so
+        // the place read below can only be the scroll's.
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { fake.savedAnchor != null }
+        fake.savedAnchor = null
+
+        composeTestRule.onNodeWithTag(FeedTestTags.LIST).performScrollToIndex(SCROLL_TARGET)
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { fake.savedAnchor != null }
+
+        assertEquals(fake.items[SCROLL_TARGET].key to 0, fake.savedAnchor)
+    }
+
+    @Test
     fun aStoredPlace_opensTheFeedThere() {
         val target = FakeFeedRepository.posts(FIXTURE_SIZE)[SCROLL_TARGET].key
         fake.storedAnchor = FeedAnchor(position = SCROLL_TARGET, itemKey = target, offset = 0)
