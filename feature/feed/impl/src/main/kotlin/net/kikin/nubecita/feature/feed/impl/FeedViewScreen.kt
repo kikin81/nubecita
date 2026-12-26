@@ -1,10 +1,12 @@
 package net.kikin.nubecita.feature.feed.impl
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
@@ -58,7 +61,9 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.feed.impl.ui.FeedEmptyState
 import net.kikin.nubecita.feature.feed.impl.ui.FeedErrorState
 import net.kikin.nubecita.feature.feed.impl.ui.FeedListState
+import net.kikin.nubecita.feature.feed.impl.ui.PILL_TOP_INSET
 import net.kikin.nubecita.feature.feed.impl.ui.PostFeedList
+import net.kikin.nubecita.feature.feed.impl.ui.RefreshArrivalsPill
 import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedInteractions
 import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedListState
 import net.kikin.nubecita.feature.feed.impl.video.FeedVideoPlayerCoordinator
@@ -318,26 +323,39 @@ internal fun FeedViewScreenContent(
                     contentPadding = padding,
                 )
             is FeedScreenViewState.Loaded ->
-                PostFeedList(
-                    items = items,
-                    isAppending = viewState.isAppending,
-                    isRefreshing = viewState.isRefreshing,
-                    listState = listState,
-                    listRestore = listRestore,
-                    callbacks = callbacks,
-                    onRefresh = onRefresh,
-                    onImageTap = onImageTap,
-                    onQuotedImageTap = onQuotedImageTap,
-                    cardColor = cardColor,
-                    cardShape = cardShape,
-                    contentPadding = padding,
-                    lastLikeTapPostUri = viewState.lastLikeTapPostUri,
-                    lastRepostTapPostUri = viewState.lastRepostTapPostUri,
-                    onVideoTap = onVideoTap,
-                    coordinator = coordinator,
-                    videoAutoplayEnabled = viewState.videoAutoplayEnabled,
-                    modifier = Modifier.consumeWindowInsets(padding),
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PostFeedList(
+                        items = items,
+                        isAppending = viewState.isAppending,
+                        isRefreshing = viewState.isRefreshing,
+                        listState = listState,
+                        listRestore = listRestore,
+                        callbacks = callbacks,
+                        onRefresh = onRefresh,
+                        onImageTap = onImageTap,
+                        onQuotedImageTap = onQuotedImageTap,
+                        cardColor = cardColor,
+                        cardShape = cardShape,
+                        contentPadding = padding,
+                        lastLikeTapPostUri = viewState.lastLikeTapPostUri,
+                        lastRepostTapPostUri = viewState.lastRepostTapPostUri,
+                        onVideoTap = onVideoTap,
+                        coordinator = coordinator,
+                        videoAutoplayEnabled = viewState.videoAutoplayEnabled,
+                        modifier = Modifier.consumeWindowInsets(padding),
+                    )
+                    if (listRestore != null) {
+                        RefreshArrivalsPill(
+                            arrivals = listRestore.refreshArrivals,
+                            listState = listState,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(padding)
+                                    .padding(top = PILL_TOP_INSET),
+                        )
+                    }
+                }
         }
     }
 }

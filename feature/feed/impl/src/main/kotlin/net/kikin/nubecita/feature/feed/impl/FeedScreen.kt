@@ -105,8 +105,10 @@ import net.kikin.nubecita.feature.feed.impl.ui.FeedEmptyState
 import net.kikin.nubecita.feature.feed.impl.ui.FeedErrorState
 import net.kikin.nubecita.feature.feed.impl.ui.FeedListState
 import net.kikin.nubecita.feature.feed.impl.ui.NewPostsPill
+import net.kikin.nubecita.feature.feed.impl.ui.PILL_TOP_INSET
 import net.kikin.nubecita.feature.feed.impl.ui.PinnedListsSheet
 import net.kikin.nubecita.feature.feed.impl.ui.PostFeedList
+import net.kikin.nubecita.feature.feed.impl.ui.RefreshArrivalsPill
 import net.kikin.nubecita.feature.feed.impl.ui.TrendingVideosCarousel
 import net.kikin.nubecita.feature.feed.impl.ui.TrendingVideosViewModel
 import net.kikin.nubecita.feature.feed.impl.ui.rememberFeedInteractions
@@ -117,9 +119,6 @@ import net.kikin.nubecita.feature.videos.api.VideoFeed
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
-
-/** Clear of the chip row, so the pill floats over the posts rather than the chrome. */
-private val PILL_TOP_INSET = 8.dp
 
 private const val SHIMMER_PREVIEW_COUNT = 6
 
@@ -768,15 +767,17 @@ internal fun FeedScreenContent(
                     // the timeline scrolls underneath, and it must not take a
                     // slot that the anchor's index arithmetic would have to
                     // account for.
-                    NewPostsPill(
-                        authors = newPosts,
-                        onClick = onNewPostsClick,
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(effectivePadding)
-                                .padding(top = PILL_TOP_INSET),
-                    )
+                    val pillModifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(effectivePadding)
+                            .padding(top = PILL_TOP_INSET)
+                    NewPostsPill(authors = newPosts, onClick = onNewPostsClick, modifier = pillModifier)
+                    // One pill at a time: a catch-up's goes further, to posts
+                    // that may not be loaded yet.
+                    if (listRestore != null && newPosts.isEmpty()) {
+                        RefreshArrivalsPill(arrivals = listRestore.refreshArrivals, listState = listState, modifier = pillModifier)
+                    }
                 }
             }
         }

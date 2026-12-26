@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,6 +25,7 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShellNavState
+import net.kikin.nubecita.core.feedcache.CachedFeedRow
 import net.kikin.nubecita.core.feedcache.FeedRepository
 import net.kikin.nubecita.core.testing.android.HiltTestActivity
 import net.kikin.nubecita.core.videofeed.VideoFeedPage
@@ -31,6 +33,7 @@ import net.kikin.nubecita.core.videofeed.VideoFeedSource
 import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
+import net.kikin.nubecita.data.models.FeedItemUi
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
@@ -38,6 +41,7 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.impl.testing.FakeFeedRepository
 import net.kikin.nubecita.feature.feed.impl.ui.TrendingVideosViewModel
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -135,6 +139,32 @@ class FeedScreenTrendingCarouselInstrumentationTest {
         composeTestRule.onAllNodesWithTag(FeedTestTags.TRENDING_VIDEO_THUMB).assertCountEquals(0)
     }
 
+    @Test
+    fun reachingTheNewestPostUnderTheCarousel_clearsTheNewPostsPill() {
+        // The newest post is the second row here. A reader who gets to it has
+        // seen what the pill offers, without going on up to the carousel.
+        val posts = FakeFeedRepository.posts(FIXTURE_SIZE)
+        fake.rows = stored(posts.drop(1))
+        val trending = TrendingVideosViewModel(sourceReturning { Result.success(TRENDING_PAGE) }, signedInSession())
+        setDiscoverContent(trending)
+        awaitCarousel()
+        composeTestRule.onNodeWithTag(FeedTestTags.LIST).performScrollToIndex(SCROLL_TARGET)
+        awaitPost(SCROLL_TARGET)
+
+        fake.rows = stored(posts)
+        composeTestRule.waitUntil(timeoutMillis = WAIT_TIMEOUT_MILLIS) { pillCount() == 1 }
+
+        composeTestRule.onNodeWithTag(FeedTestTags.LIST).performScrollToIndex(1)
+        awaitPost(0)
+        composeTestRule.waitForIdle()
+        assertEquals(0, pillCount())
+    }
+
+    private fun pillCount() = composeTestRule.onAllNodesWithContentDescription(NEW_POSTS_LABEL).fetchSemanticsNodes().size
+
+    /** [posts] as a refresh stores them, from position 0 on. */
+    private fun stored(posts: List<FeedItemUi>): List<CachedFeedRow> = posts.mapIndexed { index, item -> CachedFeedRow.Item(item, position = index) }
+
     private fun setDiscoverContent(trending: TrendingVideosViewModel) {
         composeTestRule.setContent {
             NubecitaTheme {
@@ -176,6 +206,9 @@ class FeedScreenTrendingCarouselInstrumentationTest {
         const val FIXTURE_SIZE = 20
         const val SCROLL_TARGET = 12
         const val WAIT_TIMEOUT_MILLIS = 10_000L
+
+        /** Mirrors `R.string.feed_new_posts`; the pill shows faces, so the label is its only text. */
+        const val NEW_POSTS_LABEL = "New posts"
 
         /** Bluesky's Discover feed — the one `FeedScreen` hangs the carousel on. */
         const val DISCOVER_FEED_URI = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot"

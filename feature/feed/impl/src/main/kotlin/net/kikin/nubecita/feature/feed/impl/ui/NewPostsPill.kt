@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -21,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.launch
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.designsystem.component.AvatarGroup
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -105,11 +108,33 @@ internal fun NewPostsPill(
     }
 }
 
+/**
+ * The pill for what a refresh put above the reader; see [RefreshArrivals].
+ *
+ * Tapping only scrolls. The posts are loaded already, and reaching the newest
+ * one is what clears them.
+ */
+@Composable
+internal fun RefreshArrivalsPill(
+    arrivals: RefreshArrivals,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    NewPostsPill(
+        authors = arrivals.authors,
+        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+        modifier = modifier,
+    )
+}
+
+/** Clear of the bar above, so the pill floats over the posts rather than the chrome. */
+internal val PILL_TOP_INSET = 8.dp
 private val PILL_ELEVATION = 6.dp
 private val PILL_GAP = 6.dp
 private val PILL_PADDING_HORIZONTAL = 12.dp
 private val PILL_PADDING_VERTICAL = 8.dp
 private val PILL_ICON_SIZE = 18.dp
 private val PILL_AVATAR_SIZE = 24.dp
-private const val PILL_MAX_FACES = 3
+internal const val PILL_MAX_FACES = 3
 private const val HALF_TURN = 180f
