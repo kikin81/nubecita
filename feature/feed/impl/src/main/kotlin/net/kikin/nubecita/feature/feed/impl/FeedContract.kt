@@ -250,9 +250,8 @@ sealed interface FeedEvent : UiEvent {
      * The loaded pages changed: every [PostUi] they now hold.
      *
      * Dispatched by the screen because the signal lives in `LazyPagingItems`.
-     * The VM reconciles the interactions cache with it — wire data that is
-     * newer than a cached overlay has to be able to replace it — and logs
-     * `view_feed` the first time a binding shows content.
+     * The VM gives the interactions cache an entry for each post it does not
+     * know yet, and logs `view_feed` the first time a binding shows content.
      */
     data class ItemsLoaded(
         val posts: List<PostUi>,

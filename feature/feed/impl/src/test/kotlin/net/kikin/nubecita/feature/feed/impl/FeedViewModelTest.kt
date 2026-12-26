@@ -634,16 +634,31 @@ internal class FeedViewModelTest {
     // ---------- loaded-pages signal ----------
 
     @Test
-    fun `loaded items are seeded into the interactions cache`() =
+    fun `loaded posts the interactions cache does not know are seeded into it`() =
         feedTest {
-            // Seeding is how wire data NEWER than a cached overlay replaces it.
-            // Without it an overlay pins a stale count for the process's life.
+            // Rows read from disk were never fetched in this process. Without an
+            // entry a like would start from zero counts.
             val cache = FakePostInteractionsCache()
             val vm = viewModel(cache = cache)
 
             vm.handleEvent(FeedEvent.ItemsLoaded(listOf(samplePost("at://a"), samplePost("at://b"))))
 
             assertEquals(listOf(listOf("at://a", "at://b")), cache.lastSeedPosts.map { page -> page.map { it.id } })
+        }
+
+    @Test
+    fun `loaded posts the interactions cache already knows are not seeded back`() =
+        feedTest {
+            // These rows carry the cache's own overlay, or counts stored before the
+            // latest fetch. Seeding them would undo what the server just sent.
+            val cache = FakePostInteractionsCache()
+            cache.emit(persistentMapOf("at://a" to PostInteractionState(likeCount = 99)))
+            val vm = viewModel(cache = cache)
+
+            vm.handleEvent(FeedEvent.ItemsLoaded(listOf(samplePost("at://a"), samplePost("at://b"))))
+            vm.handleEvent(FeedEvent.ItemsLoaded(listOf(samplePost("at://a"))))
+
+            assertEquals(listOf(listOf("at://b")), cache.lastSeedPosts.map { page -> page.map { it.id } })
         }
 
     @Test

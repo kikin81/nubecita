@@ -5,13 +5,18 @@ import io.github.kikin81.atproto.app.bsky.feed.FeedViewPost
 import io.github.kikin81.atproto.app.bsky.feed.GetFeedRequest
 import io.github.kikin81.atproto.app.bsky.feed.GetListFeedRequest
 import io.github.kikin81.atproto.app.bsky.feed.GetTimelineRequest
+import io.github.kikin81.atproto.app.bsky.feed.PostView
 import io.github.kikin81.atproto.runtime.AtUri
 import io.github.kikin81.atproto.runtime.XrpcClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
 import net.kikin.nubecita.core.common.coroutines.IoDispatcher
+import net.kikin.nubecita.core.feedmapping.toPostUiCore
+import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -60,6 +65,8 @@ class FeedNetworkSource
     @Inject
     constructor(
         private val xrpcClientProvider: XrpcClientProvider,
+        private val postInteractionsCache: PostInteractionsCache,
+        private val sessionStateProvider: SessionStateProvider,
         @param:IoDispatcher private val dispatcher: CoroutineDispatcher,
     ) {
         /**
@@ -72,6 +79,11 @@ class FeedNetworkSource
          * is logged and dropped rather than silently ignored — a dropped `since`
          * turns a bounded catch-up into an unbounded walk backwards through the
          * whole feed.
+         *
+         * A fetched page also goes to [PostInteractionsCache], whose counts are
+         * overlaid on every row it knows. This is the only place that can hand
+         * it the server's numbers: rows read back from disk may predate a like
+         * made since, and rows on screen already carry the overlay itself.
          */
         suspend fun fetchPage(
             feedKey: FeedKey,
@@ -89,14 +101,23 @@ class FeedNetworkSource
                 } else {
                     since
                 }
-            return when (feedKey.feedType) {
+            return fetchFrom(feedKey, cursor, effectiveSince, limit).onSuccess { seedInteractions(feedKey, it.posts) }
+        }
+
+        private suspend fun fetchFrom(
+            feedKey: FeedKey,
+            cursor: String?,
+            since: String?,
+            limit: Int,
+        ): Result<FeedNetworkPage> =
+            when (feedKey.feedType) {
                 FeedType.FOLLOWING ->
                     fetch("getTimeline", cursor) { client ->
                         FeedService(client)
                             .getTimeline(
                                 GetTimelineRequest(
                                     cursor = cursor,
-                                    since = effectiveSince,
+                                    since = since,
                                     limit = limit.toLong(),
                                 ),
                             ).let { FeedNetworkPage(it.feed, it.cursor, it.startCursor) }
@@ -126,12 +147,37 @@ class FeedNetworkSource
                                 GetListFeedRequest(
                                     list = AtUri(feedKey.feedUri),
                                     cursor = cursor,
-                                    since = effectiveSince,
+                                    since = since,
                                     limit = limit.toLong(),
                                 ),
                             ).let { FeedNetworkPage(it.feed, it.cursor, it.startCursor) }
                     }
             }
+
+        /**
+         * Hands the server's counts and viewer state for [entries], reply
+         * context included, to the interactions cache.
+         *
+         * Skipped when [feedKey]'s account is not the current one: a background
+         * fetch can outlive a sign-out, and its likes would then show up as the
+         * next account's.
+         */
+        private suspend fun seedInteractions(
+            feedKey: FeedKey,
+            entries: List<FeedViewPost>,
+        ) {
+            val session = sessionStateProvider.state.value
+            val isCurrentReader =
+                if (feedKey.isGuest) session is SessionState.SignedOut else (session as? SessionState.SignedIn)?.did == feedKey.accountDid
+            if (!isCurrentReader) return
+            val posts =
+                withContext(dispatcher) {
+                    entries
+                        .flatMap { listOfNotNull(it.post, it.reply?.root as? PostView, it.reply?.parent as? PostView) }
+                        .distinctBy { it.uri.raw }
+                        .mapNotNull { it.toPostUiCore(viewerDid = feedKey.accountDid) }
+                }
+            if (posts.isNotEmpty()) postInteractionsCache.seed(posts)
         }
 
         /**

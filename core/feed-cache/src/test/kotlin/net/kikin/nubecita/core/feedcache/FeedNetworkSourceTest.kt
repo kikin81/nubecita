@@ -9,12 +9,21 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import io.mockk.Runs
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.auth.NoSessionException
+import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.XrpcClientProvider
+import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
+import net.kikin.nubecita.data.models.PostUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,6 +32,13 @@ import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class FeedNetworkSourceTest {
+    private val session = MutableStateFlow<SessionState>(SessionState.SignedIn("me.test", "did:plc:me"))
+    private val seeded = mutableListOf<List<PostUi>>()
+    private val postInteractionsCache =
+        mockk<PostInteractionsCache> {
+            every { seed(capture(seeded)) } just Runs
+        }
+
     private val following = FeedKey.following("did:plc:me")
     private val discover = FeedKey("did:plc:me", FeedType.DISCOVER, "at://did:plc:gen/app.bsky.feed.generator/whats-hot")
     private val list = FeedKey("did:plc:me", FeedType.LIST, "at://did:plc:owner/app.bsky.graph.list/friends")
@@ -79,7 +95,7 @@ internal class FeedNetworkSourceTest {
                         httpClient = HttpClient(MockEngine { throw IOException("simulated network failure") }),
                     )
                 }
-            val source = FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+            val source = newSource(provider)
 
             val result = source.fetchPage(following, cursor = null)
 
@@ -98,7 +114,7 @@ internal class FeedNetworkSourceTest {
                         httpClient = HttpClient(MockEngine { respondError(HttpStatusCode.InternalServerError) }),
                     )
                 }
-            val source = FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+            val source = newSource(provider)
 
             assertTrue(source.fetchPage(discover, cursor = null).isFailure)
         }
@@ -107,7 +123,7 @@ internal class FeedNetworkSourceTest {
     fun `NoSessionException propagates via Result_failure`() =
         runTest {
             val provider = FakeXrpcClientProvider { throw NoSessionException() }
-            val source = FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+            val source = newSource(provider)
 
             val result = source.fetchPage(following, cursor = null)
 
@@ -119,7 +135,7 @@ internal class FeedNetworkSourceTest {
     fun `CancellationException propagates rather than collapsing into a failure`() =
         runTest {
             val provider = FakeXrpcClientProvider { throw CancellationException("cancelled") }
-            val source = FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+            val source = newSource(provider)
 
             // Cooperative cancellation must propagate, not become Result.failure
             // (which would log a false error and swallow the cancel).
@@ -238,6 +254,78 @@ internal class FeedNetworkSourceTest {
         assertEquals(false, FeedType.CUSTOM.supportsSince)
     }
 
+    // --- counts reach the interactions cache -----------------------------------
+    //
+    // The interactions cache overlays its own counts on every row it knows, so a
+    // fetched page that does not reach it leaves the old numbers on screen.
+
+    @Test
+    fun `a fetched page is seeded with the server's counts, reply context included`() =
+        runTest {
+            val source = sourceFor(readFixture("timeline_typical.json"))
+
+            source.fetchPage(following, cursor = null).getOrThrow()
+
+            val counts = seeded.single().associate { it.id.substringAfterLast('/') to (it.stats.likeCount to it.stats.repostCount) }
+            assertEquals(
+                mapOf(
+                    "3mk6ipt5iv22y" to (3782 to 462),
+                    // Only ever sent as the first entry's root and parent.
+                    "3mk4lzkrnk22d" to (6755 to 1018),
+                    "3mjwxhedylc2o" to (5047 to 464),
+                    "3mjsr5nafv22e" to (849 to 197),
+                ),
+                counts,
+            )
+        }
+
+    @Test
+    fun `a failed fetch seeds nothing`() =
+        runTest {
+            val provider = FakeXrpcClientProvider { throw NoSessionException() }
+
+            newSource(provider).fetchPage(following, cursor = null)
+
+            assertTrue(seeded.isEmpty())
+        }
+
+    @Test
+    fun `a page for an account that is no longer signed in is not seeded`() =
+        runTest {
+            // The background worker can finish a fetch after a sign-out cleared
+            // the cache. Seeding then would hand this account's likes to the next.
+            val source = sourceFor(readFixture("timeline_typical.json"))
+            session.value = SessionState.SignedIn("other.test", "did:plc:other")
+
+            source.fetchPage(following, cursor = null).getOrThrow()
+
+            assertTrue(seeded.isEmpty())
+        }
+
+    @Test
+    fun `a guest's page is seeded while signed out`() =
+        runTest {
+            session.value = SessionState.SignedOut
+            val source = guestSource(mutableListOf(), readFixture("timeline_typical.json"))
+
+            source.fetchPage(discover.copy(accountDid = FeedKey.GUEST_ACCOUNT), cursor = null).getOrThrow()
+
+            assertEquals(1, seeded.size)
+        }
+
+    private fun kotlinx.coroutines.test.TestScope.newSource(provider: XrpcClientProvider): FeedNetworkSource =
+        FeedNetworkSource(
+            xrpcClientProvider = provider,
+            postInteractionsCache = postInteractionsCache,
+            sessionStateProvider =
+                object : SessionStateProvider {
+                    override val state = session
+
+                    override suspend fun refresh() = Unit
+                },
+            dispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+
     /** A source whose engine records every request URL it serves. */
     private fun kotlinx.coroutines.test.TestScope.recordingSource(
         urls: MutableList<String>,
@@ -256,7 +344,7 @@ internal class FeedNetworkSourceTest {
             FakeXrpcClientProvider {
                 XrpcClient(baseUrl = "https://example.test", httpClient = HttpClient(engine))
             }
-        return FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+        return newSource(provider)
     }
 
     /** A source wired as for a guest: no session, and a public client that records what it serves. */
@@ -279,7 +367,7 @@ internal class FeedNetworkSourceTest {
 
                 override suspend fun reader(): XrpcClient = XrpcClient(baseUrl = "https://public.test", httpClient = HttpClient(engine))
             }
-        return FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+        return newSource(provider)
     }
 
     private fun kotlinx.coroutines.test.TestScope.sourceFor(fixture: String): FeedNetworkSource {
@@ -290,7 +378,7 @@ internal class FeedNetworkSourceTest {
                     httpClient = HttpClient(jsonMockEngine(fixture)),
                 )
             }
-        return FeedNetworkSource(provider, UnconfinedTestDispatcher(testScheduler))
+        return newSource(provider)
     }
 
     private fun readFixture(name: String): String {
