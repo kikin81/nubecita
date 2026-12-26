@@ -37,7 +37,7 @@ internal class SessionRouterTest {
     private val table =
         listOf(
             Row("Loading takes no action", listOf(Splash), state = SessionState.Loading, expected = listOf(Splash)),
-            Row("SignedIn on cold start", listOf(Splash), state = signedIn, expected = listOf(Main()), change = SessionChange.Started),
+            Row("SignedIn on cold start", listOf(Splash), state = signedIn, expected = listOf(Main()), change = SessionChange.Restored),
             Row("SignedOut on cold start with the intro seen", listOf(Splash), state = SessionState.SignedOut, expected = listOf(Main())),
             Row(
                 "SignedOut on first launch",
@@ -72,14 +72,14 @@ internal class SessionRouterTest {
                 before = listOf(SessionState.SignedOut),
                 state = signedIn,
                 expected = listOf(Main()),
-                change = SessionChange.Started,
+                change = SessionChange.SignedIn,
             ),
             Row(
                 "a redirect for a reader who turns out signed in: no login screen",
                 listOf(Splash, Login),
                 state = signedIn,
                 expected = listOf(Main()),
-                change = SessionChange.Started,
+                change = SessionChange.Restored,
             ),
             Row(
                 "a guest sitting on the login screen",
@@ -94,7 +94,7 @@ internal class SessionRouterTest {
                 before = listOf(SessionState.SignedOut),
                 state = signedIn,
                 expected = listOf(Main()),
-                change = SessionChange.Started,
+                change = SessionChange.SignedIn,
             ),
             Row(
                 "sign-in with other screens above the shell",
@@ -102,7 +102,7 @@ internal class SessionRouterTest {
                 before = listOf(SessionState.SignedOut),
                 state = signedIn,
                 expected = listOf(Main(), viewer),
-                change = SessionChange.Started,
+                change = SessionChange.SignedIn,
             ),
             Row(
                 "a repeated SignedIn emission",

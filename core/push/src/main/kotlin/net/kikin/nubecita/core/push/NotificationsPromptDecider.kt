@@ -1,11 +1,13 @@
 package net.kikin.nubecita.core.push
 
 import android.os.Build
+import kotlinx.coroutines.CancellationException
+import timber.log.Timber
 
 /**
  * Decides whether the POST_NOTIFICATIONS runtime prompt should be shown on
- * the next eligible UI surface (today: the login success branch), and
- * records that decision once made.
+ * the next eligible UI surface (today: MainActivity, when a guest becomes
+ * signed in), and records that decision once made.
  *
  * Two-axis gate:
  *  - SDK version: pre-API-33 (Android 12L and below) auto-grants
@@ -25,9 +27,25 @@ class NotificationsPromptDecider(
     private val store: NotificationsPromptShownStore,
     private val sdkInt: Int,
 ) {
-    suspend fun shouldPrompt(): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && !store.read()
+    /**
+     * True when the caller must show the prompt now. The gate is flipped
+     * before returning, so a prompt that is declined or torn down is not
+     * repeated on the next sign-in. A storage failure means no prompt this
+     * time and leaves the gate unset: it must never cost the sign-in.
+     */
+    suspend fun claimPrompt(): Boolean =
+        try {
+            val shouldPrompt = sdkInt >= Build.VERSION_CODES.TIRAMISU && !store.read()
+            if (shouldPrompt) store.markShown()
+            shouldPrompt
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            Timber.tag(TAG).w(failure, "POST_NOTIFICATIONS prompt gate failed; no prompt this sign-in")
+            false
+        }
 
-    suspend fun markPrompted() {
-        store.markShown()
+    private companion object {
+        const val TAG = "NotifPromptDecider"
     }
 }

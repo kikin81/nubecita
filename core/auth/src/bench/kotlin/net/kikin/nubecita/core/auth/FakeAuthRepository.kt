@@ -1,5 +1,6 @@
 package net.kikin.nubecita.core.auth
 
+import kotlinx.coroutines.delay
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,7 +26,13 @@ internal class FakeAuthRepository
         override suspend fun beginLogin(handle: String): Result<String> = Result.success("https://bench.invalid/oauth/authorize?bench=true")
 
         override suspend fun completeLogin(redirectUri: String): Result<Unit> {
+            // Same order and rough timing as production. The token exchange outlasts the return
+            // from the browser, so the login screen is composed when the session is published
+            // and closes at once, with storage work still to do. Without the pauses bench
+            // hides bugs in that window (nubecita-4vz7).
+            delay(TOKEN_EXCHANGE_MILLIS)
             sessionStateProvider.setSignedIn(true)
+            delay(POST_PUBLISH_WORK_MILLIS)
             return Result.success(Unit)
         }
 
@@ -37,5 +44,10 @@ internal class FakeAuthRepository
             sessionEndNotice.onSignOutRequested()
             sessionStateProvider.setSignedIn(false)
             return Result.success(Unit)
+        }
+
+        private companion object {
+            const val TOKEN_EXCHANGE_MILLIS = 1_000L
+            const val POST_PUBLISH_WORK_MILLIS = 100L
         }
     }

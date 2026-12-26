@@ -13,9 +13,8 @@ import kotlinx.coroutines.flow.first
  * registration store — does not also clear the prompt-shown flag and
  * cause re-prompt on the next sign-in.
  *
- * Exposed as an interface so [NotificationsPromptDecider] consumers
- * (notably `:feature:login:impl`'s VM tests) can swap in an in-memory
- * fake without spinning up a DataStore over a temp directory.
+ * Exposed as an interface so tests of [NotificationsPromptDecider] can swap
+ * in an in-memory fake without spinning up a DataStore over a temp directory.
  */
 interface NotificationsPromptShownStore {
     suspend fun read(): Boolean

@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.login.impl
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import io.github.kikin81.atproto.oauth.OAuthDiscoveryException
 import io.github.kikin81.atproto.oauth.OAuthSignupNotSupportedException
 import kotlinx.coroutines.CompletableDeferred
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import net.kikin.nubecita.core.actors.PublicActorSearch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.AnalyticsEvent
@@ -34,8 +36,6 @@ import net.kikin.nubecita.core.auth.SessionLifetimeProvider
 import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.logging.CrashReporter
-import net.kikin.nubecita.core.push.NotificationsPromptDecider
-import net.kikin.nubecita.core.push.NotificationsPromptShownStore
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -528,7 +528,7 @@ internal class LoginViewModelTest {
     }
 
     @Test
-    fun `broker emission with successful completeLogin emits LoginSucceeded`() =
+    fun `broker emission completes the sign-in and leaves routing to the session observer`() =
         runTest(mainDispatcher.dispatcher) {
             val broker = FakeOAuthRedirectBroker()
             val auth = FakeAuthRepository(completeLoginResult = Result.success(Unit))
@@ -538,12 +538,8 @@ internal class LoginViewModelTest {
             broker.emit("net.kikin.nubecita:/oauth-redirect?code=abc")
             advanceUntilIdle()
 
-            val effect = vm.effects.first()
-            // The fixture's default decider returns shouldPrompt = false (sdkInt = 0),
-            // so the LoginSucceeded effect carries requestPostNotificationsPermission = false.
-            // The true-branch is exercised separately in LoginPostNotificationsPromptTest.
-            assertEquals(LoginEffect.LoginSucceeded(requestPostNotificationsPermission = false), effect)
             assertEquals(1, auth.completeLoginInvocations)
+            assertFalse(vm.uiState.value.isLoading)
             assertNull(vm.uiState.value.errorMessage)
         }
 
@@ -660,6 +656,34 @@ internal class LoginViewModelTest {
             // custom scheme (not https) tags it CustomScheme.
             assertEquals(
                 listOf(LoginRedirectReturned(OAuthRedirectKind.CustomScheme, AuthFlow.Unknown), Login(flow = AuthFlow.Unknown)),
+                analytics.events,
+            )
+        }
+
+    @Test
+    fun `a sign-in still logs its events when the login screen closes as the session starts`() =
+        runTest(mainDispatcher.dispatcher) {
+            val broker = FakeOAuthRedirectBroker()
+            val analytics = RecordingAnalyticsClient()
+            val store = ViewModelStore()
+            // Publishing the session removes Login from the back stack, which clears
+            // this ViewModel while the repository still has work to do.
+            val auth =
+                object : AuthRepository by FakeAuthRepository() {
+                    override suspend fun completeLogin(redirectUri: String): Result<Unit> {
+                        store.clear()
+                        yield()
+                        return Result.success(Unit)
+                    }
+                }
+            store.put("login", newViewModel(authRepository = auth, broker = broker, analytics = analytics))
+            advanceUntilIdle()
+
+            broker.emit("https://nubecita.app/oauth-redirect/?code=ok")
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(LoginRedirectReturned(OAuthRedirectKind.AppLink, AuthFlow.Unknown), Login(flow = AuthFlow.Unknown)),
                 analytics.events,
             )
         }
@@ -1088,8 +1112,6 @@ internal class LoginViewModelTest {
 internal fun newViewModel(
     authRepository: AuthRepository = FakeAuthRepository(),
     broker: OAuthRedirectBroker = FakeOAuthRedirectBroker(),
-    notificationsPromptDecider: NotificationsPromptDecider =
-        NotificationsPromptDecider(NoopPromptStore, sdkInt = 0),
     analytics: AnalyticsClient = NoOpAnalyticsClient(),
     crashReporter: CrashReporter = RecordingCrashReporter(),
     publicActorSearch: PublicActorSearch = FakePublicActorSearch(),
@@ -1101,7 +1123,6 @@ internal fun newViewModel(
         savedStateHandle = savedStateHandle,
         authRepository = authRepository,
         sessionLifetime = sessionLifetime,
-        notificationsPromptDecider = notificationsPromptDecider,
         analytics = analytics,
         crashReporter = crashReporter,
         broker = broker,
@@ -1139,17 +1160,6 @@ internal class RecordingCrashReporter : CrashReporter {
     ) {
         keys[key] = value
     }
-}
-
-// The base LoginViewModel tests don't exercise the POST_NOTIFICATIONS prompt
-// gating — the dedicated [LoginPostNotificationsPromptTest] covers that. Use
-// a decider built on top of this no-op store + `sdkInt = 0` so `shouldPrompt`
-// returns false (below TIRAMISU) and the broker-success test sees exactly one
-// effect (LoginSucceeded) instead of two.
-private object NoopPromptStore : NotificationsPromptShownStore {
-    override suspend fun read(): Boolean = false
-
-    override suspend fun markShown() = Unit
 }
 
 internal class FakeAuthRepository(

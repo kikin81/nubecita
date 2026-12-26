@@ -114,53 +114,59 @@ The login screen SHALL render: (a) an input field for a Bluesky handle (e.g. `al
 
 ### Requirement: `LoginViewModel` collects from `OAuthRedirectBroker` and completes login
 
-`LoginViewModel` SHALL inject `OAuthRedirectBroker` and `AuthRepository` and collect `broker.redirects` in `viewModelScope`. For each emitted URI it SHALL invoke `authRepository.completeLogin(uri)`. On success it SHALL emit `LoginEffect.LoginSucceeded`; on failure it SHALL classify the `Throwable` into a typed `LoginError` variant (`HandleNotFound`, `Network`, or `Generic`) and set `state.errorMessage` without exposing library error text or emitting navigation effects.
-
-#### Scenario: Broker emission triggers completeLogin and emits LoginSucceeded
-
-- **WHEN** the broker publishes a redirect URI and a fake `AuthRepository.completeLogin` returns `Result.success(Unit)`
-- **THEN** `LoginViewModel.effects` SHALL emit `LoginEffect.LoginSucceeded` exactly once
+`LoginViewModel` SHALL collect `OAuthRedirectBroker.redirects` in `viewModelScope`, invoke `AuthRepository.completeLogin(uri)` for each URI and log the outcome. On failure it SHALL classify the `Throwable` into a typed `LoginError` variant and set `state.errorMessage` without exposing library error text or emitting navigation effects.
 
 #### Scenario: completeLogin generic failure populates errorMessage as Generic
 
 - **WHEN** the broker publishes a redirect URI and a fake `AuthRepository.completeLogin` returns `Result.failure(IllegalStateException("invalid code"))`
-- **THEN** the VM's `state.errorMessage` SHALL become `LoginError.Generic` and `LoginEffect.LoginSucceeded` SHALL NOT be emitted, and the string `"invalid code"` SHALL NOT appear anywhere in `state`
+- **THEN** the VM's `state.errorMessage` SHALL become `LoginError.Generic`, and the string `"invalid code"` SHALL NOT appear anywhere in `state`
 
 #### Scenario: completeLogin network failure populates errorMessage as Network
 
 - **WHEN** the broker publishes a redirect URI and a fake `AuthRepository.completeLogin` returns `Result.failure(IOException("connect failed"))`
-- **THEN** the VM's `state.errorMessage` SHALL become `LoginError.Network` and `LoginEffect.LoginSucceeded` SHALL NOT be emitted
+- **THEN** the VM's `state.errorMessage` SHALL become `LoginError.Network`
 
-### Requirement: `LoginEffect.LoginSucceeded` signals post-login navigation
+### Requirement: A sign-in in progress survives the login screen closing
 
-`LoginEffect` SHALL include a `data object LoginSucceeded : LoginEffect` variant. It SHALL carry no payload — the destination is the screen's responsibility, not the VM's.
+Once `completeLogin` has started, `LoginViewModel` SHALL finish it and log the outcome even if the ViewModel is cleared, because publishing the session closes the login screen before `completeLogin` returns.
 
-#### Scenario: Effect is a singleton object
+#### Scenario: The login screen closes as the session starts
 
-- **WHEN** `LoginEffect.LoginSucceeded` is referenced from any module that depends on `:feature:login:impl`
-- **THEN** it SHALL be the same instance across references (sealed-interface `data object` semantics)
+- **WHEN** the ViewModel is cleared while `completeLogin` is still running, and `completeLogin` then succeeds
+- **THEN** the `login` analytics event SHALL still be logged, exactly once
 
-### Requirement: `LoginScreen` `LaunchedEffect` handles both side-effecting effects
+### Requirement: Post-login work belongs to `MainActivity`
 
-The stateful `LoginScreen()` SHALL collect `viewModel.effects` in a single `LaunchedEffect(viewModel)`:
-- `LoginEffect.LaunchCustomTab(url)` launches `url` using `CustomTabsIntent`.
-- `LoginEffect.LoginSucceeded` is a no-op at screen level because post-login routing is handled reactively by `MainActivity` observing `SessionStateProvider.state`.
-The effect-handling `when` expression MUST remain exhaustive.
+`MainActivity` SHALL own everything that follows a sign-in on screen, driven by `SessionStateProvider.state` becoming `SignedIn`. The login screen SHALL NOT navigate or request permissions after a sign-in.
+
+#### Scenario: Sign-in over the shell removes only the login screen
+
+- **WHEN** the state goes from `SignedOut` to `SignedIn` with `[Main, Login]` on the back stack
+- **THEN** the back stack SHALL be `[Main]`, with the same `Main` entry
+
+#### Scenario: First sign-in asks for the notification permission
+
+- **WHEN** the state goes from `SignedOut` to `SignedIn` on Android 13 or later, and this install has not asked before
+- **THEN** `MainActivity` SHALL request `POST_NOTIFICATIONS` once
+
+#### Scenario: The user leaves the app before the sign-in finishes
+
+- **WHEN** the first sign-in completes while `MainActivity` is not visible
+- **THEN** `MainActivity` SHALL request `POST_NOTIFICATIONS` when it is next visible, not before
+
+#### Scenario: A restored session does not ask
+
+- **WHEN** the app starts with a stored session
+- **THEN** `MainActivity` SHALL NOT request `POST_NOTIFICATIONS`
+
+### Requirement: `LoginScreen` opens the authorization page in a Custom Tab
+
+The stateful `LoginScreen()` SHALL collect `viewModel.effects` in a single `LaunchedEffect(viewModel)`. The effect-handling `when` expression MUST remain exhaustive.
 
 #### Scenario: LaunchCustomTab opens the URL in a Custom Tab
 
 - **WHEN** the VM emits `LoginEffect.LaunchCustomTab("https://bsky.social/oauth/authorize?...")`
 - **THEN** `LoginScreen` SHALL invoke `CustomTabsIntent.launchUrl(context, ...)` with that URL
-
-#### Scenario: LoginSucceeded does not directly mutate the back stack
-
-- **WHEN** the VM emits `LoginEffect.LoginSucceeded`
-- **THEN** `LoginScreen` SHALL NOT invoke any `Navigator` method directly; the post-login destination swap SHALL come from `MainActivity`'s reactive observer of `SessionStateProvider.state` transitioning to `SignedIn`
-
-#### Scenario: Post-login routing produces a single-entry back stack with Main
-
-- **WHEN** `AuthRepository.completeLogin` succeeds (the VM emits `LoginSucceeded` and `SessionStateProvider` transitions to `SignedIn`)
-- **THEN** `Navigator.backStack` SHALL contain exactly `[Main]` (the prior `[Login]` having been replaced via `navigator.replaceTo(Main)` from `MainActivity`'s collector)
 
 ### Requirement: `:app` AndroidManifest captures the OAuth redirect via deep link
 

@@ -1,5 +1,6 @@
 package net.kikin.nubecita
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.invoke
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,6 +58,7 @@ import net.kikin.nubecita.core.posting.ShareIntentParser
 import net.kikin.nubecita.core.posting.SharedContent
 import net.kikin.nubecita.core.posting.SharedMediaStore
 import net.kikin.nubecita.core.preferences.UserPreferencesRepository
+import net.kikin.nubecita.core.push.NotificationsPromptDecider
 import net.kikin.nubecita.core.push.PushNotificationBuilder
 import net.kikin.nubecita.core.push.PushPayload
 import net.kikin.nubecita.core.push.toNotificationType
@@ -123,6 +126,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var sessionEndNotice: SessionEndNotice
 
+    @Inject
+    lateinit var notificationsPromptDecider: NotificationsPromptDecider
+
     /**
      * Activity-scoped launcher for the in-app-update confirmation flow (Play's
      * IntentSender-based UI). Registered in [onCreate] before the Activity is
@@ -131,6 +137,14 @@ class MainActivity : ComponentActivity() {
      * stored there, so a recreated Activity hands in its fresh launcher.
      */
     private lateinit var updateLauncher: ActivityResultLauncher<IntentSenderRequest>
+
+    /**
+     * Asks for POST_NOTIFICATIONS after a sign-in. It belongs to the Activity and
+     * not to the login screen because that screen closes as soon as the session
+     * starts. The answer is ignored: the push service checks the permission itself.
+     */
+    private val notificationsPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     /**
      * The Activity-side Picture-in-Picture bridge (design D5). Created in
@@ -311,9 +325,10 @@ class MainActivity : ComponentActivity() {
             .distinctUntilChanged()
             .onEach { (session, seen) ->
                 try {
-                    when (sessionRouter.onState(session, seen)) {
+                    val change = sessionRouter.onState(session, seen)
+                    when (change) {
                         SessionChange.Ended -> sessionEndNotice.onSessionEnded()
-                        SessionChange.Started -> {
+                        SessionChange.Restored, SessionChange.SignedIn -> {
                             sessionEndNotice.onSignedIn()
                             // Don't let a transient preferences write failure cancel the
                             // routing of THIS emission — the user can re-see onboarding
@@ -325,6 +340,7 @@ class MainActivity : ComponentActivity() {
                                     Timber.w(error, "Failed to persist hasSeenOnboarding=true for signed-in user")
                                 }
                             }
+                            if (change == SessionChange.SignedIn) promptForNotifications()
                         }
                         SessionChange.None -> Unit
                     }
@@ -333,6 +349,21 @@ class MainActivity : ComponentActivity() {
                 }
             }.catch { error -> Timber.e(error, "Bootstrap routing flow threw upstream; navigation will not react to further state changes") }
             .launchIn(lifecycleScope)
+    }
+
+    /**
+     * Once per install, on the first sign-in. Launched apart so routing never waits for it.
+     *
+     * The user can leave the app before the sign-in finishes, so this waits until the activity
+     * is visible before it spends the only prompt.
+     */
+    private fun promptForNotifications() {
+        lifecycleScope.launch {
+            lifecycle.withStarted { }
+            if (notificationsPromptDecider.claimPrompt()) {
+                notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     override fun onResume() {
