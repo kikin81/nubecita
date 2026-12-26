@@ -28,8 +28,9 @@ The most expensive failure modes of `:benchmark` runs eat ~5–15 min each, and 
    ```
    If a Pixel Tablet or other secondary device shows up over TCP (Wi-Fi ADB auto-pair), `adb disconnect <ip:port>` it — multi-device confuses gradle's picker and the next test fails with "No connected devices!". A phone on both USB and wireless debugging shows twice; disconnect the `_adb-tls-connect` transport. Emulators cannot be disconnected (and may belong to another session), so prefix every Gradle command with `ANDROID_SERIAL=<serial>`: the connected test tasks then install and run only on that device (the run log's `Running tests on devices:` line names it). `targetDeviceSerial` (item 3) alone does not stop Gradle installing on the rest.
 
-2. **Stay-awake on USB** (prevents mid-run sleep that drops ADB):
+2. **Stay-awake on USB** (prevents mid-run sleep that drops ADB). Note the old value and put it back when you finish:
    ```bash
+   adb -s <serial> shell settings get global stay_on_while_plugged_in   # note this
    adb -s <serial> shell settings put global stay_on_while_plugged_in 7
    ```
 
@@ -38,7 +39,7 @@ The most expensive failure modes of `:benchmark` runs eat ~5–15 min each, and 
    -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.targetDeviceSerial=<serial>
    ```
 
-4. **Nothing else holds UiAutomation.** The generator and the benchmarks need the device's UiAutomation connection, and the `android` CLI's on-device helper keeps it after any `android layout` or `android screen` call. The run then fails in its first step (`SessionPriming.primeSession`) with "UiAutomationService … already registered", 18 seconds in, and still uninstalls the app, so the sign-in is lost. Check and stop it:
+4. **Nothing else holds UiAutomation.** The generator and the benchmarks need the device's UiAutomation connection, and the `android` CLI's on-device helper keeps it after any `android layout` or `android screen` call. The run then fails in its first step (`SessionPriming.primeSession`) with "UiAutomationService … already registered", 18 seconds in, and without the flag in item 6 it still uninstalls the app, so the sign-in is lost. Check and stop it:
    ```bash
    adb -s <serial> shell ps -A | grep cli.interact          # anything here holds UiAutomation
    adb -s <serial> shell am force-stop com.android.cli.interact.instrumentation
@@ -54,7 +55,9 @@ The most expensive failure modes of `:benchmark` runs eat ~5–15 min each, and 
      | grep REVENUECAT | sed -E 's/"(.{4})[^"]*"/"\1…"/'   # must not read ""
    ```
 
-6. **Only the `production` generator needs sign-in.** The gen task targets `:app`'s `bench` flavor by **default** (fake `SignedIn`, fixture-backed HTTP engine under the production feed/thread/profile repositories, fakes elsewhere) — no sign-in, never routes to Login, but it produces a profile with no OkHttp/TLS, token-refresh or billing rules and none for the features bench still fakes, so **don't ship it**. For the representative, shippable profile pass `-PbaselineProfileEnvironment=production`: that drives the real signed-in cold start, so first install `productionNonMinifiedRelease` and sign in (it fails fast if Splash routes to Login). On the bench lane nothing needs a sign-in: the bench build fakes its session. On the production lane both the generator and `StartupBenchmark` keep the app's data while they run and **uninstall the app when they end**, so each needs its own sign-in, and the device has no Nubecita at all afterwards.
+6. **Only the `production` generator needs sign-in.** The gen task targets `:app`'s `bench` flavor by **default** (fake `SignedIn`, fixture-backed HTTP engine under the production feed/thread/profile repositories, fakes elsewhere) — no sign-in, never routes to Login, but it produces a profile with no OkHttp/TLS, token-refresh or billing rules and none for the features bench still fakes, so **don't ship it**. For the representative, shippable profile pass `-PbaselineProfileEnvironment=production`: that drives the real signed-in cold start, so first install `productionNonMinifiedRelease` and sign in (it fails fast if Splash routes to Login). On the bench lane nothing needs a sign-in: the bench build fakes its session. On the production lane both the generator and `StartupBenchmark` keep the app's data while they run, but **uninstall the app when they end, even when they fail**, and the sign-in goes with it. Always pass `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`: the app and its data then stay (checked 2026-12-25: they survived two `StartupBenchmark` runs in a row with the flag, and were gone after one without it).
+
+7. **Nothing mirrors the screen.** The benchmarks refuse to run with `ERRORS (not suppressed): DEVICE-MIRRORING` while Android Studio's Running Devices window shows the phone. Ask the user to close its tab there. Don't suppress the error: mirroring skews the timings.
 
 ## Decide what to run
 
@@ -101,14 +104,15 @@ afterwards unless that change is the reason to commit the new one:
 
 ```bash
 ./gradlew :app:generateProductionReleaseBaselineProfile -PbaselineProfileEnvironment=production \
-  -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator
+  -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
 ```
 
 **Traps from the 2026-10-30 regen:**
 
 - **Always pass the `class=…BaselineProfileGenerator` filter.** Without it the task runs *every* test in `:benchmark` — `StartupBenchmark`, `FeedScrollBenchmark`, the video benchmarks — and those reinstall the app and wipe its data, so the OAuth session is gone before (or while) the generator needs it. It is also ~4× faster.
-- **Every regen needs a fresh sign-in.** The test task uninstalls the app when the run ends, so the session never survives into the next run. Install `productionNonMinifiedRelease`, sign in, then run the task — the install the task does itself keeps the data (same signing key), only the end-of-run uninstall wipes it.
-- **The production startup cells need a sign-in of their own.** The generator uninstalls the app when it ends, and `StartupBenchmark` on the production lane (`-PbaselineProfileEnvironment=production`) cold-starts a signed-in `benchmarkRelease` build. Install `app/build/outputs/apk/production/benchmarkRelease/app-production-benchmarkRelease.apk` (`:app:assembleProductionBenchmarkRelease -PbaselineProfileEnvironment=production`), have the user sign in, then run the cells.
+- **Sign in once, before the generator.** Install `productionNonMinifiedRelease`, sign in, then run the task: the install the task does itself keeps the data (same signing key), and `leaveApksInstalledAfterRun` stops the uninstall at the end.
+- **The startup cells run on another build.** `StartupBenchmark` on the production lane cold-starts a signed-in `benchmarkRelease` build. It has the same signing key as `productionNonMinifiedRelease`, so install it over that one with `adb install -r` and the sign-in carries over: `app/build/outputs/apk/production/benchmarkRelease/app-production-benchmarkRelease.apk` (`:app:assembleProductionBenchmarkRelease -PbaselineProfileEnvironment=production`). Check that it opens on the feed before running the cells.
 - **The first commit of a new profile fails.** The generator writes no final newline and the `end-of-file-fixer` hook adds one, so `git commit` fails with the files modified. `git add` them again and commit; check `git log --oneline -1` before pushing.
 - **Check journey coverage before committing.** `grep "baseline journey coverage" "benchmark/build/outputs/androidTest-results/connected/nonMinifiedRelease/<device>/logcat-…generateJourneyProfile.txt"` — a `SKIPPED` journey leaves its screens out of the profile (the first 2026-10-30 attempt covered only `feed_scroll`).
 
@@ -131,6 +135,8 @@ Then commit `app/src/productionRelease/generated/baselineProfiles/{startup,basel
   -Pandroid.testInstrumentationRunnerArguments.tests_regex='startup.(COLD|WARM).*' \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.targetDeviceSerial=<serial>
 ```
+
+**On the production lane add two flags** to either command: `-PbaselineProfileEnvironment=production`, and `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` to keep the app and its sign-in (pre-flight item 6). A refused or noisy run can then simply be repeated. When finished, remove the test runner with `adb -s <serial> uninstall net.kikin.nubecita.benchmark`.
 
 Filter HOT out — it's a known pre-existing failure (`nubecita-vuny`), not related to the profile.
 
@@ -188,4 +194,4 @@ This historical log is the only way to detect slow drift across releases.
 
 ## Reference
 
-Long-form workflow doc: `benchmark/README.md` — covers the bench setup, regen cadence, profile-bundling verification (`unzip -l` + `pm dump`), and the install-cycle-wipes-data behavior.
+Long-form workflow doc: `benchmark/README.md` — covers the bench setup, regen cadence, profile-bundling verification (`unzip -l` + `pm dump`), and keeping the app installed between runs.

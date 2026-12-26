@@ -20,7 +20,7 @@ pre-commit run --all-files
 - **Flavored modules have no `lintDebug` or `testDebugUnitTest`.** A module that applies `nubecita.android.flavors` has the `bench` / `production` dimension, so use `lintProductionDebug` / `testProductionDebugUnitTest`. The plain name fails with `is ambiguous`; the flavored name fails with `not found` in an unflavored module. The path does not tell you which is which, so check: `git grep -l nubecita.android.flavors -- feature/chats/impl` (no output = unflavored). `:app` and `:wear:app` are flavored through their own plugins.
 - **Root `testDebugUnitTest` skips every flavored module, and root `lint` analyses their `bench` fakes instead of production code.** That is why the commands above differ from the usual ones.
 - CI also compiles every module's `androidTest` sources and runs `:core:auth:testBenchDebugUnitTest`. After changing a constructor or Hilt binding that instrumented tests use, run `./gradlew compileProductionDebugAndroidTestSources compileDebugAndroidTestSources`.
-- PR labels: `run-instrumented` runs the emulator tests; `update-baselines` regenerates screenshot baselines on Linux and pushes them to the PR branch.
+- PR labels: `run-instrumented` runs `:app`'s emulator tests (other modules' run nightly only); `update-baselines` regenerates screenshot baselines on Linux and pushes them to the PR branch.
 
 ## Workflow
 
@@ -63,6 +63,8 @@ Design decisions live in `openspec/`: `specs/<capability>/` for current requirem
 - UI work ships with `@Preview`s, screenshot tests and unit tests in the same PR.
 - Never commit a whole baseline regeneration. `updateScreenshots` rewrites every image in the module, and on macOS most differ only by antialiasing noise; keep the ones your change altered.
 - Device checks run on the `Nubecita_Bench_*` emulators with the offline `bench` build, installed by serial. The `Nubecita_Social` emulator holds a real signed-in session: never install a bench build on it or clear its data (`docs/adaptive-testing.md`).
+- On a real phone, first check the model, the installed version, whether it is signed in, and whether its Play account gets internal builds. Uninstalling or clearing the app signs the user out, so ask first. Read a device setting before you change it, and put it back afterwards.
+- Other sessions share this machine. Stop only processes and emulators you started, by id or serial. Never run `./gradlew --stop`: it kills their builds too.
 
 ## Area rules
 

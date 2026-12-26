@@ -18,4 +18,6 @@ paths:
 ## Instrumented
 
 - `HiltTestRunner` replaces `AndroidJUnitRunner`. `MockEngineModule` swaps every network call for a Ktor `MockEngine`. `loadFixture(name)` reads `src/androidTest/assets/fixtures/` of the consuming module.
-- They run in CI on pushes to `main`, nightly, and on PRs labelled `run-instrumented`. Other PRs only compile them.
+- CI runs only `:app`'s on pushes to `main` and on PRs labelled `run-instrumented`. Other modules' run nightly, and only if the module is in the matrix of `.github/workflows/instrumented-nightly.yaml`: add a module there with its first instrumented test. PRs only compile them.
+- So a PR can break them and stay green. When a screen starts treating guests differently, run its module's instrumented tests on a `Nubecita_Bench_*` emulator before the PR.
+- A test device has no session. For a screen that needs an account, replace `AuthBindingsModule` with a signed-in fake: `TestAuthBindingsModule` in `:feature:search:impl` is the pattern.

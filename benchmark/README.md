@@ -501,10 +501,10 @@ drift across releases.
 - **HOT cell fails with "Unable to read any metrics"** — preexisting
   issue tracked as `nubecita-vuny`, unrelated to the profile workflow.
   Filter HOT out with a `tests_regex` of `startup.(COLD|WARM).*`.
-- **Install cycle wipes app data** — the plugin uninstalls + reinstalls
-  the target APK at the start of every test run, so any in-app state
-  (OAuth session, preferences) is wiped. The bench measures *un*authenticated
-  cold start. Don't sign in expecting it to persist across runs.
+- **The app is gone after a run** — the task uninstalls the target APK
+  when it ends, along with any in-app state (OAuth session, preferences).
+  Pass `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` to
+  keep both.
 - **"No connected devices!"** mid-run — see pre-flight item 2.
 
 ## Verifying the bundled profile

@@ -33,7 +33,12 @@ The seven automated journeys are the exception: they are a by-product of the gen
 adb devices -l                     # exactly one phone, or pin a serial everywhere
 git rev-parse --abbrev-ref HEAD    # main, up to date
 bd dolt pull                       # bd writes come later; pull first, always
+gh run list --workflow=instrumented-nightly.yaml --limit 3   # red? read the failed jobs first
 ```
+
+**A red nightly comes before the journeys.** It gates nothing, so it can stay red unnoticed: two Search tests failed every night from 2026-12-19 to 2026-12-25. Find each failure's cause (`gh run view <id> --log-failed`) and decide whether it is an app bug, a stale test or a flake such as a Maven Central 429. An app bug stops the release.
+
+**Expect the version to change.** Merging step 4's profile PR (`perf:`) cuts a new patch version, and that is the one to promote: 1.403.0 became 1.403.1 this way. Tell the user that up front, so the version they test and the version they promote are no surprise.
 
 Two traps worth knowing before you start:
 
@@ -132,12 +137,13 @@ Use the `run-startup-bench` skill for the mechanics; it already carries the devi
 
 ```bash
 ./gradlew :app:generateProductionReleaseBaselineProfile -PbaselineProfileEnvironment=production \
-  -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator
+  -Pandroid.testInstrumentationRunnerArguments.class=net.kikin.nubecita.benchmark.BaselineProfileGenerator \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
 ```
 
 - `-PbaselineProfileEnvironment=production` is what makes it shippable. The default targets the `bench` flavor, which answers requests from fixtures and fakes most features, and produces a profile missing the real network (OkHttp/TLS), token-refresh and billing rules.
 - The `class=` filter is load-bearing. Without it the task runs every test in `:benchmark`, and those reinstall the app and wipe its data — destroying the sign-in the generator depends on, mid-run.
-- It needs a signed-in `productionNonMinifiedRelease` on the device, and the run uninstalls the app at the end, so every regen needs a fresh sign-in. Budget for three sign-ins in all: one before the generator, one on the `benchmarkRelease` build for the startup cells, and one after reinstalling from Play. The Play build is signed with Play's key, so it has to be uninstalled before the first install, and it signs the user out.
+- It needs a signed-in `productionNonMinifiedRelease` on the device. Keep `leaveApksInstalledAfterRun` on this and on the startup command, or each run uninstalls the app and its sign-in when it ends. Budget for two sign-ins: one before the generator, and one after reinstalling from Play. The Play build is signed with Play's key, so it has to be uninstalled before the first install, and it signs the user out.
 - Record in the same posture as the last regen; the previous PR's body names it. A folded run of the 2026-11-23 unfolded profile dropped Search's second pane and the list-detail layouts (about 430 classes).
 - Read `run-startup-bench`'s pre-flight first. Two of its traps each cost a discarded run and a sign-in on 2026-12-18: the `android` CLI holding UiAutomation, and a worktree with no `local.properties`, which leaves billing out of the profile.
 
