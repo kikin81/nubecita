@@ -2,6 +2,7 @@ package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.runtime.Stable
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.QuotedPostUi
@@ -106,6 +107,12 @@ data class PostCallbacks(
      * at tap time (see `avatarTapOpensLiveCard`).
      */
     val onLiveAvatarTap: ((AuthorUi) -> Unit)? = null,
+    /**
+     * The card of an embedded feed, list, starter pack or labeler was tapped.
+     * `null` (the default) leaves the card without a tap target, so the gesture
+     * falls through to [onTap], same as [onQuotedPostTap].
+     */
+    val onRecordCardTap: ((EmbedUi.RecordCard) -> Unit)? = null,
 ) {
     public companion object {
         /**

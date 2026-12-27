@@ -157,6 +157,6 @@ private fun EmbedUi.toMediaThumbUrlOrNull(): String? =
         // MediaViewerError.NoImages ("This post has no images"). Re-add once a
         // GIF tap path exists.
         EmbedUi.Empty, is EmbedUi.External, is EmbedUi.Gif, is EmbedUi.Record,
-        is EmbedUi.RecordUnavailable, is EmbedUi.Unsupported,
+        is EmbedUi.RecordCard, is EmbedUi.RecordUnavailable, is EmbedUi.Unsupported,
         -> null
     }

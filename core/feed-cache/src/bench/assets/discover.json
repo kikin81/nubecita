@@ -113,6 +113,101 @@
         "stats": { "replyCount": 240, "repostCount": 905, "likeCount": 3100, "quoteCount": 51 },
         "viewer": { "isLikedByViewer": false, "isRepostedByViewer": false, "isFollowingAuthor": false }
       }
+    },
+    {
+      "type": "Single",
+      "post": {
+        "id": "at://did:plc:theo00000000000000000000/app.bsky.feed.post/3kdisc0006",
+        "cid": "bafyreidiscover00000000000000000000000000000000000000000006",
+        "author": {
+          "did": "did:plc:theo00000000000000000000",
+          "handle": "theo.builds",
+          "displayName": "Theo Adeyemi",
+          "avatarUrl": "file:///android_asset/img/avatars/fede.jpg"
+        },
+        "createdAt": "2026-05-27T07:50:00Z",
+        "text": "tired of the same reply bots under every post? this list has caught most of them for me.",
+        "facets": [],
+        "embed": {
+          "type": "RecordCard",
+          "kind": "ModerationList",
+          "uri": "at://did:plc:theo00000000000000000000/app.bsky.graph.list/3kbenchlist1",
+          "name": "Reply bots",
+          "description": "Accounts that answer every post with the same link. Updated weekly, appeals in my replies.",
+          "avatarUrl": "file:///android_asset/img/avatars/hugo.jpg",
+          "creator": {
+            "did": "did:plc:theo00000000000000000000",
+            "handle": "theo.builds",
+            "displayName": "Theo Adeyemi",
+            "avatarUrl": "file:///android_asset/img/avatars/fede.jpg"
+          }
+        },
+        "stats": { "replyCount": 12, "repostCount": 30, "likeCount": 210, "quoteCount": 4 },
+        "viewer": { "isLikedByViewer": false, "isRepostedByViewer": false, "isFollowingAuthor": false }
+      }
+    },
+    {
+      "type": "Single",
+      "post": {
+        "id": "at://did:plc:lena00000000000000000000/app.bsky.feed.post/3kdisc0007",
+        "cid": "bafyreidiscover00000000000000000000000000000000000000000007",
+        "author": {
+          "did": "did:plc:lena00000000000000000000",
+          "handle": "lena.climbs",
+          "displayName": "Lena Hofer",
+          "avatarUrl": "file:///android_asset/img/avatars/diego.jpg"
+        },
+        "createdAt": "2026-05-27T07:20:00Z",
+        "text": "I made a feed for rock conditions. dry walls, wet walls and closures, nothing else.",
+        "facets": [],
+        "embed": {
+          "type": "RecordCard",
+          "kind": "Feed",
+          "uri": "at://did:plc:lena00000000000000000000/app.bsky.feed.generator/3kbenchfeed1",
+          "name": "Dry Rock",
+          "description": "Which crags are climbable today, from people standing under them.",
+          "avatarUrl": "file:///android_asset/img/avatars/diego.jpg",
+          "creator": {
+            "did": "did:plc:lena00000000000000000000",
+            "handle": "lena.climbs",
+            "displayName": "Lena Hofer",
+            "avatarUrl": "file:///android_asset/img/avatars/diego.jpg"
+          }
+        },
+        "stats": { "replyCount": 12, "repostCount": 30, "likeCount": 210, "quoteCount": 4 },
+        "viewer": { "isLikedByViewer": false, "isRepostedByViewer": false, "isFollowingAuthor": false }
+      }
+    },
+    {
+      "type": "Single",
+      "post": {
+        "id": "at://did:plc:maria0000000000000000000/app.bsky.feed.post/3kdisc0008",
+        "cid": "bafyreidiscover00000000000000000000000000000000000000000008",
+        "author": {
+          "did": "did:plc:maria0000000000000000000",
+          "handle": "maria.cooks",
+          "displayName": "Maria Lindqvist",
+          "avatarUrl": "file:///android_asset/img/avatars/elena.jpg"
+        },
+        "createdAt": "2026-05-27T06:55:00Z",
+        "text": "new here and hungry? start with these people.",
+        "facets": [],
+        "embed": {
+          "type": "RecordCard",
+          "kind": "StarterPack",
+          "uri": "at://did:plc:maria0000000000000000000/app.bsky.graph.starterpack/3kbenchpack1",
+          "name": "Home cooks worth following",
+          "description": "Bread, stews and the odd disaster.",
+          "creator": {
+            "did": "did:plc:maria0000000000000000000",
+            "handle": "maria.cooks",
+            "displayName": "Maria Lindqvist",
+            "avatarUrl": "file:///android_asset/img/avatars/elena.jpg"
+          }
+        },
+        "stats": { "replyCount": 12, "repostCount": 30, "likeCount": 210, "quoteCount": 4 },
+        "viewer": { "isLikedByViewer": false, "isRepostedByViewer": false, "isFollowingAuthor": false }
+      }
     }
   ]
 }

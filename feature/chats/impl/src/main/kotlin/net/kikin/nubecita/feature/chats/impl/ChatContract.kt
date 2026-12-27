@@ -176,7 +176,7 @@ sealed interface ThreadItem {
  * the record-embed variant — external links, images, and video are
  * not part of the chat wire format and are not transmittable at all.
  * That constraint is why `embed` is typed as
- * [EmbedUi.RecordOrUnavailable] (Record + RecordUnavailable) rather
+ * [EmbedUi.RecordOrUnavailable] (Record, RecordCard, RecordUnavailable) rather
  * than the broader [EmbedUi].
  *
  * It also means a DM can never carry a rich link preview: there is no
@@ -301,6 +301,11 @@ sealed interface ChatEvent : UiEvent {
         val quotedPostUri: String,
     ) : ChatEvent
 
+    /** User tapped the card of a feed, list, starter pack or labeler under a message bubble. */
+    data class RecordCardTapped(
+        val card: EmbedUi.RecordCard,
+    ) : ChatEvent
+
     /**
      * User tapped an `@mention` inside a message body. Carries the mentioned
      * account's DID (from the facet, not a handle lookup), which the VM turns
@@ -344,6 +349,11 @@ sealed interface ChatEffect : UiEffect {
     /** Push the post-detail screen for the tapped quoted-post URI. */
     data class NavigateToPost(
         val postUri: String,
+    ) : ChatEffect
+
+    /** Open what a tapped record card stands for: one of the app's screens, or a browser tab. */
+    data class OpenRecordCard(
+        val card: EmbedUi.RecordCard,
     ) : ChatEffect
 
     /** Push the profile screen for a tapped `@mention`. */

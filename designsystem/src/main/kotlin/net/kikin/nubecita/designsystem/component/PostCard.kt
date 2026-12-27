@@ -942,6 +942,10 @@ internal fun EmbedSlot(
                 quotedVideoEmbedSlot = quotedVideoEmbedSlot,
             )
         }
+        is EmbedUi.RecordCard -> {
+            Spacer(Modifier.height(10.dp))
+            PostCardRecordCard(card = embed, onTap = callbacks.onRecordCardTap)
+        }
         is EmbedUi.RecordUnavailable -> {
             Spacer(Modifier.height(10.dp))
             PostCardRecordUnavailable(reason = embed.reason)
@@ -958,8 +962,11 @@ internal fun EmbedSlot(
                     when (val r = embed.record) {
                         is EmbedUi.Record ->
                             callbacks.onQuotedPostTap?.let { tap -> { tap(r.quotedPost) } }
-                        is EmbedUi.RecordUnavailable -> null
+                        is EmbedUi.RecordCard,
+                        is EmbedUi.RecordUnavailable,
+                        -> null
                     },
+                onRecordCardTap = callbacks.onRecordCardTap,
                 // The media half is THIS post's own attachment → the outer
                 // per-index image handler. The quoted record's own images →
                 // the quoted-post-uri handler (bound only when the record
@@ -970,7 +977,9 @@ internal fun EmbedSlot(
                     when (val r = embed.record) {
                         is EmbedUi.Record ->
                             onQuotedImageClick?.let { cb -> { index -> cb(r.quotedPost.uri, index) } }
-                        is EmbedUi.RecordUnavailable -> null
+                        is EmbedUi.RecordCard,
+                        is EmbedUi.RecordUnavailable,
+                        -> null
                     },
                 onExternalMediaTap = callbacks.onExternalEmbedTap,
                 videoEmbedSlot = videoEmbedSlot,

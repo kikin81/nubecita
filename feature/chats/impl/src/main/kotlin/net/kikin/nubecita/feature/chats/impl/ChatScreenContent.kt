@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.designsystem.component.AvatarGroup
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
@@ -287,6 +288,7 @@ internal fun ChatScreenContent(
                             listState = listState,
                             canPost = state.canPost,
                             onQuotedPostTap = { uri -> onEvent(ChatEvent.QuotedPostTapped(uri)) },
+                            onRecordCardTap = { card -> onEvent(ChatEvent.RecordCardTapped(card)) },
                             // A link opens in-app: a browser hop is a pure UI concern,
                             // same as a profile bio link. A mention is navigation, so it
                             // goes through the VM like every other tab-internal route.
@@ -610,6 +612,7 @@ private fun LoadedBody(
     listState: LazyListState,
     canPost: Boolean,
     onQuotedPostTap: (quotedPostUri: String) -> Unit,
+    onRecordCardTap: (EmbedUi.RecordCard) -> Unit,
     onFacetTap: (FacetTarget) -> Unit,
     onRetrySend: (tempId: String) -> Unit,
     onReactionToggle: (messageId: String, emoji: String) -> Unit,
@@ -699,6 +702,7 @@ private fun LoadedBody(
                                     runIndex = item.runIndex,
                                     runCount = item.runCount,
                                     onQuotedPostTap = onQuotedPostTap,
+                                    onRecordCardTap = onRecordCardTap,
                                     onFacetTap = onFacetTap,
                                     onRetrySend = onRetrySend,
                                     onReactionToggle = { emoji ->
@@ -762,6 +766,7 @@ private fun LoadedBody(
                                 runIndex = item.runIndex,
                                 runCount = item.runCount,
                                 onQuotedPostTap = onQuotedPostTap,
+                                onRecordCardTap = onRecordCardTap,
                                 onFacetTap = onFacetTap,
                                 onRetrySend = onRetrySend,
                                 onReactionToggle = { emoji ->

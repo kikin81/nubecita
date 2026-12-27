@@ -42,17 +42,18 @@ internal class PostUiTest {
     }
 
     @Test
-    fun `RecordUnavailable Reason enumerates exactly the five expected variants in stable order`() {
-        // The render layer collapses all of them to a single chip ("Quoted
-        // post unavailable") per the YAGNI design — but the distinction is
-        // preserved for telemetry / future per-variant copy upgrades. Adding
-        // another Reason should break this test and force a deliberate
-        // decision about copy + UI implications.
+    fun `RecordUnavailable Reason enumerates exactly the six expected variants in stable order`() {
+        // The render layer says "Quoted post unavailable" for all of them but
+        // UnsupportedType. Adding another Reason should break this test and
+        // force a deliberate decision about copy + UI implications.
         //
         // SignedInOnly was that decision once (nubecita-pxvc.2): it is the
         // only variant the client decides rather than the server, and it
         // shares the chip because a guest is told why on the author's
         // profile and thread, not inside somebody else's post.
+        //
+        // UnsupportedType was that decision again (nubecita-vszf): the record
+        // is not a post and is not missing, so it has copy of its own.
         assertEquals(
             listOf(
                 EmbedUi.RecordUnavailable.Reason.NotFound,
@@ -60,6 +61,7 @@ internal class PostUiTest {
                 EmbedUi.RecordUnavailable.Reason.Detached,
                 EmbedUi.RecordUnavailable.Reason.SignedInOnly,
                 EmbedUi.RecordUnavailable.Reason.Unknown,
+                EmbedUi.RecordUnavailable.Reason.UnsupportedType,
             ),
             EmbedUi.RecordUnavailable.Reason
                 .values()
@@ -113,6 +115,12 @@ internal class PostUiTest {
                     aspectRatio = 1f,
                     alt = null,
                 ),
+                EmbedUi.RecordCard(
+                    uri = "at://did:plc:fake/app.bsky.graph.list/1",
+                    kind = EmbedUi.RecordCard.Kind.List,
+                    title = "A list",
+                    creatorHandle = "fake.bsky.social",
+                ),
             )
         val labels =
             variants.map { embed ->
@@ -127,10 +135,11 @@ internal class PostUiTest {
                     is EmbedUi.RecordWithMedia -> "record-with-media"
                     is EmbedUi.Unsupported -> "unsupported"
                     is EmbedUi.Gif -> "gif"
+                    is EmbedUi.RecordCard -> "record-card"
                 }
             }
         assertEquals(
-            listOf("empty", "images", "gallery", "video", "external", "record", "record-unavailable", "record-with-media", "unsupported", "gif"),
+            listOf("empty", "images", "gallery", "video", "external", "record", "record-unavailable", "record-with-media", "unsupported", "gif", "record-card"),
             labels,
         )
     }

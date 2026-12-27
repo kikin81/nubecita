@@ -88,6 +88,7 @@ private fun EmbedUi.toWearMedia(): Pair<WearMedia, String?>? =
         is EmbedUi.External,
         is EmbedUi.Gif,
         is EmbedUi.Record,
+        is EmbedUi.RecordCard,
         is EmbedUi.RecordUnavailable,
         is EmbedUi.Unsupported,
         EmbedUi.Empty,

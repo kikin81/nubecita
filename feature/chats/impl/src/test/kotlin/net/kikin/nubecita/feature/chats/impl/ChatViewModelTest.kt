@@ -20,6 +20,7 @@ import net.kikin.nubecita.core.analytics.ReactionAction
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.feature.chats.api.Chat
 import net.kikin.nubecita.feature.chats.impl.data.ChatConvo
 import net.kikin.nubecita.feature.chats.impl.data.ConvoResolution
@@ -309,6 +310,26 @@ internal class ChatViewModelTest {
 
                 val effect = awaitItem()
                 assertEquals(ChatEffect.NavigateToPost(quotedUri), effect)
+            }
+        }
+
+    @Test
+    fun `RecordCardTapped emits OpenRecordCard with the card`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = chatViewModel(FakeChatRepository())
+            advanceUntilIdle()
+            val card =
+                EmbedUi.RecordCard(
+                    uri = "at://did:plc:other/app.bsky.feed.generator/cats",
+                    kind = EmbedUi.RecordCard.Kind.Feed,
+                    title = "Cats",
+                    creatorHandle = "other.example",
+                )
+
+            vm.effects.test {
+                vm.handleEvent(ChatEvent.RecordCardTapped(card))
+
+                assertEquals(ChatEffect.OpenRecordCard(card), awaitItem())
             }
         }
 

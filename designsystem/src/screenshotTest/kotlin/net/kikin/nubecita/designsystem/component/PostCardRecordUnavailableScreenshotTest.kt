@@ -8,30 +8,9 @@ import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
 
 /**
- * Screenshot baselines for [PostCardRecordUnavailable]. v1 renders
- * the same copy regardless of [Reason] (single-stub design), so a
- * single Reason × {light, dark} pair is enough for screenshot
- * coverage.
- *
- * The "all Reasons converge to identical output" contract is
- * enforced at two layers, neither of which is a UI rendering test:
- *
- * - **Source-level guarantee** — the composable's `reason`
- *   parameter is `@Suppress("UNUSED_PARAMETER")`'d and never read
- *   in the body, so the rendered output structurally cannot vary
- *   by `Reason`.
- * - **Enum-shape pin in `PostUiTest`** — a separate JVM unit test
- *   asserts `Reason.values()` is exactly
- *   `[NotFound, Blocked, Detached, SignedInOnly, Unknown]` in stable
- *   order. A future change that adds another `Reason` breaks that test and
- *   forces a deliberate decision about whether the new variant
- *   needs differentiated copy.
- *
- * Adding a Compose UI rendering test for "render the composable
- * once per Reason and assert identical Text content"
- * would require wiring `runComposeUiTest` / Robolectric into
- * `:designsystem` for marginal additional coverage; deferred until
- * a real UI-test need arrives.
+ * Screenshot baselines for [PostCardRecordUnavailable]: the copy shared by every
+ * [EmbedUi.RecordUnavailable.Reason] that means a post the reader cannot see, and
+ * the copy of the one that does not.
  */
 
 @PreviewTest
@@ -41,5 +20,15 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
 private fun PostCardRecordUnavailableScreenshot() {
     NubecitaTheme(dynamicColor = false) {
         PostCardRecordUnavailable(reason = EmbedUi.RecordUnavailable.Reason.NotFound)
+    }
+}
+
+@PreviewTest
+@Preview(name = "unsupported-type-light", showBackground = true)
+@Preview(name = "unsupported-type-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PostCardRecordUnsupportedTypeScreenshot() {
+    NubecitaTheme(dynamicColor = false) {
+        PostCardRecordUnavailable(reason = EmbedUi.RecordUnavailable.Reason.UnsupportedType)
     }
 }

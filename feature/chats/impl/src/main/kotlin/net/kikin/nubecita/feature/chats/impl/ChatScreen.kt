@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.data.models.EmbedUi
 
 /**
  * Stateful entry for the chat thread screen. Owns the [ChatViewModel],
@@ -35,6 +36,7 @@ internal fun ChatScreen(
     onNavigateToProfile: (did: String) -> Unit = {},
     onNavigateToGroupDetails: (convoId: String) -> Unit = {},
     onNavigateToHashtag: (tag: String) -> Unit = {},
+    onOpenRecordCard: (EmbedUi.RecordCard) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -43,6 +45,7 @@ internal fun ChatScreen(
     val currentOnNavigateToProfile by rememberUpdatedState(onNavigateToProfile)
     val currentOnNavigateToGroupDetails by rememberUpdatedState(onNavigateToGroupDetails)
     val currentOnNavigateToHashtag by rememberUpdatedState(onNavigateToHashtag)
+    val currentOnOpenRecordCard by rememberUpdatedState(onOpenRecordCard)
     // Live incoming messages: the VM polls only while this thread is visible with the app
     // foregrounded, so leaving the screen or backgrounding the app stops all network work.
     LifecycleStartEffect(Unit) {
@@ -73,6 +76,7 @@ internal fun ChatScreen(
                 is ChatEffect.NavigateToProfile -> currentOnNavigateToProfile(effect.did)
                 is ChatEffect.NavigateToGroupDetails -> currentOnNavigateToGroupDetails(effect.convoId)
                 is ChatEffect.NavigateToHashtag -> currentOnNavigateToHashtag(effect.tag)
+                is ChatEffect.OpenRecordCard -> currentOnOpenRecordCard(effect.card)
                 ChatEffect.ShowAcceptError ->
                     effectScope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()

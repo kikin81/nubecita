@@ -15,7 +15,8 @@ import net.kikin.nubecita.data.models.thumbOrFullsize
  * - **Video** → the poster, when present.
  * - **RecordWithMedia** → the post's own media (a quote *with* attached
  *   media); recurse into the media half only.
- * - **External / Gif / Record / RecordUnavailable / Unsupported / Empty** →
+ * - **External / Gif / Record / RecordCard / RecordUnavailable / Unsupported /
+ *   Empty** →
  *   `null`: quote-post and link previews render text-only for the MVP, and the
  *   nested/extra decodes aren't worth the RemoteViews IPC budget.
  * - Any media carrying a [net.kikin.nubecita.data.models.MediaContentWarning]
@@ -38,6 +39,7 @@ internal fun widgetThumbnailUrl(embed: EmbedUi): String? =
         is EmbedUi.External,
         is EmbedUi.Gif,
         is EmbedUi.Record,
+        is EmbedUi.RecordCard,
         is EmbedUi.RecordUnavailable,
         is EmbedUi.Unsupported,
         EmbedUi.Empty,
@@ -60,6 +62,7 @@ internal fun widgetImageCount(embed: EmbedUi): Int =
         is EmbedUi.External,
         is EmbedUi.Gif,
         is EmbedUi.Record,
+        is EmbedUi.RecordCard,
         is EmbedUi.RecordUnavailable,
         is EmbedUi.Unsupported,
         EmbedUi.Empty,
@@ -90,6 +93,7 @@ internal fun widgetMediaDescription(embed: EmbedUi): String? =
         is EmbedUi.External,
         is EmbedUi.Gif,
         is EmbedUi.Record,
+        is EmbedUi.RecordCard,
         is EmbedUi.RecordUnavailable,
         is EmbedUi.Unsupported,
         EmbedUi.Empty,

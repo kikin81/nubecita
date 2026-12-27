@@ -83,7 +83,12 @@ class BenchWireFixturesTest {
 
     @Test
     fun `discover, author feeds and profile decode`() {
-        assertEquals(5, json.decodeFromString(GetFeedResponse.serializer(), text("app.bsky.feed.getFeed/whats-hot.json")).feed.size)
+        val discover = json.decodeFromString(GetFeedResponse.serializer(), text("app.bsky.feed.getFeed/whats-hot.json")).feed
+        assertEquals(8, discover.size)
+        assertEquals(
+            listOf(EmbedUi.RecordCard.Kind.ModerationList, EmbedUi.RecordCard.Kind.Feed, EmbedUi.RecordCard.Kind.StarterPack),
+            discover.mapNotNull { (it.post.toPostUiCore()?.embed as? EmbedUi.RecordCard)?.kind },
+        )
         mapOf("posts_no_replies" to 6, "posts_with_replies" to 3, "posts_with_media" to 6).forEach { (filter, count) ->
             val feed = json.decodeFromString(GetAuthorFeedResponse.serializer(), text("app.bsky.feed.getAuthorFeed/$filter.json")).feed
             assertEquals(count, feed.size, filter)

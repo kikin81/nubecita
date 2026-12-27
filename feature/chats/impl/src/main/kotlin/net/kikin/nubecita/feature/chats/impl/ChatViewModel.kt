@@ -162,6 +162,7 @@ class ChatViewModel
                 is ChatEvent.RetrySend -> onRetrySend(event.tempId)
                 is ChatEvent.QuotedPostTapped ->
                     sendEffect(ChatEffect.NavigateToPost(event.quotedPostUri))
+                is ChatEvent.RecordCardTapped -> sendEffect(ChatEffect.OpenRecordCard(event.card))
                 is ChatEvent.MentionTapped ->
                     sendEffect(ChatEffect.NavigateToProfile(event.did))
                 is ChatEvent.TagTapped ->

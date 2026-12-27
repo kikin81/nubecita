@@ -15,10 +15,14 @@ import io.github.kikin81.atproto.app.bsky.embed.RecordViewRecordEmbedsUnion
 import io.github.kikin81.atproto.app.bsky.embed.RecordWithMediaView
 import io.github.kikin81.atproto.app.bsky.embed.RecordWithMediaViewMediaUnion
 import io.github.kikin81.atproto.app.bsky.embed.VideoView
+import io.github.kikin81.atproto.app.bsky.feed.GeneratorView
 import io.github.kikin81.atproto.app.bsky.feed.Post
 import io.github.kikin81.atproto.app.bsky.feed.PostView
 import io.github.kikin81.atproto.app.bsky.feed.PostViewEmbedUnion
 import io.github.kikin81.atproto.app.bsky.feed.ViewerState
+import io.github.kikin81.atproto.app.bsky.graph.ListView
+import io.github.kikin81.atproto.app.bsky.graph.StarterPackViewBasic
+import io.github.kikin81.atproto.app.bsky.labeler.LabelerView
 import io.github.kikin81.atproto.runtime.AtField
 import io.github.kikin81.atproto.runtime.Datetime
 import io.github.kikin81.atproto.runtime.Language
@@ -385,15 +389,14 @@ fun RecordViewRecord.toEmbedUiRecord(): EmbedUi.Record? {
 
 /**
  * Dispatches a [RecordView] over its `record` open-union member. The
- * 4 post-shaped variants map to [EmbedUi.Record] / [EmbedUi.RecordUnavailable];
- * everything else (Generator/List/StarterPack/Labeler "quote-a-feed"
- * cases plus the Unknown open-union fallback) falls through to
- * [EmbedUi.RecordUnavailable.Reason.Unknown] — none of those is a
- * post we can render, and "Quoted post unavailable" is the cheapest
- * honest user-facing answer.
+ * 4 post-shaped variants map to [EmbedUi.Record] / [EmbedUi.RecordUnavailable],
+ * and a feed, list, starter pack or labeler to [EmbedUi.RecordCard]. A member
+ * this version does not know maps to
+ * [EmbedUi.RecordUnavailable.Reason.UnsupportedType]: it exists, so calling it
+ * an unavailable post would be wrong (nubecita-vszf).
  *
  * Return type is [EmbedUi.RecordOrUnavailable] (not the broader
- * `EmbedUi`) because every output is structurally one of the two.
+ * `EmbedUi`) because every output is structurally one of the three.
  * Callers that need an `EmbedUi` get the upcast for free since the
  * marker extends `EmbedUi`. Callers that need to feed a
  * `RecordWithMedia.record` slot — which is `RecordOrUnavailable`-typed —
@@ -402,7 +405,8 @@ fun RecordViewRecord.toEmbedUiRecord(): EmbedUi.Record? {
  * For a guest ([viewerIsGuest]), a quoted post whose author asks to be shown
  * only to signed-in people maps to
  * [EmbedUi.RecordUnavailable.Reason.SignedInOnly]: the quoting post stays, the
- * quoted one is withheld.
+ * quoted one is withheld. A labeler is its account, so the same rule applies to
+ * it; feeds, lists and packs are shown to guests everywhere else too.
  */
 fun RecordView.toRecordOrUnavailable(viewerIsGuest: Boolean = false): EmbedUi.RecordOrUnavailable =
     when (val r = record) {
@@ -415,7 +419,16 @@ fun RecordView.toRecordOrUnavailable(viewerIsGuest: Boolean = false): EmbedUi.Re
         is RecordViewNotFound -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.NotFound)
         is RecordViewBlocked -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Blocked)
         is RecordViewDetached -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Detached)
-        else -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.Unknown)
+        is GeneratorView -> r.toRecordCard()
+        is ListView -> r.toRecordCard()
+        is StarterPackViewBasic -> r.toRecordCard()
+        is LabelerView ->
+            if (viewerIsGuest && r.creator.labels.asksForSignedInViewers()) {
+                EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.SignedInOnly)
+            } else {
+                r.toRecordCard()
+            }
+        else -> EmbedUi.RecordUnavailable(EmbedUi.RecordUnavailable.Reason.UnsupportedType)
     }
 
 /**
