@@ -82,7 +82,7 @@ Read from the `1.0.0-rc01` class files (`javap`), not from the docs, then checke
 3. **Same strategy pattern as `AdaptiveDialogSceneStrategy`:** the new strategy declines (`calculateScene` → `null`) whenever its condition fails, and it goes **before** the dialog and list-detail strategies.
 4. **Full Space only on user intent.** Start mode stays Home Space. Workspace mode starts from the system title-bar control, the Theater button, or the Full Space button at the end of the navigation capsule (`nubecita-wexz`), which PR 3 can reuse as its "Spread out" action. Leaving Full Space by any route collapses cleanly.
 5. **Play XR quality:** 16:9 or 9:16 screenshots with each side between 720 and 7,680 px (Play Console's upload form; it refuses the 8:5 its Help page names), 56dp minimum targets (already enforced by a token), no Orbiter covering content, panels inside `clampToMaxSafePanelSize`, and Home Space ⇄ Full Space without losing state.
-6. **Optical see-through specifics (XREAL Aura):** on an additive display black renders as *transparent*, and Theater Mode may not be able to black out the real world (S6(4)). The Aura reports `ADDITIVE` blending, so the app never promises a dark room there. The default workspace is **two panels**, and the third panel is opt-in. Measured on the Aura, three panels span only 38° (§6.1), so S6 can revisit that default.
+6. **Optical see-through specifics (XREAL Aura):** on an additive display black renders as *transparent*, and Theater Mode cannot darken the room (S6(4)). The Aura reports `ADDITIVE` blending, so the app never promises a dark room there. The default workspace is **two panels**, and the third panel is opt-in. Three panels fit without a head turn on the Aura, but the wearer still preferred two (§6.1).
 7. **Battery first:** extra panels are extra surfaces. The companion panel is opt-in, and hidden panels are removed from composition, never just made invisible.
 8. **A dp is not a fixed size in space.** The Aura reports about 1,915 dp per metre and the emulator 800, and both scale the scene by about 1.75. The same 560dp panel is 0.52 m wide on the Aura and 1.22 m on the emulator, at about the same distance. Spatial sizes and radii are defined in metres (or from `recommendedContentBoxInFullSpace`) and converted to dp at runtime. Fit results from the emulator do not carry over to the glasses.
 
@@ -106,7 +106,8 @@ Home Space / not XR: the strategy declines, so today's ListDetailSceneStrategy r
 
 - **Panel A** holds the entry tagged `listPane` (Feed timeline, Search results, Notifications, Chats list). **Panel B** is the main window. It renders the `detailPane` entry or, when nothing is selected, the **existing `detailPlaceholder`** (Search's Explore pane, etc.), so no new placeholder UI is needed. Sub-routes without pane metadata (Profile, Settings, Composer) render in B.
 - **Panel C (companion)** is Notifications or a pinned feed, chosen in Settings. It is a lightweight screen with no back stack of its own. A tap pushes onto `MainShellNavState`, so the target opens in B.
-- **Radius:** the library default of 825dp is about 1.0 m on the emulator but only 0.43 m on the Aura, before the system's own scaling, so the same row bends much more there. PR 3 converts a radius in metres instead (start at 1.0 m). This follows from the density numbers and still has to be judged on the glasses.
+- **Radius:** the library default of 825dp is about 1.0 m on the emulator but only 0.43 m on the Aura, before the system's own scaling, so the same row bends much more there. PR 3 converts a radius in metres instead: 1.0 m. The Aura then scales the scene by about 1.75, which puts the centre of the curve where the wearer is, 1.73 m away. The wearer saw no difference between 1.0 m and 0.43 m (§6.1).
+- **Text size:** the smallest comfortable text on the Aura was 18sp, and post text is 17sp. PR 3 draws panel content about 1.1× larger and widens the panels by the same factor, so layouts keep their dp widths. 1.1 is a starting value that has not been tried on the glasses.
 - **Z hierarchy:** A and B at z = 0, C pushed back slightly. Positive z is towards the viewer. The lightbox sits *forward* of the row (§4.3). While a video is open, its layout replaces the row (§4.2). The Δ values are tuned on device (spike S6).
 - **Move and resize:** `.resizable(minSize = 360×480dp, maxSize = clampToMaxSafePanelSize)` on A and C. B's size is handled by the system. `.movable()` stays **off** in v1, because the curved row *is* the layout and the SDK does not persist positions. A follow-up could reconsider it with a custom `MovePolicy` and persisted offsets.
 - **Nav Orbiter:** `SpatialScaffold`'s capsule stays attached to B. On a wide row its `CenterStart` position falls between A and B, where panel A hides it (seen on the emulator, §6.1). PR 3 moves it to `BottomCenter` of B as a horizontal bar, which worked in the spike. It has to stay visible when a detail is open. That gets a screenshot plus a device check.
@@ -139,7 +140,7 @@ The values are in activity-space metres and are starting points. The system then
 - **Flat by default, with a "Curved screen" switch**, in the first version. The switch is in the player's settings in Full Space only, starts off, and is remembered. The curve's radius equals the video's width, which is what YouTube's curve measures as (§6.1).
 - **Surface:** one `SurfaceEntity` for both shapes, `Shape.Quad` when flat and `Shape.CustomMesh` when curved. `CustomMesh` is restricted API, so it lives in one small file, the only one with `@file:SuppressLint("RestrictedApi")`. If a library update breaks it, the switch is removed and flat is unaffected. The single-player coordinator in `:core:video` needs a surface-binding seam.
 - **`nubecita-0639`** (curved Theater screen) closes with PR 7 through the switch.
-- **See-through glasses:** black areas around the video show the room on an additive display. Whether `preferredPassthroughOpacity = 0` dims the room at all on the Aura is not measured yet. S6(4) decides what Theater Mode says there.
+- **See-through glasses:** black areas around the video show the room on an additive display. `preferredPassthroughOpacity = 0` does nothing visible on the Aura, and the system goes on reporting 1.0 (S6(4)). Theater Mode there means "only the video", and its copy must not mention a dark room.
 - **Spatial audio (PR 8) is optional.** YouTube plays plain stereo on the Aura. S4 found that `USAGE_MEDIA` is accepted and that the anchor can move between panels live. The provider must be set when the ExoPlayer is built, though, and it needs an activity-tied XR `Session`, while `SharedVideoPlayer` is process-scoped. PR 8 ships only if that lifetime problem has a clean answer and it sounds better on the glasses. Otherwise the system default stays.
 
 ### 4.3 Spatial lightbox and depth (goal 3)
@@ -195,11 +196,11 @@ Run on 2026-12-23 on the `Nubecita_Bench_XR` emulator: bench debug build, `andro
 | S1 | **Yes** | The Feed entry kept its `rememberSaveable` value, `ViewModelStore` and scroll position on Home → Full → Home, and an open post stayed open on exit. Switching tabs in Full Space also restored the Feed. `movableContentOf` does **not** carry an entry into the panel: the entry is disposed and entered again, so plain `remember` values are lost on the way in (they survived the way out). No duplicate-key crash |
 | S2 | **Yes, except a physical keyboard** | With two panels, hardware keys go to the panel that was clicked last. With the list panel focused, Back and `/` did nothing. An `OnUnhandledKeyEventListener` on the panel's view that sends Back to the back dispatcher and other keys to the main window's `rootView.dispatchKeyEvent` fixed both. With three panels, code could not move window focus, but forwarding keys to a chosen panel worked. Not tested: a physical keyboard (keys were sent with `adb`) |
 | S3 | **Renders; power not measured** | A real H.264 clip played on flat and curved surfaces between two side panels, with no dropped frames on the emulator. Both shapes also render on the Aura without a crash. A `SurfaceView` in a `SpatialPanel` was checked only with drawn frames |
-| S4 | **Works, with a lifetime problem** | `USAGE_MEDIA` is accepted. The provider is fixed when the player is built, but the anchor can move live. It needs an activity-tied XR `Session` (§4.2). Not yet judged by ear |
+| S4 | **Works, with a lifetime problem** | `USAGE_MEDIA` is accepted. The provider is fixed when the player is built, but the anchor can move live. It needs an activity-tied XR `Session` (§4.2). By ear on the Aura, sound anchored to the right pane came from the right, but sound anchored to the left pane came from the middle |
 | S5 | **Yes: it crashes** | An `Orbiter` inside a plain Compose `Dialog` throws a `ClassCastException`. Inside `SpatialDialog` it attaches. Nothing we ship does this today |
-| S6 | **Partly measured** | See "On the XREAL Aura" below |
+| S6 | **Measured, except the photos** | Sizes, text, tones and passthrough are listed under "S6 results" below. Photos through the lens are missing, and nothing was judged outdoors |
 
-Layout notes from the same run, which S6 still has to confirm on the glasses:
+Layout notes from the same run:
 
 - 480dp + 680dp panels at 720dp tall did not fit the emulator's view. 400dp + 560dp at 600dp tall, with a 24dp gap, did. No three-panel row fitted there. None of this predicts the Aura (§3, item 8).
 - Bottom sheets (the Lists picker) and the expanded search opened from the list panel are drawn over the main panel.
@@ -211,22 +212,51 @@ Layout notes from the same run, which S6 still has to confirm on the glasses:
 | Display blending | `ADDITIVE`: black is see-through |
 | Density | about 1,915 dp per metre (emulator: 800) |
 | Recommended content box | 0.96 × 0.51 m = 1,836 × 980dp |
-| Two panels, 400 + 560dp | 29° wide, reported fully in view (about 69° on the emulator) |
-| Three panels, 360 / 520 / 360dp | 38° wide. Reported partly in view, but the wearer was looking elsewhere, so this is not a verdict |
+| Two panels, 400 + 560dp | 30° wide, fully in view (about 69° on the emulator) |
+| Three panels, 360 / 520 / 360dp | 39° wide, all three seen "easily" while looking at the middle one |
 | Video at YouTube's size | 1.65 × 0.93 m after scaling, 1.7 m away, 52° wide |
 
 - **YouTube's layout:** the sizes and offsets in §4.2 are YouTube's. Its panes are 456 × 570dp and its controls 640 × 230dp. The test app reproduces the same pixel sizes. Panes and controls were always shown or hidden together, but whether a timer or the wearer hid them is not known.
 - **YouTube's curve:** a "Curved screen" switch in the player settings. The radius is not reported by the system. Fitted from one capture, it is about 1.0× the video's width (plausible range 0.8–1.3×). The panes were further out in that session, but the video was also larger, so the cause is not known.
 - **Tilt:** Full Space content follows where the window was placed. The test app once opened tilted by 19°.
 - **Moving B to the left slot** and back, and leaving it out while the panes are hidden, kept its content's state on the emulator. Not checked on the Aura.
-- **Still open:** comfort, text size, dark surface tones, passthrough, spatial audio by ear, battery, a Bluetooth keyboard, and three panels with the wearer looking at them.
+- **Still open:** long-session comfort, bright or outdoor backgrounds, spatial audio on the left, battery (flat against curved), how far back panel C sits, and a Bluetooth keyboard.
+
+**S6 results (2026-12-27).** One wearer, seated indoors in daylight with a TV behind the panels. Build `UXP4.261122.001.O5` (17117622). The test app asked 18 questions inside the glasses. Angles come from `dumpsys spf_cpm`, with the scene 1.73 m away and scaled by 1.75.
+
+| Check | Size | Answer |
+|---|---|---|
+| Two panels, 400 + 560 × 600dp | 30° × 18° | Seen easily. **Preferred for 20 minutes of browsing** |
+| Two panels, 480 + 680 × 720dp | 36° × 22° | Seen easily |
+| Two panels, 600 + 840 × 800dp | 44° × 24° | Seen easily |
+| Three panels, 360 / 520 / 360 × 600dp | 39° × 18° | Seen easily |
+| Three panels, 400 / 560 / 400 × 600dp | about 42°, from the layout | Seen easily |
+| Row radius 0.43 m against 1.0 m | 30° both | The same |
+| Smallest comfortable text | 18sp (0.54°), dark and light theme | Choices were 11, 12, 14, 16, 18, 20 and 24sp |
+| Darkest tone that is easy to read | `surfaceContainer` `#171A1D`, relative luminance 0.010 | Given in 3 of 4 tries; `surfaceContainerHigh` once |
+| Darkest tone that looks solid | `surfaceContainerHighest` `#2C2E32`, relative luminance 0.027 | |
+| `preferredPassthroughOpacity = 0` | The system reports 1.0 back | No visible change |
+| Flat or curved video | 1.0 m radius | Curved. The switch still starts off, as decided earlier |
+| Tapping the video | | Hides and shows the panes |
+| Controls below the video (§4.2) | | Good position |
+| Sound anchored to the left pane, then the right | | "Middle", then "Right". The left side is not confirmed |
 
 **S6 deliverables** (written into this doc and copied into the openspec design before PR 3 starts):
 
-1. **Angular footprint bounds.** Measure the angle of each panel and of the curved row as the wearer sees it (`dumpsys spf_cpm`, §5), at the radius from §4.1. Find the widest panel and the widest 2- and 3-panel rows that fit the Aura's FoV without a head turn. Record them as `SpatialWorkspaceDefaults` constants (`maxRowWidth`, `panelMinWidth`, `panelMaxWidth`) for PR 3 / PR 5, plus the rule for offering panel C.
-2. **Minimum surface tone in Full Space.** No pure #000000 or near-black backgrounds in Full Space: additive displays render them transparent. Find the darkest legible `surfaceContainer*` role (candidates: dark-scheme `surfaceContainerLow` / `surfaceContainer`). Record it with its luminance for panel roots, Orbiters and letterboxes. PR 3 applies it, and `docs/design-system/surface-roles.md` records it as an XR exception.
-3. **Evidence.** Photos or captures through the Aura (light and dark theme, indoor and bright backgrounds) committed under `docs/adaptive-testing/`, with the device firmware and date.
-4. **Theater Mode on see-through glasses.** Record what `preferredPassthroughOpacity = 0` actually does on the Aura (dims or does nothing). If it can't darken the room, Theater Mode's copy and behaviour on optical see-through devices get adjusted in PR 7.
+1. **Angular footprint bounds: done.** `SpatialWorkspaceDefaults`, in activity-space metres (dp on the Aura):
+
+   | Constant | Value | Basis |
+   |---|---|---|
+   | List and detail width | 0.21 m and 0.29 m (400 and 560dp) | Preferred size |
+   | Panel height | 0.31 m (600dp) | Preferred size |
+   | `panelMinWidth` | 0.19 m (360dp) | Narrowest panel tried |
+   | `panelMaxWidth` | 0.44 m (840dp) | Widest panel tried |
+   | `maxRowWidth` | 0.76 m (1,464dp, 44°) | Widest row tried. It fitted easily, so the real limit is higher |
+
+   Widths are before the text enlargement in §4.1. **Rule for panel C:** offer it only when all three panels fit in `maxRowWidth`, and keep it off by default.
+2. **Minimum surface tone in Full Space: done.** The darkest tone allowed is dark-scheme `surfaceContainer` (`#171A1D`, relative luminance 0.010). Today's canvas is `surface` (`#090B0E`, 0.003), which was not easy to read over the room. PR 3 raises the whole dark surface ladder in Full Space from one place, so that insets on `surfaceContainerLow` do not end up more see-through than their panel. `docs/design-system/surface-roles.md` records it as an XR exception in the same PR. Roots, Orbiters and dialogs that must look solid use `surfaceContainerHighest`. The light theme showed no problem indoors.
+3. **Evidence: open.** Photos through the Aura's lens (light and dark theme, indoor and bright backgrounds) committed under `docs/adaptive-testing/`, with the device firmware and date. A screen capture can't replace them: the system draws it over a camera image, so dark tones look solid in it.
+4. **Theater Mode on see-through glasses: done.** `preferredPassthroughOpacity = 0` does nothing visible. PR 7 adjusts Theater Mode's copy and behaviour on optical see-through devices.
 
 ---
 
@@ -240,7 +270,7 @@ Each child gets **lint on its touched modules**. The top of the stack gets the f
 |---|---|---|---|---|
 | 1 | `chore(xr): extract NubecitaOrbiter` | `NubecitaOrbiter` replaces the hand-written offsets in `SpatialScaffold` and `BottomControlsOrbiter` | No visual change | `orbiterOffset` unit tests. Existing XR screenshots unchanged. `xr_spatial_shell` Full Space steps |
 | 2 | `feat(a11y): post custom actions, headings and pane titles` | `PostCard` `customActions`, `heading()` on thread focus post and titles, `paneTitle` on list-detail panes | TalkBack can like/repost/reply from the actions menu. No layout change | `PostCardSemanticsTest`. Screenshots unchanged. TalkBack pass on a phone |
-| 3 | `feat(xr): curved two-panel workspace in Full Space` | `SpatialWorkspaceSceneStrategy` (A list \| B main), `SpatialCurvedRow` with sizes and radius from metres, nav Orbiter moved, "Spread out" action. **Blocked by the S6 deliverables** | Full Space: list and detail as two curved panels. Home Space, phones and foldables identical. Home ⇄ Full keeps scroll and ViewModels | `workspaceLayout` + strategy-declines unit tests. Foldable retention journeys. New journey section |
+| 3 | `feat(xr): curved two-panel workspace in Full Space` | `SpatialWorkspaceSceneStrategy` (A list \| B main), `SpatialCurvedRow` with sizes and radius from metres, nav Orbiter moved, "Spread out" action. Sizes, tones and text scale from the S6 deliverables | Full Space: list and detail as two curved panels. Home Space, phones and foldables identical. Home ⇄ Full keeps scroll and ViewModels | `workspaceLayout` + strategy-declines unit tests. Foldable retention journeys. New journey section |
 | 4 | `feat(xr): resizable panels and keyboard focus across panels` | `.resizable` on A, `WorkspaceKeyRouter`, per-panel `KeyboardFocusAnchors`, panel-cycle shortcut in the Shortcut Helper | Global shortcuts work from either panel. Cycling moves focus (or the S2 fallback is documented). Resize min/max respected | `KeyboardShortcutsTest` extended. Journey: Bluetooth keyboard on emulator / Aura |
 | 5 | `feat(xr): opt-in companion panel` | Panel C (Notifications \| pinned feed), Settings toggle (es-419/pt-BR strings), z pushed back | Off by default. A tap opens the target in B. Removed from composition when off | Settings VM unit test. Screenshots for the setting. Aura FoV check (S6) |
 | 6 | `feat(xr): composer and media chrome in Orbiters` | Composer in B with toolbar Orbiter; media viewer `PostDetailsOverlay` Orbiter | Nothing clipped or overlapping in Full Space. Home Space and phones unchanged | Composer and media-viewer screenshots (non-XR unchanged). `composer` + `media_viewer` journeys |
