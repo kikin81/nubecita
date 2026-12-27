@@ -199,6 +199,7 @@ fun rememberPostInteractions(
                     author.liveStatus?.let { status -> currentOnNavigate(LiveNow.from(author, status)) }
                 },
                 onRecordCardTap = { card -> currentContext.openRecordCard(card, currentOnNavigate) },
+                onSubscribe = { post -> handler.onSubscribe(post) },
             )
         }
 

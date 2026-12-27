@@ -113,6 +113,11 @@ data class PostCallbacks(
      * falls through to [onTap], same as [onQuotedPostTap].
      */
     val onRecordCardTap: ((EmbedUi.RecordCard) -> Unit)? = null,
+    /**
+     * Subscribe or Subscribed was tapped on the card of a standard.site article or
+     * publication the post links to. `null` (the default) leaves the button out.
+     */
+    val onSubscribe: ((PostUi) -> Unit)? = null,
 ) {
     public companion object {
         /**

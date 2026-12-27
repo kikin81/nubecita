@@ -1,20 +1,29 @@
 package net.kikin.nubecita.designsystem.component
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
@@ -24,9 +33,11 @@ import net.kikin.nubecita.data.models.PublicationUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.QuotedPostUi
 import net.kikin.nubecita.data.models.StandardSiteUi
+import net.kikin.nubecita.data.models.SubscriptionUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import kotlin.time.Instant
@@ -39,6 +50,8 @@ class PostCardStandardSiteTest {
     private val opened = mutableListOf<String>()
     private var posts = 0
     private var quotes = 0
+    private val subscribed = mutableListOf<String>()
+    private var embed by mutableStateOf<EmbedUi>(EmbedUi.Empty)
 
     @Test
     fun article_opensTheArticle() {
@@ -140,12 +153,90 @@ class PostCardStandardSiteTest {
         composeTestRule.onNodeWithText("FieldNotes.example", useUnmergedTree = true).assertDoesNotExist()
     }
 
+    @Test
+    fun subscribe_reachesTheHost_andOpensNothing() {
+        setPost(ARTICLE)
+        listOf(StandardSiteUi.Article(null, null, SUBSCRIBABLE), StandardSiteUi.Publication(SUBSCRIBABLE)).forEach { site ->
+            embed = ARTICLE.copy(standardSite = site)
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText("Subscribe").performClick()
+        }
+
+        assertEquals(listOf(POST.id, POST.id), subscribed)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(0, posts)
+    }
+
+    @Test
+    fun subscribe_worksOnALinkBesideAQuote() {
+        setPost(EmbedUi.RecordWithMedia(record = EmbedUi.Record(quotedPost(ARTICLE)), media = ARTICLE.with(SUBSCRIBABLE)))
+
+        composeTestRule.onNodeWithText("Subscribe").performClick()
+
+        assertEquals(listOf(POST.id), subscribed)
+    }
+
+    @Test
+    fun subscribeButton_namesThePublication() {
+        setCard(ARTICLE.with(SUBSCRIBABLE), onSubscribe = {})
+        composeTestRule.onNode(hasClickLabel("subscribe to Field Notes")).assertIsDisplayed()
+        composeTestRule.onAllNodes(hasClickAction()).assertCountEquals(3)
+    }
+
+    @Test
+    fun subscribedButton_offersToUnsubscribe() {
+        setCard(ARTICLE.with(PUBLICATION.copy(subscription = SUBSCRIPTION.copy(isSubscribed = true))), onSubscribe = {})
+        composeTestRule.onNodeWithText("Subscribed").assertIsDisplayed()
+        composeTestRule.onNode(hasClickLabel("unsubscribe from Field Notes")).assertIsDisplayed()
+    }
+
+    @Test
+    fun noButton_whenTheSubscriptionIsUnknown() {
+        setPost(ARTICLE)
+        composeTestRule.onNodeWithText("Subscribe").assertDoesNotExist()
+    }
+
+    @Test
+    fun noButton_whenTheHostDoesNotOfferOne() {
+        setCard(ARTICLE.with(SUBSCRIBABLE))
+        composeTestRule.onNodeWithText("Subscribe").assertDoesNotExist()
+    }
+
+    @Test
+    fun noButton_inAQuotedPost() {
+        setPost(EmbedUi.Record(quotedPost(ARTICLE.with(SUBSCRIBABLE))))
+        composeTestRule.onNodeWithText("Subscribe", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun button_sharesTheLine_whenTheNameHasRoom() {
+        setCard(ARTICLE.with(SUBSCRIBABLE), width = 400.dp, onSubscribe = {})
+        assertTrue("the button should be beside the name", buttonTop() < nameBottom())
+    }
+
+    @Test
+    fun button_movesBelow_whenTheNameWouldBeSqueezed() {
+        setCard(ARTICLE.with(SUBSCRIBABLE), width = 240.dp, onSubscribe = {})
+        assertTrue("the button should be below the name", buttonTop() >= nameBottom())
+    }
+
+    @Test
+    fun button_movesBelow_atALargeFontSize() {
+        setCard(ARTICLE.with(SUBSCRIBABLE), width = 400.dp, fontScale = 2f, onSubscribe = {})
+        assertTrue("the button should be below the name", buttonTop() >= nameBottom())
+    }
+
+    private fun buttonTop() = composeTestRule.onNodeWithText("Subscribe").getUnclippedBoundsInRoot().top
+
+    private fun nameBottom() = composeTestRule.onNodeWithText(PUBLICATION.name, useUnmergedTree = true).getUnclippedBoundsInRoot().bottom
+
     private fun assertOpened(uri: String) {
         assertEquals(listOf(uri), opened)
         assertEquals(0, posts)
     }
 
-    private fun setPost(embed: EmbedUi) {
+    private fun setPost(shown: EmbedUi) {
+        embed = shown
         composeTestRule.setContent {
             NubecitaTheme {
                 PostCard(
@@ -155,6 +246,7 @@ class PostCardStandardSiteTest {
                             onTap = { posts++ },
                             onExternalEmbedTap = { opened += it },
                             onQuotedPostTap = { quotes++ },
+                            onSubscribe = { subscribed += it.id },
                         ),
                 )
             }
@@ -164,19 +256,27 @@ class PostCardStandardSiteTest {
     private fun setCard(
         embed: EmbedUi.External,
         width: Dp = 360.dp,
+        fontScale: Float = 1f,
+        onSubscribe: (() -> Unit)? = null,
     ) {
+        // From a real configuration, as Density(density, fontScale) scales every size alike and Android doesn't.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val density = Density(context.createConfigurationContext(Configuration(context.resources.configuration).also { it.fontScale = fontScale }))
         composeTestRule.setContent {
-            NubecitaTheme {
-                Box(Modifier.width(width)) {
-                    PostCardExternalEmbed(
-                        uri = embed.uri,
-                        domain = embed.domain,
-                        title = embed.title,
-                        description = embed.description,
-                        thumbUrl = embed.thumbUrl,
-                        onTap = { opened += it },
-                        standardSite = embed.standardSite,
-                    )
+            CompositionLocalProvider(LocalDensity provides density) {
+                NubecitaTheme {
+                    Box(Modifier.width(width)) {
+                        PostCardExternalEmbed(
+                            uri = embed.uri,
+                            domain = embed.domain,
+                            title = embed.title,
+                            description = embed.description,
+                            thumbUrl = embed.thumbUrl,
+                            onTap = { opened += it },
+                            standardSite = embed.standardSite,
+                            onSubscribe = onSubscribe,
+                        )
+                    }
                 }
             }
         }
@@ -212,6 +312,10 @@ class PostCardStandardSiteTest {
                 iconUrl = null,
                 subscriberCount = 630,
             )
+
+        val SUBSCRIPTION = SubscriptionUi("at://did:plc:fixed/site.standard.publication/1", isSubscribed = false)
+
+        val SUBSCRIBABLE = PUBLICATION.copy(subscription = SUBSCRIPTION)
 
         val ARTICLE =
             EmbedUi.External(

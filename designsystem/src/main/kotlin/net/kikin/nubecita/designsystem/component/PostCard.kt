@@ -329,6 +329,7 @@ fun PostCard(
                         onQuotedImageClick = onQuotedImageClick,
                         isMediaRevealed = isMediaRevealed,
                         onRevealMedia = onRevealMedia,
+                        onSubscribe = callbacks.onSubscribe?.let { subscribe -> { subscribe(post) } },
                     )
                     // The viewer revealed media their content filters warn about:
                     // offer the settings page under it, so they can change the
@@ -864,6 +865,7 @@ internal fun EmbedSlot(
     onImageClick: ((imageIndex: Int) -> Unit)?,
     onQuotedImageClick: ((quotedPostUri: String, imageIndex: Int) -> Unit)?,
     isMediaRevealed: Boolean,
+    onSubscribe: (() -> Unit)?,
     postUri: String? = null,
     onRevealMedia: () -> Unit,
 ) {
@@ -915,6 +917,7 @@ internal fun EmbedSlot(
                 onTap = callbacks.onExternalEmbedTap,
                 cover = coverFor(embed.contentWarning),
                 standardSite = embed.standardSite,
+                onSubscribe = onSubscribe,
             )
         }
         is EmbedUi.Gif -> {
@@ -989,6 +992,7 @@ internal fun EmbedSlot(
                 // precomputed warning; the quoted record's own media is not (its
                 // labels aren't moderated yet — deferred follow-up).
                 mediaCover = coverFor(embed.media.contentWarning),
+                onSubscribe = onSubscribe,
             )
         }
         is EmbedUi.Unsupported -> {

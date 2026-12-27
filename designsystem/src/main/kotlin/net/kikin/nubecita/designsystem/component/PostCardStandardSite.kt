@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,17 +24,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewWrapper
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.text.rememberCompactCount
 import net.kikin.nubecita.data.models.PublicationUi
 import net.kikin.nubecita.data.models.StandardSiteUi
+import net.kikin.nubecita.data.models.SubscriptionUi
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.preview.NubecitaComponentPreview
 import kotlin.time.Instant
@@ -42,6 +50,7 @@ import kotlin.time.Instant
  * reading time, and a row for the publication it appeared in.
  *
  * The article and the publication are two links, so the card itself is not one.
+ * [onSubscribe] adds the publication's Subscribe button.
  * The link's own address is left out when the publication row already shows it,
  * and kept when they differ, so the card never hides where a link goes.
  */
@@ -56,6 +65,7 @@ internal fun PostCardArticle(
     onTap: ((uri: String) -> Unit)?,
     modifier: Modifier = Modifier,
     cover: MediaCover? = null,
+    onSubscribe: (() -> Unit)? = null,
 ) {
     val publication = article.publication
     Surface(
@@ -88,6 +98,7 @@ internal fun PostCardArticle(
                 PublicationRow(
                     publication = publication,
                     iconSize = 32.dp,
+                    onSubscribe = onSubscribe,
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -107,6 +118,7 @@ internal fun PostCardPublication(
     description: String,
     onTap: ((uri: String) -> Unit)?,
     modifier: Modifier = Modifier,
+    onSubscribe: (() -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -121,7 +133,7 @@ internal fun PostCardPublication(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PublicationRow(publication = publication, iconSize = 40.dp)
+            PublicationRow(publication = publication, iconSize = 40.dp, onSubscribe = onSubscribe)
             if (description.isNotBlank()) {
                 Text(
                     text = description,
@@ -135,15 +147,98 @@ internal fun PostCardPublication(
     }
 }
 
+/** The publication, with its button when [onSubscribe] is wired and the reader's subscription is known. */
 @Composable
 private fun PublicationRow(
+    publication: PublicationUi,
+    iconSize: Dp,
+    onSubscribe: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val subscription = publication.subscription
+    if (onSubscribe == null || subscription == null) {
+        PublicationIdentity(publication, iconSize, modifier)
+    } else {
+        // Measured in the name's own text size: Android scales large sp values far less than
+        // small ones, so a width in sp would hardly grow with the reader's font size.
+        val minNameWidth =
+            with(LocalDensity.current) {
+                MaterialTheme.typography.titleSmall.fontSize
+                    .toDp()
+            } * MIN_NAME_EMS
+        BesideOrBelow(
+            minMainWidth = iconSize + ROW_GAP + minNameWidth,
+            gap = ROW_GAP,
+            modifier = modifier,
+            main = { PublicationIdentity(publication, iconSize) },
+            action = { SubscribeButton(publication.name, subscription.isSubscribed, onSubscribe) },
+        )
+    }
+}
+
+/**
+ * [main] with [action] after it on the same line, or on a line of its own when that
+ * would leave [main] less than [minMainWidth].
+ */
+@Composable
+private fun BesideOrBelow(
+    minMainWidth: Dp,
+    gap: Dp,
+    main: @Composable () -> Unit,
+    action: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(contents = listOf(main, action), modifier = modifier) { (mainSlot, actionSlot), constraints ->
+        val button = actionSlot.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val besideWidth = constraints.maxWidth - button.width - gap.roundToPx()
+        val fits = besideWidth >= minMainWidth.roundToPx()
+        val text = mainSlot.first().measure(Constraints.fixedWidth(if (fits) besideWidth else constraints.maxWidth))
+        val height = (if (fits) maxOf(text.height, button.height) else text.height + STACKED_GAP.roundToPx() + button.height).coerceAtLeast(constraints.minHeight)
+        layout(constraints.maxWidth, height) {
+            if (fits) {
+                text.placeRelative(0, (height - text.height) / 2)
+                button.placeRelative(constraints.maxWidth - button.width, (height - button.height) / 2)
+            } else {
+                text.placeRelative(0, 0)
+                button.placeRelative(0, height - button.height)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubscribeButton(
+    publicationName: String,
+    isSubscribed: Boolean,
+    onClick: () -> Unit,
+) {
+    // A click label, as on Follow: the button's own text doesn't say which publication.
+    val clickLabel =
+        stringResource(
+            if (isSubscribed) R.string.postcard_publication_unsubscribe_label else R.string.postcard_publication_subscribe_label,
+            publicationName,
+        )
+    val semantics = Modifier.semantics { onClick(label = clickLabel, action = null) }
+    if (isSubscribed) {
+        OutlinedButton(onClick = onClick, modifier = semantics) {
+            Text(stringResource(R.string.postcard_publication_subscribed), maxLines = 1)
+        }
+    } else {
+        Button(onClick = onClick, modifier = semantics) {
+            Text(stringResource(R.string.postcard_publication_subscribe), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun PublicationIdentity(
     publication: PublicationUi,
     iconSize: Dp,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PublicationIcon(publication, Modifier.size(iconSize).clip(ICON_SHAPE))
@@ -247,6 +342,11 @@ private fun Modifier.cardLink(
 ): Modifier = keyboardFocusRing(shape, MaterialTheme.colorScheme.primary).clickable(onClickLabel = label, onClick = onClick)
 
 private const val SEPARATOR = " · "
+private val ROW_GAP = 12.dp
+
+/** Room for a short name beside the button, in multiples of its font size. */
+private const val MIN_NAME_EMS = 7
+private val STACKED_GAP = 4.dp
 private val TOP_SHAPE = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 private val BOTTOM_SHAPE = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
 private val ICON_SHAPE = RoundedCornerShape(8.dp)
@@ -258,6 +358,7 @@ private val PREVIEW_PUBLICATION =
         name = "Field Notes",
         iconUrl = null,
         subscriberCount = 630,
+        subscription = SubscriptionUi("at://did:plc:fixed/site.standard.publication/1", isSubscribed = false),
     )
 
 @Preview(name = "Article", showBackground = true)
@@ -273,6 +374,7 @@ private fun PostCardArticlePreview() {
         description = "What a year of doing less taught me about soil, patience and leaving the leaves where they fall.",
         thumbUrl = "https://example.com/cover.jpg",
         onTap = {},
+        onSubscribe = {},
     )
 }
 
@@ -285,5 +387,6 @@ private fun PostCardPublicationPreview() {
         publication = PREVIEW_PUBLICATION,
         description = "Letters from a small plot, once a fortnight. Gardening, weather and the occasional recipe.",
         onTap = {},
+        onSubscribe = {},
     )
 }

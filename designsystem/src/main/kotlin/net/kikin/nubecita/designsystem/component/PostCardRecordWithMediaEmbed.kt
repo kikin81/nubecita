@@ -81,6 +81,7 @@ public fun PostCardRecordWithMediaEmbed(
     // is NOT covered — its labels aren't moderated yet (deferred follow-up).
     mediaCover: MediaCover? = null,
     onRecordCardTap: ((EmbedUi.RecordCard) -> Unit)? = null,
+    onSubscribe: (() -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         // Track whether the media branch actually rendered something. If
@@ -104,6 +105,7 @@ public fun PostCardRecordWithMediaEmbed(
                         onTap = onExternalMediaTap,
                         cover = mediaCover,
                         standardSite = media.standardSite,
+                        onSubscribe = onSubscribe,
                     )
                     true
                 }
