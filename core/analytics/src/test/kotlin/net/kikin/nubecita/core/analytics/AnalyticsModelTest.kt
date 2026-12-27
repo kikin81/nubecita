@@ -566,6 +566,15 @@ class AnalyticsModelTest {
     }
 
     @Test
+    fun `link_card_tap carries only the kind of link and passes GA4 validation`() {
+        val event = LinkCardTap(action = LinkCardAction.OpenArticle, surface = PostSurface.Feed)
+        assertEquals("link_card_tap", event.name)
+        assertEquals(mapOf("action_type" to Str("open_article"), "source_surface" to Str("feed")), event.params)
+        assertEquals(listOf("open_article", "open_publication", "open_link"), LinkCardAction.entries.map { it.wire })
+        AnalyticsValidator.requireValid(event)
+    }
+
+    @Test
     fun `interact_actor carries action and source surface`() {
         val event = InteractActor(action = ActorAction.Follow, surface = PostSurface.Profile)
         assertEquals("interact_actor", event.name)

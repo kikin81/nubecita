@@ -80,6 +80,7 @@ import net.kikin.nubecita.data.models.QuotedPostUi
 import net.kikin.nubecita.data.models.ThreadPositionUi
 import net.kikin.nubecita.data.models.VerifiedBadge
 import net.kikin.nubecita.data.models.ViewerStateUi
+import net.kikin.nubecita.data.models.linkCardTarget
 import net.kikin.nubecita.data.models.mediaContentWarning
 import net.kikin.nubecita.data.models.video
 import net.kikin.nubecita.designsystem.NubecitaTheme
@@ -914,7 +915,7 @@ internal fun EmbedSlot(
                 title = embed.title,
                 description = embed.description,
                 thumbUrl = embed.thumbUrl,
-                onTap = callbacks.onExternalEmbedTap,
+                onTap = { uri -> callbacks.onExternalEmbedTap(uri, embed.linkCardTarget(uri)) },
                 cover = coverFor(embed.contentWarning),
                 standardSite = embed.standardSite,
                 onSubscribe = onSubscribe,
@@ -985,7 +986,7 @@ internal fun EmbedSlot(
                         is EmbedUi.RecordUnavailable,
                         -> null
                     },
-                onExternalMediaTap = callbacks.onExternalEmbedTap,
+                onExternalMediaTap = { uri -> callbacks.onExternalEmbedTap(uri, embed.linkCardTarget(uri)) },
                 videoEmbedSlot = videoEmbedSlot,
                 quotedVideoEmbedSlot = quotedVideoEmbedSlot,
                 // The media half (this post's own attachment) is covered per the

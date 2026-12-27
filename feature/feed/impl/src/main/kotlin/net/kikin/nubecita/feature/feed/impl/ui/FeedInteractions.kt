@@ -183,11 +183,11 @@ internal fun rememberFeedInteractions(
     //  - onLike / onRepost / onShare — add haptics then delegate to the VM.
     //  - onReply / onQuote — haptics + screen-level callback routing.
     //  - onShareLongPress / onOverflowAction — delegate directly to the VM.
-    //  - onTap / onAuthorTap / onExternalEmbedTap / onQuotedPostTap — feed
+    //  - onTap / onAuthorTap / onQuotedPostTap — feed
     //    screen-nav slots not present in the shared helper.
     val callbacks =
         remember(viewModel, context, haptics, interactions.callbacks) {
-            // Shared by the external-embed tap and the inline-link facet tap.
+            // For the inline-link facet tap; the shared helper opens link cards.
             // Narrowed catch: silent no-op only for the documented "no CCT-capable
             // browser installed" case (per nubecita-aku scope). Other launch
             // failures (rare SecurityException / RuntimeException from the browser
@@ -229,7 +229,6 @@ internal fun rememberFeedInteractions(
                 onShareLongPress = { viewModel.onShareLongPress(it) },
                 onTap = { viewModel.handleEvent(FeedEvent.OnPostTapped(it)) },
                 onAuthorTap = { viewModel.handleEvent(FeedEvent.OnAuthorTapped(it.did)) },
-                onExternalEmbedTap = { uri -> openInCustomTab(uri) },
                 onFacetTap = { target ->
                     viewModel.recordFacetTap(target)
                     when (target) {

@@ -1200,6 +1200,35 @@ data class DmReaction(
     override val params: Map<String, AnalyticsValue> = mapOf("action_type" to Str(action.wire))
 }
 
+/** What a tapped link card opened. */
+enum class LinkCardAction(
+    val wire: String,
+) {
+    /** An article published with standard.site. */
+    OpenArticle("open_article"),
+
+    /** A standard.site publication. */
+    OpenPublication("open_publication"),
+    OpenLink("open_link"),
+}
+
+/**
+ * Fired when the user opens a link card in a post. Kept apart from [InteractPost]
+ * so that reading links doesn't count as acting on a post. Only the kind of link is
+ * sent, never its address, title or publication.
+ */
+data class LinkCardTap(
+    val action: LinkCardAction,
+    val surface: PostSurface,
+) : AnalyticsEvent {
+    override val name: String = "link_card_tap"
+    override val params: Map<String, AnalyticsValue> =
+        mapOf(
+            "action_type" to Str(action.wire),
+            "source_surface" to Str(surface.wire),
+        )
+}
+
 /** What someone did with the live card (the card a live avatar opens). */
 enum class LiveCardActionType(
     val wire: String,

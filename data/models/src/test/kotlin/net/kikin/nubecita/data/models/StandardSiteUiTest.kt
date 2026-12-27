@@ -64,6 +64,29 @@ internal class StandardSiteUiTest {
         }
     }
 
+    @Test
+    fun `an article's card opens the article, or the publication at its foot`() {
+        val card = link(article)
+
+        listOf(card, EmbedUi.RecordWithMedia(record = quotedPost, media = card)).forEach { embed ->
+            assertEquals(LinkCardTarget.Article, embed.linkCardTarget(card.uri))
+            assertEquals(LinkCardTarget.Publication, embed.linkCardTarget(before.uri))
+        }
+        assertEquals(LinkCardTarget.Article, link(article.copy(publication = null)).linkCardTarget(card.uri))
+    }
+
+    @Test
+    fun `a publication's own card opens the publication`() {
+        assertEquals(LinkCardTarget.Publication, link(StandardSiteUi.Publication(before)).linkCardTarget(before.uri))
+    }
+
+    @Test
+    fun `any other card opens a link`() {
+        val card = link(standardSite = null)
+
+        assertEquals(LinkCardTarget.Link, card.linkCardTarget(card.uri))
+    }
+
     private fun link(standardSite: StandardSiteUi?): EmbedUi.External =
         EmbedUi.External(
             uri = "https://fieldnotes.example/slow-garden",

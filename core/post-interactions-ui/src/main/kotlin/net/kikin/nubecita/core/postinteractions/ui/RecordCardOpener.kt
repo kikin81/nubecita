@@ -40,6 +40,19 @@ internal fun EmbedUi.RecordCard.destination(): RecordCardDestination {
     }
 }
 
+/** Opens a link card's [uri] in a browser tab. Does nothing when the device has no browser. */
+internal fun Context.openLinkCard(uri: String) {
+    try {
+        CustomTabsIntent
+            .Builder()
+            .setShowTitle(true)
+            .build()
+            .launchUrl(this, uri.toUri())
+    } catch (_: ActivityNotFoundException) {
+        // No browser available — silent no-op.
+    }
+}
+
 /** Opens what [card] stands for: a screen through [onNavigate], or a browser tab. */
 public fun Context.openRecordCard(
     card: EmbedUi.RecordCard,

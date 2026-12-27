@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.actors.MuteRepository
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.InteractPost
+import net.kikin.nubecita.core.analytics.LinkCardAction
+import net.kikin.nubecita.core.analytics.LinkCardTap
 import net.kikin.nubecita.core.analytics.PostAction
 import net.kikin.nubecita.core.analytics.PostMenuAction
 import net.kikin.nubecita.core.analytics.PostMenuSelect
@@ -39,6 +41,7 @@ import net.kikin.nubecita.core.postinteractions.googleTranslateUrl
 import net.kikin.nubecita.core.postinteractions.sharing.toShareIntent
 import net.kikin.nubecita.core.review.ReviewManager
 import net.kikin.nubecita.data.models.FacetTarget
+import net.kikin.nubecita.data.models.LinkCardTarget
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.publication
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
@@ -295,6 +298,16 @@ internal class DefaultPostInteractionHandler
                     is FacetTarget.Tag -> if (target.tag.startsWith("$")) PostTextTarget.Cashtag else PostTextTarget.Hashtag
                 }
             analytics.log(PostTextTap(target = kind, surface = surface))
+        }
+
+        override fun recordLinkCardTap(target: LinkCardTarget) {
+            val action =
+                when (target) {
+                    LinkCardTarget.Article -> LinkCardAction.OpenArticle
+                    LinkCardTarget.Publication -> LinkCardAction.OpenPublication
+                    LinkCardTarget.Link -> LinkCardAction.OpenLink
+                }
+            analytics.log(LinkCardTap(action = action, surface = surface))
         }
 
         override fun onOverflowAction(
