@@ -29,8 +29,8 @@
 
 **Produces:** `SubscriptionUi`; `PublicationUi.subscription: SubscriptionUi? = null`; `StandardSiteUi.publication: PublicationUi?`; `EmbedUi.publication: PublicationUi?`; `EmbedUi.withPublication(PublicationUi): EmbedUi`
 
-- [ ] Tests: subscribed, not subscribed, absent `viewer`, guest, no publication record, another kind of record
-- [ ] Map `associatedRefs` and `viewer`; pass `viewerIsGuest` down to link embeds
+- [x] Tests: subscribed, not subscribed, absent `viewer`, guest, no publication record, another kind of record
+- [x] Map `associatedRefs` and `viewer`; pass `viewerIsGuest` down to link embeds
 
 ### Task 2: Repository and cache
 
@@ -38,9 +38,9 @@
 
 **Produces:** `SubscriptionRepository.subscribe(publicationUri: String): Result<String>`, `unsubscribe(subscriptionUri: String): Result<Unit>`; `PostInteractionState.publication: PublicationInteractionState?`; `PostInteractionsCache.setSubscribed(postUri: String, subscribed: Boolean): Result<Unit>`
 
-- [ ] `DefaultSubscriptionRepositoryTest`: collection, repo and record of the create; collection and rkey of the delete; no session
-- [ ] `SubscriptionCacheTest`: the cases under "Cache" in the spec and the first three above
-- [ ] Implement, bind in both flavors
+- [x] `DefaultSubscriptionRepositoryTest`: collection, repo and record of the create; collection and rkey of the delete; no session
+- [x] `SubscriptionCacheTest`: the cases under "Cache" in the spec and the first three above
+- [x] Implement, bind in both flavors
 
 ### Task 3: Taps
 
@@ -48,8 +48,8 @@
 
 **Produces:** `PostInteractionHandler.onSubscribe(post: PostUi)`; `PendingAction.Subscribe(uri: String)`; `SignInTrigger.Subscribe`; `PostAction.Subscribe`, `PostAction.Unsubscribe`
 
-- [ ] Handler tests: subscribe, unsubscribe, failure, guest, a post without a subscription
-- [ ] Runner tests: not yet subscribed, already subscribed
+- [x] Handler tests: subscribe, unsubscribe, failure, guest, a post without a subscription
+- [x] Runner tests: not yet subscribed, already subscribed
 
 ### Task 4: The button
 
@@ -57,11 +57,11 @@
 
 **Produces:** `PostCallbacks.onSubscribe: ((PostUi) -> Unit)? = null`
 
-- [ ] `PostCardStandardSiteTest`: a tap reaches the host and opens nothing; no button without a subscription, without a host callback, or in a quoted post; the button moves below a narrow name
-- [ ] Screenshots: both states, both cards, narrow, 200% text, Spanish
-- [ ] Implement
+- [x] `PostCardStandardSiteTest`: a tap reaches the host and opens nothing; no button without a subscription, without a host callback, or in a quoted post; the button moves below a narrow name
+- [x] Screenshots: both states, both cards, narrow, 200% text, Spanish
+- [x] Implement
 
 ### Task 5: Bench and verification
 
-- [ ] `associatedRefs` and `viewer` in the bench posts; `BenchWireFixturesTest`
-- [ ] Full checks, Compose review, phone and unfolded foldable
+- [x] `associatedRefs` and `viewer` in the bench posts; `BenchWireFixturesTest`
+- [x] Full checks, Compose review, phone and unfolded foldable

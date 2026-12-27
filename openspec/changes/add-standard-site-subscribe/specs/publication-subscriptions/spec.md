@@ -67,6 +67,12 @@ After a write, a post seeded with the older state SHALL keep the local one, whet
 
 A guest's tap SHALL start sign-in with the trigger `subscribe` and write nothing. After sign-in the app SHALL subscribe, unless the account already is subscribed.
 
+#### Scenario: The feed from before sign-in is still on screen
+
+- **WHEN** sign-in finishes and the posts on screen were loaded as a guest
+- **THEN** the post whose Subscribe was tapped shows Subscribed
+- **AND** other posts of that publication show no button until they are loaded again
+
 #### Scenario: The account already subscribes
 
 - **WHEN** the account that signs in is already subscribed
