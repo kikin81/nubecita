@@ -20,10 +20,15 @@ Lets a reader subscribe to a standard.site publication, such as a blog or newsle
 - **WHEN** the reader is signed in and `viewer` is absent
 - **THEN** `subscription` is null
 
+#### Scenario: Signed in and not subscribed
+
+- **WHEN** the server sends a `viewer` without a `subscription` address
+- **THEN** `subscription` is present and not subscribed
+
 #### Scenario: Guest
 
 - **WHEN** the reader is a guest and the publication's record is known
-- **THEN** the publication is not subscribed
+- **THEN** `subscription` is present and not subscribed
 
 ### Requirement: The publication row offers Subscribe or Subscribed
 
@@ -85,6 +90,11 @@ A guest's tap SHALL start sign-in with the trigger `subscribe` and write nothing
 ### Requirement: Subscribing is counted
 
 A signed-in tap SHALL log `interact_post` with the action `subscribe` or `unsubscribe`.
+
+#### Scenario: Subscribe
+
+- **WHEN** the reader taps Subscribe
+- **THEN** `interact_post` is logged with `subscribe`
 
 #### Scenario: Unsubscribe
 
