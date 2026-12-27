@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -269,7 +271,8 @@ private fun FocusHeader(
                                 focusRingColor,
                                 outset = OutsideFocusRingOutset,
                                 fixtureTarget = FixtureFocus.FocusHeader,
-                            ).clickable { callbacks.onAuthorTap(post.author) },
+                            ).semantics { heading() }
+                            .clickable { callbacks.onAuthorTap(post.author) },
                 )
             }
         } else {
@@ -285,7 +288,8 @@ private fun FocusHeader(
                             focusRingColor,
                             outset = OutsideFocusRingOutset,
                             fixtureTarget = FixtureFocus.FocusHeader,
-                        ).clickable { callbacks.onAuthorTap(post.author) },
+                        ).semantics { heading() }
+                        .clickable { callbacks.onAuthorTap(post.author) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

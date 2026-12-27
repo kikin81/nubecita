@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -230,7 +231,7 @@ internal fun PostDetailTopBar(
                 if (showingAuthor && author != null) {
                     AuthorTitle(author)
                 } else {
-                    Text(stringResource(R.string.postdetail_title))
+                    Text(stringResource(R.string.postdetail_title), modifier = Modifier.semantics { heading() })
                 }
             }
         },
@@ -259,7 +260,7 @@ internal fun PostDetailTopBar(
 private fun AuthorTitle(author: AuthorUi) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.semantics(mergeDescendants = true) {},
+        modifier = Modifier.semantics(mergeDescendants = true) { heading() },
     ) {
         NubecitaAvatar(
             model = author.avatarUrl,

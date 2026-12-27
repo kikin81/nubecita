@@ -219,6 +219,7 @@ fun PostCard(
                 Modifier
                     .fillMaxWidth()
                     .then(keyboardShortcuts.cardFocusTarget)
+                    .postAccessibilityActions(post, callbacks)
                     .clickable(
                         interactionSource = cardInteractionSource,
                         indication = ripple(),
