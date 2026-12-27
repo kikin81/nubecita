@@ -1,7 +1,9 @@
 # standard.site cards
 
 - **Issue:** `nubecita-xm0r.1` (epic `nubecita-xm0r`)
-- **Status:** draft, waiting for approval
+- **Status:** approved 2026-12-26
+- **Plan:** `docs/superpowers/plans/2026-12-26-standard-site-cards.md`
+- **OpenSpec:** `add-standard-site-cards`
 - **Date:** 2026-12-26
 
 ![Mockup: article and publication cards, light and dark](2026-12-26-standard-site-cards.png)
@@ -144,8 +146,10 @@ picture. The whole card opens the publication.
   focus ring: the article, then the publication.
 - **Content warnings:** a covered post covers the picture only, as today.
 - **Long text:** name and address are one line each. If the address and the count
-  don't both fit, the count goes and the address stays. This will be common once
-  the Subscribe button takes its space.
+  don't both fit, the whole ` · 630 subscribers` part is dropped, separator
+  included. It is never cut short: no `fieldnotes.example ·…`, as the Subscribe
+  mockup shows. Only an address too long on its own ends in an ellipsis. This will
+  be common once the Subscribe button takes its space.
 
 ## Known limit
 
@@ -158,7 +162,8 @@ labels on links today and will after this change. Labels on the post still apply
   livestream, GIF, different host, a non-web address, quoted post, quote with media.
 - **Cache:** an article post survives being stored and read back.
 - **Screenshots, light and dark:** full article, minimal article, publication,
-  long names, article in a quoted post. Existing link card baselines must not change.
+  long names, count dropped for space, article in a quoted post. Existing link card
+  baselines must not change.
 - **Touch:** each part opens its own address; neither does in a quoted post.
 - **Bench fixtures:** one article post and one publication post in Discover.
 - **Device:** bench build on a phone and an unfolded foldable, plus one real
