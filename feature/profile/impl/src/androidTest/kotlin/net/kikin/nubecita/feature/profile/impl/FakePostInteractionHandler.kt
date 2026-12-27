@@ -53,6 +53,8 @@ internal class FakePostInteractionHandler : PostInteractionHandler {
 
     override fun onRepost(post: PostUi) = Unit
 
+    override fun onSubscribe(post: PostUi) = Unit
+
     override fun onReply(post: PostUi) = Unit
 
     override fun onQuote(post: PostUi) = Unit

@@ -199,6 +199,21 @@ interface PostInteractionsCache {
     ): Result<Boolean> = Result.failure(UnsupportedOperationException("toggleThreadMute"))
 
     /**
+     * Subscribe the viewer to the publication [postUri] links to, or unsubscribe them.
+     * Every cached post of that publication changes at once, and changes back on
+     * failure. Nothing is written when it already is so, or while a write for the same
+     * publication is in flight.
+     *
+     * Seed the post first: without a [PostInteractionState.publication] it fails.
+     *
+     * Defaulted so test doubles that don't exercise subscribing need no change.
+     */
+    suspend fun setSubscribed(
+        postUri: String,
+        subscribed: Boolean,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("setSubscribed"))
+
+    /**
      * The viewer just sent a reply to [parentUri]: raise its reply count by one
      * on every surface. A no-op for a post no surface has loaded.
      */

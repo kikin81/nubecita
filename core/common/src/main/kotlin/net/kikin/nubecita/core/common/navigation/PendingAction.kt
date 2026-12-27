@@ -47,6 +47,12 @@ sealed interface PendingAction {
     data class Follow(
         val did: String,
     ) : PendingAction
+
+    /** Subscribe to the publication the post at [uri] links to. */
+    @Serializable
+    data class Subscribe(
+        val uri: String,
+    ) : PendingAction
 }
 
 /** The two back stacks a route can be pushed on. */
@@ -69,6 +75,7 @@ enum class SignInTrigger(
     Repost("repost"),
     Bookmark("bookmark"),
     Follow("follow"),
+    Subscribe("subscribe"),
     Reply("reply"),
     Quote("quote"),
     Compose("compose"),

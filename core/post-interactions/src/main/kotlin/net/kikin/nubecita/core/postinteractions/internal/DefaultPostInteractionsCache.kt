@@ -20,9 +20,12 @@ import net.kikin.nubecita.core.postinteractions.PendingState
 import net.kikin.nubecita.core.postinteractions.PostEditOverlay
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
+import net.kikin.nubecita.core.postinteractions.PublicationInteractionState
+import net.kikin.nubecita.core.postinteractions.SubscriptionRepository
 import net.kikin.nubecita.core.postinteractions.ThreadMuteRepository
 import net.kikin.nubecita.core.profile.PinnedPostRepository
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.data.models.publication
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,6 +51,7 @@ internal class DefaultPostInteractionsCache
         private val bookmarkRepository: BookmarkRepository,
         private val threadMuteRepository: ThreadMuteRepository,
         private val pinnedPostRepository: PinnedPostRepository,
+        private val subscriptionRepository: SubscriptionRepository,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : PostInteractionsCache,
         SessionClearable {
@@ -55,6 +59,7 @@ internal class DefaultPostInteractionsCache
         private val likeJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
         private val repostJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
         private val bookmarkJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+        private val subscriptionJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
         private val threadMuteJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
         // One profile record holds the pin, so at most one pin write at a time.
@@ -105,7 +110,7 @@ internal class DefaultPostInteractionsCache
                                     edit = existing?.edit,
                                 ).withWireOverlays(post)
                         }
-                    acc.putting(post.id, merged)
+                    acc.putting(post.id, merged.copy(publication = acc.resolvePublication(post)))
                 }
             }
         }
@@ -414,6 +419,58 @@ internal class DefaultPostInteractionsCache
             return job.await()
         }
 
+        override suspend fun setSubscribed(
+            postUri: String,
+            subscribed: Boolean,
+        ): Result<Unit> {
+            val current =
+                _state.value[postUri]?.publication
+                    ?: return Result.failure(IllegalStateException("no publication to subscribe to"))
+            val publicationUri = current.subscription.publicationUri
+            if (current.subscription.isSubscribed == subscribed || subscriptionJobs[publicationUri]?.isActive == true) {
+                return Result.success(Unit)
+            }
+
+            var before: Map<String, PublicationInteractionState> = emptyMap()
+            _state.update { map ->
+                before = map.publicationEntries(publicationUri)
+                map.updatePublication(publicationUri) { _, now -> now.changedTo(subscribed) }
+            }
+
+            val job =
+                applicationScope.async {
+                    runCatchingCancellable {
+                        if (subscribed) {
+                            subscriptionRepository.subscribe(publicationUri).getOrThrow()
+                        } else {
+                            val recordUri = requireNotNull(current.subscription.recordUri) { "subscription has no record" }
+                            subscriptionRepository.unsubscribe(recordUri).getOrThrow()
+                            null
+                        }
+                    }.fold(
+                        onSuccess = { recordUri ->
+                            _state.update { map ->
+                                map.updatePublication(publicationUri) { _, now ->
+                                    now.copy(subscription = now.subscription.copy(isSubscribed = subscribed, recordUri = recordUri))
+                                }
+                            }
+                            Result.success(Unit)
+                        },
+                        onFailure = { throwable ->
+                            _state.update { map ->
+                                // A post seeded during the write took the change over and has no state of its own to go back to.
+                                map.updatePublication(publicationUri) { id, _ -> before[id] ?: current }
+                            }
+                            Result.failure(throwable)
+                        },
+                    )
+                }
+            subscriptionJobs[publicationUri] = job
+            // Cleared by the job itself, not the (cancellable) awaiting caller.
+            job.invokeOnCompletion { subscriptionJobs.remove(publicationUri, job) }
+            return job.await()
+        }
+
         override fun markDeleted(postUri: String) {
             _state.update { current ->
                 val existing = current[postUri] ?: PostInteractionState()
@@ -503,6 +560,48 @@ private fun PostInteractionState.withWireOverlays(post: PostUi): PostInteraction
         pinOverride = pinnedOverride,
     )
 }
+
+/**
+ * The publication state [post] should have: what the server says, unless an
+ * unconfirmed local change says otherwise. That change may have been made from another
+ * post of the publication, so all of them are looked at; only the rare post that links
+ * to a publication pays for it.
+ */
+private fun PersistentMap<String, PostInteractionState>.resolvePublication(post: PostUi): PublicationInteractionState? {
+    val linked = post.embed.publication ?: return null
+    // Loaded before sign-in, so it says nothing newer than what is already known.
+    val subscription = linked.subscription ?: return this[post.id]?.publication
+    val wire = PublicationInteractionState(subscription, linked.subscriberCount)
+    val own = this[post.id]?.publication?.takeIf { it.isLocalFor(subscription.publicationUri) }
+    val local = own ?: values.firstNotNullOfOrNull { state -> state.publication?.takeIf { it.isLocalFor(subscription.publicationUri) } }
+    return if (local == null || local.subscription.isSubscribed == subscription.isSubscribed) wire else local
+}
+
+private fun PublicationInteractionState.isLocalFor(publicationUri: String): Boolean = isLocal && subscription.publicationUri == publicationUri
+
+/** The state right after a tap. A count the server didn't send stays unknown. */
+private fun PublicationInteractionState.changedTo(subscribed: Boolean): PublicationInteractionState =
+    PublicationInteractionState(
+        subscription = subscription.copy(isSubscribed = subscribed, recordUri = null),
+        subscriberCount = subscriberCount?.let { it + if (subscribed) 1 else -1 }?.takeIf { it > 0 },
+        isLocal = true,
+    )
+
+private fun Map<String, PostInteractionState>.publicationEntries(publicationUri: String): Map<String, PublicationInteractionState> =
+    buildMap {
+        this@publicationEntries.forEach { (id, state) ->
+            state.publication?.takeIf { it.subscription.publicationUri == publicationUri }?.let { put(id, it) }
+        }
+    }
+
+/** Applies [block] to the publication state of every post of [publicationUri]. */
+private fun PersistentMap<String, PostInteractionState>.updatePublication(
+    publicationUri: String,
+    block: (id: String, now: PublicationInteractionState) -> PublicationInteractionState,
+): PersistentMap<String, PostInteractionState> =
+    publicationEntries(publicationUri).entries.fold(this) { acc, (id, now) ->
+        acc.mergeAt(id) { it.copy(publication = block(id, now)) }
+    }
 
 private fun resolveOverride(
     wire: Boolean,

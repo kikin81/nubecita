@@ -18,6 +18,7 @@ class PendingActionTest {
                 PendingAction.Repost(uri = "at://did:plc:a/app.bsky.feed.post/2", cid = "bafy2"),
                 PendingAction.Bookmark(uri = "at://did:plc:a/app.bsky.feed.post/3", cid = "bafy3"),
                 PendingAction.Follow(did = "did:plc:b"),
+                PendingAction.Subscribe(uri = "at://did:plc:a/app.bsky.feed.post/4"),
             )
 
         actions.forEach { action ->

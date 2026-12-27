@@ -138,6 +138,17 @@ internal class ResumedActionRunnerTest {
         }
 
     @Test
+    fun `a subscription is set as the account sees the post, never toggled`() =
+        runTest {
+            postAsAccount()
+
+            assertTrue(runner().run(PendingAction.Subscribe(uri)).isSuccess)
+
+            assertEquals(1, cache.seeds)
+            assertEquals(listOf(uri to true), cache.subscriptions)
+        }
+
+    @Test
     fun `an account not yet followed is followed through the shared toggle`() =
         runTest {
             coEvery { actorProfileRepository.fetchProfile(did) } returns Result.success(profile(followUri = null))
@@ -228,6 +239,7 @@ internal class ResumedActionRunnerTest {
         var repostToggles = 0
         var bookmarkToggles = 0
         var seeds = 0
+        val subscriptions = mutableListOf<Pair<String, Boolean>>()
         var toggleResult: Result<Unit> = Result.success(Unit)
 
         override fun seed(posts: List<PostUi>) {
@@ -259,6 +271,11 @@ internal class ResumedActionRunnerTest {
             postUri: String,
             postCid: String,
         ): Result<Unit> = toggleResult.also { bookmarkToggles++ }
+
+        override suspend fun setSubscribed(
+            postUri: String,
+            subscribed: Boolean,
+        ): Result<Unit> = toggleResult.also { subscriptions += postUri to subscribed }
 
         override fun markDeleted(postUri: String) = Unit
 

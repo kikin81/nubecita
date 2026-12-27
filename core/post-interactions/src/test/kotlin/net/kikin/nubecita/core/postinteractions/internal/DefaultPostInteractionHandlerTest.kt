@@ -25,6 +25,7 @@ import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
+import net.kikin.nubecita.core.postinteractions.InteractionError
 import net.kikin.nubecita.core.postinteractions.InteractionNotice
 import net.kikin.nubecita.core.postinteractions.PostDeletionListener
 import net.kikin.nubecita.core.postinteractions.PostDeletionRepository
@@ -37,6 +38,9 @@ import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.data.models.PublicationUi
+import net.kikin.nubecita.data.models.StandardSiteUi
+import net.kikin.nubecita.data.models.SubscriptionUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -44,6 +48,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 
@@ -179,6 +184,107 @@ internal class DefaultPostInteractionHandlerTest {
             assertEquals(emptyList<Any>(), analytics.events)
             assertEquals(PostTapMarkers(), handler.tapMarkers.value)
         }
+
+    @Test
+    fun `a guest's subscribe asks for sign-in and writes nothing`() =
+        runTest(mainDispatcher.dispatcher) {
+            session.value = SessionState.SignedOut
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+            val post = articlePost(isSubscribed = false)
+
+            handler.interactionEffects.test {
+                handler.onSubscribe(post)
+                assertEquals(InteractionEffect.RequireSignIn(PendingAction.Subscribe(post.id), SignInTrigger.Subscribe), awaitItem())
+                expectNoEvents()
+            }
+
+            assertEquals(emptyList<Any>(), fakeCache.setSubscribedArgs)
+            assertEquals(emptyList<Any>(), analytics.events)
+        }
+
+    @Test
+    fun `onSubscribe asks for the opposite of what the card shows, and is counted`() =
+        runTest(mainDispatcher.dispatcher) {
+            val handler = makeHandler()
+            handler.bind(PostSurface.PostDetail, this)
+
+            listOf(false, true).forEach { isSubscribed ->
+                handler.onSubscribe(articlePost(isSubscribed))
+                advanceUntilIdle()
+            }
+
+            assertEquals(listOf(true, false), fakeCache.setSubscribedArgs.map { it.second })
+            assertEquals(
+                listOf(InteractPost(PostAction.Subscribe, PostSurface.PostDetail), InteractPost(PostAction.Unsubscribe, PostSurface.PostDetail)),
+                analytics.events,
+            )
+            assertEquals(2, fakeCache.seeded.size, "an uncached post must be seeded, or there is nothing to change")
+        }
+
+    @Test
+    fun `a second subscribe tap in flight is ignored`() =
+        runTest(mainDispatcher.dispatcher) {
+            fakeCache.setSubscribedLatch = CompletableDeferred()
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+
+            repeat(2) { handler.onSubscribe(articlePost(isSubscribed = false)) }
+            fakeCache.setSubscribedLatch?.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, fakeCache.setSubscribedArgs.size)
+            assertEquals(1, analytics.events.size)
+        }
+
+    @Test
+    fun `a failed subscribe shows an error`() =
+        runTest(mainDispatcher.dispatcher) {
+            fakeCache.nextSetSubscribedResult = Result.failure(IOException("offline"))
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+
+            handler.interactionEffects.test {
+                handler.onSubscribe(articlePost(isSubscribed = false))
+                assertEquals(InteractionEffect.ShowError(InteractionError.Network), awaitItem())
+            }
+        }
+
+    @Test
+    fun `a post with nothing to subscribe to does nothing, even for a guest`() =
+        runTest(mainDispatcher.dispatcher) {
+            val handler = makeHandler()
+            handler.bind(PostSurface.Feed, this)
+
+            handler.interactionEffects.test {
+                listOf(SessionState.SignedOut, SessionState.Loading).forEach {
+                    session.value = it
+                    handler.onSubscribe(unlikedPost())
+                    handler.onSubscribe(articlePost(isSubscribed = null))
+                }
+                advanceUntilIdle()
+                expectNoEvents()
+            }
+
+            assertEquals(emptyList<Any>(), fakeCache.setSubscribedArgs)
+        }
+
+    /** [isSubscribed] null: the server didn't say. */
+    private fun articlePost(isSubscribed: Boolean?): PostUi {
+        val subscription = isSubscribed?.let { SubscriptionUi("at://did:plc:fake/site.standard.publication/1", isSubscribed = it) }
+        val publication = PublicationUi("https://fieldnotes.example", "fieldnotes.example", "Field Notes", null, 630, subscription)
+        return unlikedPost().copy(
+            embed =
+                EmbedUi.External(
+                    uri = "https://fieldnotes.example/slow",
+                    domain = "fieldnotes.example",
+                    title = "A slow garden",
+                    description = "",
+                    thumbUrl = null,
+                    standardSite = StandardSiteUi.Publication(publication),
+                ),
+        )
+    }
 
     @Test
     fun `a guest's account-only menu actions ask for sign-in and write nothing`() =

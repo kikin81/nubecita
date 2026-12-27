@@ -12,6 +12,7 @@ import net.kikin.nubecita.core.postinteractions.internal.DefaultPostInteractions
 import net.kikin.nubecita.core.postinteractions.internal.FakeBookmarkRepository
 import net.kikin.nubecita.core.postinteractions.internal.FakeLikeRepostRepository
 import net.kikin.nubecita.core.postinteractions.internal.FakePinnedPostRepository
+import net.kikin.nubecita.core.postinteractions.internal.FakeSubscriptionRepository
 import net.kikin.nubecita.core.postinteractions.internal.FakeThreadMuteRepository
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
@@ -695,6 +696,7 @@ internal class DefaultPostInteractionsCacheTest {
             bookmarkRepository = bookmarks,
             threadMuteRepository = FakeThreadMuteRepository(),
             pinnedPostRepository = FakePinnedPostRepository(),
+            subscriptionRepository = FakeSubscriptionRepository(),
             applicationScope = this,
         )
 

@@ -2,6 +2,7 @@ package net.kikin.nubecita.core.postinteractions
 
 import io.github.kikin81.atproto.app.bsky.richtext.Facet
 import kotlinx.collections.immutable.ImmutableList
+import net.kikin.nubecita.data.models.SubscriptionUi
 import kotlin.time.Instant
 
 /**
@@ -84,6 +85,22 @@ data class PostInteractionState(
      * an edit is one-way, and a stale page can't carry the newer version.
      */
     val edit: PostEditOverlay? = null,
+    /** The publication this post links to; null when it has none, or none to subscribe to. */
+    val publication: PublicationInteractionState? = null,
+)
+
+/**
+ * Whether the reader subscribes to the publication a post links to.
+ *
+ * A publication has many posts. [isLocal] marks a change made here that the server
+ * hasn't confirmed: it wins over what later pages say, in both directions as
+ * [PostInteractionState.threadMuteOverride] does, and every post of the publication
+ * takes it over.
+ */
+data class PublicationInteractionState(
+    val subscription: SubscriptionUi,
+    val subscriberCount: Long?,
+    val isLocal: Boolean = false,
 )
 
 /**
