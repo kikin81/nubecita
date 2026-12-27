@@ -147,6 +147,8 @@ public sealed interface EmbedUi {
      * - [thumbUrl] is null when the optional `thumb` field is absent;
      *   the render layer omits the thumb section entirely (text-only
      *   card, no placeholder).
+     * - [standardSite] is the article or publication behind the link; null
+     *   for every other link.
      */
     public data class External(
         val uri: String,
@@ -155,6 +157,7 @@ public sealed interface EmbedUi {
         val description: String,
         val thumbUrl: String?,
         override val contentWarning: MediaContentWarning? = null,
+        val standardSite: StandardSiteUi? = null,
     ) : MediaEmbed
 
     /**

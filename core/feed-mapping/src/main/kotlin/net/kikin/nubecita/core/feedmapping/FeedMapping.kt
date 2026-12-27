@@ -136,7 +136,7 @@ fun PostView.toPostUiCore(
  * or the AppView sent a malformed value. A bad edit timestamp only loses the
  * Edited marker; unlike `createdAt` it never drops the post.
  */
-private fun Datetime?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it.raw) }.getOrNull() }
+internal fun Datetime?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it.raw) }.getOrNull() }
 
 /**
  * The record's declared language tags, or empty when the field was absent.
@@ -327,7 +327,8 @@ fun ExternalView.toEmbedUiExternalOrGif(): EmbedUi.MediaEmbed {
             domain = displayDomainOf(uri),
             title = external.title,
             description = external.description,
-            thumbUrl = external.thumb?.raw,
+            thumbUrl = pictureUrl(),
+            standardSite = toStandardSiteUi(),
         )
     }
 }
@@ -348,7 +349,8 @@ private fun ExternalView.toQuotedExternalOrGif(): QuotedEmbedUi.MediaEmbed {
             domain = displayDomainOf(uri),
             title = external.title,
             description = external.description,
-            thumbUrl = external.thumb?.raw,
+            thumbUrl = pictureUrl(),
+            standardSite = toStandardSiteUi(),
         )
     }
 }
@@ -647,7 +649,7 @@ private const val VIDEO_FALLBACK_ASPECT_RATIO: Float = 16f / 9f
  * Uses `java.net.URI` rather than `android.net.Uri` so the mapper stays
  * JVM-pure and the unit-test path runs without a device runtime stub.
  */
-private fun displayDomainOf(uri: String): String =
+internal fun displayDomainOf(uri: String): String =
     runCatching { java.net.URI(uri).host }
         .getOrNull()
         ?.removePrefix("www.")

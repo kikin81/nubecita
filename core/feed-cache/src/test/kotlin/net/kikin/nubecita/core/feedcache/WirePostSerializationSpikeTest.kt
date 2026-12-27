@@ -1,5 +1,7 @@
 package net.kikin.nubecita.core.feedcache
 
+import io.github.kikin81.atproto.app.bsky.embed.ExternalView
+import io.github.kikin81.atproto.app.bsky.embed.ExternalViewArticle
 import io.github.kikin81.atproto.app.bsky.embed.ImagesView
 import io.github.kikin81.atproto.app.bsky.feed.PostView
 import kotlinx.serialization.json.Json
@@ -128,6 +130,30 @@ class WirePostSerializationSpikeTest {
                 .fullsize.raw,
         )
         assertEquals("tree of life art", decodedEmbed.images.first().alt)
+    }
+
+    @Test
+    fun `an article PostView keeps its data through encode then decode`() {
+        val original =
+            cacheJson.decodeFromString(
+                PostView.serializer(),
+                """
+                {"uri": "at://did:plc:abc/app.bsky.feed.post/3karticle", "cid": "bafyreigh2akiscaildc",
+                 "author": {"did": "did:plc:abc", "handle": "alice.example"}, "indexedAt": "2026-12-21T16:00:00Z",
+                 "record": {"${'$'}type": "app.bsky.feed.post", "text": "New post is up.", "createdAt": "2026-12-21T16:00:00Z"},
+                 "embed": {"${'$'}type": "app.bsky.embed.external#view",
+                  "external": {"uri": "https://fieldnotes.example/slow", "title": "A slow garden", "description": ""},
+                  "data": {"${'$'}type": "app.bsky.embed.external#viewArticle", "uri": "https://fieldnotes.example/slow",
+                   "title": "A slow garden", "description": "", "createdAt": "2026-12-21T15:00:00Z", "readingTime": 5,
+                   "publisher": {"uri": "https://fieldnotes.example", "title": "Field Notes", "description": "", "subscriptionCount": 630}}}}
+                """,
+            )
+        val article = assertInstanceOf(ExternalViewArticle::class.java, (original.embed as ExternalView).data)
+        assertEquals(630L, article.publisher?.subscriptionCount)
+
+        val decoded = cacheJson.decodeFromString(PostView.serializer(), cacheJson.encodeToString(PostView.serializer(), original))
+
+        assertEquals(original.embed, decoded.embed)
     }
 
     @Test
