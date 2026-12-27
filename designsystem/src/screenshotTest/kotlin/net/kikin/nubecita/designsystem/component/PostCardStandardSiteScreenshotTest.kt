@@ -16,6 +16,7 @@ import net.kikin.nubecita.data.models.PublicationUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.QuotedPostUi
 import net.kikin.nubecita.data.models.StandardSiteUi
+import net.kikin.nubecita.data.models.SubscriptionUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import kotlin.time.Instant
 
@@ -23,7 +24,7 @@ import kotlin.time.Instant
  * Screenshot baselines for the standard.site cards in [PostCardExternalEmbed]: an
  * article with everything and with almost nothing, one on another host than its
  * publication, a publication on its own, text longer than its lines, a line too
- * narrow for the subscriber count, and an article in a quoted post.
+ * narrow for the subscriber count, the Subscribe button, and an article in a quoted post.
  *
  * Every date is in 2024. The year shows only when it is not the current one, so a
  * date in the year of the run would change these images on New Year's Day.
@@ -51,6 +52,7 @@ private fun Card(
     description: String = "",
     domain: String = PUBLICATION.domain,
     thumbUrl: String? = null,
+    onSubscribe: (() -> Unit)? = null,
 ) {
     PostCardExternalEmbed(
         uri = "https://$domain/slow",
@@ -60,6 +62,7 @@ private fun Card(
         thumbUrl = thumbUrl,
         onTap = {},
         standardSite = standardSite,
+        onSubscribe = onSubscribe,
     )
 }
 
@@ -117,6 +120,26 @@ private fun StandardSiteLongTextScreenshot() {
         )
         Card(ARTICLE)
         Card(ARTICLE.copy(publication = PUBLICATION.copy(name = PUBLICATION.domain)))
+    }
+}
+
+/** Both states, on both cards. Too little room beside the name puts the button below it. */
+@PreviewTest
+@Preview(name = "subscribe-light", showBackground = true)
+@Preview(name = "subscribe-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "subscribe-narrow", showBackground = true, widthDp = 300)
+@Preview(name = "subscribe-large-font", showBackground = true, heightDp = 1000, fontScale = 2f)
+@Preview(name = "subscribe-es", showBackground = true, locale = "b+es+419")
+@Composable
+private fun StandardSiteSubscribeScreenshot() {
+    val subscription = SubscriptionUi("at://did:plc:fixed/site.standard.publication/1", isSubscribed = false)
+    val offered = PUBLICATION.copy(subscription = subscription)
+    val subscribed = PUBLICATION.copy(subscriberCount = 631, subscription = subscription.copy(isSubscribed = true))
+    Cards {
+        Card(ARTICLE.copy(publication = offered), onSubscribe = {})
+        Card(ARTICLE.copy(publication = subscribed), onSubscribe = {})
+        Card(StandardSiteUi.Publication(offered), description = SUMMARY, onSubscribe = {})
+        Card(StandardSiteUi.Publication(subscribed), onSubscribe = {})
     }
 }
 

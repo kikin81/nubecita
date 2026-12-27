@@ -6,6 +6,9 @@ import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PublicationUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.StandardSiteUi
+import net.kikin.nubecita.data.models.SubscriptionUi
+import net.kikin.nubecita.data.models.publication
+import net.kikin.nubecita.data.models.withPublication
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -106,6 +109,59 @@ class StandardSiteMappingTest {
         assertEquals(StandardSiteUi.Publication(FIELD_NOTES), (media as EmbedUi.External).standardSite)
     }
 
+    @Test
+    fun `an account that subscribes carries its subscription`() {
+        val viewer = """"viewer": {"subscription": "at://did:plc:me/site.standard.graph.subscription/1"}"""
+        assertEquals(
+            SubscriptionUi(PUBLICATION_RECORD, isSubscribed = true, recordUri = "at://did:plc:me/site.standard.graph.subscription/1"),
+            publicationOf(publicationWith(REFS, viewer)).subscription,
+        )
+    }
+
+    @Test
+    fun `an account that does not subscribe can`() {
+        assertEquals(SubscriptionUi(PUBLICATION_RECORD, isSubscribed = false), publicationOf(publicationWith(REFS, """"viewer": {}""")).subscription)
+    }
+
+    @Test
+    fun `without a viewer only a guest can subscribe`() {
+        val embed = externalView(article(""""publisher": ${publicationWith(REFS)}"""))
+        assertNull(post(embed).embed.publication?.subscription)
+        assertEquals(SubscriptionUi(PUBLICATION_RECORD, isSubscribed = false), post(embed, viewerIsGuest = true).embed.publication?.subscription)
+    }
+
+    @Test
+    fun `without the publication's record nobody can subscribe`() {
+        val article = """"associatedRefs": [{"uri": "at://did:plc:fake/site.standard.document/1", "cid": "$CID"}]"""
+        listOf(publicationWith(""""viewer": {}"""), publicationWith(article, """"viewer": {}""")).forEach {
+            assertNull(publicationOf(it).subscription)
+        }
+    }
+
+    @Test
+    fun `a guest can subscribe from a link beside a quote`() {
+        val both =
+            """{"${'$'}type": "app.bsky.embed.recordWithMedia#view", "record": {"record": ${quoted(null)}}, "media": ${externalView(publicationWith(REFS))}}"""
+        assertEquals(
+            PUBLICATION_RECORD,
+            post(both, viewerIsGuest = true)
+                .embed.publication
+                ?.subscription
+                ?.publicationUri,
+        )
+    }
+
+    @Test
+    fun `replacing a publication keeps the rest of the card`() {
+        val renamed = FIELD_NOTES.copy(name = "Renamed")
+        val article = external(article(""""readingTime": 5, "publisher": $PUBLICATION"""))
+        assertEquals(article.copy(standardSite = StandardSiteUi.Article(null, 5, renamed)), article.withPublication(renamed))
+        val withoutOne = external(article())
+        assertEquals(withoutOne, withoutOne.withPublication(renamed))
+    }
+
+    private fun publicationWith(vararg fields: String) = PUBLICATION.dropLast(1) + fields.joinToString("") { ", $it" } + "}"
+
     private fun publicationOf(data: String) = (external(data).standardSite as StandardSiteUi.Publication).publication
 
     private fun external(
@@ -113,15 +169,17 @@ class StandardSiteMappingTest {
         thumb: String? = "https://cdn.example/post.jpg",
     ) = assertInstanceOf(EmbedUi.External::class.java, post(externalView(data, thumb = thumb)).embed)
 
-    private fun post(embed: String) =
-        checkNotNull(
-            XrpcClient.DefaultJson
-                .decodeFromString(
-                    PostView.serializer(),
-                    """{"uri": "at://did:plc:fake/app.bsky.feed.post/1", "cid": "$CID", "author": $AUTHOR,
+    private fun post(
+        embed: String,
+        viewerIsGuest: Boolean = false,
+    ) = checkNotNull(
+        XrpcClient.DefaultJson
+            .decodeFromString(
+                PostView.serializer(),
+                """{"uri": "at://did:plc:fake/app.bsky.feed.post/1", "cid": "$CID", "author": $AUTHOR,
                     "indexedAt": "2026-12-21T16:00:00Z", "record": $POST_RECORD, "embed": $embed}""",
-                ).toPostUiCore(),
-        )
+            ).toPostUiCore(viewerIsGuest = viewerIsGuest),
+    )
 
     private fun quoted(embed: String?) =
         """{"${'$'}type": "app.bsky.embed.record#viewRecord", "uri": "at://did:plc:fake/app.bsky.feed.post/2", "cid": "$CID",
@@ -146,6 +204,9 @@ class StandardSiteMappingTest {
         const val PUBLICATION =
             """{"${'$'}type": "app.bsky.embed.external#viewArticlePublication", "uri": "https://www.fieldnotes.example",
             "title": "Field Notes", "description": "Letters from a small plot.", "logo": "https://cdn.example/logo.jpg", "subscriptionCount": 630}"""
+        const val PUBLICATION_RECORD = "at://did:plc:fake/site.standard.publication/1"
+        const val REFS =
+            """"associatedRefs": [{"uri": "at://did:plc:fake/site.standard.document/1", "cid": "$CID"}, {"uri": "$PUBLICATION_RECORD", "cid": "$CID"}]"""
         val FIELD_NOTES =
             PublicationUi(
                 uri = "https://www.fieldnotes.example",

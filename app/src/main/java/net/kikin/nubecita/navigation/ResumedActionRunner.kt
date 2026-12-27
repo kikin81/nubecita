@@ -70,7 +70,7 @@ internal class DefaultResumedActionRunner
         /**
          * Sets, never toggles: reads the post or profile as the signed-in
          * account first and does nothing when the account already liked,
-         * reposted, bookmarked or followed it.
+         * reposted, bookmarked, followed or subscribed.
          */
         internal suspend fun run(action: PendingAction): Result<Unit> =
             when (action) {
@@ -78,6 +78,7 @@ internal class DefaultResumedActionRunner
                 is PendingAction.Repost -> onPost(action.uri) { cache.setReposted(it.id, it.cid, reposted = true) }
                 is PendingAction.Bookmark -> onPost(action.uri) { cache.setBookmarked(it.id, it.cid, bookmarked = true) }
                 is PendingAction.Follow -> follow(action.did)
+                is PendingAction.Subscribe -> onPost(action.uri) { cache.setSubscribed(it.id, subscribed = true) }
                 PendingAction.None,
                 is PendingAction.Open,
                 -> Result.success(Unit)
@@ -85,7 +86,7 @@ internal class DefaultResumedActionRunner
 
         /**
          * Seeds the cache with [uri] as the account sees it, so the set that
-         * follows starts from the account's own like, repost or bookmark.
+         * follows starts from the account's own like, repost, bookmark or subscription.
          */
         private suspend fun onPost(
             uri: String,

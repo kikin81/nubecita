@@ -12,17 +12,20 @@ import kotlin.time.Instant
  */
 @Immutable
 public sealed interface StandardSiteUi {
+    /** The publication itself, or the one an article appeared in. */
+    public val publication: PublicationUi?
+
     /** An article. Each detail is null when its author or the server left it out. */
     @Immutable
     public data class Article(
         val publishedAt: Instant?,
         val readingMinutes: Int?,
-        val publication: PublicationUi?,
+        override val publication: PublicationUi?,
     ) : StandardSiteUi
 
     @Immutable
     public data class Publication(
-        val publication: PublicationUi,
+        override val publication: PublicationUi,
     ) : StandardSiteUi
 }
 
@@ -32,6 +35,9 @@ public sealed interface StandardSiteUi {
  * - [uri] is the site's address and [domain] its host, shown to the reader.
  * - [name] is never blank: the mapper falls back to [domain].
  * - [subscriberCount] is null rather than zero.
+ * - [subscription] is null when the app can't tell whether the reader subscribes, or
+ *   what to subscribe to. No button is offered then: a write could add a second
+ *   subscription beside one the account already has.
  */
 @Immutable
 public data class PublicationUi(
@@ -40,8 +46,46 @@ public data class PublicationUi(
     val name: String,
     val iconUrl: String?,
     val subscriberCount: Long?,
+    val subscription: SubscriptionUi? = null,
 ) {
     /** Whether [uri] can open in a browser. The record's author writes it, so it can be anything. */
     public val isWebLink: Boolean
         get() = uri.startsWith("https://", ignoreCase = true) || uri.startsWith("http://", ignoreCase = true)
 }
+
+/**
+ * The reader's subscription to a publication.
+ *
+ * - [publicationUri] is the `at://` address of the publication's record.
+ * - [recordUri] is the address of the reader's own subscription record, which
+ *   unsubscribing deletes. Null when not subscribed, and while subscribing is still
+ *   being written.
+ */
+@Immutable
+public data class SubscriptionUi(
+    val publicationUri: String,
+    val isSubscribed: Boolean,
+    val recordUri: String? = null,
+)
+
+/** The publication behind this post's own link, or null. A quoted post's link does not count. */
+public val EmbedUi.publication: PublicationUi?
+    get() = linkCard?.standardSite?.publication
+
+/** This embed with its [publication] replaced, or unchanged when it has none. */
+public fun EmbedUi.withPublication(publication: PublicationUi): EmbedUi =
+    when (this) {
+        is EmbedUi.External -> withPublication(publication)
+        is EmbedUi.RecordWithMedia -> (media as? EmbedUi.External)?.let { copy(media = it.withPublication(publication)) } ?: this
+        else -> this
+    }
+
+private val EmbedUi.linkCard: EmbedUi.External?
+    get() = (if (this is EmbedUi.RecordWithMedia) media else this) as? EmbedUi.External
+
+private fun EmbedUi.External.withPublication(publication: PublicationUi): EmbedUi.External =
+    when (val site = standardSite) {
+        is StandardSiteUi.Article -> if (site.publication == null) this else copy(standardSite = site.copy(publication = publication))
+        is StandardSiteUi.Publication -> copy(standardSite = site.copy(publication = publication))
+        null -> this
+    }

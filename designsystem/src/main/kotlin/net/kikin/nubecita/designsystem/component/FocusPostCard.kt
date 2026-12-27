@@ -162,6 +162,7 @@ fun FocusPostCard(
             onQuotedImageClick = onQuotedImageClick,
             isMediaRevealed = isMediaRevealed,
             onRevealMedia = onRevealMedia,
+            onSubscribe = callbacks.onSubscribe?.let { subscribe -> { subscribe(post) } },
         )
         Spacer(Modifier.height(12.dp))
         FocusTimestamp(post = post, zoneId = zoneId)

@@ -257,6 +257,12 @@ interface PostInteractionHandler {
     /** Toggle repost on [post]. Ignored if a repost/unrepost for this URI is in flight. */
     fun onRepost(post: PostUi)
 
+    /**
+     * Subscribe to the publication [post] links to, or unsubscribe. Ignored while a
+     * write for this post is in flight, and when the post has nothing to subscribe to.
+     */
+    fun onSubscribe(post: PostUi)
+
     /** Open the composer pre-filled as a reply to [post]. */
     fun onReply(post: PostUi)
 

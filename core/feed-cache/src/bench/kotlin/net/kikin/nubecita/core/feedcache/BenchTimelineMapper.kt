@@ -15,6 +15,9 @@ import net.kikin.nubecita.data.models.ImageUi
 import net.kikin.nubecita.data.models.MediaContentWarning
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.data.models.PublicationUi
+import net.kikin.nubecita.data.models.StandardSiteUi
+import net.kikin.nubecita.data.models.SubscriptionUi
 import net.kikin.nubecita.data.models.ThreadPositionUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.data.models.withMediaContentWarning
@@ -262,8 +265,28 @@ internal object BenchTimelineMapper {
             title = title.orEmpty(),
             description = description.orEmpty(),
             thumbUrl = thumbUrl,
+            standardSite = standardSite?.toStandardSiteUi(),
         )
     }
+
+    private fun BenchStandardSiteDto.toStandardSiteUi(): StandardSiteUi? {
+        val publicationUi = publication?.toPublicationUi()
+        return when (type) {
+            "Article" -> StandardSiteUi.Article(publishedAt?.let(Instant::parse), readingMinutes, publicationUi)
+            "Publication" -> publicationUi?.let(StandardSiteUi::Publication)
+            else -> null
+        }
+    }
+
+    private fun BenchPublicationDto.toPublicationUi(): PublicationUi =
+        PublicationUi(
+            uri = uri,
+            domain = uri.substringAfter("://"),
+            name = name,
+            iconUrl = iconUrl,
+            subscriberCount = subscriberCount,
+            subscription = subscription?.let { SubscriptionUi(it.publicationUri, it.isSubscribed, it.recordUri) },
+        )
 
     private fun BenchImageDto.toImageUi(): ImageUi =
         ImageUi(

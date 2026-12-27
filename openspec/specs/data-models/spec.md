@@ -2,7 +2,9 @@
 
 ## Purpose
 `:data:models` — the canonical, service-free home for the `@Stable` UI model types every feature and the design system render from (`PostUi`, `AuthorUi`, `EmbedUi` and its quoted-record variants, `FeedItemUi`, `NotificationItemUi`, …), together with the fixture factories previews and tests build on.
+
 ## Requirements
+
 ### Requirement: `:data:models` is the canonical location for UI model types
 
 UI model types — plain Kotlin data classes that represent "one frame's worth of state for a visual entity" — MUST live in the `:data:models` Gradle module under the `net.kikin.nubecita.data.models` package. The module MUST apply the `nubecita.android.library` convention plugin (no Compose, no Hilt). Other modules (`:designsystem` for consumption, `:feature:*:impl` for production) declare `implementation(project(":data:models"))` to consume these types.
@@ -316,3 +318,17 @@ The addition of the `SelfThreadChain` variant SHALL NOT change the dependency gr
 
 - **WHEN** `:data:models/build.gradle.kts` is diffed before/after this change
 - **THEN** the `dependencies { ... }` block SHALL be unchanged.
+
+### Requirement: `External` embeds carry an optional article or publication
+
+`EmbedUi.External` and `QuotedEmbedUi.External` MUST expose `standardSite: StandardSiteUi?`, defaulting to null. `StandardSiteUi` MUST be a sealed interface with `Article(publishedAt, readingMinutes, publication)`, every field nullable, and `Publication(publication)`. `PublicationUi` MUST carry the site's address, its display host, its name, an optional icon and an optional subscriber count, and MUST say whether the address is an `http` or `https` link.
+
+#### Scenario: A plain link has neither
+
+- **WHEN** code constructs `EmbedUi.External` without `standardSite`
+- **THEN** it compiles and `standardSite` is null
+
+#### Scenario: An address that is not on the web
+
+- **WHEN** a `PublicationUi` has the address `at://did:plc:example/site.standard.publication/1`
+- **THEN** it reports that it is not a web link

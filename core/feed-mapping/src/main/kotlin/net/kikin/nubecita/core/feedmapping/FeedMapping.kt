@@ -181,15 +181,15 @@ fun PostView.toFlatFeedItemUiSingle(
  * [EmbedUi] surface (Empty / Images / Video / External / Record /
  * RecordUnavailable / RecordWithMedia / Unsupported).
  *
- * [viewerIsGuest] reaches the quoted-post variants only; see
- * [toRecordOrUnavailable].
+ * [viewerIsGuest] reaches the quoted-post variants (see
+ * [toRecordOrUnavailable]) and a link's publication (see [toStandardSiteUi]).
  */
 fun PostViewEmbedUnion?.toEmbedUi(viewerIsGuest: Boolean = false): EmbedUi =
     when (this) {
         null -> EmbedUi.Empty
         is ImagesView -> toEmbedUiImages()
         is GalleryView -> toEmbedUiGallery()
-        is ExternalView -> toEmbedUiExternalOrGif()
+        is ExternalView -> toEmbedUiExternalOrGif(viewerIsGuest)
         is RecordView -> toRecordOrUnavailable(viewerIsGuest)
         is VideoView -> toEmbedUiVideo() ?: EmbedUi.Unsupported(typeUri = "app.bsky.embed.video")
         is RecordWithMediaView -> toEmbedUiRecordWithMedia(viewerIsGuest)
@@ -312,7 +312,7 @@ fun VideoView.toEmbedUiVideo(): EmbedUi.Video? =
 // embed (Klipy/Tenor/.gif) projects to EmbedUi.Gif for inline animated render;
 // everything else stays the link-card External. Both callers (top-level + the
 // record-with-media media slot) accept MediaEmbed.
-fun ExternalView.toEmbedUiExternalOrGif(): EmbedUi.MediaEmbed {
+fun ExternalView.toEmbedUiExternalOrGif(viewerIsGuest: Boolean = false): EmbedUi.MediaEmbed {
     val uri = external.uri.raw
     return if (isGifExternalUri(uri)) {
         EmbedUi.Gif(
@@ -328,7 +328,7 @@ fun ExternalView.toEmbedUiExternalOrGif(): EmbedUi.MediaEmbed {
             title = external.title,
             description = external.description,
             thumbUrl = pictureUrl(),
-            standardSite = toStandardSiteUi(),
+            standardSite = toStandardSiteUi(viewerIsGuest),
         )
     }
 }
@@ -350,7 +350,8 @@ private fun ExternalView.toQuotedExternalOrGif(): QuotedEmbedUi.MediaEmbed {
             title = external.title,
             description = external.description,
             thumbUrl = pictureUrl(),
-            standardSite = toStandardSiteUi(),
+            // No Subscribe button in a quoted post, so it makes no difference who reads it.
+            standardSite = toStandardSiteUi(viewerIsGuest = false),
         )
     }
 }
@@ -446,7 +447,7 @@ fun RecordView.toRecordOrUnavailable(viewerIsGuest: Boolean = false): EmbedUi.Re
  */
 private fun RecordWithMediaView.toEmbedUiRecordWithMedia(viewerIsGuest: Boolean): EmbedUi {
     val mediaPart =
-        media.toMediaEmbed()
+        media.toMediaEmbed(viewerIsGuest)
             ?: return EmbedUi.Unsupported(typeUri = "app.bsky.embed.recordWithMedia")
     val recordPart = record.toRecordOrUnavailable(viewerIsGuest)
     return EmbedUi.RecordWithMedia(record = recordPart, media = mediaPart)
@@ -463,12 +464,12 @@ private fun RecordWithMediaView.toEmbedUiRecordWithMedia(viewerIsGuest: Boolean)
  * the parent [toEmbedUi] dispatch — single source of truth for
  * wrapper construction, no risk of drift between the two paths.
  */
-private fun RecordWithMediaViewMediaUnion.toMediaEmbed(): EmbedUi.MediaEmbed? =
+private fun RecordWithMediaViewMediaUnion.toMediaEmbed(viewerIsGuest: Boolean): EmbedUi.MediaEmbed? =
     when (this) {
         is ImagesView -> toEmbedUiImages()
         is GalleryView -> toEmbedUiGallery()
         is VideoView -> toEmbedUiVideo()
-        is ExternalView -> toEmbedUiExternalOrGif()
+        is ExternalView -> toEmbedUiExternalOrGif(viewerIsGuest)
         else -> null
     }
 

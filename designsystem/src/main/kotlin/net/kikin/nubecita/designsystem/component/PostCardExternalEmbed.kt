@@ -52,7 +52,8 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
  *
  * [standardSite] is the article or publication behind the link, when there is one:
  * see [PostCardArticle] and [PostCardPublication]. Without it the card is the plain
- * one described above.
+ * one described above. [onSubscribe] toggles the reader's subscription to that
+ * publication; null leaves its button out.
  */
 @Composable
 fun PostCardExternalEmbed(
@@ -65,6 +66,7 @@ fun PostCardExternalEmbed(
     modifier: Modifier = Modifier,
     cover: MediaCover? = null,
     standardSite: StandardSiteUi? = null,
+    onSubscribe: (() -> Unit)? = null,
 ) {
     when (standardSite) {
         is StandardSiteUi.Article ->
@@ -78,6 +80,7 @@ fun PostCardExternalEmbed(
                 onTap = onTap,
                 modifier = modifier,
                 cover = cover,
+                onSubscribe = onSubscribe,
             )
         is StandardSiteUi.Publication ->
             PostCardPublication(
@@ -85,6 +88,7 @@ fun PostCardExternalEmbed(
                 description = description,
                 onTap = onTap,
                 modifier = modifier,
+                onSubscribe = onSubscribe,
             )
         null ->
             Surface(

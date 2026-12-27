@@ -78,6 +78,8 @@ internal class FakePostInteractionHandler(
         }
     }
 
+    override fun onSubscribe(post: PostUi) = Unit
+
     override fun onReply(post: PostUi) {
         emit(InteractionEffect.NavigateToComposer(replyToUri = post.id, quoteUri = null))
     }

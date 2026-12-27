@@ -212,6 +212,8 @@ internal data class BenchEmbedDto(
     val description: String? = null,
     val thumbUrl: String? = null,
     val gifUrl: String? = null,
+    /** What an `External` link says about itself as a standard.site article or publication. */
+    val standardSite: BenchStandardSiteDto? = null,
     // Optional NSFW content-warning cover for this media embed (mirrors the
     // moderation decision production computes). One of the
     // ContentWarningCategory names — ADULT_CONTENT / SEXUALLY_SUGGESTIVE /
@@ -256,4 +258,29 @@ internal data class BenchImageDto(
     val thumbUrl: String? = null,
     val altText: String? = null,
     val aspectRatio: Double? = null,
+)
+
+@Serializable
+internal data class BenchStandardSiteDto(
+    /** `Article` or `Publication`, as in [net.kikin.nubecita.data.models.StandardSiteUi]. */
+    val type: String,
+    val publishedAt: String? = null,
+    val readingMinutes: Int? = null,
+    val publication: BenchPublicationDto? = null,
+)
+
+@Serializable
+internal data class BenchPublicationDto(
+    val uri: String,
+    val name: String,
+    val iconUrl: String? = null,
+    val subscriberCount: Long? = null,
+    val subscription: BenchSubscriptionDto? = null,
+)
+
+@Serializable
+internal data class BenchSubscriptionDto(
+    val publicationUri: String,
+    val isSubscribed: Boolean = false,
+    val recordUri: String? = null,
 )

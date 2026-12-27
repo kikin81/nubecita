@@ -65,6 +65,12 @@
         <item quantity="other">%1$s subscribers</item>
     </plurals>
     <string name="postcard_publication_open">open the publication</string>
+    <!-- The button that follows a publication (a blog, a newsletter), and its state after. The labels
+         are read out as what a tap does; %1$s is the publication's name. -->
+    <string name="postcard_publication_subscribe">Subscribe</string>
+    <string name="postcard_publication_subscribed">Subscribed</string>
+    <string name="postcard_publication_subscribe_label">subscribe to %1$s</string>
+    <string name="postcard_publication_unsubscribe_label">unsubscribe from %1$s</string>
 
     <!-- PostCard action-row accessibility labels. Reply / share are
          one-shot actions: passed as clickable's onClickLabel so TalkBack

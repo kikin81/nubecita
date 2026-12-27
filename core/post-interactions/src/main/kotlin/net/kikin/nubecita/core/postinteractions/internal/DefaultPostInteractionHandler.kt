@@ -40,6 +40,7 @@ import net.kikin.nubecita.core.postinteractions.sharing.toShareIntent
 import net.kikin.nubecita.core.review.ReviewManager
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.data.models.publication
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
 import timber.log.Timber
 import java.io.IOException
@@ -117,6 +118,7 @@ internal class DefaultPostInteractionHandler
         private val activeLikeJobs = ConcurrentHashMap<String, Job>()
         private val activeRepostJobs = ConcurrentHashMap<String, Job>()
         private val activeBookmarkJobs = ConcurrentHashMap<String, Job>()
+        private val activeSubscriptionJobs = ConcurrentHashMap<String, Job>()
         private val activeDeleteJobs = ConcurrentHashMap<String, Job>()
 
         // ──────────────────────────────────────────────────────────────────────
@@ -187,6 +189,25 @@ internal class DefaultPostInteractionHandler
                 }
             activeRepostJobs[post.id] = job
             job.invokeOnCompletion { activeRepostJobs.remove(post.id, job) }
+        }
+
+        override fun onSubscribe(post: PostUi) {
+            val subscription = post.embed.publication?.subscription ?: return
+            if (requireSignIn(PendingAction.Subscribe(uri = post.id), SignInTrigger.Subscribe)) return
+            if (activeSubscriptionJobs[post.id]?.isActive == true) return
+
+            val action = if (subscription.isSubscribed) PostAction.Unsubscribe else PostAction.Subscribe
+            analytics.log(InteractPost(action = action, surface = surface))
+
+            seedIfUncached(post)
+            val job =
+                requireScope().launch {
+                    cache
+                        .setSubscribed(post.id, subscribed = !subscription.isSubscribed)
+                        .onFailure { emitError(it) }
+                }
+            activeSubscriptionJobs[post.id] = job
+            job.invokeOnCompletion { activeSubscriptionJobs.remove(post.id, job) }
         }
 
         override fun onReply(post: PostUi) {

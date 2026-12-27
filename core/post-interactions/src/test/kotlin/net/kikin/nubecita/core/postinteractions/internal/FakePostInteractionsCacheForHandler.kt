@@ -105,6 +105,19 @@ internal class FakePostInteractionsCacheForHandler : PostInteractionsCache {
         return nextToggleBookmarkResult
     }
 
+    val setSubscribedArgs: MutableList<Pair<String, Boolean>> = mutableListOf()
+    var nextSetSubscribedResult: Result<Unit> = Result.success(Unit)
+    var setSubscribedLatch: CompletableDeferred<Unit>? = null
+
+    override suspend fun setSubscribed(
+        postUri: String,
+        subscribed: Boolean,
+    ): Result<Unit> {
+        setSubscribedLatch?.await()
+        setSubscribedArgs += postUri to subscribed
+        return nextSetSubscribedResult
+    }
+
     /** Marks the post deleted so surfaces filtering on `isDeleted` drop it. */
     override fun markDeleted(postUri: String) {
         _state.value = _state.value.put(postUri, (_state.value[postUri] ?: PostInteractionState()).copy(isDeleted = true))

@@ -2,7 +2,10 @@ package net.kikin.nubecita.core.postinteractions
 
 import net.kikin.nubecita.core.postinteractions.internal.PENDING_LIKE_SENTINEL
 import net.kikin.nubecita.core.postinteractions.internal.PENDING_REPOST_SENTINEL
+import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.data.models.publication
+import net.kikin.nubecita.data.models.withPublication
 
 /**
  * Project a [PostInteractionState] from [PostInteractionsCache.state] onto
@@ -55,7 +58,19 @@ fun PostUi.mergeInteractionState(state: PostInteractionState): PostUi =
                         ?.let { maxOf(stats.replyCount, it.toInt()) }
                         ?: stats.replyCount,
             ),
+        embed = embed.withSubscription(state.publication),
     )
+
+/**
+ * This embed showing [state], or unchanged when that is about no publication or another
+ * one. A post loaded before sign-in doesn't say which publication record it links to;
+ * [state] is that same post's, so it applies.
+ */
+private fun EmbedUi.withSubscription(state: PublicationInteractionState?): EmbedUi {
+    val shown = publication ?: return this
+    if (state == null || (shown.subscription ?: state.subscription).publicationUri != state.subscription.publicationUri) return this
+    return withPublication(shown.copy(subscription = state.subscription, subscriberCount = state.subscriberCount))
+}
 
 /**
  * This post with the viewer's confirmed [edit] applied, or unchanged when

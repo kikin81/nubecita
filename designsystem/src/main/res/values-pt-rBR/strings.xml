@@ -29,6 +29,10 @@
         <item quantity="other">%1$s assinantes</item>
     </plurals>
     <string name="postcard_publication_open">abrir a publicação</string>
+    <string name="postcard_publication_subscribe">Assinar</string>
+    <string name="postcard_publication_subscribed">Assinado</string>
+    <string name="postcard_publication_subscribe_label">assinar %1$s</string>
+    <string name="postcard_publication_unsubscribe_label">cancelar a assinatura de %1$s</string>
     <string name="postcard_quoted_post_view_thread">Ver thread</string>
     <string name="postcard_action_reply">Responder</string>
     <string name="postcard_action_reply_disabled">As respostas estão limitadas</string>

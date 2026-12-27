@@ -418,6 +418,10 @@ enum class PostAction(
     Reply("reply"),
     Bookmark("bookmark"),
     Unbookmark("unbookmark"),
+
+    /** The standard.site publication the post links to, from its card. */
+    Subscribe("subscribe"),
+    Unsubscribe("unsubscribe"),
 }
 
 /** The screen surface the interaction originated from (no instance identity). */

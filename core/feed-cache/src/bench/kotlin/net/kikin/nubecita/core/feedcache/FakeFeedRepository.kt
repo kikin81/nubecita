@@ -189,6 +189,9 @@ internal class FakeFeedRepository
                 Json {
                     ignoreUnknownKeys = true
                     explicitNulls = false
+                    // An embed type the DTO doesn't know reads as Empty. Otherwise one such
+                    // post fails the whole file, and with it every getPost for its posts.
+                    coerceInputValues = true
                 }
 
             private fun samplePost(
