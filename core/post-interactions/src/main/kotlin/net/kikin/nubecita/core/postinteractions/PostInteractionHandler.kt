@@ -8,6 +8,7 @@ import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.sharing.PostShareIntent
 import net.kikin.nubecita.data.models.FacetTarget
+import net.kikin.nubecita.data.models.LinkCardTarget
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.component.PostOverflowAction
 
@@ -308,4 +309,11 @@ interface PostInteractionHandler {
      * measures. No-op by default so test fakes need not implement it.
      */
     fun recordFacetTap(target: FacetTarget) = Unit
+
+    /**
+     * Record that a post's link card was opened, for analytics (nubecita-6l2a).
+     * Opening it stays with the UI; this only measures. No-op by default so test
+     * fakes need not implement it.
+     */
+    fun recordLinkCardTap(target: LinkCardTarget) = Unit
 }

@@ -216,7 +216,7 @@ internal fun PostDetailScreen(
     // width-conditional composer launcher so the screen stays host-agnostic.
     val callbacks =
         remember(viewModel, haptics, context, interactions.callbacks) {
-            // Shared by the external-embed tap and the inline-link facet tap.
+            // For the inline-link facet tap; the shared helper opens link cards.
             // Opening a URL is a stateless platform action, done inline (no VM
             // round-trip) exactly like FeedScreen. Narrowed catch: silent no-op
             // only for the "no CCT-capable browser installed" case; other launch
@@ -260,7 +260,6 @@ internal fun PostDetailScreen(
                 // Long-press already fires the system long-press haptic via
                 // combinedClickable — don't double-tap the motor.
                 onShareLongPress = { viewModel.onShareLongPress(it) },
-                onExternalEmbedTap = { uri -> openInCustomTab(uri) },
                 onFacetTap = { target ->
                     viewModel.recordFacetTap(target)
                     when (target) {

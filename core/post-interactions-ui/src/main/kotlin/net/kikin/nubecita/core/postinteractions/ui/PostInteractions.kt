@@ -200,6 +200,10 @@ fun rememberPostInteractions(
                 },
                 onRecordCardTap = { card -> currentContext.openRecordCard(card, currentOnNavigate) },
                 onSubscribe = { post -> handler.onSubscribe(post) },
+                onExternalEmbedTap = { uri, target ->
+                    handler.recordLinkCardTap(target)
+                    currentContext.openLinkCard(uri)
+                },
             )
         }
 

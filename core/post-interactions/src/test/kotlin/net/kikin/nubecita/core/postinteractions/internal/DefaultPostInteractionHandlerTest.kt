@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.kikin.nubecita.core.analytics.InteractPost
+import net.kikin.nubecita.core.analytics.LinkCardAction
+import net.kikin.nubecita.core.analytics.LinkCardTap
 import net.kikin.nubecita.core.analytics.PostAction
 import net.kikin.nubecita.core.analytics.PostMenuAction
 import net.kikin.nubecita.core.analytics.PostMenuSelect
@@ -36,6 +38,7 @@ import net.kikin.nubecita.core.testing.RecordingAnalyticsClient
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
+import net.kikin.nubecita.data.models.LinkCardTarget
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.PublicationUi
@@ -609,6 +612,21 @@ internal class DefaultPostInteractionHandlerTest {
             )
         assertEquals(all.size, all.map { it.toMenuAction() }.toSet().size)
     }
+
+    @Test
+    fun `recordLinkCardTap logs what kind of link was opened`() =
+        runTest(mainDispatcher.dispatcher) {
+            val handler = makeHandler()
+            handler.bind(PostSurface.Bookmarks, this)
+
+            LinkCardTarget.entries.forEach(handler::recordLinkCardTap)
+
+            assertEquals(
+                listOf(LinkCardAction.OpenArticle, LinkCardAction.OpenPublication, LinkCardAction.OpenLink)
+                    .map { LinkCardTap(it, PostSurface.Bookmarks) },
+                analytics.events,
+            )
+        }
 
     @Test
     fun `recordFacetTap logs only the kind of text target`() =

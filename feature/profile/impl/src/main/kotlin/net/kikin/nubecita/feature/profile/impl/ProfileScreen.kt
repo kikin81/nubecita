@@ -1,8 +1,6 @@
 package net.kikin.nubecita.feature.profile.impl
 
-import android.content.ActivityNotFoundException
 import androidx.activity.compose.LocalActivity
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -28,7 +26,6 @@ import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
 import net.kikin.nubecita.core.review.requestReviewIfEligible
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.feature.profile.impl.ui.openBioLinkInCustomTab
-import android.net.Uri as AndroidUri
 import net.kikin.nubecita.designsystem.R as DesignSystemR
 
 /**
@@ -207,20 +204,6 @@ internal fun ProfileScreen(
                 // Long-press fires the system long-press haptic via
                 // combinedClickable — don't double-tap the motor.
                 onShareLongPress = { post -> viewModel.onShareLongPress(post) },
-                onExternalEmbedTap = { uri ->
-                    // Narrowed catch: silent no-op only for the "no CCT-capable
-                    // browser installed" case. Other launch failures propagate
-                    // so genuine bugs surface in logcat. Mirrors FeedScreen.
-                    try {
-                        CustomTabsIntent
-                            .Builder()
-                            .setShowTitle(true)
-                            .build()
-                            .launchUrl(context, AndroidUri.parse(uri))
-                    } catch (_: ActivityNotFoundException) {
-                        // No browser available — silent no-op.
-                    }
-                },
                 onFacetTap = { target ->
                     viewModel.recordFacetTap(target)
                     when (target) {

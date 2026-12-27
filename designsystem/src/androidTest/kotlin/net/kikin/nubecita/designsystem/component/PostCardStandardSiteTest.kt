@@ -27,6 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
+import net.kikin.nubecita.data.models.LinkCardTarget
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.PublicationUi
@@ -48,6 +49,7 @@ class PostCardStandardSiteTest {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     private val opened = mutableListOf<String>()
+    private val targets = mutableListOf<LinkCardTarget>()
     private var posts = 0
     private var quotes = 0
     private val subscribed = mutableListOf<String>()
@@ -59,7 +61,7 @@ class PostCardStandardSiteTest {
 
         composeTestRule.onNodeWithText(ARTICLE.title, substring = true).performClick()
 
-        assertOpened(ARTICLE.uri)
+        assertOpened(ARTICLE.uri, LinkCardTarget.Article)
     }
 
     @Test
@@ -68,7 +70,7 @@ class PostCardStandardSiteTest {
 
         composeTestRule.onNodeWithText(PUBLICATION.name, substring = true).performClick()
 
-        assertOpened(PUBLICATION.uri)
+        assertOpened(PUBLICATION.uri, LinkCardTarget.Publication)
     }
 
     @Test
@@ -77,7 +79,7 @@ class PostCardStandardSiteTest {
 
         composeTestRule.onNodeWithText(PUBLICATION.name, substring = true).performClick()
 
-        assertOpened(PUBLICATION.uri)
+        assertOpened(PUBLICATION.uri, LinkCardTarget.Publication)
     }
 
     @Test
@@ -230,8 +232,12 @@ class PostCardStandardSiteTest {
 
     private fun nameBottom() = composeTestRule.onNodeWithText(PUBLICATION.name, useUnmergedTree = true).getUnclippedBoundsInRoot().bottom
 
-    private fun assertOpened(uri: String) {
+    private fun assertOpened(
+        uri: String,
+        target: LinkCardTarget,
+    ) {
         assertEquals(listOf(uri), opened)
+        assertEquals(listOf(target), targets)
         assertEquals(0, posts)
     }
 
@@ -244,7 +250,10 @@ class PostCardStandardSiteTest {
                     callbacks =
                         PostCallbacks(
                             onTap = { posts++ },
-                            onExternalEmbedTap = { opened += it },
+                            onExternalEmbedTap = { uri, target ->
+                                opened += uri
+                                targets += target
+                            },
                             onQuotedPostTap = { quotes++ },
                             onSubscribe = { subscribed += it.id },
                         ),

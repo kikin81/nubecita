@@ -149,6 +149,14 @@ internal class BenchFakeSearchPostsRepository
                             "Write it like someone will read it. They will.",
                     createdAt = "2026-05-27T22:11:00Z",
                     stats = PostStatsUi(replyCount = 47, repostCount = 128, likeCount = 905, quoteCount = 24),
+                    embed =
+                        EmbedUi.External(
+                            uri = "https://keepachangelog.com",
+                            domain = "keepachangelog.com",
+                            title = "Keep a Changelog",
+                            description = "Don't let your friends dump git logs into changelogs.",
+                            thumbUrl = null,
+                        ),
                 ),
                 searchHit(
                     id = "at://did:plc:gabe/app.bsky.feed.post/7",

@@ -80,6 +80,26 @@ public fun EmbedUi.withPublication(publication: PublicationUi): EmbedUi =
         else -> this
     }
 
+/** What a tap on a link card opens. */
+public enum class LinkCardTarget {
+    /** An article published with standard.site. */
+    Article,
+
+    /** A standard.site publication, from its own card or from the foot of an article's. */
+    Publication,
+
+    /** Any other link. */
+    Link,
+}
+
+/** What opening [uri] from this embed's own link card leads to. */
+public fun EmbedUi.linkCardTarget(uri: String): LinkCardTarget =
+    when (val site = linkCard?.standardSite) {
+        is StandardSiteUi.Article -> if (uri == site.publication?.uri) LinkCardTarget.Publication else LinkCardTarget.Article
+        is StandardSiteUi.Publication -> LinkCardTarget.Publication
+        null -> LinkCardTarget.Link
+    }
+
 private val EmbedUi.linkCard: EmbedUi.External?
     get() = (if (this is EmbedUi.RecordWithMedia) media else this) as? EmbedUi.External
 

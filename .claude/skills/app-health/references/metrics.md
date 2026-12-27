@@ -402,6 +402,7 @@ Answers: are people using the app, and how deeply?
 |---|---|---|
 | `view_feed` | `customEvent:feed_type` (following/discover/list/…) | opened a feed |
 | `interact_post` | `customEvent:action_type` (like/repost/reply/quote/…), `customEvent:source_surface` | acted on a post |
+| `link_card_tap` | `customEvent:action_type` (open_article/open_publication/open_link), `customEvent:source_surface` | opened a link card; the first two are standard.site |
 | `interact_actor` | `customEvent:action_type` (follow/unfollow), `customEvent:source_surface` | followed/unfollowed someone |
 | `interact_feed` | `customEvent:feed_action` | pinned/saved/reordered a feed |
 | `create_post` | — | composed a post |

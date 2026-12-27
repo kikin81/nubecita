@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
+import net.kikin.nubecita.data.models.LinkCardTarget
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.QuotedPostUi
 
@@ -54,7 +55,8 @@ data class PostCallbacks(
      * does nothing.
      */
     val onShareLongPress: ((PostUi) -> Unit)? = null,
-    val onExternalEmbedTap: (uri: String) -> Unit = {},
+    /** The post's own link card was tapped: open `uri` in a browser. `target` says what kind of link it is. */
+    val onExternalEmbedTap: (uri: String, target: LinkCardTarget) -> Unit = { _, _ -> },
     /**
      * A tappable rich-text facet in the post body was tapped — a `@mention`
      * ([FacetTarget.Mention], the mentioned account's DID → open their profile)
