@@ -14,10 +14,12 @@ dependencies {
     implementation(platform(libs.coil.bom))
     implementation(project(":core:common"))
     implementation(project(":data:models"))
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3.adaptive)
     implementation(libs.androidx.compose.material3.adaptive.layout)
     implementation(libs.androidx.compose.material3.adaptive.navigation)
     implementation(libs.androidx.compose.material3.adaptive.navigation.suite)
+    implementation(libs.androidx.compose.material3.adaptive.navigation3)
     implementation(libs.androidx.compose.ui.text.google.fonts)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.palette)
@@ -28,6 +30,7 @@ dependencies {
     implementation(libs.atproto.compose.material3)
     implementation(libs.coil.compose)
 
+    testImplementation(libs.junit.jupiter.params)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
 

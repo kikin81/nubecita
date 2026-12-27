@@ -1,7 +1,5 @@
 package net.kikin.nubecita.feature.notifications.impl.di
 
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.ui.res.stringResource
 import dagger.Module
 import dagger.Provides
@@ -12,6 +10,7 @@ import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
 import net.kikin.nubecita.designsystem.component.DetailPaneEmptyState
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
@@ -22,7 +21,6 @@ import net.kikin.nubecita.feature.notifications.impl.findSelectedProfileHandle
 @Module
 @InstallIn(SingletonComponent::class)
 internal object NotificationsNavigationModule {
-    @OptIn(ExperimentalMaterial3AdaptiveApi::class)
     @Provides
     @IntoSet
     @MainShell
@@ -30,7 +28,7 @@ internal object NotificationsNavigationModule {
         {
             entry<NotificationsTab>(
                 metadata =
-                    ListDetailSceneStrategy.listPane(
+                    nubecitaListPane(
                         detailPlaceholder = {
                             DetailPaneEmptyState(
                                 icon = NubecitaIconName.Notifications,

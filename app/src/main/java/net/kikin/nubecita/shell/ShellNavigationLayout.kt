@@ -92,6 +92,18 @@ internal fun isListPaneBesideDetail(
 }
 
 /**
+ * The entry the Full Space workspace shows in its list panel: the first list among
+ * [paneRoles], the active tab's segment of the back stack with each entry's
+ * [listDetailPaneRole]. `null` when the segment has no list, and so no workspace.
+ *
+ * Unlike the list-detail scene, a route without a pane role on top does not hide the list:
+ * the list has a panel of its own, and the route takes the main one. So does a second list, such
+ * as the account's own profile opened from a notification.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+internal fun workspaceListIndex(paneRoles: List<ThreePaneScaffoldRole?>): Int? = paneRoles.indexOf(ListDetailPaneScaffoldRole.List).takeIf { it >= 0 }
+
+/**
  * The pane an entry asks for through `ListDetailSceneStrategy.listPane()`,
  * `detailPane()` or `extraPane()` metadata, or `null` when it has none.
  */

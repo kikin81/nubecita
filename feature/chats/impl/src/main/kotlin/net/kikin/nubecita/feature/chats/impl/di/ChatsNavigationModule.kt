@@ -16,6 +16,7 @@ import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.adaptiveDialog
 import net.kikin.nubecita.core.postinteractions.ui.openRecordCard
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
 import net.kikin.nubecita.designsystem.component.DetailPaneEmptyState
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.chats.api.AddGroupMembers
@@ -67,7 +68,7 @@ internal object ChatsNavigationModule {
                 // placeholder filling the detail pane until a Chat thread is
                 // pushed. Same opt-in Feed/Profile use.
                 metadata =
-                    ListDetailSceneStrategy.listPane(
+                    nubecitaListPane(
                         detailPlaceholder = {
                             DetailPaneEmptyState(
                                 icon = NubecitaIconName.ChatBubble,

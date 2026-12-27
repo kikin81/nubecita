@@ -2,10 +2,9 @@
   <description>
     Verifies the Android XR experience on a headset or XR glasses (Android XR emulator
     Nubecita_Bench_XR, Galaxy XR, XREAL Aura): the navigation capsule inside the panel in Home
-    Space, the leading navigation Orbiter outside the panel in Full Space, list-detail panes
-    on the wide default panel, and the fullscreen video player driven by pinch (tap) input.
-    The relaunch below restarts the app, so it does not cover state surviving an in-session
-    Home Space / Full Space switch; check that by hand with the title-bar button on a device.
+    Space, list-detail panes on the wide default panel, the Full Space workspace (the list and
+    the detail in two panels on a gentle curve, with the navigation bar floating below the main
+    one), and the fullscreen video player driven by pinch (tap) input.
 
     Run with the bench build. Launch in Home Space normally; to enter Full Space without the
     title-bar button or the capsule's own (adb input taps cannot reach the title bar or the
@@ -20,9 +19,11 @@
     Expanded width class, so list-detail panes are expected at the default size.
 
     Driving it from adb: `adb shell input tap` takes panel coordinates (the bounds that
-    `uiautomator dump --windows` reports), not screenshot pixels. The Full Space Orbiter is a
-    separate window that injected taps never reach (they land on the panel underneath), so
-    tap the Orbiter's destinations by hand with the emulator's mouse.
+    `uiautomator dump --windows` reports), not screenshot pixels. In Full Space it reaches the
+    main panel only: the list panel and the navigation bar are separate windows. Select those by
+    hand with the emulator's mouse, or with `adb emu event mouse X Y 0 0`, then `... 0 1`, then
+    `... 0 0`, in screenshot pixels (move there first, or the press only hovers). Dragging with
+    `event mouse` does not scroll; scroll a list in Home Space before entering Full Space.
 
     Typing steps: press the on-screen keys with the emulator's mouse, or with
     `adb emu event mouse X Y 0 1` then `... 0 0` in screenshot pixels. Those go through the
@@ -36,7 +37,8 @@
     SurfaceView fullscreen player aborts SurfaceFlinger. On the emulator, set Settings > Media
     and animations > Autoplay videos to Never after every launch and relaunch, before scrolling
     to any video: bench keeps the setting in memory only, so each force-stop resets it to
-    Always, and an autoplaying video crashes the app. Run the Fullscreen video steps on
+    Always, and an autoplaying video crashes the app. The feed does keep its scroll position,
+    so if it was left near a video, clear the app's data before launching again. Run the Fullscreen video steps on
     hardware (Galaxy XR, XREAL Aura) only.
 
     Video player changes must also re-run video_player_tabletop.journey.xml on a foldable
@@ -61,11 +63,18 @@
     <!-- Full Space -->
     <action>Relaunch the app in Full Space</action>
     <action>On the emulator only, set Autoplay videos to Never again, since the relaunch reset it, then return to the Home feed</action>
-    <action>Verify that the navigation capsule now floats outside the panel, to the left of its leading edge, and that none of it covers the feed</action>
-    <action>Verify that the feed now uses the full width of the panel with no empty strip where the capsule used to be</action>
-    <action>Tap each destination in the floating capsule (Search, Notifications, Chats, You, then Feed) and verify that each opens its screen and the selected destination is highlighted</action>
-    <action>Tap a post in the feed and verify that the thread opens in a detail pane beside the feed</action>
-    <action>Tap a post author's avatar and verify that their profile opens in the detail pane, and that only one Compose button is visible across both panes</action>
+    <action>Verify that the feed is in a panel of its own on the left, that a second panel to its right says "Select a post to read", and that both are turned slightly towards you with a gap between them</action>
+    <action>Verify that the navigation is a horizontal bar floating below the right panel, with a gap between them, and that it covers neither panel</action>
+    <action>Verify that the panels are a dark gray, lighter than the near-black of Home Space</action>
+    <action>Tap each destination in the bar (Search, Notifications, Chats, You, then Feed) and verify that each opens its list in the left panel and that the selected destination is highlighted</action>
+    <action>Tap a post in the feed and verify that the thread opens in the right panel, that the feed stays where it was, and that the navigation bar is still there</action>
+    <action>Tap a post author's avatar in the feed and verify that their profile opens in the right panel</action>
+    <action>Select an empty part of the feed so that its panel has the focus, press Back, and verify that the right panel shows the thread again and the feed has not changed</action>
+    <action>Open You, select the settings button, and verify that Settings opens in the right panel with the profile still on the left, then press Back and return to the feed</action>
+    <action>Tap Compose and verify that the composer opens in the right panel, then close it</action>
+    <action>Open Search, search for "moon", tap the photo in the first result, and verify that the photo viewer opens in one large panel and does not leave the space empty</action>
+    <action>Close the photo viewer and verify that both panels and the navigation bar are back, with the same search results</action>
+    <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>
 
     <!-- Fullscreen video (hardware only, see the description) -->
     <action>Tap the Feed destination, tap the Discover feed chip, and drag the feed until a video post is visible and starts playing</action>
@@ -73,7 +82,7 @@
     <action>Tap an empty area of the video and verify that the Close, Skip back, Pause and Skip forward controls and the seek bar appear and are fully inside the panel</action>
     <action>Tap Pause and verify that playback stops, then tap Play and verify that it resumes from the same position</action>
     <action>Drag the seek bar thumb forward and verify that the elapsed time jumps forward and playback continues</action>
-    <action>Tap Close and verify that the feed is visible again, with the floating navigation capsule still outside the panel</action>
+    <action>Tap Close and verify that the feed is visible again, with both panels and the floating navigation bar back</action>
 
     <!-- Back to Home Space -->
     <action>Relaunch the app normally to return to Home Space</action>

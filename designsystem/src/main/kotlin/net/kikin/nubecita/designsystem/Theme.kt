@@ -23,6 +23,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 
 /**
  * Applies the brand theme for a user-selected [AppTheme].
@@ -63,7 +64,7 @@ fun NubecitaTheme(
     val contrastLevel = currentContrastLevel(context)
     val reduceMotion by reduceMotionState(context)
 
-    val colorScheme =
+    val baseColorScheme =
         if (dynamicColor) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -73,6 +74,10 @@ fun NubecitaTheme(
         } else {
             brandScheme(darkTheme, contrastLevel)
         }
+
+    // Full Space may be drawn over the room, where near-black is transparent.
+    val isFullSpace = rememberSpatialSessionEnvironment().isSpatialUiEnabled
+    val colorScheme = if (darkTheme && isFullSpace) baseColorScheme.raisedForSeeThroughDisplay() else baseColorScheme
 
     val motionScheme =
         remember(reduceMotion) {

@@ -168,4 +168,27 @@ class ShellNavigationLayoutTest {
         assertNull(listDetailPaneRole(adaptiveDialog()))
         assertNull(listDetailPaneRole(emptyMap()))
     }
+
+    // The Full Space workspace: the list has a panel of its own, so it is on screen under
+    // every route its tab pushes, including one with no pane role.
+
+    @Test
+    fun `the workspace keeps the tab's first list whatever is on top`() {
+        assertEquals(0, workspaceListIndex(listOf(list)))
+        assertEquals(0, workspaceListIndex(listOf(list, detail, detail)))
+        assertEquals(0, workspaceListIndex(listOf(list, detail, null)))
+    }
+
+    @Test
+    fun `a list opened from another list goes to the main panel`() {
+        // A "you are verified" notification opens the account's own profile, a list entry.
+        assertEquals(0, workspaceListIndex(listOf(list, list)))
+        assertEquals(0, workspaceListIndex(listOf(list, detail, list, detail)))
+    }
+
+    @Test
+    fun `there is no workspace without a list`() {
+        assertNull(workspaceListIndex(listOf(detail, null)))
+        assertNull(workspaceListIndex(emptyList()))
+    }
 }

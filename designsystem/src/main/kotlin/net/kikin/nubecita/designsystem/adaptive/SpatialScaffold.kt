@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
@@ -40,7 +41,7 @@ import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
  *
  * When executing in an Android XR session:
  * - If spatial UI is enabled (Full Space Mode), anchors top-level navigation into
- *   a 3D [NubecitaOrbiter] floating outside the panel.
+ *   a 3D [NubecitaOrbiter] floating below the panel.
  * - In Home Space Mode (2D spatial multitasking panel), orbiters are unavailable, so the
  *   same pill capsule sits at the start edge inside the panel.
  *
@@ -121,48 +122,10 @@ private fun SpatialXrScaffold(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    // columnModifier: the caller's scrolling, applied outside the capsule's own padding.
-    val navCapsule: @Composable (columnModifier: Modifier) -> Unit = { columnModifier ->
-        Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 8.dp,
-            border =
-                BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                ),
-            modifier = Modifier.wrapContentHeight(),
-        ) {
-            Column(
-                modifier =
-                    columnModifier
-                        .width(80.dp)
-                        .padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    navigationItems()
-                }
-                if (onToggleFullSpace != null) {
-                    HorizontalDivider(
-                        modifier = Modifier.width(32.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    FullSpaceButton(isFullSpace = isSpatialUiEnabled, onClick = onToggleFullSpace)
-                }
-            }
-        }
-    }
-
     if (isSpatialUiEnabled) {
-        NubecitaOrbiter(edge = OrbiterEdge.Start, cornerRadius = 32.dp) {
-            navCapsule(Modifier)
+        // Below the panel, not beside it: the workspace's list panel covers the start edge.
+        NubecitaOrbiter(edge = OrbiterEdge.Bottom, cornerRadius = CapsuleCornerRadius) {
+            FullSpaceNavigationBar(onExitFullSpace = onToggleFullSpace, navigationItems = navigationItems)
         }
         Surface(
             modifier = modifier.fillMaxSize(),
@@ -180,8 +143,33 @@ private fun SpatialXrScaffold(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                    // A short panel cannot fit every item, so the capsule scrolls inside it.
-                    navCapsule(Modifier.verticalScroll(rememberScrollState()))
+                    NavigationCapsule {
+                        Column(
+                            modifier =
+                                Modifier
+                                    // A short panel cannot fit every item, so the capsule scrolls inside it.
+                                    .verticalScroll(rememberScrollState())
+                                    .width(CapsuleThickness)
+                                    .padding(vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Column(
+                                modifier = Modifier.selectableGroup(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                navigationItems()
+                            }
+                            if (onToggleFullSpace != null) {
+                                HorizontalDivider(
+                                    modifier = Modifier.width(32.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                                FullSpaceButton(isFullSpace = false, onClick = onToggleFullSpace)
+                            }
+                        }
+                    }
                 }
                 Box(
                     modifier =
@@ -195,3 +183,59 @@ private fun SpatialXrScaffold(
         }
     }
 }
+
+/** The Full Space capsule: a horizontal bar, no wider than the workspace's main panel it hangs from. */
+@Composable
+internal fun FullSpaceNavigationBar(
+    onExitFullSpace: (() -> Unit)?,
+    navigationItems: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NavigationCapsule(modifier = modifier) {
+        Row(
+            modifier = Modifier.height(CapsuleThickness).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                navigationItems()
+            }
+            if (onExitFullSpace != null) {
+                VerticalDivider(
+                    modifier = Modifier.height(32.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                FullSpaceButton(isFullSpace = true, onClick = onExitFullSpace)
+            }
+        }
+    }
+}
+
+/** The pill that holds the destinations on XR. */
+@Composable
+private fun NavigationCapsule(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(CapsuleCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 8.dp,
+        border =
+            BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            ),
+        content = content,
+    )
+}
+
+private val CapsuleCornerRadius = 32.dp
+
+/** The capsule's width when vertical, its height when horizontal. */
+private val CapsuleThickness = 80.dp

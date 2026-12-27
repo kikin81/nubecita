@@ -101,6 +101,7 @@ import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.navigation.NavigationEntryPoint
 import net.kikin.nubecita.shell.adaptive.ActiveTabScopedSceneStrategy
 import net.kikin.nubecita.shell.adaptive.NavHostWidthProvider
+import net.kikin.nubecita.shell.adaptive.SpatialWorkspaceSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveDialogSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveSheetSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorator
@@ -138,6 +139,8 @@ import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorato
  * stack) in the right pane. Entries with no metadata render full-screen
  * regardless of width — the strategy is opt-in per entry. See the
  * `adopt-list-detail-scene-strategy` change for the full requirement set.
+ * In Android XR Full Space, `SpatialWorkspaceSceneStrategy` comes first and
+ * puts the list and the detail in two panels instead.
  *
  * Lifecycle: when a session ends, `SessionRouter` replaces the outer
  * `Main` entry with a new one (`Main(session + 1)`), so this composable
@@ -442,22 +445,30 @@ fun MainShell(
     val isInPip by rememberIsInPipMode()
     // On XR the items always render in SpatialScaffold's vertical capsule, so a
     // narrow panel must still get rail-style items, never bar-style ones.
-    val isXr = rememberSpatialSessionEnvironment().isXr
+    val spatialEnvironment = rememberSpatialSessionEnvironment()
+    val isXr = spatialEnvironment.isXr
+    val isSpatialUiEnabled = spatialEnvironment.isSpatialUiEnabled
     // Whether a sub-route sits in the detail pane with its list still on screen, read
     // from what the list-detail scene is built from: the active tab's segment of the
     // stack (the slice `ActiveTabScopedSceneStrategy` hands it), each entry's pane
-    // metadata, and the same directive.
+    // metadata, and the same directive. In Full Space the list has its own panel beside
+    // every route of the tab, so the other tabs always stay reachable there.
     val backStackKeys = mainShellNavState.backStack.toList()
     val activeTabKey = mainShellNavState.topLevelKey
     val isListPaneBeside =
-        remember(backStackKeys, activeTabKey, mainShellEntryProvider, listDetailDirective) {
+        remember(backStackKeys, activeTabKey, mainShellEntryProvider, listDetailDirective, isSpatialUiEnabled) {
             val root = backStackKeys.lastIndexOf(activeTabKey)
             val segment = if (root >= 0) backStackKeys.subList(root, backStackKeys.size) else backStackKeys
-            isListPaneBesideDetail(
-                paneRoles = segment.map { listDetailPaneRole(mainShellEntryProvider(it).metadata) },
-                maxHorizontalPartitions = listDetailDirective.maxHorizontalPartitions,
-                maxVerticalPartitions = listDetailDirective.maxVerticalPartitions,
-            )
+            val paneRoles = segment.map { listDetailPaneRole(mainShellEntryProvider(it).metadata) }
+            if (isSpatialUiEnabled) {
+                workspaceListIndex(paneRoles) != null
+            } else {
+                isListPaneBesideDetail(
+                    paneRoles = paneRoles,
+                    maxHorizontalPartitions = listDetailDirective.maxHorizontalPartitions,
+                    maxVerticalPartitions = listDetailDirective.maxVerticalPartitions,
+                )
+            }
         }
     val layoutType =
         navigationSuiteLayoutType(
@@ -618,11 +629,15 @@ fun MainShell(
                         // The list-detail strategy is scoped to the active tab's segment
                         // so a tab switch doesn't render the previous tab's detail entry
                         // next to the new tab's list (nubecita-xqp7 / nubecita-s1f3).
-                        // The overlay (dialog and sheet) strategies stay first.
+                        // The overlay (dialog and sheet) strategies stay first. The workspace
+                        // strategy only applies in Full Space on XR.
                         sceneStrategies =
                             listOf(
                                 dialogStrategy,
                                 sheetStrategy,
+                                SpatialWorkspaceSceneStrategy(isSpatialUiEnabled) {
+                                    mainShellNavState.topLevelKey
+                                },
                                 ActiveTabScopedSceneStrategy(sceneStrategy) {
                                     mainShellNavState.topLevelKey
                                 },

@@ -29,7 +29,7 @@ import net.kikin.nubecita.designsystem.spacing
  * Composable is not composed at all.
  *
  * Callers supply the [icon] + [message] for their surface and wire it via
- * `metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { DetailPaneEmptyState(icon, message) })`.
+ * `metadata = nubecitaListPane(detailPlaceholder = { DetailPaneEmptyState(icon, message) })`.
  * Post-list surfaces (Feed, Profile, Search) pass `Article` + "Select a
  * post to read"; Chats passes `ChatBubble` + "Select a conversation". One
  * agnostic component rather than a per-surface placeholder duplicated

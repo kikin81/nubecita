@@ -17,6 +17,7 @@ import net.kikin.nubecita.core.common.navigation.LocalSharedImageSurface
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.SharedImageSurfaces
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
 import net.kikin.nubecita.designsystem.component.DetailPaneEmptyState
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.bookmarks.api.Bookmarks
@@ -53,7 +54,7 @@ import net.kikin.nubecita.feature.videoplayer.api.VideoPlayerRoute
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun profilePaneMetadata(route: Profile): Map<String, Any> =
     if (route.handle == null) {
-        ListDetailSceneStrategy.listPane(
+        nubecitaListPane(
             detailPlaceholder = {
                 DetailPaneEmptyState(
                     icon = NubecitaIconName.Article,
