@@ -22,6 +22,13 @@
     <string name="postcard_record_moderation_list_by">Lista de moderación de @%1$s</string>
     <string name="postcard_record_starter_pack_by">Paquete de inicio de @%1$s</string>
     <string name="postcard_record_labeler_by">Etiquetador de @%1$s</string>
+    <string name="postcard_article_reading_time">%1$d min de lectura</string>
+    <plurals name="postcard_publication_subscribers">
+        <item quantity="one">%1$s suscriptor</item>
+        <item quantity="many">%1$s suscriptores</item>
+        <item quantity="other">%1$s suscriptores</item>
+    </plurals>
+    <string name="postcard_publication_open">abrir la publicación</string>
     <string name="postcard_quoted_post_view_thread">Ver hilo</string>
     <string name="postcard_action_reply">Responder</string>
     <string name="postcard_action_reply_disabled">Las respuestas están limitadas</string>

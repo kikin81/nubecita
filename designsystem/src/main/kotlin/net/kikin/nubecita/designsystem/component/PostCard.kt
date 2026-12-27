@@ -914,6 +914,7 @@ internal fun EmbedSlot(
                 thumbUrl = embed.thumbUrl,
                 onTap = callbacks.onExternalEmbedTap,
                 cover = coverFor(embed.contentWarning),
+                standardSite = embed.standardSite,
             )
         }
         is EmbedUi.Gif -> {

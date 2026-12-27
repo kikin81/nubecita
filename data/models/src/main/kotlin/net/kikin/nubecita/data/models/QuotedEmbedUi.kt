@@ -95,6 +95,7 @@ public sealed interface QuotedEmbedUi {
         val description: String,
         val thumbUrl: String?,
         override val contentWarning: MediaContentWarning? = null,
+        val standardSite: StandardSiteUi? = null,
     ) : MediaEmbed
 
     /**

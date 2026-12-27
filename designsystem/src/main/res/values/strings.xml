@@ -56,6 +56,16 @@
     <string name="postcard_record_starter_pack_by">Starter pack by @%1$s</string>
     <string name="postcard_record_labeler_by">Labeler by @%1$s</string>
 
+    <!-- A shared article or publication (a blog, a newsletter). The reading time follows the
+         article's date. The subscriber count follows the publication's web address; %1$s is a
+         short number such as "1.2K". "open" is what TalkBack reads after "double tap to". -->
+    <string name="postcard_article_reading_time">%1$d min read</string>
+    <plurals name="postcard_publication_subscribers">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
+    </plurals>
+    <string name="postcard_publication_open">open the publication</string>
+
     <!-- PostCard action-row accessibility labels. Reply / share are
          one-shot actions: passed as clickable's onClickLabel so TalkBack
          announces "Double-tap to <verb>". Like / repost are toggles:

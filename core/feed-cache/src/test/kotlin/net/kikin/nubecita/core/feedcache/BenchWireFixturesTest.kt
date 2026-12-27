@@ -17,6 +17,7 @@ import io.github.kikin81.atproto.com.atproto.repo.GetRecordResponse
 import io.github.kikin81.atproto.runtime.XrpcClient
 import net.kikin.nubecita.core.feedmapping.toPostUiCore
 import net.kikin.nubecita.data.models.EmbedUi
+import net.kikin.nubecita.data.models.StandardSiteUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -84,11 +85,15 @@ class BenchWireFixturesTest {
     @Test
     fun `discover, author feeds and profile decode`() {
         val discover = json.decodeFromString(GetFeedResponse.serializer(), text("app.bsky.feed.getFeed/whats-hot.json")).feed
-        assertEquals(8, discover.size)
+        assertEquals(10, discover.size)
         assertEquals(
             listOf(EmbedUi.RecordCard.Kind.ModerationList, EmbedUi.RecordCard.Kind.Feed, EmbedUi.RecordCard.Kind.StarterPack),
             discover.mapNotNull { (it.post.toPostUiCore()?.embed as? EmbedUi.RecordCard)?.kind },
         )
+        val sites = discover.mapNotNull { (it.post.toPostUiCore()?.embed as? EmbedUi.External)?.standardSite }
+        assertEquals("Field Notes", (sites[0] as StandardSiteUi.Article).publication?.name)
+        assertEquals(630L, (sites[1] as StandardSiteUi.Publication).publication.subscriberCount)
+        assertEquals(2, sites.size)
         mapOf("posts_no_replies" to 6, "posts_with_replies" to 3, "posts_with_media" to 6).forEach { (filter, count) ->
             val feed = json.decodeFromString(GetAuthorFeedResponse.serializer(), text("app.bsky.feed.getAuthorFeed/$filter.json")).feed
             assertEquals(count, feed.size, filter)

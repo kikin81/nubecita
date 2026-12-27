@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.data.models.StandardSiteUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -48,6 +49,10 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
  * `PostCardQuotedPost` passes null; the in-feed parent path passes the
  * `PostCallbacks.onExternalEmbedTap` lambda which the host wires to a
  * `CustomTabsIntent` launcher.
+ *
+ * [standardSite] is the article or publication behind the link, when there is one:
+ * see [PostCardArticle] and [PostCardPublication]. Without it the card is the plain
+ * one described above.
  */
 @Composable
 fun PostCardExternalEmbed(
@@ -59,61 +64,112 @@ fun PostCardExternalEmbed(
     onTap: ((uri: String) -> Unit)?,
     modifier: Modifier = Modifier,
     cover: MediaCover? = null,
+    standardSite: StandardSiteUi? = null,
 ) {
-    val surfaceModifier =
-        if (onTap == null) {
-            modifier.fillMaxWidth()
-        } else {
-            modifier.fillMaxWidth().clickable { onTap(uri) }
-        }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
-        modifier = surfaceModifier,
-    ) {
-        Column {
-            if (thumbUrl != null) {
-                // The thumbnail is the only "media" on a link card; cover just it
-                // (a text-only external link carries no sensitive media). The
-                // title/description/domain text stays visible.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(THUMB_ASPECT)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-                ) {
-                    NubecitaAsyncImage(
-                        model = if (cover != null) null else thumbUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                    if (cover != null) {
-                        MediaContentWarningCover(cover, Modifier.matchParentSize())
-                    }
+    when (standardSite) {
+        is StandardSiteUi.Article ->
+            PostCardArticle(
+                article = standardSite,
+                uri = uri,
+                domain = domain,
+                title = title,
+                description = description,
+                thumbUrl = thumbUrl,
+                onTap = onTap,
+                modifier = modifier,
+                cover = cover,
+            )
+        is StandardSiteUi.Publication ->
+            PostCardPublication(
+                publication = standardSite.publication,
+                description = description,
+                onTap = onTap,
+                modifier = modifier,
+            )
+        null ->
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = LINK_CARD_SHAPE,
+                modifier =
+                    if (onTap == null) {
+                        modifier.fillMaxWidth()
+                    } else {
+                        modifier.fillMaxWidth().clickable { onTap(uri) }
+                    },
+            ) {
+                LinkCardContent(title = title, description = description, thumbUrl = thumbUrl, cover = cover, domain = domain)
+            }
+    }
+}
+
+/**
+ * What every link card shows: the picture, the title, the description, then
+ * [details] (an article's date and reading time) and the globe with [domain].
+ * A null [details] or [domain] leaves its line out.
+ */
+@Composable
+internal fun LinkCardContent(
+    title: String,
+    description: String,
+    thumbUrl: String?,
+    cover: MediaCover?,
+    domain: String?,
+    modifier: Modifier = Modifier,
+    details: String? = null,
+) {
+    Column(modifier = modifier) {
+        if (thumbUrl != null) {
+            // The thumbnail is the only "media" on a link card; cover just it
+            // (a text-only external link carries no sensitive media). The
+            // title/description/domain text stays visible.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(THUMB_ASPECT)
+                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+            ) {
+                NubecitaAsyncImage(
+                    model = if (cover != null) null else thumbUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                if (cover != null) {
+                    MediaContentWarningCover(cover, Modifier.matchParentSize())
                 }
             }
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (title.isNotBlank()) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (description.isNotBlank()) {
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (title.isNotBlank()) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (details != null) {
+                Text(
+                    text = details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (domain != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -138,6 +194,7 @@ fun PostCardExternalEmbed(
     }
 }
 
+internal val LINK_CARD_SHAPE = RoundedCornerShape(16.dp)
 private const val THUMB_ASPECT: Float = 1.91f
 
 @Preview(name = "External embed — with thumb", showBackground = true)

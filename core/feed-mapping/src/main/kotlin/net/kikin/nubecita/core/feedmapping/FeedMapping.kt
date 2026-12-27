@@ -136,7 +136,7 @@ fun PostView.toPostUiCore(
  * or the AppView sent a malformed value. A bad edit timestamp only loses the
  * Edited marker; unlike `createdAt` it never drops the post.
  */
-private fun Datetime?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it.raw) }.getOrNull() }
+internal fun Datetime?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it.raw) }.getOrNull() }
 
 /**
  * The record's declared language tags, or empty when the field was absent.
@@ -327,7 +327,8 @@ fun ExternalView.toEmbedUiExternalOrGif(): EmbedUi.MediaEmbed {
             domain = displayDomainOf(uri),
             title = external.title,
             description = external.description,
-            thumbUrl = external.thumb?.raw,
+            thumbUrl = pictureUrl(),
+            standardSite = toStandardSiteUi(),
         )
     }
 }
@@ -348,7 +349,8 @@ private fun ExternalView.toQuotedExternalOrGif(): QuotedEmbedUi.MediaEmbed {
             domain = displayDomainOf(uri),
             title = external.title,
             description = external.description,
-            thumbUrl = external.thumb?.raw,
+            thumbUrl = pictureUrl(),
+            standardSite = toStandardSiteUi(),
         )
     }
 }
@@ -642,15 +644,20 @@ private const val VIDEO_FALLBACK_ASPECT_RATIO: Float = 16f / 9f
  * Precomputes the user-readable display host for an external embed URI.
  * Strips a leading `www.` from the parsed host; falls back to the full
  * URI when the input is opaque or malformed (e.g. `mailto:foo@bar.com`)
- * so the render layer always has *something* to show.
+ * so the render layer always has *something* to show. `URI.host` is null for a
+ * host with an underscore, which browsers do open, so that one is read from the
+ * authority without its user info and port.
  *
  * Uses `java.net.URI` rather than `android.net.Uri` so the mapper stays
  * JVM-pure and the unit-test path runs without a device runtime stub.
  */
-private fun displayDomainOf(uri: String): String =
-    runCatching { java.net.URI(uri).host }
+internal fun displayDomainOf(uri: String): String =
+    runCatching { java.net.URI(uri) }
         .getOrNull()
+        ?.let { it.host ?: it.rawAuthority?.substringAfterLast('@')?.substringBefore(':') }
+        ?.lowercase()
         ?.removePrefix("www.")
+        ?.ifEmpty { null }
         ?: uri
 
 /**

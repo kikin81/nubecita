@@ -300,6 +300,39 @@ def record_card_view(embed):
     return {"$type": "app.bsky.embed.record#view", "record": drop_none({**record, **common})}
 
 
+def standard_site_view(embed):
+    """The `data` of `app.bsky.embed.external#view`: a standard.site article, or a publication."""
+    site = embed["standardSite"]
+
+    def publication_view(publication):
+        return drop_none(
+            {
+                "$type": "app.bsky.embed.external#viewArticlePublication",
+                "uri": publication["uri"],
+                "title": publication["name"],
+                "description": publication.get("description") or "",
+                "logo": publication.get("iconUrl"),
+                "subscriptionCount": publication.get("subscriberCount"),
+            }
+        )
+
+    if site["type"] == "Publication":
+        return publication_view(site["publication"])
+    if site["type"] == "Article":
+        return drop_none(
+            {
+                "$type": "app.bsky.embed.external#viewArticle",
+                "uri": embed["uri"],
+                "title": embed.get("title") or "",
+                "description": embed.get("description") or "",
+                "createdAt": site.get("publishedAt"),
+                "readingTime": site.get("readingMinutes"),
+                "publisher": publication_view(site["publication"]) if site.get("publication") else None,
+            }
+        )
+    raise ValueError(f"unknown standard.site kind: {site['type']}")
+
+
 def embed_view(embed):
     kind = (embed or {}).get("type", "Empty")
     if kind == "Images":
@@ -330,7 +363,7 @@ def embed_view(embed):
             }
         )
     if kind == "External":
-        return {
+        view = {
             "$type": "app.bsky.embed.external#view",
             "external": drop_none(
                 {
@@ -341,6 +374,9 @@ def embed_view(embed):
                 }
             ),
         }
+        if embed.get("standardSite"):
+            view["data"] = standard_site_view(embed)
+        return view
     if kind == "Gif":
         # Production recognises a GIF by its external URI (a `.gif` suffix
         # qualifies), so this still maps to a GIF embed. The fixture's explicit
