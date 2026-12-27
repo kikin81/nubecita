@@ -204,6 +204,7 @@ private fun QuotedEmbedSlot(
                 // affordance, so a tap anywhere on the quoted region routes
                 // to the quoted post's PostDetail.
                 onTap = null,
+                standardSite = embed.standardSite,
             )
         }
         is QuotedEmbedUi.Gif -> {
@@ -273,6 +274,7 @@ private fun QuotedRecordWithMediaSlot(
                         // External branch: the host PostCardQuotedPost's outer
                         // onTap owns the whole quoted region's click target.
                         onTap = null,
+                        standardSite = media.standardSite,
                     )
                     true
                 }

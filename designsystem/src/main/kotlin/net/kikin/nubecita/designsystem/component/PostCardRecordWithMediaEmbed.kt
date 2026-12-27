@@ -103,6 +103,7 @@ public fun PostCardRecordWithMediaEmbed(
                         thumbUrl = media.thumbUrl,
                         onTap = onExternalMediaTap,
                         cover = mediaCover,
+                        standardSite = media.standardSite,
                     )
                     true
                 }
