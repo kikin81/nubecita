@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798271598000,
+  "lastUpdate": 1798358204857,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -1118,6 +1118,76 @@ window.BENCHMARK_DATA = {
           {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 585,
+            "range": "+/- 1.3%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "290e4923ef3e37db9a7d300a2e180d6834eadc64",
+          "message": "ci(release): 1.406.0\n\n## [1.406.0](https://github.com/kikin81/nubecita/compare/v1.405.0...v1.406.0) (2026-12-27)\n\n### Documentation\n\n* **openspec:** archive the standard.site subscribe change ([#1472](https://github.com/kikin81/nubecita/issues/1472)) ([4359aed](https://github.com/kikin81/nubecita/commit/4359aedfd310512d763f2ab574fc8b598894bc65))\n\n### Features\n\n* **feed:** count link card taps and open them from search and bookmarks ([#1473](https://github.com/kikin81/nubecita/issues/1473)) ([bea103e](https://github.com/kikin81/nubecita/commit/bea103e5e1d2d19900a3ce20c53b17922439a407))",
+          "timestamp": "2026-12-27T07:37:40Z",
+          "url": "https://github.com/kikin81/nubecita/commit/290e4923ef3e37db9a7d300a2e180d6834eadc64"
+        },
+        "date": 1798358203314,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 61,
+            "range": "+/- 6.2%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 779,
+            "range": "+/- 39%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 49,
+            "range": "+/- 53.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1407.384,
+            "range": "+/- 7.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1353.59,
+            "range": "+/- 6.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 970.896,
+            "range": "+/- 27.4%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1056.69,
+            "range": "+/- 18.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 632,
             "range": "+/- 1.3%",
             "unit": "frames"
           }
