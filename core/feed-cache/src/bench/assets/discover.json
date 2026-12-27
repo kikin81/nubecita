@@ -208,6 +208,97 @@
         "stats": { "replyCount": 12, "repostCount": 30, "likeCount": 210, "quoteCount": 4 },
         "viewer": { "isLikedByViewer": false, "isRepostedByViewer": false, "isFollowingAuthor": false }
       }
+    },
+    {
+      "type": "Single",
+      "post": {
+        "id": "at://did:plc:maria0000000000000000000/app.bsky.feed.post/3kdisc0009",
+        "cid": "bafyreidiscover00000000000000000000000000000000000000000009",
+        "author": {
+          "did": "did:plc:maria0000000000000000000",
+          "handle": "maria.cooks",
+          "displayName": "Maria Lindqvist",
+          "avatarUrl": "file:///android_asset/img/avatars/elena.jpg"
+        },
+        "createdAt": "2026-05-27T06:30:00Z",
+        "text": "new essay is up. it took all winter.",
+        "facets": [],
+        "embed": {
+          "type": "External",
+          "uri": "https://fieldnotes.example/slow-garden",
+          "domain": "fieldnotes.example",
+          "title": "A slow garden is still a garden",
+          "description": "What a year of doing less taught me about soil, patience and leaving the leaves where they fall.",
+          "thumbUrl": "file:///android_asset/img/posts/coffee-yirgacheffe.jpg",
+          "standardSite": {
+            "type": "Article",
+            "publishedAt": "2026-05-26T15:00:00Z",
+            "readingMinutes": 5,
+            "publication": {
+              "uri": "https://fieldnotes.example",
+              "name": "Field Notes",
+              "description": "Letters from a small plot, once a fortnight.",
+              "iconUrl": "file:///android_asset/img/avatars/elena.jpg",
+              "subscriberCount": 630
+            }
+          }
+        },
+        "stats": {
+          "replyCount": 12,
+          "repostCount": 30,
+          "likeCount": 210,
+          "quoteCount": 4
+        },
+        "viewer": {
+          "isLikedByViewer": false,
+          "isRepostedByViewer": false,
+          "isFollowingAuthor": false
+        }
+      }
+    },
+    {
+      "type": "Single",
+      "post": {
+        "id": "at://did:plc:lena00000000000000000000/app.bsky.feed.post/3kdisc0010",
+        "cid": "bafyreidiscover00000000000000000000000000000000000000000010",
+        "author": {
+          "did": "did:plc:lena00000000000000000000",
+          "handle": "lena.climbs",
+          "displayName": "Lena Hofer",
+          "avatarUrl": "file:///android_asset/img/avatars/diego.jpg"
+        },
+        "createdAt": "2026-05-27T06:05:00Z",
+        "text": "the only newsletter I read the day it arrives.",
+        "facets": [],
+        "embed": {
+          "type": "External",
+          "uri": "https://fieldnotes.example",
+          "domain": "fieldnotes.example",
+          "title": "Field Notes",
+          "description": "Letters from a small plot, once a fortnight.",
+          "standardSite": {
+            "type": "Publication",
+            "publication": {
+              "uri": "https://fieldnotes.example",
+              "name": "Field Notes",
+              "description": "Letters from a small plot, once a fortnight.",
+              "iconUrl": "file:///android_asset/img/avatars/elena.jpg",
+              "subscriberCount": 630
+            }
+          }
+        },
+        "stats": {
+          "replyCount": 12,
+          "repostCount": 30,
+          "likeCount": 210,
+          "quoteCount": 4
+        },
+        "viewer": {
+          "isLikedByViewer": false,
+          "isRepostedByViewer": false,
+          "isFollowingAuthor": false
+        }
+      }
     }
   ]
 }
