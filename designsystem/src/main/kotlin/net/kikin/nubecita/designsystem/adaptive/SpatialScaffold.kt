@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -28,15 +27,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.xr.compose.spatial.Orbiter
-import androidx.xr.compose.spatial.OrbiterDefaults
-import androidx.xr.compose.spatial.OrbiterPosition
-import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
-import androidx.xr.compose.unit.DpVolumeOffset
 import net.kikin.nubecita.designsystem.spatial.FullSpaceButton
+import net.kikin.nubecita.designsystem.spatial.NubecitaOrbiter
+import net.kikin.nubecita.designsystem.spatial.OrbiterEdge
 import net.kikin.nubecita.designsystem.spatial.rememberFullSpaceToggle
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 
@@ -46,7 +40,7 @@ import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
  *
  * When executing in an Android XR session:
  * - If spatial UI is enabled (Full Space Mode), anchors top-level navigation into
- *   a 3D [Orbiter] floating outside the panel.
+ *   a 3D [NubecitaOrbiter] floating outside the panel.
  * - In Home Space Mode (2D spatial multitasking panel), orbiters are unavailable, so the
  *   same pill capsule sits at the start edge inside the panel.
  *
@@ -167,19 +161,7 @@ private fun SpatialXrScaffold(
     }
 
     if (isSpatialUiEnabled) {
-        // EdgeAlignment.Outside places the capsule fully outside the panel; the user offset is
-        // absolute (not mirrored for RTL), so push it away from the start edge by hand.
-        // The deprecated ContentEdge/OrbiterOffsetType overload measured `offset` to the
-        // orbiter's FAR edge, which pulled the 80dp capsule ~56dp into the feed.
-        val gap = if (LocalLayoutDirection.current == LayoutDirection.Ltr) (-24).dp else 24.dp
-        Orbiter(
-            position =
-                OrbiterPosition.CenterStart(
-                    horizontalEdgeAlignment = OrbiterPosition.EdgeAlignment.Outside,
-                    offset = DpVolumeOffset(gap, 0.dp, OrbiterDefaults.Elevation),
-                ),
-            shape = SpatialRoundedCornerShape(CornerSize(32.dp)),
-        ) {
+        NubecitaOrbiter(edge = OrbiterEdge.Start, cornerRadius = 32.dp) {
             navCapsule(Modifier)
         }
         Surface(
