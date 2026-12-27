@@ -239,7 +239,11 @@
               "name": "Field Notes",
               "description": "Letters from a small plot, once a fortnight.",
               "iconUrl": "file:///android_asset/img/avatars/elena.jpg",
-              "subscriberCount": 630
+              "subscriberCount": 630,
+              "subscription": {
+                "publicationUri": "at://did:plc:elena00000000000000000000/site.standard.publication/fieldnotes",
+                "isSubscribed": false
+              }
             }
           }
         },
@@ -283,7 +287,11 @@
               "name": "Field Notes",
               "description": "Letters from a small plot, once a fortnight.",
               "iconUrl": "file:///android_asset/img/avatars/elena.jpg",
-              "subscriberCount": 630
+              "subscriberCount": 630,
+              "subscription": {
+                "publicationUri": "at://did:plc:elena00000000000000000000/site.standard.publication/fieldnotes",
+                "isSubscribed": false
+              }
             }
           }
         },

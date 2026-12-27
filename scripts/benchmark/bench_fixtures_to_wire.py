@@ -305,6 +305,8 @@ def standard_site_view(embed):
     site = embed["standardSite"]
 
     def publication_view(publication):
+        # The viewer and the publication's record are what a card needs to offer Subscribe.
+        subscription = publication.get("subscription")
         return drop_none(
             {
                 "$type": "app.bsky.embed.external#viewArticlePublication",
@@ -313,6 +315,8 @@ def standard_site_view(embed):
                 "description": publication.get("description") or "",
                 "logo": publication.get("iconUrl"),
                 "subscriptionCount": publication.get("subscriberCount"),
+                "associatedRefs": [{"uri": subscription["publicationUri"], "cid": "bafyreibenchpublication"}] if subscription else None,
+                "viewer": drop_none({"subscription": subscription.get("recordUri")}) if subscription else None,
             }
         )
 

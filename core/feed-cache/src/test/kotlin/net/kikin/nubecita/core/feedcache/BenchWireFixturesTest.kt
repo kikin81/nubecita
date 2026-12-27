@@ -94,6 +94,9 @@ class BenchWireFixturesTest {
         assertEquals("Field Notes", (sites[0] as StandardSiteUi.Article).publication?.name)
         assertEquals(630L, (sites[1] as StandardSiteUi.Publication).publication.subscriberCount)
         assertEquals(2, sites.size)
+        // Known, so the bench cards have a Subscribe button; both posts are of one publication.
+        assertEquals(listOf(false, false), sites.map { it.publication?.subscription?.isSubscribed })
+        assertEquals(1, sites.map { it.publication?.subscription?.publicationUri }.toSet().size)
         mapOf("posts_no_replies" to 6, "posts_with_replies" to 3, "posts_with_media" to 6).forEach { (filter, count) ->
             val feed = json.decodeFromString(GetAuthorFeedResponse.serializer(), text("app.bsky.feed.getAuthorFeed/$filter.json")).feed
             assertEquals(count, feed.size, filter)
