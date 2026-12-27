@@ -40,18 +40,8 @@ internal fun EmbedUi.RecordCard.destination(): RecordCardDestination {
     }
 }
 
-/** Opens a link card's [uri] in a browser tab. Does nothing when the device has no browser. */
-internal fun Context.openLinkCard(uri: String) {
-    try {
-        CustomTabsIntent
-            .Builder()
-            .setShowTitle(true)
-            .build()
-            .launchUrl(this, uri.toUri())
-    } catch (_: ActivityNotFoundException) {
-        // No browser available — silent no-op.
-    }
-}
+/** Opens a link card's [uri] in a browser tab. */
+internal fun Context.openLinkCard(uri: String) = launchTab(browserTab(), uri)
 
 /** Opens what [card] stands for: a screen through [onNavigate], or a browser tab. */
 public fun Context.openRecordCard(
@@ -71,16 +61,26 @@ public fun Context.openRecordCard(
  * resolves the intent as a web address with no host, which only a browser takes.
  */
 private fun Context.openInBrowserTab(url: String) {
-    val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+    val tab = browserTab()
     tab.intent.selector =
         Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+    launchTab(tab, url)
+}
+
+private fun browserTab(): CustomTabsIntent = CustomTabsIntent.Builder().setShowTitle(true).build()
+
+/** Shows [url] in [tab], or does nothing on a device whose browser is missing or off limits. */
+private fun Context.launchTab(
+    tab: CustomTabsIntent,
+    url: String,
+) {
     try {
         tab.launchUrl(this, url.toUri())
     } catch (notFound: ActivityNotFoundException) {
-        Timber.tag(TAG).w(notFound, "no browser for a record card")
+        Timber.tag(TAG).w(notFound, "no browser for a card")
     } catch (denied: SecurityException) {
         // A managed or hardened device can refuse the VIEW intent outright.
-        Timber.tag(TAG).w(denied, "browser refused for a record card")
+        Timber.tag(TAG).w(denied, "browser refused for a card")
     }
 }
 
