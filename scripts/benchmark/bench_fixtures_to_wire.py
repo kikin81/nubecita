@@ -275,6 +275,31 @@ def record_view(quoted):
     }
 
 
+def record_card_view(embed):
+    """`app.bsky.embed.record#view` for a record that is not a post: a list, a feed or a starter pack."""
+    kind = embed["kind"]
+    common = {
+        "uri": embed["uri"],
+        "cid": "bafyreibenchcard" + slug(embed["uri"])[-24:],
+        "creator": author_view(embed["creator"]),
+        "indexedAt": "2026-05-01T00:00:00.000Z",
+        "labels": [],
+    }
+    described = {"avatar": embed.get("avatarUrl"), "description": embed.get("description")}
+    if kind in ("List", "ModerationList"):
+        purpose = "modlist" if kind == "ModerationList" else "curatelist"
+        record = {"$type": "app.bsky.graph.defs#listView", "name": embed["name"], "purpose": f"app.bsky.graph.defs#{purpose}", **described}
+    elif kind == "Feed":
+        record = {"$type": "app.bsky.feed.defs#generatorView", "did": "did:web:feeds.bench", "displayName": embed["name"], **described}
+    elif kind == "StarterPack":
+        # The basic view carries the name and description only in the pack's record.
+        pack = {"$type": "app.bsky.graph.starterpack", "name": embed["name"], "description": embed.get("description")}
+        record = {"$type": "app.bsky.graph.defs#starterPackViewBasic", "record": drop_none(pack)}
+    else:
+        raise ValueError(f"unknown record card kind: {kind}")
+    return {"$type": "app.bsky.embed.record#view", "record": drop_none({**record, **common})}
+
+
 def embed_view(embed):
     kind = (embed or {}).get("type", "Empty")
     if kind == "Images":
@@ -333,6 +358,8 @@ def embed_view(embed):
         }
     if kind == "Record":
         return record_view(embed["quoted"])
+    if kind == "RecordCard":
+        return record_card_view(embed)
     if kind == "RecordWithMedia":
         return {
             "$type": "app.bsky.embed.recordWithMedia#view",

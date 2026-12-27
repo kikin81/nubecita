@@ -21,11 +21,12 @@ import kotlinx.collections.immutable.ImmutableList
  * - [Video] — `app.bsky.embed.video#view`, HLS-backed video post
  * - [External] — `app.bsky.embed.external#view`, native link-preview card
  * - [Record] — `app.bsky.embed.record#viewRecord`, resolved quoted post
+ * - [RecordCard] — `app.bsky.embed.record#view` whose record is not a post: a
+ *   feed, a list, a starter pack or a labeler, rendered as a small card
  * - [RecordUnavailable] — `app.bsky.embed.record#view{NotFound,Blocked,Detached}`
- *   plus the open-union `Unknown` fallback; rendered as a "Quoted post
- *   unavailable" chip
+ *   plus the open-union `Unknown` fallback; rendered as a chip
  * - [RecordWithMedia] — `app.bsky.embed.recordWithMedia#view`, composition
- *   of a quoted post (resolved or unavailable) and a media embed (images,
+ *   of a record (any [RecordOrUnavailable]) and a media embed (images,
  *   video, or external)
  * - [Unsupported] — any embed type outside the current scope; rendered as
  *   a deliberate "Unsupported embed" chip, NOT an error
@@ -38,9 +39,9 @@ import kotlinx.collections.immutable.ImmutableList
 public sealed interface EmbedUi {
     /**
      * Marker sealed interface — the set of variants that can occupy
-     * [RecordWithMedia]'s `record` slot. Implemented by [Record] and
-     * [RecordUnavailable] only; no other variant SHOULD declare this
-     * marker. Existing solely to express the recursion-bound role at
+     * [RecordWithMedia]'s `record` slot. Implemented by [Record],
+     * [RecordCard] and [RecordUnavailable] only; no other variant SHOULD
+     * declare this marker. Existing solely to express the recursion-bound role at
      * compile time.
      */
     public sealed interface RecordOrUnavailable : EmbedUi
@@ -196,13 +197,49 @@ public sealed interface EmbedUi {
     ) : RecordOrUnavailable
 
     /**
+     * Bluesky `app.bsky.embed.record#view` whose record is not a post: a feed,
+     * a list, a starter pack or a labeler that somebody shared.
+     *
+     * - [uri] is the record's own AT URI, which is where a tap leads.
+     * - [title] is the record's name (for a labeler, its account's name). Never
+     *   blank: the mapper falls back to the creator's handle.
+     * - [creatorHandle] is without the leading `@`.
+     * - [description] and [avatarUrl] are null when the record has none; the
+     *   render layer then omits that part. A starter pack never has a picture.
+     */
+    public data class RecordCard(
+        val uri: String,
+        val kind: Kind,
+        val title: String,
+        val creatorHandle: String,
+        val description: String? = null,
+        val avatarUrl: String? = null,
+    ) : RecordOrUnavailable {
+        public enum class Kind {
+            /** Wire shape: `app.bsky.feed.defs#generatorView`. */
+            Feed,
+
+            /** Wire shape: `app.bsky.graph.defs#listView` of people to follow or refer to. */
+            List,
+
+            /** Wire shape: `app.bsky.graph.defs#listView` with the `modlist` purpose. */
+            ModerationList,
+
+            /** Wire shape: `app.bsky.graph.defs#starterPackViewBasic`. */
+            StarterPack,
+
+            /** Wire shape: `app.bsky.labeler.defs#labelerView`. */
+            Labeler,
+        }
+    }
+
+    /**
      * Bluesky `app.bsky.embed.record#view{NotFound,Blocked,Detached}`
      * and the open-union `Unknown` fallback.
      *
-     * The render layer renders a single-stub chip ("Quoted post
-     * unavailable") regardless of [reason]. The reason is carried for
-     * forward compat (per-variant copy upgrade) and for telemetry /
-     * debug consumers; v1 does not vary copy by reason.
+     * The render layer draws a chip: "Quoted post unavailable" for every
+     * [reason] but [Reason.UnsupportedType], which is not a post and is not
+     * missing, so it says that the content isn't supported yet.
      */
     public data class RecordUnavailable(
         val reason: Reason,
@@ -224,19 +261,24 @@ public sealed interface EmbedUi {
             SignedInOnly,
 
             /**
-             * Open-union `Unknown` member, OR a `viewRecord` whose
-             * record `value` failed to decode as a valid
-             * `app.bsky.feed.post`, OR whose `createdAt` failed to
-             * parse as RFC3339.
+             * A `viewRecord` whose record `value` failed to decode as a valid
+             * `app.bsky.feed.post`, OR whose `createdAt` failed to parse as
+             * RFC3339.
              */
             Unknown,
+
+            /**
+             * Open-union `Unknown` member: a kind of record this version does
+             * not know. It exists, and other apps may well show it.
+             */
+            UnsupportedType,
         }
     }
 
     /**
      * Bluesky `app.bsky.embed.recordWithMedia#view`.
      *
-     * Composition of a quoted post (or its unavailable stub) plus a
+     * Composition of a quoted post (or a record card, or the unavailable stub) plus a
      * media embed (images, video, or external link card). The render
      * layer lays media above the quoted card — matches the official
      * Bluesky Android client; visual grouping comes from adjacency,

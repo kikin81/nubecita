@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.designsystem.component.PostCardQuotedPost
+import net.kikin.nubecita.designsystem.component.PostCardRecordCard
 import net.kikin.nubecita.designsystem.component.PostCardRecordUnavailable
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -121,6 +122,7 @@ internal fun MessageBubble(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 280.dp,
     onQuotedPostTap: (quotedPostUri: String) -> Unit = {},
+    onRecordCardTap: (EmbedUi.RecordCard) -> Unit = {},
     onRetrySend: (tempId: String) -> Unit = {},
     onReactionToggle: (emoji: String) -> Unit = {},
     onFacetTap: (FacetTarget) -> Unit = {},
@@ -140,6 +142,7 @@ internal fun MessageBubble(
                         runIndex = runIndex,
                         runCount = runCount,
                         onQuotedPostTap = onQuotedPostTap,
+                        onRecordCardTap = onRecordCardTap,
                         onFacetTap = onFacetTap,
                     )
                 },
@@ -160,6 +163,7 @@ internal fun MessageBubble(
                 runIndex = runIndex,
                 runCount = runCount,
                 onQuotedPostTap = onQuotedPostTap,
+                onRecordCardTap = onRecordCardTap,
                 onFacetTap = onFacetTap,
             )
         }
@@ -187,6 +191,7 @@ private fun MessageBubbleBody(
     runIndex: Int,
     runCount: Int,
     onQuotedPostTap: (quotedPostUri: String) -> Unit,
+    onRecordCardTap: (EmbedUi.RecordCard) -> Unit,
     onFacetTap: (FacetTarget) -> Unit,
 ) {
     val embed = message.embed
@@ -209,7 +214,7 @@ private fun MessageBubbleBody(
         }
         if (embed != null) {
             if (showTextBubble) Spacer(Modifier.height(4.dp))
-            MessageEmbedCard(embed = embed, onQuotedPostTap = onQuotedPostTap)
+            MessageEmbedCard(embed = embed, onQuotedPostTap = onQuotedPostTap, onRecordCardTap = onRecordCardTap)
         }
     }
 }
@@ -480,6 +485,7 @@ private fun MessageTextBubble(
 private fun MessageEmbedCard(
     embed: EmbedUi.RecordOrUnavailable,
     onQuotedPostTap: (quotedPostUri: String) -> Unit,
+    onRecordCardTap: (EmbedUi.RecordCard) -> Unit,
 ) {
     when (embed) {
         is EmbedUi.Record ->
@@ -487,6 +493,7 @@ private fun MessageEmbedCard(
                 quotedPost = embed.quotedPost,
                 onTap = { onQuotedPostTap(embed.quotedPost.uri) },
             )
+        is EmbedUi.RecordCard -> PostCardRecordCard(card = embed, onTap = onRecordCardTap)
         // RecordUnavailable stays inert — the target is gone, no destination
         // to navigate to.
         is EmbedUi.RecordUnavailable -> PostCardRecordUnavailable(reason = embed.reason)

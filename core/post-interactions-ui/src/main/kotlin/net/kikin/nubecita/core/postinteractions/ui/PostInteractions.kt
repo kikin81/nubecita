@@ -148,7 +148,8 @@ data class PostInteractions(
  *   may pass `{ haptics.rejected() }` here to restore the deliberate
  *   "toggle-was-rejected" haptic cue without coupling this helper to
  *   [net.kikin.nubecita.core.common.haptic.PostHaptics] directly.
- * @param onNavigate Where composer, report, block and live card routes go. Defaults to
+ * @param onNavigate Where composer, report, block, live card, feed and starter pack
+ *   routes go. Defaults to
  *   the `MainShell` stack; an `@OuterShell` screen must pass its own, because
  *   [LocalMainShellNavState] throws there.
  */
@@ -174,6 +175,7 @@ fun rememberPostInteractions(
     // Read by the callbacks below and by the long-lived collector further down,
     // so a re-provided nav state is used without rebuilding either.
     val currentOnNavigate by rememberUpdatedState(onNavigate)
+    val currentContext by rememberUpdatedState(context)
 
     val callbacks =
         remember(handler) {
@@ -196,6 +198,7 @@ fun rememberPostInteractions(
                 onLiveAvatarTap = { author ->
                     author.liveStatus?.let { status -> currentOnNavigate(LiveNow.from(author, status)) }
                 },
+                onRecordCardTap = { card -> currentContext.openRecordCard(card, currentOnNavigate) },
             )
         }
 
@@ -214,9 +217,9 @@ fun rememberPostInteractions(
 
     // Wrap the composition-scoped captures the long-lived collector reads so a
     // config/context change is reflected without restarting the collector — same
-    // rationale as currentStrings above (currentOnNavigate is declared with it).
+    // rationale as currentStrings above (currentOnNavigate and currentContext are
+    // declared with it).
     val currentSignInLauncher by rememberUpdatedState(LocalSignInLauncher.current)
-    val currentContext by rememberUpdatedState(context)
 
     // Sharing is the strongest positive signal we have. Ask on the way back
     // from the share sheet, a natural pause, never while it is open.

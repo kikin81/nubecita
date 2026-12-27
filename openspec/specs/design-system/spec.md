@@ -212,7 +212,7 @@ PostCard's body text MUST be rendered by passing `post.text` and `post.facets` t
 
 ### Requirement: PostCard's embed slot dispatches on the sealed `EmbedUi` type
 
-PostCard MUST dispatch `when (post.embed)` exhaustively across `EmbedUi` variants: `Empty`, `Images` (`PostCardImageEmbed`), `Video` (`videoEmbedSlot`), `External` (`PostCardExternalEmbed`), `Record` (`PostCardQuotedPost`), `RecordUnavailable` (`PostCardRecordUnavailable`), `RecordWithMedia` (`PostCardRecordWithMediaEmbed`), and `Unsupported` (`PostCardUnsupportedEmbed`).
+PostCard MUST dispatch `when (post.embed)` exhaustively across `EmbedUi` variants: `Empty`, `Images` (`PostCardImageEmbed`), `Video` (`videoEmbedSlot`), `External` (`PostCardExternalEmbed`), `Record` (`PostCardQuotedPost`), `RecordCard` (`PostCardRecordCard`), `RecordUnavailable` (`PostCardRecordUnavailable`), `RecordWithMedia` (`PostCardRecordWithMediaEmbed`), and `Unsupported` (`PostCardUnsupportedEmbed`).
 
 #### Scenario: Image embed renders the supporting composable
 
@@ -227,7 +227,7 @@ PostCard MUST dispatch `when (post.embed)` exhaustively across `EmbedUi` variant
 #### Scenario: RecordUnavailable embed renders the unavailable chip
 
 - **WHEN** PostCard renders a `PostUi` whose `embed is EmbedUi.RecordUnavailable(Reason.NotFound)`
-- **THEN** `PostCardRecordUnavailable` is invoked with `reason = Reason.NotFound`; renders a small chip with copy "Quoted post unavailable" — the same copy is rendered for `Reason.Blocked`, `Reason.Detached`, and `Reason.Unknown` (single-stub per the design)
+- **THEN** `PostCardRecordUnavailable` is invoked with `reason = Reason.NotFound`; renders a small chip with copy "Quoted post unavailable" — the same copy is rendered for every reason but `Reason.UnsupportedType`
 
 #### Scenario: RecordWithMedia embed renders the composite composable
 
@@ -409,14 +409,52 @@ The module MUST expose `@Composable fun PostCardShimmer(modifier: Modifier = Mod
 - **WHEN** `PostCardQuotedPost` is invoked without a `quotedVideoEmbedSlot` and the quoted post's `embed is QuotedEmbedUi.Video`
 - **THEN** the inner embed region renders empty — no crash, no `Unsupported` chip, no fallback poster
 
-### Requirement: `PostCardRecordUnavailable` renders the single-stub unavailable chip
+### Requirement: `PostCardRecordUnavailable` says whether a post is missing or a record is unknown
 
-`PostCardRecordUnavailable` MUST render a chip in `surfaceContainerHighest` (`8.dp` radius) with label "Quoted post unavailable" across all `Reason` variants (`NotFound`, `Blocked`, `Detached`, `Unknown`).
+`PostCardRecordUnavailable` MUST render a chip in `surfaceContainerLow` (`8.dp` radius). The label MUST be "Quoted post unavailable" for the reasons that mean a post the reader cannot see (`NotFound`, `Blocked`, `Detached`, `SignedInOnly`, `Unknown`), and "This content isn't supported yet" for `UnsupportedType`.
 
-#### Scenario: All four Reason values render identical copy
+#### Scenario: Every reason for a missing post renders identical copy
 
-- **WHEN** `PostCardRecordUnavailable` is rendered four times with `Reason.NotFound`, `Reason.Blocked`, `Reason.Detached`, `Reason.Unknown` respectively
-- **THEN** the rendered `Text` content is the string "Quoted post unavailable" in all four cases; the only deliberate variation is the input parameter, not the output
+- **WHEN** `PostCardRecordUnavailable` is rendered with `Reason.NotFound`, `Reason.Blocked`, `Reason.Detached`, `Reason.SignedInOnly` and `Reason.Unknown`
+- **THEN** the rendered `Text` content is the string "Quoted post unavailable" in every case
+
+#### Scenario: An unknown record type is not called unavailable
+
+- **WHEN** `PostCardRecordUnavailable` is rendered with `Reason.UnsupportedType`
+- **THEN** the rendered `Text` content is the string "This content isn't supported yet"
+
+### Requirement: `PostCardRecordCard` shows an embedded record that is not a post
+
+`PostCardRecordCard` MUST render a `RecordCard` on a `surfaceContainerLow` surface: its picture, its title, its kind with the creator's handle, and at most two lines of description. The picture and the description MUST be omitted when the record has none.
+
+#### Scenario: A moderation list with a picture and a description
+
+- **WHEN** the card is a `ModerationList` titled "Reply bots" by `creator.example`
+- **THEN** it shows the picture, "Reply bots", "Moderation list by @creator.example" and the description
+
+#### Scenario: A starter pack has no picture
+
+- **WHEN** the card is a `StarterPack`, whose `avatarUrl` is null
+- **THEN** the text starts at the card's own padding, with no placeholder in the picture's place
+
+### Requirement: A tap on a record card opens the record, not the post around it
+
+A tap on `PostCardRecordCard` MUST open the record. A feed and a starter pack open their screens. A list, a moderation list and a labeler have no screen and MUST open their page on `bsky.app` in the browser, never in Nubecita's own handler for `bsky.app/profile/` links. Without a wired callback the card MUST have no tap target.
+
+#### Scenario: A list opens in the browser even when Nubecita handles bsky.app links
+
+- **WHEN** the reader has let Nubecita open `bsky.app` links and taps a list's card
+- **THEN** a browser tab opens the list's page, and Nubecita is not launched again
+
+#### Scenario: A feed opens its screen
+
+- **WHEN** the reader taps a feed's card
+- **THEN** the feed's screen opens, titled with the feed's name before it loads
+
+#### Scenario: An unwired card falls through
+
+- **WHEN** `PostCallbacks.onRecordCardTap` is null and the card is tapped
+- **THEN** the tap reaches the post's `onTap`
 
 ### Requirement: `PostCard` exposes a `quotedVideoEmbedSlot` lambda for host-supplied quoted-video render
 

@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.chats.impl.di
 
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dagger.Module
@@ -13,6 +14,7 @@ import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.adaptiveDialog
+import net.kikin.nubecita.core.postinteractions.ui.openRecordCard
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.component.DetailPaneEmptyState
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -133,6 +135,7 @@ internal object ChatsNavigationModule {
                 metadata = ListDetailSceneStrategy.detailPane(),
             ) { chat ->
                 val navState = LocalMainShellNavState.current
+                val context = LocalContext.current
                 val viewModel =
                     hiltViewModel<ChatViewModel, ChatViewModel.Factory>(
                         creationCallback = { factory -> factory.create(chat) },
@@ -147,6 +150,7 @@ internal object ChatsNavigationModule {
                     onNavigateToProfile = { did -> navState.add(Profile(handle = did)) },
                     onNavigateToGroupDetails = { convoId -> navState.add(GroupDetails(convoId = convoId)) },
                     onNavigateToHashtag = { tag -> navState.add(Hashtag(tag = tag)) },
+                    onOpenRecordCard = { card -> context.openRecordCard(card, onNavigate = navState::add) },
                 )
             }
             // adaptiveDialog(): full-screen on Compact, centered Dialog on

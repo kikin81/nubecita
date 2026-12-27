@@ -33,7 +33,8 @@ import kotlin.time.Instant
  *   the visual grouping. Each leaf renders at its native treatment.
  * - An 8 dp `Spacer` separates media from the quoted card.
  * - The record slot ([EmbedUi.RecordOrUnavailable]) routes to
- *   [PostCardQuotedPost] (resolved) or [PostCardRecordUnavailable]
+ *   [PostCardQuotedPost] (resolved), [PostCardRecordCard] (a feed, list,
+ *   starter pack or labeler) or [PostCardRecordUnavailable]
  *   (unavailable chip). The quoted card carries its own
  *   `surfaceContainerLow` Surface — that's the visual anchor.
  *
@@ -79,6 +80,7 @@ public fun PostCardRecordWithMediaEmbed(
     // host from `media.contentWarning` + reveal state. The quoted record below
     // is NOT covered — its labels aren't moderated yet (deferred follow-up).
     mediaCover: MediaCover? = null,
+    onRecordCardTap: ((EmbedUi.RecordCard) -> Unit)? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         // Track whether the media branch actually rendered something. If
@@ -130,6 +132,7 @@ public fun PostCardRecordWithMediaEmbed(
                     onImageClick = onQuotedImageClick,
                     quotedVideoEmbedSlot = quotedVideoEmbedSlot,
                 )
+            is EmbedUi.RecordCard -> PostCardRecordCard(card = record, onTap = onRecordCardTap)
             // RecordUnavailable stays a no-op chip — the target is gone, so
             // no destination to navigate to. onQuotedPostTap is dropped here
             // intentionally.

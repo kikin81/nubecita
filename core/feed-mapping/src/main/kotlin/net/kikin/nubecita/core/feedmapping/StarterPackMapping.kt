@@ -46,8 +46,12 @@ public fun StarterPackViewBasic.toStarterPackUi(): StarterPackUi? {
     )
 }
 
-private fun JsonObject.packName(): String? =
-    (this["name"] as? JsonPrimitive)
+internal fun JsonObject.packName(): String? = packText("name")
+
+internal fun JsonObject.packDescription(): String? = packText("description")
+
+private fun JsonObject.packText(key: String): String? =
+    (this[key] as? JsonPrimitive)
         ?.takeIf { it.isString }
         ?.content
         ?.trim()

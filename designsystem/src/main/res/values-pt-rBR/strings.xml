@@ -16,6 +16,12 @@
     <string name="postcard_embed_label_record_with_media">post citado com mídia</string>
     <string name="postcard_embed_label_unknown">conteúdo incorporado</string>
     <string name="postcard_quoted_post_unavailable">Post citado indisponível</string>
+    <string name="postcard_record_unsupported">Este conteúdo ainda não é compatível</string>
+    <string name="postcard_record_feed_by">Feed de @%1$s</string>
+    <string name="postcard_record_list_by">Lista de @%1$s</string>
+    <string name="postcard_record_moderation_list_by">Lista de moderação de @%1$s</string>
+    <string name="postcard_record_starter_pack_by">Pacote inicial de @%1$s</string>
+    <string name="postcard_record_labeler_by">Rotulador de @%1$s</string>
     <string name="postcard_quoted_post_view_thread">Ver thread</string>
     <string name="postcard_action_reply">Responder</string>
     <string name="postcard_action_reply_disabled">As respostas estão limitadas</string>

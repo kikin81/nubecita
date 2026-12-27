@@ -85,7 +85,7 @@ The system SHALL preserve `FeedState.nextCursor` on append failure. After a succ
 
 ### Requirement: Embed dispatch in the mapper mirrors PostCard v1 scope
 
-The system's `toEmbedUi` function in `:core:feed-mapping` SHALL map `PostViewEmbedUnion` exhaustively to `EmbedUi` variants: `Empty`, `Images`, `Video`, `External`, `Record`, `RecordUnavailable`, `RecordWithMedia`, or `Unsupported(typeUri)`. Wrapper construction helpers MUST be shared between top-level and `RecordWithMedia` dispatch. `:feature:feed:impl` MUST consume these shared helpers without inline duplication.
+The system's `toEmbedUi` function in `:core:feed-mapping` SHALL map `PostViewEmbedUnion` exhaustively to `EmbedUi` variants: `Empty`, `Images`, `Video`, `External`, `Record`, `RecordCard`, `RecordUnavailable`, `RecordWithMedia`, or `Unsupported(typeUri)`. Wrapper construction helpers MUST be shared between top-level and `RecordWithMedia` dispatch. `:feature:feed:impl` MUST consume these shared helpers without inline duplication.
 
 #### Scenario: Images embed maps to EmbedUi.Images
 

@@ -10,8 +10,8 @@ package net.kikin.nubecita.data.models
  * - The inner `record.quotedPost` for [EmbedUi.RecordWithMedia] when its
  *   `record` slot is a resolved [EmbedUi.Record].
  * - `null` for everything else (including [EmbedUi.RecordWithMedia] whose
- *   `record` is [EmbedUi.RecordUnavailable] — there's no resolved
- *   quoted post in that case).
+ *   `record` is [EmbedUi.RecordUnavailable] or [EmbedUi.RecordCard] — there's
+ *   no resolved quoted post in either case).
  *
  * Both feature-feed's `FeedScreen` slot wiring and feature-feed-video's
  * `videoBindingFor` resolver consume this property rather than re-deriving
@@ -122,7 +122,8 @@ public fun EmbedUi.MediaEmbed.withContentWarning(warning: MediaContentWarning?):
  * - A [EmbedUi.RecordWithMedia] covers only its `media` half — the quoted
  *   record carries its own separate labels and is left untouched.
  * - Every non-media embed ([EmbedUi.Empty], [EmbedUi.Record],
- *   [EmbedUi.RecordUnavailable], [EmbedUi.Unsupported]) is returned unchanged.
+ *   [EmbedUi.RecordCard], [EmbedUi.RecordUnavailable], [EmbedUi.Unsupported])
+ *   is returned unchanged.
  *
  * This is the single seam the moderation layer (`:core:feed-mapping`) uses to
  * stamp a precomputed decision onto a post; it does no resolving itself.

@@ -119,17 +119,31 @@ The module MUST define `@Stable data class PostUi` with fields: `id: String`, `c
 
 ### Requirement: `EmbedUi` exposes a `RecordUnavailable` variant for the unresolved-quote union members
 
-`EmbedUi` MUST expose a `RecordUnavailable(val reason: Reason)` variant where `Reason` is an enum with values: `NotFound`, `Blocked`, `Detached`, and `Unknown`. The reason MUST be preserved for telemetry, logging, and future per-variant UI copy.
+`EmbedUi` MUST expose a `RecordUnavailable(val reason: Reason)` variant where `Reason` is an enum with values: `NotFound`, `Blocked`, `Detached`, `SignedInOnly`, `Unknown`, and `UnsupportedType`. `Unknown` is a post that could not be decoded; `UnsupportedType` is a record of a kind this version does not know. The reason MUST be preserved for telemetry, logging, and per-variant UI copy.
 
 #### Scenario: RecordUnavailable variant is part of the sealed hierarchy
 
 - **WHEN** an exhaustive `when (embed: EmbedUi)` is written in the project source
 - **THEN** the compiler SHALL require an arm for `EmbedUi.RecordUnavailable`; omitting it is a compile error
 
-#### Scenario: All four Reason values are constructible
+#### Scenario: Every Reason value is constructible
 
 - **WHEN** the test suite enumerates `EmbedUi.RecordUnavailable.Reason.values()`
-- **THEN** the array contains exactly `NotFound`, `Blocked`, `Detached`, `Unknown` in this order (stable for `ordinal`-based serialization should it ever be needed)
+- **THEN** the array contains exactly `NotFound`, `Blocked`, `Detached`, `SignedInOnly`, `Unknown`, `UnsupportedType` in this order (stable for `ordinal`-based serialization should it ever be needed)
+
+### Requirement: `EmbedUi` exposes a `RecordCard` variant for an embedded record that is not a post
+
+`EmbedUi` MUST expose a `RecordCard` variant carrying the record's `uri`, `kind`, `title`, `creatorHandle`, and optional `description` and `avatarUrl`. `Kind` is one of `Feed`, `List`, `ModerationList`, `StarterPack`, `Labeler`. The title MUST never be blank: a record without a name takes its creator's handle.
+
+#### Scenario: A list is told apart by its purpose
+
+- **WHEN** a `listView` with purpose `app.bsky.graph.defs#modlist` is mapped
+- **THEN** the result is a `RecordCard` of kind `ModerationList`; any other purpose maps to `List`
+
+#### Scenario: An unknown record type is not a card
+
+- **WHEN** an embedded record's `$type` is one this version does not know
+- **THEN** the result is `RecordUnavailable(Reason.UnsupportedType)`
 
 ### Requirement: `QuotedEmbedUi` is a sealed interface that bounds quoted-post recursion at the type system
 
@@ -148,14 +162,14 @@ The module MUST define `@Stable data class PostUi` with fields: `id: String`, `c
 ### Requirement: `EmbedUi` exposes `RecordOrUnavailable` and `MediaEmbed` marker sealed interfaces
 
 `EmbedUi` MUST expose two nested marker sealed interfaces extending `EmbedUi`:
-- `RecordOrUnavailable`: implemented only by `EmbedUi.Record` and `EmbedUi.RecordUnavailable`.
+- `RecordOrUnavailable`: implemented only by `EmbedUi.Record`, `EmbedUi.RecordCard`, and `EmbedUi.RecordUnavailable`.
 - `MediaEmbed`: implemented only by `EmbedUi.Images`, `EmbedUi.Video`, and `EmbedUi.External`.
 These markers exist purely to enforce compile-time bounds on `EmbedUi.RecordWithMedia` slots.
 
-#### Scenario: RecordOrUnavailable is implemented by exactly the two record variants
+#### Scenario: RecordOrUnavailable is implemented by exactly the three record variants
 
 - **WHEN** the project source is searched for `: EmbedUi.RecordOrUnavailable` declarations
-- **THEN** exactly two declarations are found — `EmbedUi.Record` and `EmbedUi.RecordUnavailable`. No other variant declares this marker.
+- **THEN** exactly three declarations are found — `EmbedUi.Record`, `EmbedUi.RecordCard`, and `EmbedUi.RecordUnavailable`. No other variant declares this marker.
 
 #### Scenario: MediaEmbed is implemented by exactly the three media variants
 

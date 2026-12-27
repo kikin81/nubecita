@@ -1,6 +1,7 @@
 package net.kikin.nubecita.designsystem.component
 
 import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,17 +18,13 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.R
 
 /**
- * Renders the single-stub chip for an unavailable quoted post — the
- * lexicon's `app.bsky.embed.record#view{NotFound,Blocked,Detached}`
- * variants, plus the open-union `Unknown` fallback (and `viewRecord`
- * forms whose record `value` failed to decode at the mapper).
+ * The chip shown where an embedded record cannot be.
  *
- * Per the design's YAGNI decision, the rendered copy is identical for
- * every [reason] — users rarely need to know whether a quoted post is
- * gone because it was deleted vs blocked vs detached; they need to know
- * it's gone. The [reason] parameter is carried for forward
- * compatibility (a future per-variant copy upgrade is non-breaking)
- * and for telemetry / debug consumers.
+ * Every [reason] but one means a post the reader cannot see, and shares the copy
+ * "Quoted post unavailable": people rarely need to know whether it was deleted,
+ * blocked or detached. [EmbedUi.RecordUnavailable.Reason.UnsupportedType] is
+ * different: the record is there, this version just does not know its kind, so
+ * the chip says that instead of claiming that something is gone.
  *
  * Visual treatment mirrors [PostCardUnsupportedEmbed] —
  * `surfaceContainerLow` background (recessed-inset role inside a post
@@ -38,11 +35,11 @@ import net.kikin.nubecita.designsystem.R
  */
 @Composable
 public fun PostCardRecordUnavailable(
-    @Suppress("UNUSED_PARAMETER") reason: EmbedUi.RecordUnavailable.Reason,
+    reason: EmbedUi.RecordUnavailable.Reason,
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = stringResource(R.string.postcard_quoted_post_unavailable),
+        text = stringResource(reason.copyRes()),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
@@ -52,6 +49,18 @@ public fun PostCardRecordUnavailable(
                 .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
+
+@StringRes
+private fun EmbedUi.RecordUnavailable.Reason.copyRes(): Int =
+    when (this) {
+        EmbedUi.RecordUnavailable.Reason.NotFound,
+        EmbedUi.RecordUnavailable.Reason.Blocked,
+        EmbedUi.RecordUnavailable.Reason.Detached,
+        EmbedUi.RecordUnavailable.Reason.SignedInOnly,
+        EmbedUi.RecordUnavailable.Reason.Unknown,
+        -> R.string.postcard_quoted_post_unavailable
+        EmbedUi.RecordUnavailable.Reason.UnsupportedType -> R.string.postcard_record_unsupported
+    }
 
 private val CHIP_SHAPE = RoundedCornerShape(8.dp)
 
@@ -65,5 +74,13 @@ private val CHIP_SHAPE = RoundedCornerShape(8.dp)
 private fun PostCardRecordUnavailablePreview() {
     NubecitaTheme {
         PostCardRecordUnavailable(reason = EmbedUi.RecordUnavailable.Reason.NotFound)
+    }
+}
+
+@Preview(name = "RecordUnavailable — unknown record type", showBackground = true)
+@Composable
+private fun PostCardRecordUnsupportedTypePreview() {
+    NubecitaTheme {
+        PostCardRecordUnavailable(reason = EmbedUi.RecordUnavailable.Reason.UnsupportedType)
     }
 }

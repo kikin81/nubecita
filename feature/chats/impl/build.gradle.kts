@@ -36,6 +36,8 @@ dependencies {
     // FollowRepository for the group-details per-member Follow toggle
     // (the shared follow/unfollow write surface; profile uses the same one).
     implementation(project(":core:post-interactions"))
+    // openRecordCard: where the card of an embedded feed, list, pack or labeler leads.
+    implementation(project(":core:post-interactions-ui"))
     implementation(project(":core:posting"))
     // DM-poll cursor + the message-checking opt-in toggle (the background
     // worker's gate). nubecita-1fy.15.

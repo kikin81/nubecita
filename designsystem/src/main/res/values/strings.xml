@@ -39,12 +39,22 @@
     <string name="postcard_embed_label_unknown">embed</string>
 
     <!-- PostCard quoted-post chips. quoted_post_unavailable is the single
-         piece of copy rendered for every RecordUnavailable.Reason
-         (NotFound/Blocked/Detached/Unknown) per the YAGNI design.
+         piece of copy rendered for every RecordUnavailable.Reason that means
+         a post the reader cannot see; an unknown record type has its own.
          quoted_post_view_thread is the recursion-bound chip rendered
          when a quoted post itself quotes another post (one-level bound). -->
     <string name="postcard_quoted_post_unavailable">Quoted post unavailable</string>
     <string name="postcard_quoted_post_view_thread">View thread</string>
+    <!-- A record in a post that is not a post. "unsupported" is the chip for a kind
+         this version does not know. The "_by" lines sit under the name on the card
+         of a feed, list, starter pack or labeler (a moderation service that people
+         subscribe to). %1$s is the creator's handle without the @. -->
+    <string name="postcard_record_unsupported">This content isn\'t supported yet</string>
+    <string name="postcard_record_feed_by">Feed by @%1$s</string>
+    <string name="postcard_record_list_by">List by @%1$s</string>
+    <string name="postcard_record_moderation_list_by">Moderation list by @%1$s</string>
+    <string name="postcard_record_starter_pack_by">Starter pack by @%1$s</string>
+    <string name="postcard_record_labeler_by">Labeler by @%1$s</string>
 
     <!-- PostCard action-row accessibility labels. Reply / share are
          one-shot actions: passed as clickable's onClickLabel so TalkBack
