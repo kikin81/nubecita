@@ -1,6 +1,6 @@
 # Epic: Android XR Spatial Experience
 
-Status: design updated 2026-12-27 from the spikes and from measurements on an XREAL Aura (§6.1). No production code yet beyond the Full Space button (`nubecita-wexz`). An openspec change (`xr-spatial-workspace`) records the design before PR 3 starts.
+Status: design updated 2026-12-27 from the spikes and from measurements on an XREAL Aura (§6.1). PRs 1 to 3 are in review as one stack. This doc holds the design: no `xr-spatial-workspace` openspec change was written.
 
 Targets: Android XR headsets (Galaxy XR, `Nubecita_Bench_XR` emulator) and optical see-through glasses (XREAL Aura: 1920×1200 per eye, 6DoF, hand tracking, trackpad puck, Bluetooth keyboard).
 
@@ -79,12 +79,12 @@ Read from the `1.0.0-rc01` class files (`javap`), not from the docs, then checke
 
 1. **Phones, foldables and tablets don't change.** Every spatial path is gated on `isSpatialUiEnabled` (Full Space) and falls through to today's code. Home Space keeps today's single adaptive panel, including its list-detail panes.
 2. **One `NavDisplay` and one back stack.** Panels are a *placement* of Nav3 entries, decided by a `SceneStrategy`, never a second navigation graph. Entry state retention (CLAUDE.md § Entry state retention) has to survive a panel moving between windows.
-3. **Same strategy pattern as `AdaptiveDialogSceneStrategy`:** the new strategy declines (`calculateScene` → `null`) whenever its condition fails, and it goes **before** the dialog and list-detail strategies.
+3. **Same strategy pattern as `AdaptiveDialogSceneStrategy`:** the new strategy declines (`calculateScene` → `null`) whenever its condition fails, and it goes **after** the dialog and sheet strategies and before the list-detail one. It takes every route of a tab that has a list, tagged or not: declining for an untagged one (Settings, the composer) loops, because the panel gets its Home Space width back, the dialog strategy takes the route, and the workspace returns under it.
 4. **Full Space only on user intent.** Start mode stays Home Space. Workspace mode starts from the system title-bar control, the Theater button, or the Full Space button at the end of the navigation capsule (`nubecita-wexz`), which PR 3 can reuse as its "Spread out" action. Leaving Full Space by any route collapses cleanly.
 5. **Play XR quality:** 16:9 or 9:16 screenshots with each side between 720 and 7,680 px (Play Console's upload form; it refuses the 8:5 its Help page names), 56dp minimum targets (already enforced by a token), no Orbiter covering content, panels inside `clampToMaxSafePanelSize`, and Home Space ⇄ Full Space without losing state.
 6. **Optical see-through specifics (XREAL Aura):** on an additive display black renders as *transparent*, and Theater Mode cannot darken the room (S6(4)). The Aura reports `ADDITIVE` blending, so the app never promises a dark room there. The default workspace is **two panels**, and the third panel is opt-in. Three panels fit without a head turn on the Aura, but the wearer still preferred two (§6.1).
 7. **Battery first:** extra panels are extra surfaces. The companion panel is opt-in, and hidden panels are removed from composition, never just made invisible.
-8. **A dp is not a fixed size in space.** The Aura reports about 1,915 dp per metre and the emulator 800, and both scale the scene by about 1.75. The same 560dp panel is 0.52 m wide on the Aura and 1.22 m on the emulator, at about the same distance. Spatial sizes and radii are defined in metres (or from `recommendedContentBoxInFullSpace`) and converted to dp at runtime. Fit results from the emulator do not carry over to the glasses.
+8. **A dp is not a fixed size in space.** The Aura reports about 1,915 dp per metre and the emulator 800, and both scale the scene by about 1.75. The same 560dp panel is 0.52 m wide on the Aura and 1.22 m on the emulator, at about the same distance. Distances in the room, such as the curve's radius, are defined in metres and converted to dp at runtime. Panel sizes stay in dp, because the layouts inside them do: sized in metres for the Aura, the panels would have under half the dp on the emulator and draw a different layout. A device with another density needs its own size check. Fit results from the emulator do not carry over to the glasses.
 
 ---
 
@@ -95,7 +95,7 @@ Read from the `1.0.0-rc01` class files (`javap`), not from the docs, then checke
 ```
 Full Space, workspace on:
   Subspace {
-    SpatialCurvedRow(curveRadius = /* metres → dp, see below */) {
+    SpatialCurvedRow(curveRadius = /* 1.0 m → dp */, scale = /* text size, see below */) {
       SpatialPanel   [A]  list pane of the active tab      resizable, z = 0
       SpatialMainPanel [B] the shell: detail / sub-routes   system-resized, z = 0, nav Orbiter
       SpatialPanel   [C]  companion (opt-in)               resizable, z = -Δ (slightly back)
@@ -104,15 +104,16 @@ Full Space, workspace on:
 Home Space / not XR: the strategy declines, so today's ListDetailSceneStrategy runs.
 ```
 
-- **Panel A** holds the entry tagged `listPane` (Feed timeline, Search results, Notifications, Chats list). **Panel B** is the main window. It renders the `detailPane` entry or, when nothing is selected, the **existing `detailPlaceholder`** (Search's Explore pane, etc.), so no new placeholder UI is needed. Sub-routes without pane metadata (Profile, Settings, Composer) render in B.
+- **Panel A** holds the entry tagged `listPane` (Feed timeline, Search results, Notifications, Chats list). **Panel B** is the main window. It renders the `detailPane` entry or, when nothing is selected, the **existing `detailPlaceholder`** (Search's Explore pane, etc.), so no new placeholder UI is needed. Sub-routes without pane metadata (Settings, Composer) render in B, and so does a second `listPane` entry, such as the account's own profile opened from a notification.
 - **Panel C (companion)** is Notifications or a pinned feed, chosen in Settings. It is a lightweight screen with no back stack of its own. A tap pushes onto `MainShellNavState`, so the target opens in B.
 - **Radius:** the library default of 825dp is about 1.0 m on the emulator but only 0.43 m on the Aura, before the system's own scaling, so the same row bends much more there. PR 3 converts a radius in metres instead: 1.0 m. The Aura then scales the scene by about 1.75, which puts the centre of the curve where the wearer is, 1.73 m away. The wearer saw no difference between 1.0 m and 0.43 m (§6.1).
-- **Text size:** the smallest comfortable text on the Aura was 18sp, and post text is 17sp. PR 3 draws panel content about 1.1× larger and widens the panels by the same factor, so layouts keep their dp widths. 1.1 is a starting value that has not been tried on the glasses.
+- **Text size:** the smallest comfortable text on the Aura was 18sp, and post text is 17sp. PR 3 scales the whole row, `max(1, dpPerMeter × 1.1 / 1915)`, so layouts keep their dp widths: 1.1× on the Aura and unchanged on the emulator, where text is already larger. 1.1 is a starting value that has not been tried on the glasses.
 - **Z hierarchy:** A and B at z = 0, C pushed back slightly. Positive z is towards the viewer. The lightbox sits *forward* of the row (§4.3). While a video is open, its layout replaces the row (§4.2). The Δ values are tuned on device (spike S6).
 - **Move and resize:** `.resizable(minSize = 360×480dp, maxSize = clampToMaxSafePanelSize)` on A and C. B's size is handled by the system. `.movable()` stays **off** in v1, because the curved row *is* the layout and the SDK does not persist positions. A follow-up could reconsider it with a custom `MovePolicy` and persisted offsets.
 - **Nav Orbiter:** `SpatialScaffold`'s capsule stays attached to B. On a wide row its `CenterStart` position falls between A and B, where panel A hides it (seen on the emulator, §6.1). PR 3 moves it to `BottomCenter` of B as a horizontal bar, which worked in the spike. It has to stay visible when a detail is open. That gets a screenshot plus a device check.
 - **State:** entries are still decorated by `MainShellNavState.rememberDecoratedEntries`, and the strategy only chooses *where* `entry.Content()` composes. `SaveableStateHolder` and `ViewModelStore` are CompositionLocal-scoped, and spike S1 confirmed that both hold when an entry moves into a `SpatialPanel` and back (§6.1). Plain `remember` does not survive the move into the panel, so anything a list screen must keep goes in `rememberSaveable` or the ViewModel.
-- **Popups from panel A (open question):** a bottom sheet or the expanded search opened from A is drawn over B (§6.1). PR 3 decides whether to accept that or host them in A.
+- **Popups from panel A:** a bottom sheet or the expanded search opened from A is drawn over B (§6.1). PR 3 accepts that: they work there, and hosting them in A would need a second implementation of each.
+- **`Subspace` lifecycle:** `Subspace` treats `LocalLifecycleOwner` as the activity. It hands the main panel back on dispose only if that owner is not destroyed, and inside a Nav3 entry the owner is the entry. Without the activity's owner around it, opening a photo from the workspace made the whole app disappear.
 
 **Keyboard focus across panels.** Every `SpatialPanel` is its own window, so Compose focus does not move between panels. Hardware keys go to whichever panel has window focus: the system gives it on pinch, gaze or a trackpad click.
 
@@ -165,7 +166,7 @@ The values are in activity-space metres and are starting points. The system then
 
 ## 5. Testing strategy
 
-- **Decisions are pure functions.** `workspaceLayout(paneRoles, isSpatialUiEnabled, companion, isTheaterRoute) → WorkspacePlacement` and `orbiterOffset(edge, layoutDirection)` are JUnit 5 tests in `:app` and `:designsystem`. The strategy's `calculateScene` returning null outside Full Space gets the same unit test shape as the dialog strategy.
+- **Decisions are pure functions.** `workspaceListIndex(paneRoles)`, `spatialWorkspaceMetrics(…)` and `orbiterOffset(edge)` have JUnit 5 tests in `:app` and `:designsystem`. The strategy's `calculateScene` returning null outside Full Space gets the same unit test shape as the dialog strategy.
 - **Screenshots** (layoutlib renders no `Subspace`): they cover panel *contents* and the Home Space fallback through `LocalSpatialSessionEnvironment`, and they prove phone, foldable and tablet baselines are byte-identical. Baselines come through the `update-baselines` bot, never from a local regeneration.
 - **XR emulator journey:** `xr_spatial_shell.journey.xml` gains a "Workspace" section (row layout, panel resize, focus cycling, companion toggle, Home ⇄ Full round trip keeping scroll). Fit, comfort, audio and power steps run on hardware (Galaxy XR / XREAL Aura).
 - **Measuring panels:** `adb shell dumpsys spf_cpm` prints the position, rotation, scale and pixel size of every panel, for our app and others. Use it to check spatial layouts instead of judging screenshots by eye.
@@ -241,9 +242,9 @@ Layout notes from the same run:
 | Controls below the video (§4.2) | | Good position |
 | Sound anchored to the left pane, then the right | | "Middle", then "Right". The left side is not confirmed |
 
-**S6 deliverables** (written into this doc and copied into the openspec design before PR 3 starts):
+**S6 deliverables** (written into this doc):
 
-1. **Angular footprint bounds: done.** `SpatialWorkspaceDefaults`, in activity-space metres (dp on the Aura):
+1. **Angular footprint bounds: done.** Activity-space metres on the Aura, with the dp that the code uses:
 
    | Constant | Value | Basis |
    |---|---|---|
@@ -262,7 +263,7 @@ Layout notes from the same run:
 
 ## 7. PR stack (`gh stack`, one release)
 
-Before the stack, as a standalone PR to `main`: this doc + `openspec/changes/xr-spatial-workspace/`. Close `nubecita-h6kf` and archive `android-xr-readiness` separately.
+Before the stack, as a standalone PR to `main`: this doc. Close `nubecita-h6kf` and archive `android-xr-readiness` separately.
 
 Each child gets **lint on its touched modules**. The top of the stack gets the full gate (`:app:assembleDebug`, lint on all touched modules, compose-expert review of `git diff origin/main...HEAD`).
 
@@ -270,7 +271,7 @@ Each child gets **lint on its touched modules**. The top of the stack gets the f
 |---|---|---|---|---|
 | 1 | `chore(xr): extract NubecitaOrbiter` | `NubecitaOrbiter` replaces the hand-written offsets in `SpatialScaffold` and `BottomControlsOrbiter` | No visual change | `orbiterOffset` unit tests. Existing XR screenshots unchanged. `xr_spatial_shell` Full Space steps |
 | 2 | `feat(a11y): post custom actions, headings and pane titles` | `PostCard` `customActions`, `heading()` on thread focus post and titles, `paneTitle` on list-detail panes | TalkBack can like/repost/reply from the actions menu. No layout change | `PostCardSemanticsTest`. Screenshots unchanged. TalkBack pass on a phone |
-| 3 | `feat(xr): curved two-panel workspace in Full Space` | `SpatialWorkspaceSceneStrategy` (A list \| B main), `SpatialCurvedRow` with sizes and radius from metres, nav Orbiter moved, "Spread out" action. Sizes, tones and text scale from the S6 deliverables | Full Space: list and detail as two curved panels. Home Space, phones and foldables identical. Home ⇄ Full keeps scroll and ViewModels | `workspaceLayout` + strategy-declines unit tests. Foldable retention journeys. New journey section |
+| 3 | `feat(xr): curved two-panel workspace in Full Space` | `SpatialWorkspaceSceneStrategy` (A list \| B main), `SpatialCurvedRow` with its radius from metres, nav Orbiter moved, "Spread out" action. Sizes, tones and text scale from the S6 deliverables | Full Space: list and detail as two curved panels. Home Space, phones and foldables identical. Home ⇄ Full keeps scroll and ViewModels | `workspaceListIndex` + strategy-declines unit tests. Foldable retention journeys. New journey section |
 | 4 | `feat(xr): resizable panels and keyboard focus across panels` | `.resizable` on A, `WorkspaceKeyRouter`, per-panel `KeyboardFocusAnchors`, panel-cycle shortcut in the Shortcut Helper | Global shortcuts work from either panel. Cycling moves focus (or the S2 fallback is documented). Resize min/max respected | `KeyboardShortcutsTest` extended. Journey: Bluetooth keyboard on emulator / Aura |
 | 5 | `feat(xr): opt-in companion panel` | Panel C (Notifications \| pinned feed), Settings toggle (es-419/pt-BR strings), z pushed back | Off by default. A tap opens the target in B. Removed from composition when off | Settings VM unit test. Screenshots for the setting. Aura FoV check (S6) |
 | 6 | `feat(xr): composer and media chrome in Orbiters` | Composer in B with toolbar Orbiter; media viewer `PostDetailsOverlay` Orbiter | Nothing clipped or overlapping in Full Space. Home Space and phones unchanged | Composer and media-viewer screenshots (non-XR unchanged). `composer` + `media_viewer` journeys |
