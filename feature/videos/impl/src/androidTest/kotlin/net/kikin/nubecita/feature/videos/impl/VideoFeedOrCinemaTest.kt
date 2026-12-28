@@ -78,15 +78,32 @@ class VideoFeedOrCinemaTest {
         assertEquals(emptyList<NavKey>(), navigator.backStack.toList())
     }
 
+    @Test
+    fun enteringFullSpace_underAnotherScreen_waitsUntilThatIsClosed() {
+        val navState = show(VideoFeed(startPostUri = "at://a"), onTop = Reply)
+
+        isFullSpace = true
+        composeTestRule.waitForIdle()
+        assertEquals(emptyList<NavKey>(), navigator.backStack.toList())
+        assertEquals(Reply, navState.backStack.last())
+
+        composeTestRule.runOnIdle { navState.removeLast() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(SCREEN).assertDoesNotExist()
+        assertEquals(listOf<NavKey>(Home), navState.backStack.toList())
+        assertEquals(listOf<NavKey>(VideoPlayerRoute("at://a", VideoQueue())), navigator.backStack.toList())
+    }
+
     private fun show(
         route: VideoFeed,
         watched: String? = null,
+        onTop: NavKey? = null,
     ): MainShellNavState {
         val navState =
             MainShellNavState(
                 startRoute = Home,
                 topLevelKeyState = mutableStateOf(Home),
-                backStacks = mapOf(Home to NavBackStack(Home, route)),
+                backStacks = mapOf(Home to NavBackStack(*listOfNotNull(Home, route, onTop).toTypedArray())),
             )
         composeTestRule.setContent {
             CompositionLocalProvider(
@@ -111,6 +128,8 @@ class VideoFeedOrCinemaTest {
     }
 
     private data object Home : NavKey
+
+    private data object Reply : NavKey
 
     private class FakeNavigator : Navigator {
         override val backStack: SnapshotStateList<NavKey> = mutableStateListOf()

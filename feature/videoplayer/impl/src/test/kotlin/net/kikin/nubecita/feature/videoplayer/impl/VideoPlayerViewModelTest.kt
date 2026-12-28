@@ -11,6 +11,7 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -1443,6 +1444,75 @@ internal class VideoPlayerViewModelTest {
         }
 
     @Test
+    fun queue_isLoadedLater_whenItsFirstPageFailed() =
+        runTest {
+            val vm = queueVm(null)
+            assertEquals(emptyList<String>(), vm.upNext)
+
+            videoSources.pages = listOf(videos("a", "opened", "b", "c"))
+            advanceTimeBy(FIRST_RETRY_MS)
+
+            assertEquals(listOf("b", "c"), vm.upNext)
+            assertTrue(vm.uiState.value.hasPreviousVideo)
+        }
+
+    @Test
+    fun queue_goesOnFromThePageThatFailed_beforeTheVideoWasFound() =
+        runTest {
+            val vm = queueVm(videos("a"), null)
+            videoSources.pages = listOf(videos("a"), videos("opened", "b"))
+            advanceTimeBy(FIRST_RETRY_MS)
+
+            assertEquals(listOf("b"), vm.upNext)
+            assertEquals(3, videoSources.loads.size)
+        }
+
+    @Test
+    fun moreVideos_areLoadedLater_whenTheyFailed() =
+        runTest {
+            stubVideo()
+            videoSources.byAuthor = null
+            videoSources.trending = null
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            videoSources.byAuthor = listOf(videoPost(OTHER_URI))
+            advanceTimeBy(FIRST_RETRY_MS)
+
+            assertEquals(
+                listOf(OTHER_URI),
+                vm.uiState.value.moreVideos
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun moreVideos_areNotAskedForForever_whenTheyKeepFailing() =
+        runTest {
+            queueVm(null)
+            advanceTimeBy(60 * 60_000L)
+
+            assertEquals(4, videoSources.loads.size)
+        }
+
+    @Test
+    fun nextVideo_whileARetryIsLoading_staysOnTheNextVideo() =
+        runTest {
+            val vm = queueVm(videos("opened", "b"))
+            val answer = CompletableDeferred<Result<PostUi>>()
+            coEvery { postRepository.getPost(AT_URI) } coAnswers { answer.await() }
+
+            vm.handleEvent(VideoPlayerEvent.RetryClicked)
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            answer.complete(Result.success(videoPost(AT_URI)))
+            runCurrent()
+
+            assertEquals("b", vm.watching)
+            assertEquals(VideoPlayerLoadStatus.Ready, vm.uiState.value.loadStatus)
+        }
+
+    @Test
     fun withoutAQueue_nextAndPreviousDoNothing() =
         runTest {
             stubVideo()
@@ -1516,6 +1586,9 @@ internal class VideoPlayerViewModelTest {
         const val AT_URI = "at://did:plc:abc/app.bsky.feed.post/3abc"
         const val OTHER_URI = "at://did:plc:abc/app.bsky.feed.post/other"
         const val PAGE_LOAD_MS = 200L
+
+        /** Long enough for the first new try after a failed load, too short for the second. */
+        const val FIRST_RETRY_MS = 4_000L
         const val TRENDING_URI = "at://did:plc:xyz/app.bsky.feed.post/trending"
         const val CID = "bafyreifakefakefakefakefakefakefakefakefakefake"
 

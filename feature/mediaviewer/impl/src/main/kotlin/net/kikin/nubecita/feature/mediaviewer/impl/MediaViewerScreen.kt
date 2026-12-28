@@ -940,7 +940,9 @@ private class MediaViewerKeyboardFocus {
     fun focusChrome(direction: FocusDirection): Boolean =
         when (direction) {
             FocusDirection.Next -> close.requestFocus()
-            FocusDirection.Previous -> lastControl.requestFocus()
+            // In Full Space the post has a window of its own and there is no last control here. Left to
+            // Compose, Shift+Tab would then go to the previous photo.
+            FocusDirection.Previous -> lastControl.requestFocus() || close.requestFocus()
             else -> false
         }
 }

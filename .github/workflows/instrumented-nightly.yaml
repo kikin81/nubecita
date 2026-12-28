@@ -153,6 +153,7 @@ jobs:
           - ":feature:composer:impl"
           - ":feature:feed:impl"
           - ":feature:login:impl"
+          - ":feature:mediaviewer:impl"
           - ":feature:moderation:impl"
           - ":feature:notifications:impl"
           - ":feature:onboarding:impl"

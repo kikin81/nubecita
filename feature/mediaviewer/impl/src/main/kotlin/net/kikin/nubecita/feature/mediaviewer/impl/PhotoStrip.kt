@@ -83,7 +83,12 @@ private fun PhotoCarousel(
         // In a coroutine of its own, because a hand on the strip cancels it.
         snapshotFlow { pagerState.targetPage }.collect { page ->
             isFollowing = true
-            launch { strip.animateScrollToItem(page) }.join()
+            launch {
+                strip.animateScrollToItem(page)
+                // It is there already, but can still count from the photo it came from, and would then
+                // go too far the next time.
+                strip.scrollToItem(page)
+            }.join()
             isFollowing = false
         }
     }
@@ -92,7 +97,16 @@ private fun PhotoCarousel(
         snapshotFlow { strip.isScrollInProgress && !isFollowing }
             .dropWhile { !it }
             .collectLatest { isScrolledByWearer ->
-                if (!isScrolledByWearer && !isFollowing) pagerState.animateScrollToPage(strip.currentItem)
+                if (isScrolledByWearer || isFollowing) return@collectLatest
+                val page = strip.currentItem
+                // A short drag can end between two photos, and Material then leaves it there.
+                isFollowing = true
+                try {
+                    strip.scrollToItem(page)
+                } finally {
+                    isFollowing = false
+                }
+                pagerState.animateScrollToPage(page)
             }
     }
 

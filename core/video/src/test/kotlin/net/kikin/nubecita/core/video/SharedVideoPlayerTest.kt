@@ -576,6 +576,42 @@ class SharedVideoPlayerTest {
         }
 
     @Test
+    fun bind_aNewClip_startsAtZero() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            val listenerSlot = slot<androidx.media3.common.Player.Listener>()
+            every { player.addListener(capture(listenerSlot)) } returns Unit
+            every { player.duration } returns 90_000L
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            listenerSlot.captured.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+            holder.seekTo(60_000L)
+
+            // Until the new clip is ready, a skip counts from what is shown here.
+            holder.bind("https://video.cdn/hls/b.m3u8", null)
+            assertEquals(0L, holder.positionMs.value)
+            assertEquals(0L, holder.durationMs.value)
+        }
+
+    @Test
+    fun bind_theSameClip_keepsItsPosition() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            val listenerSlot = slot<androidx.media3.common.Player.Listener>()
+            every { player.addListener(capture(listenerSlot)) } returns Unit
+            every { player.duration } returns 90_000L
+            every { player.playbackState } returns androidx.media3.common.Player.STATE_READY
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            listenerSlot.captured.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+            holder.seekTo(60_000L)
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            assertEquals(60_000L, holder.positionMs.value)
+            assertEquals(90_000L, holder.durationMs.value)
+        }
+
+    @Test
     fun positionPolling_runsWhilePlaying_updatesPositionMsEvery250ms() =
         runTest {
             val (holder, player) = newHolder(testScope = this)
