@@ -47,6 +47,10 @@ captures.
 and the phone set's fifth image is the 4:3 foldable's capture. A folded
 foldable skips it too.
 
+The XR set leaves out 4 and 5, shows 3 in its cinema layout, and has two
+screens of its own: `09_photos` (a photo floating by itself, dark) and
+`10_composer` (the composer beside the timeline, light).
+
 Play takes at most 8 screenshots per device type and language. The set is
 full: a ninth makes `upload_screenshots` fail, so replace a screen rather than
 add one.

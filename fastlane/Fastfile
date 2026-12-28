@@ -67,7 +67,7 @@ MARKETING_LOCALES = ([MARKETING_SOURCE_LOCALE] + MARKETING_LOCALIZED).freeze
 
 # The most a panel_margin strip may vary (standard deviation of its grey
 # levels, 0 to 1) and still be the app's panel.
-XR_PANEL_MARGIN_MAX = 0.05
+XR_PANEL_MARGIN_MAX = 0.02
 
 # Store screenshot sets for form factors Play's API has no image type for
 # (foldable, desktop, XR; supply's SCREENSHOT_TYPES has none either), captured
@@ -83,11 +83,12 @@ XR_PANEL_MARGIN_MAX = 0.05
 #   capture     the size the journey's captures must have (default: size)
 #   window      desktop: the bounds (WxH+X+Y) the maximized window must have
 #   skip        screens left out on this device, by journey method
+#   extra       screens only this device has, beyond the storyboard's
 #   panel_margin drop a capture whose store crop does not show the app's
-#               panel, or that is one flat colour (XR: a capture can show only
-#               the environment, or come back all black). The value is a strip
-#               (WxH+X+Y inside the store crop) of the panel's left margin,
-#               which is plain in every screen and both themes
+#               panels, or that is one flat colour (XR: a capture can show only
+#               the environment, or come back all black). Each value is a strip
+#               (WxH+X+Y inside the store crop) of a panel that is plain in
+#               both themes: by screen, or :default
 # and how its store images are made, one of:
 #   canvas, shot_width  framed (foldables): compose_screenshots.sh puts the
 #               capture on the backdrop under the localized caption, in every
@@ -117,19 +118,21 @@ STORE_SCREENSHOT_SETS = {
   },
   # Play's Android XR section: 16:9 or 9:16, each side 720 to 7,680 px (what
   # Play Console's upload form says and enforces; its Help page said 8:5, and
-  # an 8:5 image is refused). One box for every screen, around the panel and
-  # the navigation Orbiter (Full Space draws no grab bar above the panel): the
-  # panel is at x 302 to 2255, y 820 to 2034 of the capture, the Orbiter from
-  # x 79.
+  # an 8:5 image is refused), 4 to 8 images. One box for every screen, around
+  # the row of panels and what floats below it. The journey steps back before
+  # each capture so that they fit (its *_STEP_BACK_M): the workspace is then
+  # at x 420 to 2130, y 865 to 2125 of the capture, the cinema at x 190 to 2370.
   "xr" => {
     bucket: "xrScreenshots", avd: "Nubecita_Bench_XR", state: :full_space, size: "2560x2558", capture: "2558x2558",
-    # The XR emulator cannot play video: a feed video aborts the app
-    # (app/src/journeysTest/xr_spatial_shell.journey.xml).
-    skip: { "03_video" => "a03Video" }, store_crop: "2320x1305+5+775",
-    # Below the profile's banner, above the panel's bottom corner. Measured on
-    # 2026-12-10: 0 to 0.03 on the six screens, 0.06 to 0.29 on the environment
-    # beside the panel at the same height.
-    panel_margin: "12x450+304+730",
+    # Every screen has two panes here, so the two-pane one shows nothing new,
+    # and the feed screen already has a thread open beside it.
+    skip: { "04_thread" => "a04Thread", "05_big_screen" => "a05BigScreen" },
+    extra: %w[09_photos 10_composer],
+    store_crop: "2400x1350+90+832",
+    # The list panel's left margin; the bottom of the video's controls; the
+    # left margin of the photo's details. Measured on 2026-12-28: 0 to 0.01 on
+    # the app, 0.024 to 0.053 on the bare environment in the same places.
+    panel_margin: { default: "10x320+344+560", "03_video" => "300x14+1040+1088", "09_photos" => "10x180+772+1100" },
   },
 }.freeze
 
@@ -437,6 +440,21 @@ end
 def nubecita_marketing_screens
   titles = File.join(nubecita_metadata_android_dir, MARKETING_SOURCE_LOCALE, "images", "phoneScreenshots", "title.strings")
   File.readlines(titles, encoding: "UTF-8").map { |line| line[/^\s*"([^"]+)"\s*=/, 1] }.compact
+end
+
+# "<port>,<token>" of the emulator's control service, which the XR journey
+# steps back with (XrEmulatorHead). The emulator only listens for it when it is
+# started with these two flags; with -grpc alone it would let in anyone on the
+# network. Never print it.
+def nubecita_emulator_control(serial)
+  path = nubecita_adb(serial, "emu avd discoverypath").lines.first.to_s.strip
+  info = File.exist?(path) ? File.readlines(path).to_h { |line| line.strip.split("=", 2).then { |k, v| [k, v] } } : {}
+  port, token = info.values_at("grpc.port", "grpc.token")
+  if port.to_s.empty? || token.to_s.empty?
+    UI.user_error!("The XR captures need the emulator's control port: start it with " \
+                   "`emulator -avd Nubecita_Bench_XR -grpc 8554 -grpc-use-token`.")
+  end
+  "#{port},#{token}"
 end
 
 # The compositor every composed set goes through; see its header for the modes.
@@ -976,7 +994,8 @@ platform :android do
   # relocates them with nubecita_relocate_timestamped_captures. locales: the
   # locales to run the journey in (default: en-US only). skip_tests:
   # journey methods not to run on this device (default: none). xr_full_space:
-  # the journey moves each launch to XR Full Space. expect_window_bounds:
+  # the journey moves each launch to XR Full Space, and steps back from the
+  # panels before a capture. expect_window_bounds:
   # [l, t, r, b] the app's window must have at each capture (else that screen
   # fails and is not captured).
   private_lane :capture_large_screen_marketing_journey do |options|
@@ -986,7 +1005,10 @@ platform :android do
     # Instrumentation arguments (`am instrument -e <key> <value>`).
     args = []
     args << "notClass #{skip.map { |m| "#{journey}##{m}" }.join(',').shellescape}" unless skip.empty?
-    args << "xrFullSpace true" if options[:xr_full_space]
+    if options[:xr_full_space]
+      args << "xrFullSpace true"
+      args << "xrEmulatorControl #{nubecita_emulator_control(serial)}"
+    end
     args << "expectWindowBounds #{options[:expect_window_bounds].join(',')}" if options[:expect_window_bounds]
     stale = nubecita_clear_stale_captures
     UI.important("Deleted #{stale.size} stale timestamped capture(s) from an earlier run.") unless stale.empty?
@@ -1020,7 +1042,7 @@ platform :android do
         exit_on_test_failure: false,
         specific_device: serial,
         # AndroidJUnitRunner's notClass filter (`-e notClass <class>#<method>,…`)
-        # and the journey's xrFullSpace / expectWindowBounds; nil when none is set.
+        # and the journey's xrFullSpace / xrEmulatorControl / expectWindowBounds; nil when none is set.
         launch_arguments: args.empty? ? nil : args,
       )
     ensure
@@ -1141,16 +1163,17 @@ platform :android do
         wrong = shots.reject { |f| sh("magick identify -format %wx%h #{f.shellescape}", log: false).strip == capture_size }
         UI.user_error!("Captured at the wrong size (expected #{capture_size}): #{wrong.join(', ')}") unless wrong.empty?
         if spec[:panel_margin]
-          # The margin down the left of the app's panel is one plain colour,
-          # light or dark by the screen's theme (the journey sets it per
-          # screen, so brightness says nothing). The environment is rock and
-          # sky: where that strip is not plain, the capture missed the app. A
+          # Each strip is one plain colour of a panel, light or dark by the
+          # screen's theme (the journey sets it per screen, so brightness
+          # says nothing). The environment is rock and sky: where that strip
+          # is not plain, the capture missed the app. A
           # flat frame (the XR emulator sometimes returns an all-black
           # screenshot) is not the app either. Such captures are dropped and
           # their screens re-run, twice at most.
           without_app = lambda do |files|
             files.select do |f|
-              margin = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -crop #{spec[:panel_margin]} " \
+              strip = spec[:panel_margin].fetch(File.basename(f, ".png"), spec[:panel_margin][:default])
+              margin = sh("magick #{f.shellescape} -crop #{spec[:store_crop]} +repage -crop #{strip} " \
                           "+repage -colorspace Gray -format '%[fx:standard_deviation]' info:", log: false).to_f
               spread = sh("magick #{f.shellescape} -colorspace Gray -format '%[fx:standard_deviation]' info:",
                           log: false).to_f
@@ -1183,7 +1206,7 @@ platform :android do
         UI.success("Captured #{shots.size} #{set_name} screenshot(s) on #{spec[:avd]}.")
         # The journey runs with exit_on_test_failure:false, so a failed screen is
         # simply absent: name it rather than let a short set pass unnoticed.
-        expected = nubecita_marketing_screens - (spec[:skip] || {}).keys
+        expected = nubecita_marketing_screens - (spec[:skip] || {}).keys + (spec[:extra] || [])
         missing = expected - shots.map { |f| File.basename(f, ".png") }
         UI.important("#{set_name} is missing #{missing.join(', ')}; see the journey failures above.") unless missing.empty?
       end

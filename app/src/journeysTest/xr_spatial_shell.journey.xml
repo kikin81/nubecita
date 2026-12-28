@@ -28,6 +28,16 @@
     Resizing from adb: hover a few pixels outside the left panel's lower left corner until the
     handle shows, press there, move in small steps and release.
 
+    In Full Space the feed fills its panel, so a pointer press on it opens something. To give that
+    panel the focus without that, press the gap between two feed chips, or F6.
+
+    Known problem (nubecita-l8ls.13): removing the app from Recents while a video or a photo is open
+    in Full Space ends the process with an abort inside the XR library. Close the video first; a
+    crash anywhere else is a failure.
+
+    An all-black `adb screencap` now and then, mostly right after a video opens, comes from the
+    emulator and not from the display. Take it again.
+
     Typing steps: press the on-screen keys with the emulator's mouse, or with
     `adb emu event mouse X Y 0 1` then `... 0 0` in screenshot pixels. Those go through the
     XR pointer, as a pinch does. `adb shell input tap` and `input text` skip it, so they type
@@ -68,9 +78,9 @@
     <action>Verify that the navigation is a horizontal bar floating below the right panel, with a gap between them, and that it covers neither panel</action>
     <action>Verify that the panels are a dark gray, lighter than the near-black of Home Space</action>
     <action>Tap each destination in the bar (Search, Notifications, Chats, You, then Feed) and verify that each opens its list in the left panel and that the selected destination is highlighted</action>
-    <action>Tap a post in the feed and verify that the thread opens in the right panel, that the feed stays where it was, and that the navigation bar is still there</action>
+    <action>With Following selected, tap a post in the feed and verify that the thread opens in the right panel, that the feed stays where it was, and that the navigation bar is still there</action>
     <action>Tap a post author's avatar in the feed and verify that their profile opens in the right panel</action>
-    <action>Select an empty part of the feed so that its panel has the focus, press Back, and verify that the right panel shows the thread again and the feed has not changed</action>
+    <action>Press F6 until the focus is in the feed's panel, press Back, and verify that the right panel shows the thread again and the feed has not changed</action>
     <action>Open You, select the settings button, and verify that Settings opens in the right panel with the profile still on the left, then press Back and return to the feed</action>
     <action>Tap Compose and verify that the composer opens in the right panel, that its toolbar (the character count, image, GIF, language, audience, add post and send) floats below the panel where the navigation bar was, and that the bar is gone</action>
     <action>Type a word on a hardware keyboard without selecting anything first, and verify that it appears in the post and that the count goes down</action>
@@ -81,20 +91,20 @@
     <action>Return to the feed, open a photo of a post with several (Juno Reyes has ten), and verify that the next photo looks out from behind the right side of the open one, further away, a little darker and with soft edges, and that nothing is on the left</action>
     <action>Select that photo and verify that it becomes the open one and that the previous one now looks out on the left, then select the previous one and verify that the first photo is back</action>
     <action>Press the right arrow through all the photos and verify that the close button, the count, ALT and save stay on the photo for every shape, and that the photos on the sides go while a page turns</action>
-    <action>Double-select the photo and verify that it zooms, that the controls stay on the part that shows, and that no photo is beside it, then double-select it again</action>
+    <action>Double-select the photo and verify that it zooms and that no photo is beside it, select it once if the controls have faded (they do after 5 seconds) and verify that they are on the part that shows, then double-select it again</action>
     <action>Select ALT and verify that its sheet opens over the photo with nothing black around it, then press Esc and verify that only the sheet closes</action>
     <action>Verify that the author, the text and the actions are on a dark gray card below the photo, that they cover none of it, and that the card is the same in the light theme</action>
     <action>Select Like on the card and verify that the count changes, then press the right arrow on a hardware keyboard and verify that a post with several photos shows the next one</action>
     <action>Press F6 and verify that the focus ring is on the card, press F6 again, press the right arrow, and verify that the photo changes</action>
     <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel, and that no photo is beside the open one while the comments are there</action>
     <action>With a hardware keyboard, select the comment box, type a word without selecting anything else, verify that it appears in the composer, then close the composer and discard the post</action>
-    <action>Close the photo viewer with Esc and verify that both panels and the navigation bar are back, with the same search results, and that J still moves through the list: the app must not hang</action>
+    <action>Close the photo viewer with Esc and verify that both panels and the navigation bar are back, with the same search results, and that F6 still moves between the panels: the app must not hang (J and K work in the feed, not in search results)</action>
     <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>
     <action>Point just outside a corner of the left panel until its resize handle shows, drag it outwards, and verify that the feed gets larger with its text reflowed, that the right panel and the bar move over, and that nothing overlaps</action>
     <action>Drag the handle inwards as far as it goes and verify that the feed panel stops while a post is still readable</action>
     <action>Open Notifications, return to the feed, and verify that the left panel kept its size</action>
     <action>With a hardware keyboard (the emulator has one; pair one over Bluetooth on glasses), press Ctrl+4 as the first key after the resize and verify that Chats opens, then press Ctrl+1</action>
-    <action>Press J twice and Enter, and verify that the focus ring moves through the feed and that the post opens in the right panel with the focus there and no ring left in the feed</action>
+    <action>With Following selected, press J twice and Enter, and verify that the focus ring moves through the feed and that the post opens in the right panel with the focus there and no ring left in the feed</action>
     <action>Press F6 until the ring is back on the same post of the feed, press L, and verify that only that post is liked</action>
     <action>Press Ctrl+N, type a word, and verify that it appears in the composer in the right panel</action>
     <action>Press F6 and verify that a button of the toolbar has the focus, go to the language button, press Enter, and verify that the picker opens, then press Esc and verify that only the picker closes</action>
@@ -142,7 +152,7 @@
     <!-- Fullscreen video in Home Space -->
     <action>Relaunch the app normally, open a video from the feed, and verify that it fills the panel without being cropped and that its controls are inside the panel</action>
     <action>Select Play in a floating window and verify that the video continues in a small window, then open the app again and verify that it is back in the panel</action>
-    <action>Where the button is there, select Theater Mode, verify that the video opens in the cinema layout with the room darkened, select it again, and verify that the app is back in Home Space with the video playing</action>
+    <action>Where the button is there, select Theater Mode, verify that the video opens in the cinema layout with the room darkened (the emulator shows no room, so nothing darkens there), select it again, and verify that the app is back in Home Space with the video playing</action>
     <action>Close the video and verify that the feed is visible again</action>
 
     <!-- Back to Home Space -->

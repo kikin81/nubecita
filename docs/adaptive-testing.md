@@ -616,18 +616,18 @@ are uploaded by hand.
 ### The store sets
 
 All three are captured in en-US only and carry no caption; Play shows the
-default language's images for es-419 and pt-BR. They show the same eight
-screens as the phone set (`docs/screenshots.md`, "The storyboard"), on the
-bench build's `marketing` scenario.
-
-The XR set was recaptured on the `nubecita-3aa1.16` build, where a window with
-no top inset (an XR panel) gives its headers a 12dp minimum top inset.
+default language's images for es-419 and pt-BR. They come from the bench
+build's `marketing` scenario. The foldable and desktop sets show the same
+eight screens as the phone set (`docs/screenshots.md`, "The storyboard"). The
+XR set shows the Full Space workspace: it has no thread or two-pane screen,
+since every screen there has two panels, and adds a photo floating by itself
+and the composer.
 
 | Section | Folder (under `fastlane/metadata/android/en-US/images/`) | Images |
 |---|---|---|
 | Foldables | `foldableScreenshots/store/` | 8 raw captures: `01_1x1_feed`, `02_1x1_chat`, `03_1x1_video` (2106 × 2106, 1:1), `04_4x3_feed`, `05_4x3_explore`, `06_4x3_thread` (2688 × 2016, 4:3), `07_10x16_feed`, `08_10x16_profile` (1260 × 2016, 10:16) |
 | Large screens | `desktopScreenshots/` | 8 screens, 2848 × 1602 (16:9), unframed |
-| Android XR | `xrScreenshots/` | 7 screens, 2320 × 1305 (16:9), unframed; no video screen |
+| Android XR | `xrScreenshots/` | 8 screens, 2400 × 1350 (16:9), unframed: `01_feed`, `02_translate`, `03_video`, `06_chat`, `07_explore`, `08_profile`, `09_photos`, `10_composer` |
 
 Every store image (these three folders' top level) is a JPEG, no alpha, at
 the highest quality from 100 down to 70 that fits under 500 KB, the
@@ -680,28 +680,41 @@ app data with `run-as --user`.
 
 **XR.** `Nubecita_Bench_XR`, Full Space: with the `xrFullSpace` instrumentation
 argument, `MarketingScreenshotJourney` requests Full Space for each launch
-through a Jetpack XR `Session` and opens tabs through accessibility actions
-(injected taps never reach the navigation Orbiter's window). Captures are
-2558 × 2558 (the environment with the panel and the Orbiter); the store crop,
-`2320x1305+5+775`, is one 16:9 box around the panel and the Orbiter for every
-screen. The video screen is left out: the XR emulator could not play video when
-these were taken (it can since `nubecita-l8ls.8`). One more thing differs
-there: lifting the finger of the slow drag that positions the translated posts
-opens the post under it in the second pane, more often than not
-(`nubecita-j2uf`). The journey waits a moment for that thread and closes it
-with Back before it taps the translate chips; the list stays where the drag
-put it.
+through a Jetpack XR `Session`. It presses and scrolls through accessibility
+actions: the list, the navigation, the video's side panes and the controls are
+windows of their own, and injected touches reach only the main panel. Captures
+are 2558 × 2558 (the environment with the panels in it); the store crop,
+`2400x1350+90+832`, is one 16:9 box around the row of panels and what floats
+below it, for every screen.
 
-A capture that does not show the app's panel, or that is one flat colour (the
-XR emulator sometimes returns an all-black screenshot), is dropped and its
-screen is captured again, twice at most; a screen still without the app is
-left out with a warning. The test is the margin down the panel's left edge
-(`panel_margin` in the set's spec): it is one plain colour in every screen,
-light or dark, while the environment is rock and sky. The lane prints the
-measurement for each capture; on 2026-12-10 the seven screens gave 0 to 0.03
-against a limit of 0.05, and the environment beside the panel 0.06 to 0.29.
-The check used to ask for a dark centre, which the storyboard's light screens
-do not have.
+From where the app opens, the row is too close to fit in that box, so the
+journey steps back before each capture and returns after it (`XrEmulatorHead`:
+0.35 m, 0.65 m for the photo). A launch puts the panels in front of the head
+wherever it is, so stepping back before the launch changes nothing. Only the
+emulator's gRPC control port can move the head. Start the emulator with it,
+or the lane stops and says so:
+
+```bash
+emulator -avd Nubecita_Bench_XR -grpc 8554 -grpc-use-token
+```
+
+With the token the port listens on this Mac only. With `-grpc` alone it is
+open to the network without a password, so don't leave the second flag out.
+The lane reads the token from the file that `adb emu avd discoverypath` names,
+and screengrab prints it with the rest of its command. It is a new one after
+each start, but keep it out of logs you share.
+
+A capture that does not show the app's panels, or that is one flat colour, is
+dropped and its screen is captured again, twice at most; a screen still
+without the app is left out with a warning. The XR emulator returns an
+all-black `screencap` now and then, mostly just after a video opens. The
+display itself is fine: a `screenrecord` of the same seconds has no black
+frame. The test for the panels is a strip that is one plain colour, light or
+dark, while the environment is rock and sky (`panel_margin` in the set's spec;
+the video and the photo have strips of their own). The lane prints the
+measurement for each capture; on 2026-12-28 the eight screens gave 0 to 0.01
+against a limit of 0.02, and the bare environment in the same places 0.024 to
+0.053. Measure again when the crop or a step back changes.
 
 | Set | AVD and state | Capture | Store image |
 |---|---|---|---|
@@ -709,7 +722,7 @@ do not have.
 | `4x3-unfolded` | `Nubecita_Bench_Fold_4x3`, unfolded, landscape (rotation 0) | 2688 × 2016 px | in `store/` (marketing: 2560 × 2390 px framed) |
 | `10x16-folded` | `Nubecita_Bench_Fold_4x3`, folded, portrait | 1260 × 2016 px | in `store/` (marketing: 1560 × 2660 px framed) |
 | `desktop` | `Nubecita_Bench_Desktop`, app window maximized | 2880 × 1800 px | 2848 × 1602 px |
-| `xr` | `Nubecita_Bench_XR`, Full Space | 2558 × 2558 px (`wm size` 2560 × 2558) | 2320 × 1305 px |
+| `xr` | `Nubecita_Bench_XR`, Full Space | 2558 × 2558 px (`wm size` 2560 × 2558) | 2400 × 1350 px |
 
 The folded Fold_1x1 is 1053 × 1872 px (9:16); the folded Fold_4x3 is the 10:16
 one.
@@ -739,7 +752,7 @@ bundle exec fastlane android screenshots_store_set device:<serial> set:1x1-unfol
 bundle exec fastlane android screenshots_store_set device:<serial> set:4x3-unfolded
 bundle exec fastlane android screenshots_store_set device:<serial> set:10x16-folded
 bundle exec fastlane android screenshots_store_set device:<serial> set:desktop
-bundle exec fastlane android screenshots_store_set device:<serial> set:xr
+bundle exec fastlane android screenshots_store_set device:<serial> set:xr   # start the emulator with the flags above
 bundle exec fastlane android foldable_store_selection   # after a foldable recapture
 ```
 
@@ -790,9 +803,9 @@ set `LC_ALL=en_US.UTF-8` (fastlane warns about it, and reading a
 
 **Where the images live.** The lanes write to
 `fastlane/metadata/android/<locale>/images/foldableScreenshots/`,
-`desktopScreenshots/` and `xrScreenshots/`. The 23 images that are uploaded
+`desktopScreenshots/` and `xrScreenshots/`. The 24 images that are uploaded
 are committed on `main`, en-US only: the eight in `foldableScreenshots/store/`,
-the eight JPGs at the top of `desktopScreenshots/` and the seven at the top of
+the eight JPGs at the top of `desktopScreenshots/` and the eight at the top of
 `xrScreenshots/`. Committing them publishes nothing: the listing upload runs
 on manual dispatch only and never stages these folders
 (`docs/screenshots.md`, "Upload"). After a recapture, commit the changed JPGs
