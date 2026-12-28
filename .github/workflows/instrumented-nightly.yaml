@@ -161,6 +161,7 @@ jobs:
           - ":feature:search:impl"
           - ":feature:settings:impl"
           - ":feature:videoplayer:impl"
+          - ":feature:videos:impl"
     steps:
       - name: Checkout
         uses: actions/checkout@v7

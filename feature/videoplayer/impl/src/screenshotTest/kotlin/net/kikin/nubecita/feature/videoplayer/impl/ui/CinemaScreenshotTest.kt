@@ -44,6 +44,13 @@ private fun CinemaMoreVideosScreenshot() {
     CinemaMoreVideosPane(videos = CinemaFixtures.state.moreVideos, onVideoClick = {})
 }
 
+@PreviewTest
+@Preview(name = "cinema-up-next", widthDp = CINEMA_PANE_WIDTH_DP, heightDp = CINEMA_PANE_HEIGHT_DP)
+@Composable
+private fun CinemaUpNextScreenshot() {
+    CinemaMoreVideosPane(videos = CinemaFixtures.queueState.moreVideos, onVideoClick = {}, isQueue = true)
+}
+
 /** Flat, on a see-through display: no Theater Mode button. */
 @PreviewTest
 @Preview(name = "cinema-controls-flat", widthDp = CINEMA_CONTROLS_WIDTH_DP, heightDp = CINEMA_CONTROLS_HEIGHT_DP)
@@ -59,6 +66,18 @@ private fun CinemaControlsFlatScreenshot() {
 private fun CinemaControlsCurvedScreenshot() {
     CinemaControls(
         state = CinemaFixtures.state.copy(isScreenCurved = true),
+        onEvent = {},
+        onTheaterModeToggle = {},
+    )
+}
+
+/** Opened from a feed, at its first video: nothing to go back to, and every other button there can be. */
+@PreviewTest
+@Preview(name = "cinema-controls-queue", widthDp = CINEMA_CONTROLS_WIDTH_DP, heightDp = CINEMA_CONTROLS_HEIGHT_DP)
+@Composable
+private fun CinemaControlsQueueScreenshot() {
+    CinemaControls(
+        state = CinemaFixtures.queueState,
         onEvent = {},
         onTheaterModeToggle = {},
     )

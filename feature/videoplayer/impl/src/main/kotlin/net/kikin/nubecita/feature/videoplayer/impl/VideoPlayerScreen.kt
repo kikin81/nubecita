@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
@@ -37,6 +38,7 @@ import net.kikin.nubecita.core.common.navigation.LocalPipController
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.rememberIsInPipMode
 import net.kikin.nubecita.core.common.screen.KeepScreenOnWhile
+import net.kikin.nubecita.core.postinteractions.sharing.launchPostShare
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEffect
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsEvent
 import net.kikin.nubecita.core.postinteractions.ui.comments.PostCommentsSheetContent
@@ -212,6 +214,7 @@ internal fun VideoPlayerScreen(
     }
 
     val signIn by rememberUpdatedState(LocalSignInLauncher.current)
+    val currentContext by rememberUpdatedState(LocalContext.current)
     LaunchedEffect(Unit) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -220,6 +223,8 @@ internal fun VideoPlayerScreen(
                     reviewActivity?.requestReviewIfEligible(ReviewTrigger.MediaExit)
                     currentNavigator.goBack()
                 }
+
+                is VideoPlayerEffect.SharePost -> currentContext.launchPostShare(effect.intent)
 
                 is VideoPlayerEffect.RequireSignIn -> signIn.request(effect.action, effect.trigger)
             }

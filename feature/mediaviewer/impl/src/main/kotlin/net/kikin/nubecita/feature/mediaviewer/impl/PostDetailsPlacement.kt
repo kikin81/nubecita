@@ -47,9 +47,9 @@ internal fun postDetailsPlacement(
 @Stable
 internal class DetailsWindow(
     private val panels: SpatialWorkspaceState,
-    hasHardwareKeyboard: Boolean,
+    hasKeys: Boolean,
 ) {
-    private val anchors = if (hasHardwareKeyboard) KeyboardFocusAnchors() else null
+    private val anchors = if (hasKeys) KeyboardFocusAnchors() else null
 
     /** For the root of the photo's panel, before its own key handlers. */
     val photoKeys: Modifier = if (anchors == null) Modifier else Modifier.workspacePanelKeys(panels, WorkspacePanel.Main, anchors)
@@ -76,7 +76,7 @@ internal class DetailsWindow(
 }
 
 @Composable
-internal fun rememberDetailsWindow(hasHardwareKeyboard: Boolean): DetailsWindow {
+internal fun rememberDetailsWindow(hasKeys: Boolean): DetailsWindow {
     val panels = rememberSpatialWorkspaceState(onShortcut = { false })
-    return remember(panels, hasHardwareKeyboard) { DetailsWindow(panels, hasHardwareKeyboard) }
+    return remember(panels, hasKeys) { DetailsWindow(panels, hasKeys) }
 }

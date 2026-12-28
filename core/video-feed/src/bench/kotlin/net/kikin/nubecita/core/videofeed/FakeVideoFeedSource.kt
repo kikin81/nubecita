@@ -38,7 +38,7 @@ public class FakeVideoFeedSource
                     videoPost(4, "Vertical vista", "carmen.jpg", "Ivy"),
                     videoPost(1, "Sunset over the bay", "carmen.jpg", "Ivy"),
                     videoPost(3, "Studio session take 4", "alice.jpg", "Jess"),
-                    videoPost(1, "Rewatching the good part", "hugo.jpg", "Hugo"),
+                    videoPost(1, "Rewatching the good part", "hugo.jpg", "Hugo", key = "hugo-again"),
                     videoPost(2, "One more loop", "carmen.jpg", "Ivy"),
                 )
 
@@ -88,10 +88,12 @@ public class FakeVideoFeedSource
                 name: String,
                 declaredAspectRatio: Float = aspectFor(clip),
                 handle: String = "${name.lowercase()}.bsky.social",
+                // Part of the post id, which has to be different for each post.
+                key: String = name.lowercase().replace(' ', '-'),
                 stats: PostStatsUi = PostStatsUi(),
             ): PostUi =
                 PostUi(
-                    id = "at://did:plc:benchvideo/app.bsky.feed.post/vid-$clip-${name.lowercase().replace(' ', '-')}",
+                    id = "at://did:plc:benchvideo/app.bsky.feed.post/vid-$clip-$key",
                     cid = "bafyreifakevideobenchbenchbenchbenchbenchbenc$clip",
                     author =
                         AuthorUi(

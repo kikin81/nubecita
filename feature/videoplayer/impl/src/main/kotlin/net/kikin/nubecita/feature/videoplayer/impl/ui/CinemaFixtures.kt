@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.videoplayer.impl.ui
 
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PostStatsUi
@@ -49,6 +50,9 @@ internal object CinemaFixtures {
                     video(6, "Snow report", 31),
                 ),
         )
+
+    /** Opened from a feed of videos, at its first one. */
+    val queueState = state.copy(hasQueue = true, moreVideos = state.moreVideos.take(3).toImmutableList())
 
     private fun video(
         index: Int,

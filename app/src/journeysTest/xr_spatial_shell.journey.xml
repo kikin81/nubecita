@@ -42,8 +42,7 @@
     Video on the emulator plays with the image's own decoder. The other emulators get the
     software decoders, whose frames this image's GPU cannot import, so
     EmulatorSafeMediaCodecSelector leaves the Android XR one out. If videos there are black, or
-    the app dies with "Invalid GrBackendTexture", look there first. Check the vertical video
-    feed on hardware (Galaxy XR, XREAL Aura).
+    the app dies with "Invalid GrBackendTexture", look there first.
 
     Video player changes must also re-run video_player_tabletop.journey.xml on a foldable
     and the video steps of media_viewer.journey.xml on a phone.
@@ -88,6 +87,7 @@
     <action>Select Like on the card and verify that the count changes, then press the right arrow on a hardware keyboard and verify that a post with several photos shows the next one</action>
     <action>Press F6 and verify that the focus ring is on the card, press F6 again, press the right arrow, and verify that the photo changes</action>
     <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel, and that no photo is beside the open one while the comments are there</action>
+    <action>With a hardware keyboard, select the comment box, type a word without selecting anything else, verify that it appears in the composer, then close the composer and discard the post</action>
     <action>Close the photo viewer with Esc and verify that both panels and the navigation bar are back, with the same search results, and that J still moves through the list: the app must not hang</action>
     <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>
     <action>Point just outside a corner of the left panel until its resize handle shows, drag it outwards, and verify that the feed gets larger with its text reflowed, that the right panel and the bar move over, and that nothing overlaps</action>
@@ -128,6 +128,16 @@
     <action>Select Close and verify that both panels and the navigation bar are back, with the feed at the same position and the post still open. Open and close the video five more times: the app must not crash, and LeakCanary must report no leak</action>
     <action>Open the video, select its author on the left, and verify that the profile opens in the right panel with the feed on the left. Do the same with the text of the post</action>
     <action>Turn on Curved screen, relaunch the app in Full Space, open a video, and verify that it is still curved, then turn it off</action>
+
+    <!-- Vertical video feed. In Full Space it is the cinema, with the feed's own order. -->
+    <action>In Discover open the second of the Trending Videos and verify that it plays in the cinema in its own tall shape, that the list on the right is called Up next and starts with the video after it, and that the controls have Previous video and Next video</action>
+    <action>Select Next video twice and verify that the videos come in the order of the list, each with its own post and comments, and that Up next starts with the one after it each time</action>
+    <action>Select Previous video until the first video and verify that the button is then faint and does nothing, then select the last one in Up next and verify the same of Next video</action>
+    <action>With a hardware keyboard, press P and N, then the Previous and Next media keys, from each pane in turn, and verify that they change the video, and that in the composer, which the comment box opens, N and P type letters</action>
+    <action>Like and bookmark the video, go to the next one and back, and verify that both still show, then select Share and verify that the share sheet opens, and that the cinema is still there after closing it</action>
+    <action>Let a video finish and verify that it stops on its last frame: the next one starts only when you ask for it</action>
+    <action>Select Close and verify that Discover is back at the same position. Do the same with a video in the Media tab of a profile: Up next has that profile's videos</action>
+    <action>Relaunch the app normally, open a trending video in Home Space, and verify that it is the vertical feed. Swipe to the next video, enter Full Space, and verify that the cinema goes on with that one, and that Close leads to Discover, not to the vertical feed</action>
 
     <!-- Fullscreen video in Home Space -->
     <action>Relaunch the app normally, open a video from the feed, and verify that it fills the panel without being cropped and that its controls are inside the panel</action>

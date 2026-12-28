@@ -27,6 +27,7 @@ dependencies {
     implementation(project(":feature:composer:api"))
     implementation(project(":feature:postdetail:api"))
     implementation(project(":feature:profile:api"))
+    implementation(project(":feature:videoplayer:api"))
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.media3.ui.compose)

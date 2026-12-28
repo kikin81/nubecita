@@ -22,6 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +96,7 @@ internal fun CinemaPostPane(
                             ),
                 )
             }
-            VideoPlayerActionGroup(state = state, onEvent = onEvent, hasCommentsAction = false)
+            VideoPlayerActionGroup(state = state, onEvent = onEvent, hasCommentsAction = false, hasBookmarkAndShareActions = true)
         }
         Box(modifier = Modifier.weight(1f)) { comments() }
     }
@@ -161,19 +165,33 @@ private fun CinemaAuthorRow(
 
 /**
  * The cinema layout's right pane: [videos] as still images. Only one video plays at a time, and
- * moving pictures beside it would compete with it.
+ * moving pictures beside it would compete with it. [isQueue]: they come one after the other.
  */
 @Composable
 internal fun CinemaMoreVideosPane(
     videos: ImmutableList<PostUi>,
     onVideoClick: (PostUi) -> Unit,
     modifier: Modifier = Modifier,
+    isQueue: Boolean = false,
+    onEndReach: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
+    val currentVideos by rememberUpdatedState(videos)
+    val currentOnEndReach by rememberUpdatedState(onEndReach)
+    LaunchedEffect(listState) {
+        // By key: an index would still point at the end of the list before the last page came in.
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo
+                .lastOrNull()
+                ?.key
+        }.collect { last ->
+            if (last != null && currentVideos.takeLast(END_IN_SIGHT).any { it.id == last }) currentOnEndReach()
+        }
+    }
     CinemaPane(modifier) {
         Column {
             Text(
-                text = stringResource(R.string.video_player_more_videos),
+                text = stringResource(if (isQueue) R.string.video_player_up_next else R.string.video_player_more_videos),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(MaterialTheme.spacing.s4).semantics { heading() },
             )
@@ -289,12 +307,34 @@ internal fun CinemaControls(
                         active = state.isScreenCurved,
                     )
                 }
-                TransportRow(
-                    state = state,
-                    onEvent = onEvent,
-                    gap = MaterialTheme.spacing.s4,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s2),
                     modifier = Modifier.align(Alignment.Center),
-                )
+                ) {
+                    if (state.hasQueue) {
+                        NubecitaOverlayIconButton(
+                            icon = NubecitaIconName.SkipPrevious,
+                            accessibilityLabel = stringResource(R.string.video_player_previous_video),
+                            onClick = { onEvent(VideoPlayerEvent.PreviousVideoClicked) },
+                            enabled = state.hasPreviousVideo,
+                        )
+                    }
+                    TransportRow(
+                        state = state,
+                        onEvent = onEvent,
+                        // Five buttons have to fit between those at the sides.
+                        gap = if (state.hasQueue) MaterialTheme.spacing.s2 else MaterialTheme.spacing.s4,
+                    )
+                    if (state.hasQueue) {
+                        NubecitaOverlayIconButton(
+                            icon = NubecitaIconName.SkipNext,
+                            accessibilityLabel = stringResource(R.string.video_player_next_video),
+                            onClick = { onEvent(VideoPlayerEvent.NextVideoClicked) },
+                            enabled = state.moreVideos.isNotEmpty(),
+                        )
+                    }
+                }
                 Row(modifier = Modifier.align(Alignment.CenterEnd)) {
                     MuteButton(isMuted = state.isMuted, onClick = { onEvent(VideoPlayerEvent.MuteClicked) })
                     if (onTheaterModeToggle != null) TheaterModeButton(isActive = isTheaterMode, onClick = onTheaterModeToggle)
@@ -353,6 +393,12 @@ private fun CinemaControlsPreview() {
     CinemaControls(state = CinemaFixtures.state, onEvent = {}, onTheaterModeToggle = {})
 }
 
+@Preview(widthDp = CINEMA_CONTROLS_WIDTH_DP, heightDp = CINEMA_CONTROLS_HEIGHT_DP)
+@Composable
+private fun CinemaControlsQueuePreview() {
+    CinemaControls(state = CinemaFixtures.queueState, onEvent = {}, onTheaterModeToggle = {})
+}
+
 @Preview(widthDp = CINEMA_PANE_WIDTH_DP, heightDp = CINEMA_PANE_HEIGHT_DP)
 @Composable
 private fun CinemaMoreVideosPanePreview() {
@@ -360,6 +406,9 @@ private fun CinemaMoreVideosPanePreview() {
 }
 
 private const val POST_TEXT_MAX_LINES = 3
+
+/** With one of the last few rows in view, more videos are asked for. */
+private const val END_IN_SIGHT = 3
 private const val THUMBNAIL_ASPECT_RATIO = 16f / 9f
 private const val MILLIS_PER_SECOND = 1_000L
 private val THUMBNAIL_WIDTH = 152.dp

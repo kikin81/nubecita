@@ -10,6 +10,7 @@ import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.feature.videos.api.VideoFeed
+import net.kikin.nubecita.feature.videos.impl.VideoFeedOrCinema
 import net.kikin.nubecita.feature.videos.impl.VideoFeedScreen
 import net.kikin.nubecita.feature.videos.impl.VideoFeedViewModel
 
@@ -28,18 +29,21 @@ internal object VideosNavigationModule {
     fun provideVideosEntries(): EntryProviderInstaller =
         {
             entry<VideoFeed> { route ->
-                val navState = LocalMainShellNavState.current
-                // NavKey args reach the VM via the assisted factory (NavKey types aren't
-                // reachable through SavedStateHandle) — so the feed opens at route.startIndex.
-                val viewModel =
-                    hiltViewModel<VideoFeedViewModel, VideoFeedViewModel.Factory>(
-                        creationCallback = { factory -> factory.create(route) },
+                VideoFeedOrCinema(route) { onWatch ->
+                    val navState = LocalMainShellNavState.current
+                    // NavKey args reach the VM via the assisted factory (NavKey types aren't
+                    // reachable through SavedStateHandle) — so the feed opens at route.startIndex.
+                    val viewModel =
+                        hiltViewModel<VideoFeedViewModel, VideoFeedViewModel.Factory>(
+                            creationCallback = { factory -> factory.create(route) },
+                        )
+                    VideoFeedScreen(
+                        onBack = { navState.removeLast() },
+                        onWatch = onWatch,
+                        startPosterUrl = route.startPosterUrl,
+                        viewModel = viewModel,
                     )
-                VideoFeedScreen(
-                    onBack = { navState.removeLast() },
-                    startPosterUrl = route.startPosterUrl,
-                    viewModel = viewModel,
-                )
+                }
             }
         }
 }

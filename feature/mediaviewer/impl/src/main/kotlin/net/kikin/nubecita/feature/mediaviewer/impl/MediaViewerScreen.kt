@@ -117,7 +117,9 @@ import net.kikin.nubecita.designsystem.component.PostRepostSheet
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spacing
+import net.kikin.nubecita.designsystem.spatial.SpatialRoutePhase
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
+import net.kikin.nubecita.designsystem.spatial.spatialRoutePhase
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
@@ -546,8 +548,14 @@ private fun LoadedState(
         if (status.isChromeVisible) keyboardFocus.focusChrome(direction)
     }
 
-    val detailsWindow = if (floating != null) rememberDetailsWindow(hasHardwareKeyboard) else null
     val transition = LocalAnimatedVisibilityScope.current?.transition
+    val detailsWindow =
+        if (floating != null) {
+            // No keys on the way out: it would take the focus back from the composer opening in its place.
+            rememberDetailsWindow(hasKeys = hasHardwareKeyboard && transition.spatialRoutePhase() != SpatialRoutePhase.Closing)
+        } else {
+            null
+        }
     val detailsPlacement =
         postDetailsPlacement(
             floatsBelow = floating != null,

@@ -13,9 +13,11 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -30,6 +32,7 @@ import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
+import net.kikin.nubecita.core.postinteractions.sharing.toShareIntent
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.preferences.CurvedScreenPreference
 import net.kikin.nubecita.core.video.PlaybackMode
@@ -45,6 +48,7 @@ import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.feature.videoplayer.api.VideoPlayerRoute
+import net.kikin.nubecita.feature.videoplayer.api.VideoQueue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -943,9 +947,9 @@ internal class VideoPlayerViewModelTest {
             repostedBy = null,
         )
 
-    private fun newVm(): VideoPlayerViewModel =
+    private fun newVm(queue: VideoQueue? = null): VideoPlayerViewModel =
         VideoPlayerViewModel(
-            route = VideoPlayerRoute(postUri = AT_URI),
+            route = VideoPlayerRoute(postUri = AT_URI, queue = queue),
             sharedVideoPlayer = holder,
             postRepository = postRepository,
             analytics = NoOpAnalyticsClient(),
@@ -1264,9 +1268,254 @@ internal class VideoPlayerViewModelTest {
             assertEquals(0, postInteractionsCache.toggleRepostCalls.size)
         }
 
+    // --- Queue (opened from the vertical video feed, Android XR Full Space) -----
+
+    /** The cinema, opened on [AT_URI] from a feed in [pages]. */
+    private fun TestScope.queueVm(vararg pages: List<PostUi>?): VideoPlayerViewModel {
+        stubVideo()
+        videoSources.pages = pages.toList()
+        val vm = newVm(queue = VideoQueue())
+        vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+        advanceTimeBy(10 * PAGE_LOAD_MS)
+        return vm
+    }
+
+    private fun videos(vararg names: String): List<PostUi> = names.map { if (it == "opened") videoPost(AT_URI) else videoPost(queueUri(it)) }
+
+    private fun queueUri(name: String) = "at://did:plc:queue/app.bsky.feed.post/$name"
+
+    private val VideoPlayerViewModel.upNext: List<String>
+        get() =
+            uiState.value.moreVideos
+                .map { it.id.substringAfterLast('/') }
+
+    private val VideoPlayerViewModel.watching: String
+        get() =
+            uiState.value.postUri
+                .substringAfterLast('/')
+
+    @Test
+    fun queue_offersWhatComesAfterTheVideo_inTheFeedsOrder() =
+        runTest {
+            val vm = queueVm(videos("a", "opened", "b", "c"))
+
+            assertEquals(listOf("b", "c"), vm.upNext)
+            assertEquals(true, vm.uiState.value.hasQueue)
+            assertEquals(true, vm.uiState.value.hasPreviousVideo)
+            assertEquals(listOf<String?>(null), videoSources.loads)
+        }
+
+    @Test
+    fun queue_ofAnAuthor_isTheirVideos() =
+        runTest {
+            stubVideo()
+            videoSources.byAuthor = videos("opened", "b")
+            val vm = newVm(queue = VideoQueue(authorDid = "did:plc:queue"))
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            advanceTimeBy(10 * PAGE_LOAD_MS)
+
+            assertEquals(listOf("b"), vm.upNext)
+            assertEquals(listOf<String?>("did:plc:queue"), videoSources.loads)
+        }
+
+    @Test
+    fun queue_isReadUpToTheVideo() =
+        runTest {
+            val vm = queueVm(videos("a", "b"), videos("c", "opened", "d", "e", "f", "g", "h", "i"), videos("j"))
+
+            assertEquals(listOf("d", "e", "f", "g", "h", "i"), vm.upNext)
+            assertEquals(2, videoSources.loads.size)
+        }
+
+    @Test
+    fun queue_thatNoLongerHasTheVideo_startsWithIt() =
+        runTest {
+            val vm = queueVm(videos("a", "b"))
+            assertEquals(listOf("a", "b"), vm.upNext)
+            assertEquals(false, vm.uiState.value.hasPreviousVideo)
+
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            assertEquals("a", vm.watching)
+
+            vm.handleEvent(VideoPlayerEvent.PreviousVideoClicked)
+            assertEquals(AT_URI, vm.uiState.value.postUri)
+        }
+
+    @Test
+    fun nextAndPrevious_goThroughTheQueue_andStopAtItsEnds() =
+        runTest {
+            val vm = queueVm(videos("opened", "b", "c"))
+
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            assertEquals("b", vm.watching)
+            assertEquals(listOf("c"), vm.upNext)
+            assertEquals(true, vm.uiState.value.hasPreviousVideo)
+            verify { holder.bind("https://video.cdn/hls/b.m3u8", null) }
+
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            assertEquals("c", vm.watching)
+            assertEquals(emptyList<String>(), vm.upNext)
+
+            repeat(5) { vm.handleEvent(VideoPlayerEvent.PreviousVideoClicked) }
+            assertEquals(AT_URI, vm.uiState.value.postUri)
+            assertEquals(false, vm.uiState.value.hasPreviousVideo)
+        }
+
+    @Test
+    fun pickingAVideoOfTheQueue_goesOnFromThere() =
+        runTest {
+            val vm = queueVm(videos("opened", "b", "c", "d"))
+
+            vm.handleEvent(VideoPlayerEvent.MoreVideoClicked(vm.uiState.value.moreVideos[1]))
+
+            assertEquals(listOf("d"), vm.upNext)
+            vm.handleEvent(VideoPlayerEvent.PreviousVideoClicked)
+            assertEquals("b", vm.watching)
+        }
+
+    @Test
+    fun queue_passesOverVideosWithAWarning_butNotTheOneThatWasOpened() =
+        runTest {
+            fun warned(uri: String) = videoPost(uri, contentWarning = MediaContentWarning(ContentWarningCategory.GRAPHIC_MEDIA, overridable = true))
+
+            val vm = queueVm(videos("a") + warned(queueUri("w1")) + warned(AT_URI) + warned(queueUri("w2")) + videos("b"))
+            assertEquals(listOf("b"), vm.upNext)
+
+            vm.handleEvent(VideoPlayerEvent.PreviousVideoClicked)
+            assertEquals("a", vm.watching)
+        }
+
+    @Test
+    fun queue_passesOverPostsWithoutAVideo() =
+        runTest {
+            val text = videoPost(queueUri("text")).copy(embed = EmbedUi.Empty)
+            val vm = queueVm(videos("opened") + text + videos("b"))
+            assertEquals(listOf("b"), vm.upNext)
+
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            assertEquals("b", vm.watching)
+        }
+
+    @Test
+    fun queue_loadsMore_whenFewAreLeft_andWhenItsEndIsInSight() =
+        runTest {
+            val vm = queueVm(videos("opened", "b", "c", "d", "e", "f"), videos("g", "h"), videos("i"))
+            assertEquals(1, videoSources.loads.size)
+
+            vm.handleEvent(VideoPlayerEvent.MoreVideosEndReached)
+            advanceTimeBy(10 * PAGE_LOAD_MS)
+            assertEquals(listOf("b", "c", "d", "e", "f", "g", "h"), vm.upNext)
+
+            repeat(3) { vm.handleEvent(VideoPlayerEvent.NextVideoClicked) }
+            advanceTimeBy(10 * PAGE_LOAD_MS)
+            assertEquals(listOf("e", "f", "g", "h", "i"), vm.upNext)
+
+            vm.handleEvent(VideoPlayerEvent.MoreVideosEndReached)
+            advanceTimeBy(10 * PAGE_LOAD_MS)
+            assertEquals(3, videoSources.loads.size)
+        }
+
+    @Test
+    fun queue_endsAtAPageWithNothingNew() =
+        runTest {
+            val vm = queueVm(videos("opened", "b"), videos("b"), videos("c"))
+
+            vm.handleEvent(VideoPlayerEvent.MoreVideosEndReached)
+            advanceTimeBy(10 * PAGE_LOAD_MS)
+
+            assertEquals(listOf("b"), vm.upNext)
+            assertEquals(2, videoSources.loads.size)
+        }
+
+    @Test
+    fun queue_triesAgain_afterAPageFailedToLoad() =
+        runTest {
+            val vm = queueVm(videos("opened", "b", "c"), null)
+            assertEquals(listOf("b", "c"), vm.upNext)
+            assertEquals(2, videoSources.loads.size)
+
+            videoSources.pages = listOf(videos("opened", "b", "c"), videos("d"))
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            advanceTimeBy(10 * PAGE_LOAD_MS)
+
+            assertEquals(listOf("c", "d"), vm.upNext)
+        }
+
+    @Test
+    fun withoutAQueue_nextAndPreviousDoNothing() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            vm.handleEvent(VideoPlayerEvent.PreviousVideoClicked)
+            vm.handleEvent(VideoPlayerEvent.MoreVideosEndReached)
+            runCurrent()
+
+            assertEquals(false, vm.uiState.value.hasQueue)
+            assertEquals(AT_URI, vm.uiState.value.postUri)
+            assertEquals(1, videoSources.loads.size)
+        }
+
+    @Test
+    fun goingBackToALikedVideo_showsTheLike() =
+        runTest {
+            val vm = queueVm(videos("opened", "b"))
+            postInteractionsCache.emit(persistentMapOf(AT_URI to PostInteractionState(viewerLikeUri = "at://like", likeCount = 7)))
+
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+            vm.handleEvent(VideoPlayerEvent.PreviousVideoClicked)
+
+            assertEquals(
+                true,
+                vm.uiState.value.viewer
+                    ?.isLikedByViewer,
+            )
+            assertEquals(
+                7,
+                vm.uiState.value.stats
+                    ?.likeCount,
+            )
+        }
+
+    @Test
+    fun bookmarkAndShare_areForTheVideoBeingWatched() =
+        runTest {
+            val vm = queueVm(videos("opened", "b"))
+            vm.handleEvent(VideoPlayerEvent.NextVideoClicked)
+
+            vm.handleEvent(VideoPlayerEvent.BookmarkClicked)
+            runCurrent()
+            assertEquals(listOf(queueUri("b") to CID), postInteractionsCache.toggleBookmarkCalls)
+
+            vm.effects.test {
+                vm.handleEvent(VideoPlayerEvent.ShareClicked)
+                assertEquals(VideoPlayerEffect.SharePost(videoPost(queueUri("b")).toShareIntent()), awaitItem())
+            }
+        }
+
+    @Test
+    fun aGuestsBookmark_asksForSignIn_andWritesNothing() =
+        runTest {
+            session.state.value = SessionState.SignedOut
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+
+            vm.effects.test {
+                vm.handleEvent(VideoPlayerEvent.BookmarkClicked)
+                assertEquals(VideoPlayerEffect.RequireSignIn(PendingAction.Bookmark(AT_URI, CID), SignInTrigger.Bookmark), awaitItem())
+            }
+            assertEquals(0, postInteractionsCache.toggleBookmarkCalls.size)
+        }
+
     private companion object {
         const val AT_URI = "at://did:plc:abc/app.bsky.feed.post/3abc"
         const val OTHER_URI = "at://did:plc:abc/app.bsky.feed.post/other"
+        const val PAGE_LOAD_MS = 200L
         const val TRENDING_URI = "at://did:plc:xyz/app.bsky.feed.post/trending"
         const val CID = "bafyreifakefakefakefakefakefakefakefakefakefake"
 
@@ -1288,10 +1537,20 @@ internal class VideoPlayerViewModelTest {
     ) : VideoFeedSourceFactory {
         val loads = mutableListOf<String?>()
 
+        /** A feed in several pages, whoever's it is, instead of the two above. A null page fails to load. */
+        var pages: List<List<PostUi>?>? = null
+
         override fun create(authorDid: String?): VideoFeedSource =
             object : VideoFeedSource {
                 override suspend fun loadPage(cursor: String?): Result<VideoFeedPage> {
                     loads += authorDid
+                    pages?.let { pages ->
+                        // Not at once, as in the app: a load is still running when the next thing happens.
+                        delay(PAGE_LOAD_MS)
+                        val index = cursor?.toInt() ?: 0
+                        val items = pages[index] ?: return Result.failure(IOException("offline"))
+                        return Result.success(VideoFeedPage(items, cursor = (index + 1).takeIf { it < pages.size }?.toString()))
+                    }
                     val items = if (authorDid == null) trending else byAuthor
                     return items?.let { Result.success(VideoFeedPage(it, cursor = null)) } ?: Result.failure(IOException("offline"))
                 }
@@ -1313,6 +1572,7 @@ internal class VideoPlayerViewModelTest {
         val seededPosts = mutableListOf<List<PostUi>>()
         val toggleLikeCalls = mutableListOf<Pair<String, String>>()
         val toggleRepostCalls = mutableListOf<Pair<String, String>>()
+        val toggleBookmarkCalls = mutableListOf<Pair<String, String>>()
 
         override fun seed(posts: List<PostUi>) {
             seededPosts += posts
@@ -1337,7 +1597,10 @@ internal class VideoPlayerViewModelTest {
         override suspend fun toggleBookmark(
             postUri: String,
             postCid: String,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            toggleBookmarkCalls += (postUri to postCid)
+            return Result.success(Unit)
+        }
 
         override fun markDeleted(postUri: String) {}
 

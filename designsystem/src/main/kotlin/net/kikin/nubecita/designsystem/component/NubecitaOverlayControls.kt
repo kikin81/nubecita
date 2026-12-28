@@ -109,7 +109,8 @@ import net.kikin.nubecita.designsystem.spacing
  * its place and backing so nothing around it shifts. It stays focusable while
  * busy (announced as disabled): disabling it would drop keyboard focus from a
  * control the user just activated, and in the media viewer's outer-shell window
- * nothing would hand focus back.
+ * nothing would hand focus back. Not [enabled] is the same with a faint glyph:
+ * going on with the last video of a feed.
  */
 @Composable
 fun NubecitaOverlayIconButton(
@@ -124,6 +125,7 @@ fun NubecitaOverlayIconButton(
     testTag: String? = null,
     onClickLabel: String? = null,
     busy: Boolean = false,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier =
@@ -134,13 +136,13 @@ fun NubecitaOverlayIconButton(
                 .background(MaterialTheme.semanticColors.videoOverlayScrim, CircleShape)
                 .border(HAIRLINE_WIDTH, hairlineColor(), CircleShape)
                 .overlayInteraction(
-                    onClick = { if (!busy) onClick() },
+                    onClick = { if (enabled && !busy) onClick() },
                     active = active,
                     toggleable = toggleable,
                     shape = CircleShape,
                     focusRingColor = MaterialTheme.semanticColors.onVideoOverlay,
                     onClickLabel = onClickLabel,
-                ).then(if (busy) Modifier.semantics { disabled() } else Modifier)
+                ).then(if (busy || !enabled) Modifier.semantics { disabled() } else Modifier)
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -154,7 +156,7 @@ fun NubecitaOverlayIconButton(
                 name = icon,
                 contentDescription = accessibilityLabel,
                 filled = active,
-                tint = MaterialTheme.semanticColors.onVideoOverlay,
+                tint = MaterialTheme.semanticColors.onVideoOverlay.copy(alpha = if (enabled) 1f else DISABLED_ALPHA),
                 opticalSize = glyphSize,
             )
         }
@@ -533,3 +535,6 @@ private val StatShape = RoundedCornerShape(percent = 50)
  */
 private val ICON_BUTTON_SIZE = 44.dp
 private val ICON_BUTTON_GLYPH_SIZE = 24.dp
+
+/** Material's for the content of a disabled control. */
+private const val DISABLED_ALPHA = 0.38f

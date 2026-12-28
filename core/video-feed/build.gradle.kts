@@ -17,6 +17,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.timber)
 
+    // Bench only: BenchVideoPostSource answers the bench PostRepository.getPost.
+    benchImplementation(project(":core:posts"))
+
     testImplementation(project(":core:testing"))
     testImplementation(libs.kotlinx.collections.immutable)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -28,6 +28,8 @@ import net.kikin.nubecita.core.common.navigation.GuestAccessible
  * A URI survives both: the feed looks the post up in whatever page it actually
  * loaded, and falls back to the top when the post has aged out of it.
  *
+ * In Android XR Full Space the feed opens in the player's cinema instead (`VideoFeedOrCinema`).
+ *
  * Lives in `:feature:videos:api` so entry points can push it without depending
  * on `:feature:videos:impl`.
  */
