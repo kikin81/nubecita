@@ -4,6 +4,7 @@ paths:
   - "designsystem/src/*/kotlin/**/SpatialScaffold*.kt"
   - "app/src/*/java/**/shell/**"
   - "feature/videoplayer/impl/src/main/**"
+  - "feature/mediaviewer/impl/src/main/**"
 ---
 
 # Android XR
@@ -19,6 +20,10 @@ paths:
 - A lazy list in a side panel needs `listKeyboardAnchor` or `savedListFocus`, or F6 comes back to the top of the panel and not to the item.
 - Use `ActivitySubspace`, never `Subspace`. `Subspace` takes `LocalLifecycleOwner` for the activity: a navigation entry's leaves the next full-screen route with no window to show in, and the activity's own is never let go of, which leaks the screen's ViewModels.
 - The cinema (`SpatialCinema`, a video in Full Space) is a layout of its own, on the outer shell. Its side windows take keys only where `LocalKeyboardFocusAnchors` is provided, and its main panel sets that to null, or J, K and L stop being the player's.
+- The photo viewer (`SpatialLightbox`) has one panel, and the photo is all that is drawn in it: the root clears the window's background. So nothing there may count on a background: the controls are laid out on the photo (`onPhoto`), and a state without a photo brings its own card (`FloatingStatus`). The window format has to be translucent, or the panel turns black while a sheet is open.
+- Depth comes from where whole panels and surfaces are. `SpatialElevation` moves its content to another window, which breaks swipes, zoom, keys and shared elements, and `SpatialFeatheringEffect` works on surfaces only.
+- The neighbours beside a photo are `SurfaceEntity` pictures, not panels, so they can't take the keys. `setAlpha(0f)` may leave a still picture in view: switch it off with `setEnabled` too.
+- A route whose content moves between layouts (`movableContentOf`, as `PostCommentsSheetScaffold` does when the panel grows past the compact width) attaches again from the inside out. A `keyboardFocusAnchor` on its root is then the newest one and takes the focus from the content, so only park focus there.
 - `SurfaceEntity`: a `CustomMesh` is drawn scaled by the `Quad` before it, so set a 1×1 `Quad` first. It has no hit area, so a clear `Quad` across its opening takes the clicks. A surface that never got a frame shows the last picture of another, so give it an empty one.
 - When a full-screen route opens, the feed's panel empties and its video unbinds. The feed may only pause or mute the shared player while `mode` is `FeedPreview`.
 - Picture-in-picture does nothing in Full Space, so the cinema has no button for it.

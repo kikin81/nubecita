@@ -31,16 +31,6 @@ import androidx.xr.scenecore.InputEvent
 import androidx.xr.scenecore.InteractableComponent
 import androidx.xr.scenecore.SurfaceEntity
 
-/** Where a full-screen route with a [SpatialCinema] is in its navigation transition. */
-enum class SpatialCinemaPhase {
-    /** The screen it was opened from is still there, and still has the main panel. */
-    Opening,
-    Open,
-
-    /** The screen below is back and needs the main panel. */
-    Closing,
-}
-
 /**
  * The cinema layout for a video in Full Space: the video on a screen of its own in the middle,
  * [mainPane] in the app's main panel on the left of it, [sidePane] on the right and [controls] below.
@@ -63,7 +53,7 @@ enum class SpatialCinemaPhase {
 @Composable
 fun SpatialCinema(
     state: SpatialWorkspaceState,
-    phase: SpatialCinemaPhase,
+    phase: SpatialRoutePhase,
     hasVideo: Boolean,
     arePanesShown: Boolean,
     aspectRatio: Float?,
@@ -83,10 +73,10 @@ fun SpatialCinema(
         ActivitySubspace {
             SpatialBox(SubspaceModifier.scale(scale)) {
                 // Asked for while opening too: it changes hands without a moment in Home Space's size.
-                if (phase != SpatialCinemaPhase.Closing && (arePanesShown || !hasVideo)) {
+                if (phase != SpatialRoutePhase.Closing && (arePanesShown || !hasVideo)) {
                     SpatialMainPanel(if (hasVideo) SubspaceModifier.leftPane() else SubspaceModifier.placed(SpatialCinemaDefaults.Status))
                 }
-                if (phase == SpatialCinemaPhase.Open && hasVideo) {
+                if (phase == SpatialRoutePhase.Open && hasVideo) {
                     CinemaScreen(session, aspectRatio, screenDescription, isCurved, onSurfaceChange, onScreenClick)
                     if (arePanesShown) {
                         if (sidePane != null) {
@@ -168,8 +158,9 @@ private fun CurvedScreenHitArea(
     SceneCoreEntity(factory = { hitArea }, modifier = SubspaceModifier.placed(opening))
 }
 
+/** Selecting [entity] with a pinch or a pointer. */
 @Composable
-private fun ClickEffect(
+internal fun ClickEffect(
     session: Session,
     entity: Entity,
     onClick: () -> Unit,
@@ -200,6 +191,6 @@ private fun SubspaceModifier.controls(): SubspaceModifier {
     return placed(controls).rotate(pitch = -controls.turn)
 }
 
-private fun SubspaceModifier.placed(placement: CinemaPlacement): SubspaceModifier = sized(placement).offset(x = placement.x, y = placement.y, z = placement.z)
+internal fun SubspaceModifier.placed(placement: CinemaPlacement): SubspaceModifier = sized(placement).offset(x = placement.x, y = placement.y, z = placement.z)
 
 private fun SubspaceModifier.sized(placement: CinemaPlacement): SubspaceModifier = width(placement.size.width).height(placement.size.height)

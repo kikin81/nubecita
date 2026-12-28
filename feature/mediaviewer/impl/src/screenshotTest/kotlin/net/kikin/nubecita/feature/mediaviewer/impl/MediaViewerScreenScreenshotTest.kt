@@ -1,11 +1,16 @@
 package net.kikin.nubecita.feature.mediaviewer.impl
 
 import android.content.res.Configuration
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
@@ -358,6 +363,82 @@ private fun MediaViewerDetailsCardScreenshot() {
         }
     }
 }
+
+/**
+ * Android XR Full Space, where the photo floats by itself: the blue is what is seen through the panel.
+ * One theme, since nothing here follows it. Not the whole screen: a screenshot draws the details over the
+ * photo, which are in a window of their own.
+ */
+@PreviewTest
+@Preview(name = "floating-portrait", widthDp = 984, heightDp = 600)
+@Composable
+private fun MediaViewerFloatingPortraitScreenshot() {
+    FloatingPhotoPreview(aspectRatio = 0.56f)
+}
+
+@PreviewTest
+@Preview(name = "floating-panorama", widthDp = 984, heightDp = 600)
+@Composable
+private fun MediaViewerFloatingPanoramaScreenshot() {
+    FloatingPhotoPreview(aspectRatio = 2.4f)
+}
+
+@PreviewTest
+@Preview(name = "floating-loading", widthDp = 984, heightDp = 600)
+@Composable
+private fun MediaViewerFloatingLoadingScreenshot() {
+    FloatingStatusPreview(MediaViewerLoadStatus.Loading)
+}
+
+@PreviewTest
+@Preview(name = "floating-error", widthDp = 984, heightDp = 600)
+@Composable
+private fun MediaViewerFloatingErrorScreenshot() {
+    FloatingStatusPreview(MediaViewerLoadStatus.Error(MediaViewerError.Network))
+}
+
+@Composable
+private fun FloatingPhotoPreview(aspectRatio: Float) {
+    NubecitaCanvasPreviewTheme {
+        Box(Modifier.background(SeenThroughThePanel)) {
+            PhotoPlaceholder(aspectRatio)
+            OverlayChrome(
+                currentIndex = 0,
+                totalImages = 3,
+                hasAltText = true,
+                canSave = true,
+                isSaving = false,
+                onClose = {},
+                onAltBadgeClick = {},
+                onSaveClick = {},
+                closeFocusRequester = remember { FocusRequester() },
+                modifier = Modifier.onPhoto(remember { FloatingPhotoState() }, rememberPagerState { 1 }) { aspectRatio },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingStatusPreview(status: MediaViewerLoadStatus) {
+    NubecitaCanvasPreviewTheme {
+        Box(Modifier.background(SeenThroughThePanel)) {
+            MediaViewerScreenContent(
+                state = MediaViewerState(loadStatus = status),
+                onRetry = {},
+                onDismissRequest = {},
+                onPageChange = {},
+                onTapImage = {},
+                onAltBadgeClick = {},
+                onAltSheetDismiss = {},
+                onChromeAutoFadeTimeout = {},
+                onSaveClick = {},
+                floating = remember { FloatingPhotoState() },
+            )
+        }
+    }
+}
+
+private val SeenThroughThePanel = Color(0xFF6A86B8)
 
 @Composable
 private fun DetailsPreview(post: PostUi) {
