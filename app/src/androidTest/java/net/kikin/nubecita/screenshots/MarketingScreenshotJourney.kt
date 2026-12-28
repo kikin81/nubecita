@@ -247,8 +247,10 @@ class MarketingScreenshotJourney {
             awaitTag(FEED_LIST)
             tap(By.pkg(BuildConfig.APPLICATION_ID).text(DISCOVER_FEED_NAME)) { "the Discover feed chip" }
             if (xrFullSpace) {
-                awaitTag(TRENDING_VIDEO_THUMB)
-                device.findObjects(By.res(TRENDING_VIDEO_THUMB))[TRENDING_WIDE_VIDEO].press()
+                val wideVideo =
+                    device.wait({ it.findObjects(By.res(TRENDING_VIDEO_THUMB)).getOrNull(TRENDING_WIDE_VIDEO) }, WAIT_MS)
+                        ?: throw AssertionError("The wide trending video is not on screen")
+                wideVideo.press()
                 awaitTag(CINEMA_QUEUE)
             } else {
                 tap(By.res(TRENDING_VIDEO_THUMB)) { "a trending video" }
