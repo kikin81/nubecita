@@ -121,9 +121,11 @@ private class WorkspacePanelKeysNode(
     }
 
     // Posted, like every focus request here: the focus targets after this node attach after it.
-    override fun takeFocus() {
+    override fun takeFocus(byKey: Boolean) {
         coroutineScope.launch {
             if (router.active != panel || contentHadFocus) return@launch
+            // The system leaves touch mode only in the window the key arrived in.
+            if (byKey) currentValueOf(LocalInputModeManager).requestInputMode(InputMode.Keyboard)
             // Not after a pointer press: what had focus may be a text field, and it would open the keyboard.
             if (!isKeyboardMode() || !anchors.restoreSaved()) anchors.restore()
             // The list panel can start with the search field, which opens when it gets focus.

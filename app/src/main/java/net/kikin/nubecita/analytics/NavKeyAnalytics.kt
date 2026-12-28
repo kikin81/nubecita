@@ -19,6 +19,7 @@ import net.kikin.nubecita.feature.chats.api.ManageJoinLink
 import net.kikin.nubecita.feature.chats.api.NewChat
 import net.kikin.nubecita.feature.chats.api.NewGroup
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.feed.api.CompanionFeed
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.feeds.api.Feeds
@@ -29,6 +30,7 @@ import net.kikin.nubecita.feature.moderation.api.Block
 import net.kikin.nubecita.feature.moderation.api.BlockedAccounts
 import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.feature.moderation.api.SafetyAndReporting
+import net.kikin.nubecita.feature.notifications.api.CompanionNotifications
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.onboarding.api.NewAccountWelcome
 import net.kikin.nubecita.feature.onboarding.api.Onboarding
@@ -44,6 +46,7 @@ import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.feature.settings.api.About
 import net.kikin.nubecita.feature.settings.api.AboutLicenses
 import net.kikin.nubecita.feature.settings.api.Appearance
+import net.kikin.nubecita.feature.settings.api.CompanionPanelSettings
 import net.kikin.nubecita.feature.settings.api.ContentFilters
 import net.kikin.nubecita.feature.settings.api.FeedPreferences
 import net.kikin.nubecita.feature.settings.api.MediaAndAnimations
@@ -127,6 +130,7 @@ internal fun NavKey.toAnalyticsScreenOrNull(): AnalyticsScreen? =
         Moderation -> AnalyticsScreen.SettingsModeration
         Translation -> AnalyticsScreen.SettingsTranslation
         WatchSettings -> AnalyticsScreen.SettingsWatch
+        CompanionPanelSettings -> AnalyticsScreen.SettingsCompanionPanel
         About -> AnalyticsScreen.About
         AboutLicenses -> AnalyticsScreen.AboutLicenses
 
@@ -146,6 +150,7 @@ internal fun NavKey.toAnalyticsScreenOrNull(): AnalyticsScreen? =
         PaywallSuccessRoute -> null // celebration, not a tracked destination; nubecita-ykpc
         is Report -> null // dialog over the current screen, not a destination
         is LiveNow -> null // card over the current screen; live_card_action counts its opens
+        is CompanionFeed, CompanionNotifications -> null // beside the current screen, never on a back stack
         is Block -> null // confirmation dialog over the current screen
         NewAccountWelcome -> null // tracked by onboarding_welcome_shown / _completed / _skipped
 

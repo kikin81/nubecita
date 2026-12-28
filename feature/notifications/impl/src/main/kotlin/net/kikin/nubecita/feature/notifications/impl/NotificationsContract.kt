@@ -40,6 +40,8 @@ internal data class NotificationsState(
      * visibility transitions.
      */
     val actorListSheet: ImmutableList<AuthorUi>? = null,
+    /** Something arrived that is not in [items]. Only after [NotificationsEvent.FollowNewArrivals]. */
+    val hasNewArrivals: Boolean = false,
 ) : UiState
 
 /**
@@ -160,6 +162,13 @@ internal sealed interface NotificationsEvent : UiEvent {
      * count.
      */
     data object TabExited : NotificationsEvent
+
+    /**
+     * The screen stays up without being navigated to (the third panel of the Android XR workspace),
+     * so it can't rely on being opened to be current. From now on [NotificationsState.hasNewArrivals]
+     * says when there is something to load.
+     */
+    data object FollowNewArrivals : NotificationsEvent
 }
 
 internal sealed interface NotificationsEffect : UiEffect {

@@ -64,6 +64,7 @@ enum class AnalyticsScreen(
     SettingsModeration("settings_moderation"),
     SettingsTranslation("settings_translation"),
     SettingsWatch("settings_watch"),
+    SettingsCompanionPanel("settings_companion_panel"),
     About("about"),
     AboutLicenses("about_licenses"),
     NewGroup("new_group"),

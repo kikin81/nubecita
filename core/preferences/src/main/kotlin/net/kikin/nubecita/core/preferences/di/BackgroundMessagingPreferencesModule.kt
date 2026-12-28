@@ -4,6 +4,8 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import net.kikin.nubecita.core.preferences.CompanionPanelPreference
+import net.kikin.nubecita.core.preferences.DefaultCompanionPanelPreference
 import net.kikin.nubecita.core.preferences.DefaultDmPollCursorStore
 import net.kikin.nubecita.core.preferences.DefaultMessageCheckingPreference
 import net.kikin.nubecita.core.preferences.DefaultNewAccountOnboardingStore
@@ -41,6 +43,11 @@ abstract class BackgroundMessagingPreferencesModule {
     @Binds
     @Singleton
     internal abstract fun bindWatchFeedsPreference(impl: DefaultWatchFeedsPreference): WatchFeedsPreference
+
+    // The same again (nubecita-l8ls.6).
+    @Binds
+    @Singleton
+    internal abstract fun bindCompanionPanelPreference(impl: DefaultCompanionPanelPreference): CompanionPanelPreference
 
     @Binds
     @Singleton

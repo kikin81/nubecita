@@ -2,6 +2,7 @@ package net.kikin.nubecita.feature.feed.impl.di
 
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -16,11 +17,13 @@ import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalSharedImageSurface
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.SharedImageSurfaces
+import net.kikin.nubecita.data.models.FeedKind
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
 import net.kikin.nubecita.designsystem.component.DetailPaneEmptyState
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.feed.api.CompanionFeed
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.feed.impl.FeedHost
@@ -140,43 +143,63 @@ internal object FeedNavigationModule {
     fun provideFeedViewEntries(): EntryProviderInstaller =
         {
             entry<FeedView>(metadata = ListDetailSceneStrategy.detailPane()) { route ->
-                val navState = LocalMainShellNavState.current
-                val appNavigator = LocalAppNavigator.current
-                CompositionLocalProvider(
-                    LocalSharedImageSurface provides SharedImageSurfaces.FEED_VIEW,
-                ) {
-                    FeedViewScreen(
-                        feedUri = route.feedUri,
-                        displayName = route.displayName,
-                        onBack = { navState.removeLast() },
-                        onNavigateToPost = { uri -> navState.add(PostDetailRoute(postUri = uri)) },
-                        onNavigateToAuthor = { handle -> navState.add(Profile(handle = handle)) },
-                        onNavigateToMediaViewer = { uri, idx ->
-                            appNavigator.goTo(
-                                MediaViewerRoute(
-                                    postUri = uri,
-                                    imageIndex = idx,
-                                    contextKey = SharedImageSurfaces.FEED_VIEW,
-                                ),
-                            )
-                        },
-                        onNavigateToVideoPlayer = { uri ->
-                            appNavigator.goTo(VideoPlayerRoute(postUri = uri))
-                        },
-                        onNavigateTo = { key -> navState.add(key) },
-                        onReplyClick = { uri -> navState.add(ComposerRoute(replyToUri = uri)) },
-                        onQuoteClick = { uri -> navState.add(ComposerRoute(quotePostUri = uri)) },
-                        // Per-NavEntry VMs: hiltViewModel() scopes each to the
-                        // FeedView back-stack entry via rememberViewModelStoreNavEntryDecorator.
-                        // FeedPinViewModel uses the assisted factory so the feedUri
-                        // flows into its constructor without a SavedStateHandle decode.
-                        viewModel = hiltViewModel<FeedViewModel>(),
-                        pinViewModel =
-                            hiltViewModel<FeedPinViewModel, FeedPinViewModel.Factory>(
-                                creationCallback = { factory -> factory.create(route.feedUri) },
-                            ),
-                    )
-                }
+                FeedViewEntry(feedUri = route.feedUri, displayName = route.displayName)
+            }
+            entry<CompanionFeed> { route ->
+                FeedViewEntry(
+                    feedUri = route.feedUri,
+                    displayName = route.displayName,
+                    kind = if (route.isList) FeedKind.List else FeedKind.Generator,
+                    isCompanion = true,
+                )
             }
         }
+}
+
+@Composable
+private fun FeedViewEntry(
+    feedUri: String,
+    displayName: String?,
+    kind: FeedKind = FeedKind.Generator,
+    isCompanion: Boolean = false,
+) {
+    val navState = LocalMainShellNavState.current
+    val appNavigator = LocalAppNavigator.current
+    CompositionLocalProvider(
+        LocalSharedImageSurface provides SharedImageSurfaces.FEED_VIEW,
+    ) {
+        FeedViewScreen(
+            feedUri = feedUri,
+            displayName = displayName,
+            kind = kind,
+            isCompanion = isCompanion,
+            onBack = { navState.removeLast() },
+            onNavigateToPost = { uri -> navState.add(PostDetailRoute(postUri = uri)) },
+            onNavigateToAuthor = { handle -> navState.add(Profile(handle = handle)) },
+            onNavigateToMediaViewer = { uri, idx ->
+                appNavigator.goTo(
+                    MediaViewerRoute(
+                        postUri = uri,
+                        imageIndex = idx,
+                        contextKey = SharedImageSurfaces.FEED_VIEW,
+                    ),
+                )
+            },
+            onNavigateToVideoPlayer = { uri ->
+                appNavigator.goTo(VideoPlayerRoute(postUri = uri))
+            },
+            onNavigateTo = { key -> navState.add(key) },
+            onReplyClick = { uri -> navState.add(ComposerRoute(replyToUri = uri)) },
+            onQuoteClick = { uri -> navState.add(ComposerRoute(quotePostUri = uri)) },
+            // Per-NavEntry VMs: hiltViewModel() scopes each to the
+            // FeedView back-stack entry via rememberViewModelStoreNavEntryDecorator.
+            // FeedPinViewModel uses the assisted factory so the feedUri
+            // flows into its constructor without a SavedStateHandle decode.
+            viewModel = hiltViewModel<FeedViewModel>(),
+            pinViewModel =
+                hiltViewModel<FeedPinViewModel, FeedPinViewModel.Factory>(
+                    creationCallback = { factory -> factory.create(feedUri) },
+                ),
+        )
+    }
 }

@@ -139,6 +139,14 @@
     </plurals>
     <string name="watch_feed_following">Siguiendo</string>
     <string name="watch_save_error">No se pudo guardar el cambio. Inténtalo de nuevo.</string>
+    <string name="companion_panel_row_label">Tercer panel</string>
+    <string name="companion_panel_row_supporting">En el espacio completo, junto a tus publicaciones</string>
+    <string name="companion_panel_title">Tercer panel</string>
+    <string name="companion_panel_back_content_desc">Atrás</string>
+    <string name="companion_panel_description">En el espacio completo, mantén tus notificaciones o uno de tus feeds fijados abiertos junto a lo que lees. Consume más batería.</string>
+    <string name="companion_panel_off">Desactivado</string>
+    <string name="companion_panel_notifications">Notificaciones</string>
+    <string name="companion_panel_save_error">No se pudo guardar el cambio. Inténtalo de nuevo.</string>
 
     <!-- Translation settings (epic nubecita-s6xk) -->
     <string name="translation_row_label">Traducción</string>

@@ -69,6 +69,21 @@ private fun FeedViewScreenLoadedUnpinnedScreenshot() {
     }
 }
 
+// The third panel of the Android XR workspace: only the feed's name in the bar. The panel's own size.
+@PreviewTest
+@Preview(name = "companion-dark", showBackground = true, widthDp = 360, heightDp = 600, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun FeedViewScreenCompanionScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        FeedViewScreenshotHost(
+            items = fixtureFeedViewItems(count = 3),
+            viewState = FeedScreenViewState.Loaded(isAppending = false, isRefreshing = false),
+            isPinned = true,
+            isCompanion = true,
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "empty-light", showBackground = true)
 @Preview(name = "empty-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
@@ -140,12 +155,14 @@ private fun FeedViewScreenshotHost(
     isPinned: Boolean,
     items: ImmutableList<FeedItemUi> = persistentListOf(),
     displayName: String = "Tech News",
+    isCompanion: Boolean = false,
 ) {
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     CompositionLocalProvider(LocalClock provides FeedViewFixtureClock) {
         FeedViewScreenContent(
             viewState = viewState,
+            isCompanion = isCompanion,
             items = rememberPreviewPagingItems(items),
             listState = listState,
             snackbarHostState = snackbarHostState,

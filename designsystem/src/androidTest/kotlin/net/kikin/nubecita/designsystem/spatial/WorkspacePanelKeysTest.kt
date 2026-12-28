@@ -31,6 +31,7 @@ import net.kikin.nubecita.designsystem.input.KeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.isPlainPress
 import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.designsystem.input.listKeyboardAnchor
+import net.kikin.nubecita.designsystem.input.savedListFocus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -61,7 +62,7 @@ class WorkspacePanelKeysTest {
                 return true
             }
 
-            override fun takeFocus() = Unit
+            override fun takeFocus(byKey: Boolean) = Unit
 
             override fun parkFocus() = Unit
         }
@@ -82,6 +83,9 @@ class WorkspacePanelKeysTest {
                         // Clickable like a post: unlike a plain focusable, it takes no focus in touch mode.
                         items(count = 3, key = { it }) { Box(Modifier.size(48.dp).testTag("$ITEM$it").clickable {}) }
                     }
+                }
+                LazyColumn(Modifier.height(96.dp).savedListFocus(anchors)) {
+                    items(count = 2, key = { it }) { Box(Modifier.size(48.dp).testTag("$ROW$it").clickable {}) }
                 }
                 if (showSecond) Box(Modifier.size(48.dp).testTag(SECOND).focusable())
             }
@@ -126,6 +130,18 @@ class WorkspacePanelKeysTest {
         press(Key.F6)
 
         item().assertIsFocused()
+    }
+
+    // A list without j and k, such as the notifications.
+    @Test
+    fun f6_returnsToTheSameItemOfAnyListThatSavesIt() {
+        openList()
+        composeTestRule.onNodeWithTag("${ROW}1").requestFocus()
+
+        press(Key.F6)
+        press(Key.F6)
+
+        composeTestRule.onNodeWithTag("${ROW}1").assertIsFocused()
     }
 
     @Test
@@ -191,5 +207,6 @@ class WorkspacePanelKeysTest {
         const val SECOND = "second"
         const val LIST = "list"
         const val ITEM = "item"
+        const val ROW = "row"
     }
 }

@@ -13,6 +13,7 @@ import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
 import net.kikin.nubecita.designsystem.component.DetailPaneEmptyState
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.feature.notifications.api.CompanionNotifications
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.notifications.impl.NotificationsScreen
 import net.kikin.nubecita.feature.notifications.impl.findSelectedPostUri
@@ -45,5 +46,6 @@ internal object NotificationsNavigationModule {
                     selectedProfileHandle = selectedProfileHandle,
                 )
             }
+            entry<CompanionNotifications> { NotificationsScreen(isCompanion = true) }
         }
 }

@@ -13,8 +13,10 @@ import net.kikin.nubecita.core.common.navigation.NavKeyDeepLinkMatcher
 import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.common.navigation.OuterShell
 import net.kikin.nubecita.core.common.navigation.SignInAttribution
+import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
 import net.kikin.nubecita.core.posting.OutgoingPostStore
 import net.kikin.nubecita.core.preferences.AutoplayPolicy
+import net.kikin.nubecita.core.preferences.CompanionPanelPreference
 import net.kikin.nubecita.feature.chats.impl.store.ChatsUnreadCountStore
 import net.kikin.nubecita.feature.notifications.impl.store.NotificationsUnreadCountStore
 import net.kikin.nubecita.feature.onboarding.impl.welcome.NewAccountOnboardingGate
@@ -138,4 +140,9 @@ interface NavigationEntryPoint {
      * (unread badges, the new-account welcome).
      */
     fun sessionStateProvider(): SessionStateProvider
+
+    /** What the third panel of the Android XR workspace shows, and the feeds it can be. */
+    fun companionPanelPreference(): CompanionPanelPreference
+
+    fun pinnedFeedsRepository(): PinnedFeedsRepository
 }

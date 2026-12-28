@@ -1,6 +1,8 @@
 package net.kikin.nubecita.designsystem.spatial
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -26,6 +28,26 @@ class SpatialWorkspaceMetricsTest {
             // The row is scaled as a whole, its radius included.
             assertEquals(1f, metrics.curveRadius.value * metrics.scale / dpPerMeter, 0.001f, "at $dpPerMeter dp/m")
         }
+    }
+
+    @Test
+    fun `a companion panel is offered only where three panels fit`() {
+        assertTrue(companionPanelFits(AURA))
+        assertFalse(companionPanelFits(EMULATOR))
+    }
+
+    @Test
+    fun `beside a companion the list panel stops growing when the row is full`() {
+        val list = maxListPanelWidth(AURA, hasCompanion = true)
+
+        val row = list + SpatialWorkspaceDefaults.MainPanelSize.width + SpatialWorkspaceDefaults.CompanionPanelSize.width + SpatialWorkspaceDefaults.PanelGap * 2
+        assertEquals(0.76f, row.value / AURA, 0.001f)
+        assertTrue(list > SpatialWorkspaceDefaults.ListPanelSize.width)
+    }
+
+    @Test
+    fun `without a companion the list panel keeps its own limit`() {
+        assertEquals(SpatialWorkspaceDefaults.ListPanelMaxSize.width, maxListPanelWidth(AURA, hasCompanion = false))
     }
 
     private companion object {

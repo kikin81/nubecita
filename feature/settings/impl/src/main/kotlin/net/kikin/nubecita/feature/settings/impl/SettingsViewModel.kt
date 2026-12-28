@@ -187,6 +187,7 @@ internal class SettingsViewModel
                 SettingsEvent.TranslationTapped ->
                     sendEffect(SettingsEffect.OpenTranslation)
                 SettingsEvent.WatchTapped -> sendEffect(SettingsEffect.OpenWatchSettings)
+                SettingsEvent.CompanionPanelTapped -> sendEffect(SettingsEffect.OpenCompanionPanelSettings)
                 is SettingsEvent.ScrollSaved -> setState { copy(scrollPosition = event.position) }
             }
         }

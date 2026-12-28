@@ -57,6 +57,27 @@ private fun SettingsSignedInScreenshot() {
     }
 }
 
+// The Third panel row, which only an XR headset with room for three panels has.
+@PreviewTest
+@Preview(name = "settings-third-panel-dark", showBackground = true, heightDp = 900, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsCompanionPanelRowScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        SettingsContent(
+            state =
+                SettingsViewState(
+                    handle = FIXTURE_HANDLE,
+                    did = FIXTURE_DID,
+                    displayName = FIXTURE_DISPLAY_NAME,
+                    avatarUrl = null,
+                ),
+            onEvent = {},
+            versionLabel = FIXTURE_VERSION_LABEL,
+            canShowCompanionPanel = true,
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "settings-missing-display-name-light", showBackground = true, heightDp = 720)
 @Preview(

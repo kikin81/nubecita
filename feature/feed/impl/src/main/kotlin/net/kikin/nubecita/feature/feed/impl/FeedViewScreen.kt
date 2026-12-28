@@ -87,6 +87,9 @@ private const val SHIMMER_PREVIEW_COUNT = 6
  * screen composable stays host-agnostic (previews / screenshot tests that
  * don't stand up `MainShell` can render [FeedViewScreenContent] unchanged).
  *
+ * [isCompanion]: shown in the third panel of the Android XR workspace. There is nothing to go back
+ * to, unpinning the feed would close the panel, and its videos don't play by themselves.
+ *
  * [ViewFeed(FeedType.Custom)] is fired for free by the reused [FeedViewModel]
  * in [FeedEvent.Bind] → initial page success.
  */
@@ -96,6 +99,8 @@ private const val SHIMMER_PREVIEW_COUNT = 6
 internal fun FeedViewScreen(
     feedUri: String,
     displayName: String?,
+    kind: FeedKind = FeedKind.Generator,
+    isCompanion: Boolean = false,
     onBack: () -> Unit = {},
     onNavigateToPost: (String) -> Unit = {},
     onNavigateToAuthor: (String) -> Unit = {},
@@ -114,9 +119,9 @@ internal fun FeedViewScreen(
     // Bind the VM to this feed's URI once per navigation entry. The binding
     // is what selects the cache partition the `Pager` reads, so there is no
     // separate load to trigger — and no ordering hazard between the two.
-    LaunchedEffect(feedUri) {
+    LaunchedEffect(feedUri, kind) {
         viewModel.handleEvent(
-            FeedEvent.Bind(feedUri, FeedKind.Generator, surface = PostSurface.FeedView),
+            FeedEvent.Bind(feedUri, kind, surface = PostSurface.FeedView),
         )
     }
 
@@ -197,6 +202,7 @@ internal fun FeedViewScreen(
         onQuotedImageTap = interactions.onQuotedImageTap,
         onVideoTap = interactions.onVideoTap,
         coordinator = interactions.coordinator,
+        isCompanion = isCompanion,
     )
 }
 
@@ -229,6 +235,7 @@ internal fun FeedViewScreenContent(
     coordinator: FeedVideoPlayerCoordinator? = null,
     // Null in previews and screenshot fixtures — see PostFeedList.
     listRestore: FeedListState? = null,
+    isCompanion: Boolean = false,
 ) {
     // Hoist per-card Surface tokens so the LazyColumn items lambda doesn't
     // re-subscribe to LocalColorScheme / LocalShapes per visible item.
@@ -255,23 +262,27 @@ internal fun FeedViewScreenContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        NubecitaIcon(
-                            name = NubecitaIconName.ArrowBack,
-                            contentDescription = stringResource(R.string.feed_view_back_content_description),
-                        )
+                    if (!isCompanion) {
+                        IconButton(onClick = onBack) {
+                            NubecitaIcon(
+                                name = NubecitaIconName.ArrowBack,
+                                contentDescription = stringResource(R.string.feed_view_back_content_description),
+                            )
+                        }
                     }
                 },
                 actions = {
-                    IconToggleButton(
-                        checked = isPinned,
-                        onCheckedChange = { onPinToggle() },
-                    ) {
-                        NubecitaIcon(
-                            name = NubecitaIconName.Bookmark,
-                            contentDescription = pinContentDescription,
-                            filled = isPinned,
-                        )
+                    if (!isCompanion) {
+                        IconToggleButton(
+                            checked = isPinned,
+                            onCheckedChange = { onPinToggle() },
+                        ) {
+                            NubecitaIcon(
+                                name = NubecitaIconName.Bookmark,
+                                contentDescription = pinContentDescription,
+                                filled = isPinned,
+                            )
+                        }
                     }
                 },
                 // TopAppBar consumes the top inset (status bar) so the
@@ -344,7 +355,8 @@ internal fun FeedViewScreenContent(
                         lastRepostTapPostUri = viewState.lastRepostTapPostUri,
                         onVideoTap = onVideoTap,
                         coordinator = coordinator,
-                        videoAutoplayEnabled = viewState.videoAutoplayEnabled,
+                        // One player for the whole app: here videos wait for a tap.
+                        videoAutoplayEnabled = viewState.videoAutoplayEnabled && !isCompanion,
                         modifier = Modifier.consumeWindowInsets(padding),
                     )
                     if (listRestore != null) {

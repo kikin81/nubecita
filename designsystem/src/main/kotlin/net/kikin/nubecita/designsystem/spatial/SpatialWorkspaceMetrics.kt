@@ -1,8 +1,13 @@
 package net.kikin.nubecita.designsystem.spatial
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.xr.compose.platform.LocalSession
+import androidx.xr.runtime.Session
+import androidx.xr.scenecore.scene
 
 /**
  * The panels of the Full Space workspace. Their layouts need these widths, so they are in dp;
@@ -20,6 +25,9 @@ internal object SpatialWorkspaceDefaults {
 
     /** The widest panel that was tried, and the Aura's recommended height after its text scale. */
     val ListPanelMaxSize: DpSize = DpSize(840.dp, 880.dp)
+
+    /** As narrow as was readable: it is for glancing at, and three panels have to fit in view. */
+    val CompanionPanelSize: DpSize = DpSize(360.dp, 600.dp)
     val PanelGap: Dp = 24.dp
 }
 
@@ -28,10 +36,12 @@ internal object SpatialWorkspaceDefaults {
  *
  * @property scale enlarges the whole row: panels, gap, curve and text.
  * @property curveRadius the row's radius before [scale] is applied to it.
+ * @property companionSetback how far the companion panel sits behind the others, before [scale].
  */
 internal data class SpatialWorkspaceMetrics(
     val scale: Float,
     val curveRadius: Dp,
+    val companionSetback: Dp,
 )
 
 /**
@@ -49,10 +59,45 @@ internal fun spatialWorkspaceMetrics(dpPerMeter: Float): SpatialWorkspaceMetrics
     return SpatialWorkspaceMetrics(
         scale = scale,
         curveRadius = (CURVE_RADIUS_METERS * dpPerMeter / scale).dp,
+        companionSetback = (COMPANION_SETBACK_METERS * dpPerMeter / scale).dp,
     )
+}
+
+/**
+ * Whether this headset can show a third panel beside the list and the main one without the wearer
+ * having to turn their head. False without an XR session.
+ */
+@Composable
+fun canShowCompanionPanel(): Boolean {
+    val session = LocalSession.current ?: return false
+    return companionPanelFits(session.dpPerMeter())
+}
+
+/** How many dp this headset draws in a metre. */
+@Composable
+internal fun Session.dpPerMeter(): Float = scene.virtualPixelDensity.pixelsPerMeter / LocalDensity.current.density
+
+/** Whether a row with the narrowest list panel leaves room for the companion. */
+internal fun companionPanelFits(dpPerMeter: Float): Boolean = maxListPanelWidth(dpPerMeter, hasCompanion = true) >= SpatialWorkspaceDefaults.ListPanelMinSize.width
+
+/** How wide the list panel may get. Beside a companion, only until the row is [MAX_ROW_METERS] wide. */
+internal fun maxListPanelWidth(
+    dpPerMeter: Float,
+    hasCompanion: Boolean,
+): Dp {
+    val limit = SpatialWorkspaceDefaults.ListPanelMaxSize.width
+    if (!hasCompanion) return limit
+    val rest = SpatialWorkspaceDefaults.MainPanelSize.width + SpatialWorkspaceDefaults.CompanionPanelSize.width + SpatialWorkspaceDefaults.PanelGap * 2
+    return minOf(limit, (MAX_ROW_METERS * dpPerMeter).dp - rest)
 }
 
 /** 1.1 times the size of a dp on the Aura. */
 private const val SMALLEST_DP_METERS = 1.1f / 1_915f
 
 private const val CURVE_RADIUS_METERS = 1f
+
+/** The widest row that was tried on the Aura, and it fitted. Before the text scale, as measured. */
+private const val MAX_ROW_METERS = 0.76f
+
+/** Enough to read as further away than the panel being read. Not measured on a headset yet. */
+private const val COMPANION_SETBACK_METERS = 0.03f

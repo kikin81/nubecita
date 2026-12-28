@@ -29,6 +29,8 @@ class SpatialWorkspaceSceneStrategyTest {
 
     @Serializable private data object SettingsRoute : NavKey
 
+    @Serializable private data object Companion : NavKey
+
     private val workspace = mockk<SpatialWorkspaceState>()
     private val feedPlaceholder: @Composable () -> Unit = {}
     private val feed = NavEntry<NavKey>(FeedTab, metadata = nubecitaListPane(feedPlaceholder)) {}
@@ -41,9 +43,10 @@ class SpatialWorkspaceSceneStrategyTest {
         vararg entries: NavEntry<NavKey>,
         activeTab: NavKey = FeedTab,
         isSpatialUiEnabled: Boolean = true,
+        companion: NavEntry<NavKey>? = null,
     ): SpatialWorkspaceScene<NavKey>? =
         with(SceneStrategyScope<NavKey>()) {
-            SpatialWorkspaceSceneStrategy(isSpatialUiEnabled, workspace) { activeTab }.run { calculateScene(entries.toList()) }
+            SpatialWorkspaceSceneStrategy(isSpatialUiEnabled, workspace, companion) { activeTab }.run { calculateScene(entries.toList()) }
         } as SpatialWorkspaceScene<NavKey>?
 
     @Test
@@ -116,6 +119,17 @@ class SpatialWorkspaceSceneStrategyTest {
         val scene = sceneFor(feed, chats, activeTab = ChatsTab)
 
         assertEquals(listOf(feed), scene?.previousEntries)
+    }
+
+    // An entry the scene reports has to be on the back stack.
+    @Test
+    fun `the companion is shown without counting as an entry`() {
+        val companion = NavEntry<NavKey>(Companion) {}
+        val scene = sceneFor(feed, post, companion = companion)
+
+        assertSame(companion, scene?.companion)
+        assertEquals(listOf(feed, post), scene?.entries)
+        assertEquals(sceneFor(feed, post)?.key, scene?.key)
     }
 
     @Test

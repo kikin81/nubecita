@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
@@ -31,8 +32,11 @@ class SpatialWorkspaceState internal constructor(
     /** The app-wide shortcuts, for the panels other than the main one. See [rememberSpatialWorkspaceState]. */
     internal var onShortcut: (KeyEvent) -> Boolean = { false }
 
-    internal fun resizeListPanel(requested: DpSize) {
-        listPanelSize = resizedListPanel(requested)
+    internal fun resizeListPanel(
+        requested: DpSize,
+        maxWidth: Dp,
+    ) {
+        listPanelSize = resizedListPanel(requested, maxWidth)
     }
 
     internal companion object {
@@ -58,8 +62,11 @@ fun rememberSpatialWorkspaceState(onShortcut: (KeyEvent) -> Boolean): SpatialWor
 }
 
 /** [requested] kept between the smallest and the largest list panel that were comfortable. */
-internal fun resizedListPanel(requested: DpSize): DpSize =
+internal fun resizedListPanel(
+    requested: DpSize,
+    maxWidth: Dp = SpatialWorkspaceDefaults.ListPanelMaxSize.width,
+): DpSize =
     DpSize(
-        width = requested.width.coerceIn(SpatialWorkspaceDefaults.ListPanelMinSize.width, SpatialWorkspaceDefaults.ListPanelMaxSize.width),
+        width = requested.width.coerceIn(SpatialWorkspaceDefaults.ListPanelMinSize.width, maxWidth),
         height = requested.height.coerceIn(SpatialWorkspaceDefaults.ListPanelMinSize.height, SpatialWorkspaceDefaults.ListPanelMaxSize.height),
     )
