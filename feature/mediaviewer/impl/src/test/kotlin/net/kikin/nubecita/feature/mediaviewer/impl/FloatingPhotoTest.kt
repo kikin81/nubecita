@@ -4,9 +4,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class FloatingPhotoTest {
@@ -55,62 +52,11 @@ class FloatingPhotoTest {
         assertEquals(IntRect(275, 0, 725, 600), at(1f))
     }
 
-    @Test
-    fun `a tap beside the photo turns to the neighbour on that side`() {
-        assertEquals(0, tapPage(x = 40f))
-        assertEquals(2, tapPage(x = 960f))
-    }
-
-    @Test
-    fun `a tap on the photo is not for a neighbour`() {
-        assertNull(tapPage(x = 60f))
-        assertNull(tapPage(x = 500f))
-        assertNull(tapPage(x = 940f))
-    }
-
-    @Test
-    fun `a tap beside the first or last photo turns nothing where there is no neighbour`() {
-        assertNull(tapPage(x = 40f, currentPage = 0))
-        assertNull(tapPage(x = 960f, currentPage = 2))
-    }
-
-    @Test
-    fun `right to left, the next photo is on the left`() {
-        assertEquals(2, tapPage(x = 40f, isRtl = true))
-        assertEquals(0, tapPage(x = 960f, isRtl = true))
-    }
-
-    @Test
-    fun `the neighbours are gone by the time the page turns and back when it has`() {
-        assertEquals(1f, neighbourAlpha(pageOffset = 0f))
-        assertEquals(0.5f, neighbourAlpha(pageOffset = 0.25f))
-        assertEquals(0f, neighbourAlpha(pageOffset = 0.5f))
-        assertEquals(0f, neighbourAlpha(pageOffset = -0.5f))
-    }
-
-    @Test
-    fun `a zoomed photo has no neighbours beside it`() {
-        assertFalse(FloatingPhotoState().apply { isAtMinZoom = false }.showsNeighbours)
-    }
-
-    @Test
-    fun `the comments take the place of the neighbours`() {
-        assertTrue(FloatingPhotoState().showsNeighbours)
-        assertFalse(FloatingPhotoState().apply { isCommentsOpen = true }.showsNeighbours)
-    }
-
     private fun controls(
         aspectRatio: Float?,
         panel: IntSize = PANEL,
         zoomedPhoto: Rect? = null,
     ) = chromeBounds(zoomedPhoto, aspectRatio, panel, minWidth = 360)
-
-    /** The photo is 900 wide in a panel of 1000: 50 are free on either side. */
-    private fun tapPage(
-        x: Float,
-        currentPage: Int = 1,
-        isRtl: Boolean = false,
-    ) = neighbourPageAt(tapX = x, aspectRatio = 1.5f, panel = PANEL, currentPage = currentPage, pageCount = 3, isRtl = isRtl)
 
     private companion object {
         val PANEL = IntSize(1000, 600)

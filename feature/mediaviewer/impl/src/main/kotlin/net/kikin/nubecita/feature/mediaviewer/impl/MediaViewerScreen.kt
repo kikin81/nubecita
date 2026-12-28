@@ -308,7 +308,7 @@ internal fun MediaViewerScreen(
                 floating = floating,
             )
         }
-        if (floating == null) screen() else FloatingPhoto(floating, state.loadStatus, content = screen)
+        if (floating == null) screen() else FloatingPhoto(content = screen)
     }
 }
 
@@ -483,14 +483,7 @@ private fun LoadedState(
     val isAtMinZoom = activePageZoomFraction <= MIN_ZOOM_TOLERANCE
 
     if (floating != null) {
-        DisposableEffect(floating, pagerState) {
-            floating.pager = pagerState
-            onDispose { floating.pager = null }
-        }
-        SideEffect {
-            floating.isAtMinZoom = isAtMinZoom
-            floating.isCommentsOpen = status.isCommentsOpen
-        }
+        SideEffect { floating.isAtMinZoom = isAtMinZoom }
     }
     // Dimming would show the see-through sides of the panel as grey bars.
     val sheetScrim = if (floating == null) BottomSheetDefaults.ScrimColor else Color.Transparent
@@ -668,15 +661,21 @@ private fun LoadedState(
         if (detailsWindow != null && detailsPlacement == PostDetailsPlacement.BelowPanel) {
             // Always there: it covers nothing, and what the wearer is about to select must not fade.
             detailsWindow.Below {
-                PostDetailsCard(
-                    post = status.post,
-                    callbacks = postCallbacks,
-                    onAuthorClick = onAuthorClick,
-                    onCaptionClick = onCaptionClick,
-                    onCommentsClick = onCommentsClick,
-                    onRepostClick = onRepostClick,
-                    onInteraction = onInteraction,
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s2),
+                ) {
+                    if (status.images.size > 1) PhotoStrip(status.images, pagerState)
+                    PostDetailsCard(
+                        post = status.post,
+                        callbacks = postCallbacks,
+                        onAuthorClick = onAuthorClick,
+                        onCaptionClick = onCaptionClick,
+                        onCommentsClick = onCommentsClick,
+                        onRepostClick = onRepostClick,
+                        onInteraction = onInteraction,
+                    )
+                }
             }
         }
 
@@ -878,22 +877,7 @@ private fun LoadedState(
                                 .then(wheelZoom)
                         },
                     contentScale = ContentScale.Fit,
-                    onClick = { tap ->
-                        val neighbour =
-                            if (floating?.showsNeighbours == true) {
-                                neighbourPageAt(
-                                    tapX = tap.x,
-                                    aspectRatio = image.aspectRatio,
-                                    panel = pagerState.layoutInfo.viewportSize,
-                                    currentPage = page,
-                                    pageCount = pagerState.pageCount,
-                                    isRtl = isRtl,
-                                )
-                            } else {
-                                null
-                            }
-                        if (neighbour == null) onTapImage() else scope.launch { pagerState.animateScrollToPage(neighbour) }
-                    },
+                    onClick = { onTapImage() },
                 )
             }
         }

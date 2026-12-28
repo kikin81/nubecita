@@ -15,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.ImageUi
@@ -360,6 +361,37 @@ private fun MediaViewerDetailsCardScreenshot() {
                     onInteraction = {},
                 )
             }
+        }
+    }
+}
+
+/** The strip of photos above the card, of which the third of five is open. One theme: it is always dark. */
+@PreviewTest
+@Preview(name = "photo-strip", widthDp = 440, heightDp = 160)
+@Composable
+private fun MediaViewerPhotoStripScreenshot() {
+    PhotoStripPreview(photoCount = 5, openPhoto = 2)
+}
+
+/** With two photos there is one beside the open one, and no empty place. */
+@PreviewTest
+@Preview(name = "photo-strip-two", widthDp = 440, heightDp = 160)
+@Composable
+private fun MediaViewerPhotoStripTwoScreenshot() {
+    PhotoStripPreview(photoCount = 2, openPhoto = 1)
+}
+
+@Composable
+private fun PhotoStripPreview(
+    photoCount: Int,
+    openPhoto: Int,
+) {
+    NubecitaCanvasPreviewTheme {
+        Box(Modifier.background(SeenThroughThePanel).padding(20.dp)) {
+            PhotoStrip(
+                images = List(photoCount) { previewImage(it, altText = null) }.toImmutableList(),
+                pagerState = rememberPagerState(initialPage = openPhoto) { photoCount },
+            )
         }
     }
 }

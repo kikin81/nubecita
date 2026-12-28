@@ -130,9 +130,9 @@ STORE_SCREENSHOT_SETS = {
     extra: %w[09_photos 10_composer],
     store_crop: "2400x1350+90+832",
     # The list panel's left margin; the bottom of the video's controls; the
-    # left margin of the photo's details. Measured on 2026-12-28: 0 to 0.01 on
+    # card beside the author of the photo. Measured on 2026-12-28: 0 to 0.01 on
     # the app, 0.024 to 0.053 on the bare environment in the same places.
-    panel_margin: { default: "10x320+344+560", "03_video" => "300x14+1040+1088", "09_photos" => "10x180+772+1100" },
+    panel_margin: { default: "10x320+344+560", "03_video" => "300x14+1040+1088", "09_photos" => "380x20+1080+1120" },
   },
 }.freeze
 

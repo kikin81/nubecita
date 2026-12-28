@@ -247,8 +247,10 @@ class MarketingScreenshotJourney {
             awaitTag(FEED_LIST)
             tap(By.pkg(BuildConfig.APPLICATION_ID).text(DISCOVER_FEED_NAME)) { "the Discover feed chip" }
             if (xrFullSpace) {
-                awaitTag(TRENDING_VIDEO_THUMB)
-                device.findObjects(By.res(TRENDING_VIDEO_THUMB))[TRENDING_WIDE_VIDEO].press()
+                val wideVideo =
+                    device.wait({ it.findObjects(By.res(TRENDING_VIDEO_THUMB)).getOrNull(TRENDING_WIDE_VIDEO) }, WAIT_MS)
+                        ?: throw AssertionError("The wide trending video is not on screen")
+                wideVideo.press()
                 awaitTag(CINEMA_QUEUE)
             } else {
                 tap(By.res(TRENDING_VIDEO_THUMB)) { "a trending video" }
@@ -323,7 +325,7 @@ class MarketingScreenshotJourney {
             }
         }
 
-    /** 09, XR only: a post's photos, floating by themselves with the next one behind. */
+    /** 09, XR only: a post's photos, floating by themselves with a strip of them below. */
     @Test
     fun a09Photos() {
         assumeTrue("Photos float by themselves in XR Full Space only", xrFullSpace)
@@ -334,7 +336,6 @@ class MarketingScreenshotJourney {
             afterCapture = {
                 device.pressBack()
                 device.wait(Until.hasObject(By.res(FEED_LIST)), WAIT_MS)
-                releaseClosedXrSurfaces()
             },
         ) {
             awaitFollowingFeed()
@@ -634,7 +635,7 @@ class MarketingScreenshotJourney {
     }
 
     /**
-     * The XR runtime lets go of the surface of a closed video or photo when it
+     * The XR runtime lets go of the surface of a closed video when it
      * is garbage collected, and aborts the process, and the run with it, if
      * the activity is destroyed before that (nubecita-l8ls.13).
      */
@@ -848,7 +849,7 @@ class MarketingScreenshotJourney {
         // Nubecita_Bench_XR, against the store crop in the Fastfile.
         const val WORKSPACE_STEP_BACK_M = 0.35f
         const val CINEMA_STEP_BACK_M = 0.35f
-        const val PHOTOS_STEP_BACK_M = 0.65f
+        const val PHOTOS_STEP_BACK_M = 1.15f
 
         const val XR_SURFACE_GC_ROUNDS = 3
 

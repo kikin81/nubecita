@@ -88,15 +88,17 @@
     <action>Open the language, audience and GIF pickers from the toolbar in turn, and verify that each opens over the right panel and closes on its own</action>
     <action>Close the composer, discard the post, and verify that the navigation bar is back</action>
     <action>Open Search, search for "moon", tap the photo in the first result, and verify that the photo floats by itself in the middle, with round corners and no black panel around it</action>
-    <action>Return to the feed, open a photo of a post with several (Juno Reyes has ten), and verify that the next photo looks out from behind the right side of the open one, further away, a little darker and with soft edges, and that nothing is on the left</action>
-    <action>Select that photo and verify that it becomes the open one and that the previous one now looks out on the left, then select the previous one and verify that the first photo is back</action>
-    <action>Press the right arrow through all the photos and verify that the close button, the count, ALT and save stay on the photo for every shape, and that the photos on the sides go while a page turns</action>
-    <action>Double-select the photo and verify that it zooms and that no photo is beside it, select it once if the controls have faded (they do after 5 seconds) and verify that they are on the part that shows, then double-select it again</action>
+    <action>Return to the feed, open a photo of a post with several (Juno Reyes has ten), and verify that a strip of small photos is between the photo and the card, with the open one larger and outlined in it</action>
+    <action>Select the next photo in the strip and verify that it becomes the open one, large and outlined in the strip, then select the previous one and verify that the first photo is back</action>
+    <action>Do the same with a post of two photos (Bob Iglesias), going back and forth twice, and verify each time that the open one is the large one in the strip and that the strip has no empty place</action>
+    <action>Press the right arrow through all the photos and verify that the close button, the count, ALT and save stay on the photo for every shape, and that the strip follows, also when the key is pressed several times quickly</action>
+    <action>Point just outside the bottom right corner of the photo's panel until a handle shows, drag it inwards and then far outwards, and verify that the photo gets smaller and larger, keeps its shape and stops at a largest size, that the strip and the card stay below it, and that the next photo has the same size</action>
+    <action>Double-select the photo and verify that it zooms, select it once if the controls have faded (they do after 5 seconds) and verify that they are on the part that shows, then double-select it again</action>
     <action>Select ALT and verify that its sheet opens over the photo with nothing black around it, then press Esc and verify that only the sheet closes</action>
     <action>Verify that the author, the text and the actions are on a dark gray card below the photo, that they cover none of it, and that the card is the same in the light theme</action>
     <action>Select Like on the card and verify that the count changes, then press the right arrow on a hardware keyboard and verify that a post with several photos shows the next one</action>
     <action>Press F6 and verify that the focus ring is on the card, press F6 again, press the right arrow, and verify that the photo changes</action>
-    <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel, and that no photo is beside the open one while the comments are there</action>
+    <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel</action>
     <action>With a hardware keyboard, select the comment box, type a word without selecting anything else, verify that it appears in the composer, then close the composer and discard the post</action>
     <action>Close the photo viewer with Esc and verify that both panels and the navigation bar are back, with the same search results, and that F6 still moves between the panels: the app must not hang (J and K work in the feed, not in search results)</action>
     <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>

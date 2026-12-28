@@ -689,7 +689,7 @@ below it, for every screen.
 
 From where the app opens, the row is too close to fit in that box, so the
 journey steps back before each capture and returns after it (`XrEmulatorHead`:
-0.35 m, 0.65 m for the photo). A launch puts the panels in front of the head
+0.35 m, 1.15 m for the photo). A launch puts the panels in front of the head
 wherever it is, so stepping back before the launch changes nothing. Only the
 emulator's gRPC control port can move the head. Start the emulator with it,
 or the lane stops and says so:

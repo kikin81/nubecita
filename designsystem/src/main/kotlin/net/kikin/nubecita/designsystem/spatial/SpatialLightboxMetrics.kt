@@ -10,14 +10,12 @@ import androidx.compose.ui.unit.max
  *
  * @property scale enlarges all of it, text included.
  * @property panelSize the main panel, which holds the largest photo of any shape. Before [scale].
- * @property lift how far the photo is in front of its neighbours, which are where the workspace was.
- * @property peek how much of a neighbour is in view beside the photo.
+ * @property lift how much nearer the photo is than the workspace it was opened from.
  */
 internal data class SpatialLightboxMetrics(
     val scale: Float,
     val panelSize: DpSize,
     val lift: Dp,
-    val peek: Dp,
 )
 
 /**
@@ -39,31 +37,24 @@ internal fun spatialLightboxMetrics(dpPerMeter: Float): SpatialLightboxMetrics {
                 height = max(screen.height, main.height),
             ),
         lift = (LIFT_METERS * dpInAMeter).dp,
-        peek = (PEEK_METERS * dpInAMeter).dp,
     )
 }
 
 /**
- * Where the photo after the one on [panelSize] is: behind it and to the right, with [peek] of it in
- * view. The photo before it is the mirror image.
+ * How large the panel is once the wearer has dragged it to [requestedWidth], as a factor of [panelSize].
+ * A factor for both directions, so it keeps its shape.
  */
-internal fun lightboxNeighbour(
+internal fun resizedLightbox(
+    requestedWidth: Dp,
     panelSize: DpSize,
-    photoAspectRatio: Float?,
-    neighbourAspectRatio: Float?,
-    peek: Dp,
-): CinemaPlacement {
-    val photo = fittedSize(photoAspectRatio, panelSize)
-    // Not wider than this, or it would be seen on the other side of the photo as well.
-    val size = fittedSize(neighbourAspectRatio, DpSize(photo.width + peek, photo.height * NEIGHBOUR_HEIGHT))
-    return CinemaPlacement(size = size, x = photo.width / 2 + peek - size.width / 2)
-}
+): Float = (requestedWidth / panelSize.width).coerceIn(smallestLightbox(panelSize), LARGEST_LIGHTBOX)
 
-/** The neighbours' height, of the photo's. */
-private const val NEIGHBOUR_HEIGHT = 0.8f
+/** Wider than a compact window at any rate: the viewer has another layout there, and would jump. */
+internal fun smallestLightbox(panelSize: DpSize): Float = maxOf(SMALLEST_LIGHTBOX, MIN_WIDTH / panelSize.width)
 
-/** Not tried on a headset yet. */
+private const val SMALLEST_LIGHTBOX = 0.6f
+internal const val LARGEST_LIGHTBOX = 1.5f
+private val MIN_WIDTH = 640.dp
+
+/** Tried on the XREAL Aura. */
 private const val LIFT_METERS = 0.1f
-
-/** Narrow enough that a neighbour is in view on the Aura without turning, for most photos. */
-private const val PEEK_METERS = 0.12f

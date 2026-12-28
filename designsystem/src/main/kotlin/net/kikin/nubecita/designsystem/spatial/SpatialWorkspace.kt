@@ -163,7 +163,7 @@ internal fun SidePanel(
     }
 }
 
-private fun DpSize.toVolume() = DpVolumeSize(width = width, height = height, depth = 0.dp)
+internal fun DpSize.toVolume() = DpVolumeSize(width = width, height = height, depth = 0.dp)
 
 @Composable
 private fun KeysFollowMainContent(
