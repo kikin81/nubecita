@@ -6,6 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,9 +26,12 @@ import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
+import net.kikin.nubecita.core.preferences.CurvedScreenPreference
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
 import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
+import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
+import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.video
 import net.kikin.nubecita.feature.videoplayer.api.VideoPlayerRoute
@@ -83,13 +87,15 @@ internal class VideoPlayerViewModel
         private val analytics: AnalyticsClient,
         private val postInteractionsCache: PostInteractionsCache,
         private val sessionStateProvider: SessionStateProvider,
-    ) : MviViewModel<VideoPlayerState, VideoPlayerEvent, VideoPlayerEffect>(VideoPlayerState()) {
+        private val videoFeedSources: VideoFeedSourceFactory,
+        private val curvedScreenPreference: CurvedScreenPreference,
+    ) : MviViewModel<VideoPlayerState, VideoPlayerEvent, VideoPlayerEffect>(VideoPlayerState(postUri = route.postUri)) {
         @AssistedFactory
         interface Factory {
             fun create(route: VideoPlayerRoute): VideoPlayerViewModel
         }
 
-        val postUri: String = route.postUri
+        private val postUri: String get() = uiState.value.postUri
         private var resolvedPost: PostUi? = null
 
         private var autoHideJob: Job? = null
@@ -98,6 +104,14 @@ internal class VideoPlayerViewModel
         // A control holds keyboard focus: the controls stay up (see
         // VideoPlayerEvent.ChromeKeyboardFocusChanged).
         private var chromeHeldByKeyboard: Boolean = false
+
+        // See VideoPlayerEvent.CinemaShown.
+        private var isCinemaShown: Boolean = false
+
+        // Every video the cinema layout has to offer, the one being watched too, so
+        // that picking another puts this one back on the list. Null until asked for.
+        private var cinemaVideos: List<PostUi>? = null
+        private var moreVideosJob: Job? = null
 
         // Tracks whether this VM has incremented the holder's refcount so
         // a successful Retry doesn't double-attach. `onCleared` always
@@ -141,6 +155,10 @@ internal class VideoPlayerViewModel
                         )
                     }
                 }.launchIn(viewModelScope)
+
+            curvedScreenPreference.isCurved
+                .onEach { isCurved -> setState { copy(isScreenCurved = isCurved) } }
+                .launchIn(viewModelScope)
 
             // Project holder flows → flat VideoPlayerState.
             combine(
@@ -294,6 +312,18 @@ internal class VideoPlayerViewModel
                         scheduleChromeAutoHide()
                     }
                 }
+                is VideoPlayerEvent.CinemaShown -> onCinemaShown(event.isShown)
+                is VideoPlayerEvent.MoreVideoClicked -> {
+                    val video = event.post.embed.video ?: return
+                    // A frame of the last video's shape would stretch the first of this one.
+                    setState { copy(aspectRatio = null) }
+                    show(event.post, video)
+                    showMoreVideos()
+                }
+                VideoPlayerEvent.CurvedScreenClicked -> {
+                    val curved = !uiState.value.isScreenCurved
+                    viewModelScope.launch { curvedScreenPreference.setCurved(curved) }
+                }
                 VideoPlayerEvent.LikeClicked -> {
                     val current = resolvedPost ?: return
                     if (sessionStateProvider.viewerIsGuest) {
@@ -384,48 +414,8 @@ internal class VideoPlayerViewModel
                             }
                             return@onSuccess
                         }
-                        val alreadyBound =
-                            sharedVideoPlayer.boundPlaylistUrl.value == video.playlistUrl
-                        if (!alreadyBound) {
-                            sharedVideoPlayer.bind(
-                                playlistUrl = video.playlistUrl,
-                                posterUrl = video.posterUrl,
-                            )
-                        } else if (force) {
-                            // Retry path with the same URL: ask ExoPlayer
-                            // to re-prepare the existing media item.
-                            sharedVideoPlayer.prepareCurrent()
-                        }
-                        sharedVideoPlayer.setMode(PlaybackMode.Fullscreen)
-                        if (!surfaceAttached) {
-                            sharedVideoPlayer.attachSurface()
-                            surfaceAttached = true
-                        }
-                        sharedVideoPlayer.play()
-                        // On instance-transfer the holder may already
-                        // have decoded the video and emitted a real
-                        // aspectRatio into state.aspectRatio via the
-                        // videoAspectRatio collector. Don't clobber that
-                        // measured value with the (possibly fallback)
-                        // lexicon hint — fall back to the hint only
-                        resolvedPost = post
-                        postInteractionsCache.seed(listOf(post))
-                        setState {
-                            copy(
-                                loadStatus = VideoPlayerLoadStatus.Ready,
-                                posterUrl = video.posterUrl,
-                                altText = video.altText,
-                                aspectRatio =
-                                    sharedVideoPlayer.videoAspectRatio.value
-                                        ?: aspectRatio
-                                        ?: video.aspectRatio,
-                                // Social metadata from the resolved post —
-                                // populated together on Ready (nubecita-6rdb.2).
-                                author = post.author,
-                                stats = post.stats,
-                                viewer = post.viewer,
-                            )
-                        }
+                        show(post, video, force)
+                        if (isCinemaShown) loadMoreVideos(post.author.did)
                         // Arm the auto-hide timer the first time the
                         // screen reaches Ready (subsequent Ready entries
                         // — e.g. retry — don't re-arm; the user's
@@ -473,10 +463,103 @@ internal class VideoPlayerViewModel
             }
         }
 
+        /** Plays [video] and shows [post] beside it. [force]: also when the player has it already. */
+        private fun show(
+            post: PostUi,
+            video: EmbedUi.Video,
+            force: Boolean = false,
+        ) {
+            val alreadyBound =
+                sharedVideoPlayer.boundPlaylistUrl.value == video.playlistUrl
+            if (!alreadyBound) {
+                sharedVideoPlayer.bind(
+                    playlistUrl = video.playlistUrl,
+                    posterUrl = video.posterUrl,
+                )
+            } else if (force) {
+                // Retry path with the same URL: ask ExoPlayer
+                // to re-prepare the existing media item.
+                sharedVideoPlayer.prepareCurrent()
+            }
+            sharedVideoPlayer.setMode(PlaybackMode.Fullscreen)
+            if (!surfaceAttached) {
+                sharedVideoPlayer.attachSurface()
+                surfaceAttached = true
+            }
+            sharedVideoPlayer.play()
+            // On instance-transfer the holder may already
+            // have decoded the video and emitted a real
+            // aspectRatio into state.aspectRatio via the
+            // videoAspectRatio collector. Don't clobber that
+            // measured value with the (possibly fallback)
+            // lexicon hint — fall back to the hint only
+            resolvedPost = post
+            postInteractionsCache.seed(listOf(post))
+            setState {
+                copy(
+                    postUri = post.id,
+                    loadStatus = VideoPlayerLoadStatus.Ready,
+                    posterUrl = video.posterUrl,
+                    altText = video.altText,
+                    aspectRatio =
+                        sharedVideoPlayer.videoAspectRatio.value
+                            ?: aspectRatio
+                            ?: video.aspectRatio,
+                    // Social metadata from the resolved post —
+                    // populated together on Ready (nubecita-6rdb.2).
+                    author = post.author,
+                    stats = post.stats,
+                    viewer = post.viewer,
+                    text = post.text,
+                )
+            }
+        }
+
+        private fun onCinemaShown(isShown: Boolean) {
+            if (isShown == isCinemaShown) return
+            isCinemaShown = isShown
+            if (isShown) {
+                cancelChromeAutoHide()
+                // The comments have a pane of their own there.
+                setState { copy(isCommentsOpen = false, chromeVisible = true) }
+                resolvedPost?.let { loadMoreVideos(it.author.did) }
+            } else if (uiState.value.chromeVisible && uiState.value.loadStatus == VideoPlayerLoadStatus.Ready) {
+                scheduleChromeAutoHide()
+            }
+        }
+
+        /** The author's other videos, or what is popular when there are none. */
+        private fun loadMoreVideos(authorDid: String) {
+            if (cinemaVideos != null || moreVideosJob?.isActive == true) return
+            moreVideosJob =
+                viewModelScope.launch {
+                    cinemaVideos = videosOf(authorDid).ifEmpty { videosOf(authorDid = null) }
+                    showMoreVideos()
+                }
+        }
+
+        private suspend fun videosOf(authorDid: String?): List<PostUi> {
+            // A feed can repeat a post, and the list is keyed by it.
+            val videos =
+                videoFeedSources
+                    .create(authorDid)
+                    .loadPage(cursor = null)
+                    .getOrNull()
+                    ?.items
+                    .orEmpty()
+                    .distinctBy { it.id }
+            // A still has no place for a content warning's cover, so a video that has one is left out.
+            return videos.filter { it.embed.video?.contentWarning == null }.takeIf { it.any { video -> video.id != postUri } }.orEmpty()
+        }
+
+        private fun showMoreVideos() {
+            setState { copy(moreVideos = cinemaVideos.orEmpty().filter { it.id != postUri }.toImmutableList()) }
+        }
+
         private fun scheduleChromeAutoHide() {
             autoHideJob?.cancel()
             setState { copy(chromeVisible = true) }
-            if (uiState.value.isCommentsOpen || chromeHeldByKeyboard) return
+            if (uiState.value.isCommentsOpen || chromeHeldByKeyboard || isCinemaShown) return
             autoHideJob =
                 viewModelScope.launch {
                     delay(CHROME_AUTO_HIDE_MS)

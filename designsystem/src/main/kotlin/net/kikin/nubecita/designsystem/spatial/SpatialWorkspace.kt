@@ -1,6 +1,5 @@
 package net.kikin.nubecita.designsystem.spatial
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.xr.compose.platform.LocalSession
-import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialCurvedRow
 import androidx.xr.compose.subspace.SpatialMainPanel
 import androidx.xr.compose.subspace.SpatialPanel
@@ -78,11 +76,7 @@ fun SpatialWorkspace(
         val dpPerMeter = session.dpPerMeter()
         val metrics = remember(dpPerMeter) { spatialWorkspaceMetrics(dpPerMeter) }
         val listPanelMaxWidth = maxListPanelWidth(dpPerMeter, hasCompanion = companionPanel != null)
-        // Subspace gives the main panel back when it leaves, but only if its lifecycle owner is not
-        // destroyed: it takes the owner for the activity. In a navigation entry it is the entry,
-        // destroyed on the way out, and the next full-screen route would have no window to show in.
         val contentLifecycleOwner = LocalLifecycleOwner.current
-        val activityLifecycleOwner = LocalActivity.current as? LifecycleOwner ?: contentLifecycleOwner
         val density = LocalDensity.current
         val resizePolicy =
             remember(state, density, listPanelMaxWidth) {
@@ -93,44 +87,42 @@ fun SpatialWorkspace(
                     state.resizeListPanel(requested, listPanelMaxWidth)
                 }
             }
-        CompositionLocalProvider(LocalLifecycleOwner provides activityLifecycleOwner) {
-            Subspace {
-                SpatialCurvedRow(
-                    modifier = SubspaceModifier.scale(metrics.scale),
-                    curveRadius = metrics.curveRadius,
-                    horizontalArrangement = SpatialArrangement.spacedBy(SpatialWorkspaceDefaults.PanelGap),
-                ) {
+        ActivitySubspace {
+            SpatialCurvedRow(
+                modifier = SubspaceModifier.scale(metrics.scale),
+                curveRadius = metrics.curveRadius,
+                horizontalArrangement = SpatialArrangement.spacedBy(SpatialWorkspaceDefaults.PanelGap),
+            ) {
+                SidePanel(
+                    state,
+                    WorkspacePanel.List,
+                    contentLifecycleOwner,
+                    SubspaceModifier
+                        .width(state.listPanelSize.width.coerceAtMost(listPanelMaxWidth))
+                        .height(state.listPanelSize.height)
+                        .resizable(
+                            minimumSize = SpatialWorkspaceDefaults.ListPanelMinSize.toVolume(),
+                            maximumSize = SpatialWorkspaceDefaults.ListPanelMaxSize.copy(width = listPanelMaxWidth).toVolume(),
+                            resizePolicy = resizePolicy,
+                        ),
+                    listPanel,
+                )
+                SpatialMainPanel(
+                    SubspaceModifier
+                        .width(SpatialWorkspaceDefaults.MainPanelSize.width)
+                        .height(SpatialWorkspaceDefaults.MainPanelSize.height),
+                )
+                if (companionPanel != null) {
                     SidePanel(
                         state,
-                        WorkspacePanel.List,
+                        WorkspacePanel.Companion,
                         contentLifecycleOwner,
                         SubspaceModifier
-                            .width(state.listPanelSize.width.coerceAtMost(listPanelMaxWidth))
-                            .height(state.listPanelSize.height)
-                            .resizable(
-                                minimumSize = SpatialWorkspaceDefaults.ListPanelMinSize.toVolume(),
-                                maximumSize = SpatialWorkspaceDefaults.ListPanelMaxSize.copy(width = listPanelMaxWidth).toVolume(),
-                                resizePolicy = resizePolicy,
-                            ),
-                        listPanel,
+                            .offset(z = -metrics.companionSetback)
+                            .width(SpatialWorkspaceDefaults.CompanionPanelSize.width)
+                            .height(SpatialWorkspaceDefaults.CompanionPanelSize.height),
+                        companionPanel,
                     )
-                    SpatialMainPanel(
-                        SubspaceModifier
-                            .width(SpatialWorkspaceDefaults.MainPanelSize.width)
-                            .height(SpatialWorkspaceDefaults.MainPanelSize.height),
-                    )
-                    if (companionPanel != null) {
-                        SidePanel(
-                            state,
-                            WorkspacePanel.Companion,
-                            contentLifecycleOwner,
-                            SubspaceModifier
-                                .offset(z = -metrics.companionSetback)
-                                .width(SpatialWorkspaceDefaults.CompanionPanelSize.width)
-                                .height(SpatialWorkspaceDefaults.CompanionPanelSize.height),
-                            companionPanel,
-                        )
-                    }
                 }
             }
         }
@@ -142,7 +134,7 @@ fun SpatialWorkspace(
 
 @Composable
 @SubspaceComposable
-private fun SidePanel(
+internal fun SidePanel(
     state: SpatialWorkspaceState,
     panel: WorkspacePanel,
     contentLifecycleOwner: LifecycleOwner,

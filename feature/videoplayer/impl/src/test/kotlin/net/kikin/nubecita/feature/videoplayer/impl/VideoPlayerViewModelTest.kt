@@ -1,6 +1,7 @@
 package net.kikin.nubecita.feature.videoplayer.impl
 
 import androidx.media3.common.PlaybackException
+import app.cash.turbine.Event
 import app.cash.turbine.test
 import io.mockk.coEvery
 import io.mockk.every
@@ -30,10 +31,16 @@ import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.posts.PostRepository
+import net.kikin.nubecita.core.preferences.CurvedScreenPreference
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.videofeed.VideoFeedPage
+import net.kikin.nubecita.core.videofeed.VideoFeedSource
+import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.ContentWarningCategory
 import net.kikin.nubecita.data.models.EmbedUi
+import net.kikin.nubecita.data.models.MediaContentWarning
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
@@ -57,6 +64,9 @@ internal class VideoPlayerViewModelTest {
 
             override suspend fun refresh() = Unit
         }
+
+    private val videoSources by lazy { FakeVideoSources(byAuthor = listOf(videoPost(OTHER_URI))) }
+    private val curvedScreen = FakeCurvedScreenPreference()
 
     private lateinit var isPlayingFlow: MutableStateFlow<Boolean>
     private lateinit var positionMsFlow: MutableStateFlow<Long>
@@ -941,7 +951,235 @@ internal class VideoPlayerViewModelTest {
             analytics = NoOpAnalyticsClient(),
             postInteractionsCache = postInteractionsCache,
             sessionStateProvider = session,
+            videoFeedSources = videoSources,
+            curvedScreenPreference = curvedScreen,
         )
+
+    @Test
+    fun cinema_keepsTheControls_untilItCloses() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            advanceTimeBy(10_000L)
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            vm.handleEvent(VideoPlayerEvent.PlayPauseClicked)
+            advanceTimeBy(10_000L)
+            assertEquals(true, vm.uiState.value.chromeVisible)
+
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(false))
+            advanceTimeBy(4_000L)
+            assertEquals(false, vm.uiState.value.chromeVisible)
+        }
+
+    @Test
+    fun cinema_openedBeforeTheVideoIsReady_keepsTheControls() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            advanceTimeBy(10_000L)
+
+            assertEquals(true, vm.uiState.value.chromeVisible)
+            assertEquals(
+                listOf(OTHER_URI),
+                vm.uiState.value.moreVideos
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun cinema_closesTheCommentsSheet() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.OpenComments)
+
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+
+            assertEquals(false, vm.uiState.value.isCommentsOpen)
+        }
+
+    @Test
+    fun moreVideos_areLoadedOnlyForTheCinema_andOnce() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            assertEquals(emptyList<String?>(), videoSources.loads)
+
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(false))
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            assertEquals(listOf<String?>(AUTHOR.did), videoSources.loads)
+        }
+
+    @Test
+    fun moreVideos_leaveOutTheOneBeingWatched_andVideosWithAWarning() =
+        runTest {
+            stubVideo()
+            videoSources.byAuthor =
+                listOf(
+                    videoPost(AT_URI),
+                    videoPost(OTHER_URI),
+                    videoPost("at://did:plc:abc/app.bsky.feed.post/warned", contentWarning = MediaContentWarning(ContentWarningCategory.GRAPHIC_MEDIA, overridable = true)),
+                )
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            assertEquals(
+                listOf(OTHER_URI),
+                vm.uiState.value.moreVideos
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun moreVideos_showAPostOnce_whenTheFeedRepeatsIt() =
+        runTest {
+            stubVideo()
+            videoSources.byAuthor = listOf(videoPost(OTHER_URI), videoPost(TRENDING_URI), videoPost(OTHER_URI))
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            assertEquals(
+                listOf(OTHER_URI, TRENDING_URI),
+                vm.uiState.value.moreVideos
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun moreVideos_fallBackToTrending_whenTheAuthorHasNoOther() =
+        runTest {
+            stubVideo()
+            videoSources.byAuthor = listOf(videoPost(AT_URI))
+            videoSources.trending = listOf(videoPost(TRENDING_URI))
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            assertEquals(
+                listOf(TRENDING_URI),
+                vm.uiState.value.moreVideos
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun moreVideos_stayEmpty_whenNothingLoads() =
+        runTest {
+            stubVideo()
+            videoSources.byAuthor = null
+            videoSources.trending = null
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            assertEquals(
+                emptyList<String>(),
+                vm.uiState.value.moreVideos
+                    .map { it.id },
+            )
+            assertEquals(VideoPlayerLoadStatus.Ready, vm.uiState.value.loadStatus)
+        }
+
+    @Test
+    fun pickingAnotherVideo_playsItInPlace() =
+        runTest {
+            stubVideo()
+            videoAspectRatioFlow.value = 9f / 16f
+            videoSources.byAuthor = listOf(videoPost(AT_URI), videoPost(OTHER_URI))
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+            // What the holder does when it is given another video.
+            every { holder.bind(any(), any()) } answers { videoAspectRatioFlow.value = null }
+
+            vm.uiState.test {
+                awaitItem()
+                vm.handleEvent(
+                    VideoPlayerEvent.MoreVideoClicked(
+                        vm.uiState.value.moreVideos
+                            .single(),
+                    ),
+                )
+                runCurrent()
+                val states = cancelAndConsumeRemainingEvents().filterIsInstance<Event.Item<VideoPlayerState>>().map { it.value }
+                assertTrue(states.all { it.loadStatus == VideoPlayerLoadStatus.Ready }, "the layout would collapse for a moment")
+            }
+
+            verify { holder.bind("https://video.cdn/hls/other.m3u8", null) }
+            val state = vm.uiState.value
+            assertEquals(OTHER_URI, state.postUri)
+            assertEquals(4f / 3f, state.aspectRatio)
+            assertEquals("Text of $OTHER_URI", state.text)
+            assertEquals(listOf(AT_URI), state.moreVideos.map { it.id })
+        }
+
+    @Test
+    fun afterPickingAnotherVideo_likeIsForThatOne() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+
+            vm.handleEvent(
+                VideoPlayerEvent.MoreVideoClicked(
+                    vm.uiState.value.moreVideos
+                        .single(),
+                ),
+            )
+            vm.handleEvent(VideoPlayerEvent.LikeClicked)
+            runCurrent()
+
+            assertEquals(listOf(OTHER_URI to CID), postInteractionsCache.toggleLikeCalls)
+        }
+
+    @Test
+    fun curvedScreen_isOffAtFirst_andTheSwitchIsRemembered() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            assertEquals(false, vm.uiState.value.isScreenCurved)
+
+            vm.handleEvent(VideoPlayerEvent.CurvedScreenClicked)
+            runCurrent()
+            assertEquals(true, curvedScreen.isCurved.value)
+            assertEquals(true, vm.uiState.value.isScreenCurved)
+
+            vm.handleEvent(VideoPlayerEvent.CurvedScreenClicked)
+            runCurrent()
+            assertEquals(false, curvedScreen.isCurved.value)
+        }
+
+    private fun videoPost(
+        uri: String,
+        contentWarning: MediaContentWarning? = null,
+    ): PostUi =
+        postUi(
+            embed =
+                EmbedUi.Video(
+                    posterUrl = null,
+                    playlistUrl = "https://video.cdn/hls/${uri.substringAfterLast('/')}.m3u8",
+                    aspectRatio = 4f / 3f,
+                    durationSeconds = 12,
+                    altText = null,
+                    contentWarning = contentWarning,
+                ),
+        ).copy(id = uri, text = "Text of $uri")
 
     @Test
     fun openComments_setsIsCommentsOpen_andCancelsChromeAutoHide() =
@@ -1028,6 +1266,8 @@ internal class VideoPlayerViewModelTest {
 
     private companion object {
         const val AT_URI = "at://did:plc:abc/app.bsky.feed.post/3abc"
+        const val OTHER_URI = "at://did:plc:abc/app.bsky.feed.post/other"
+        const val TRENDING_URI = "at://did:plc:xyz/app.bsky.feed.post/trending"
         const val CID = "bafyreifakefakefakefakefakefakefakefakefakefake"
 
         /** Playlist URL for the quote-post (RecordWithMedia) regression cases. */
@@ -1039,6 +1279,31 @@ internal class VideoPlayerViewModelTest {
                 displayName = "Sana Okafor",
                 avatarUrl = null,
             )
+    }
+
+    /** The videos of an author and the trending ones; null fails to load. */
+    private class FakeVideoSources(
+        var byAuthor: List<PostUi>?,
+        var trending: List<PostUi>? = emptyList(),
+    ) : VideoFeedSourceFactory {
+        val loads = mutableListOf<String?>()
+
+        override fun create(authorDid: String?): VideoFeedSource =
+            object : VideoFeedSource {
+                override suspend fun loadPage(cursor: String?): Result<VideoFeedPage> {
+                    loads += authorDid
+                    val items = if (authorDid == null) trending else byAuthor
+                    return items?.let { Result.success(VideoFeedPage(it, cursor = null)) } ?: Result.failure(IOException("offline"))
+                }
+            }
+    }
+
+    private class FakeCurvedScreenPreference : CurvedScreenPreference {
+        override val isCurved = MutableStateFlow(false)
+
+        override suspend fun setCurved(curved: Boolean) {
+            isCurved.value = curved
+        }
     }
 
     private class FakePostInteractionsCache : PostInteractionsCache {

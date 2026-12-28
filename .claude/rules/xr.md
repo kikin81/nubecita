@@ -17,13 +17,17 @@ paths:
 - The third panel (`CompanionPanel.kt` in `:app`, Settings → Third panel) is off by default and offered only where `companionPanelFits` allows three panels: the Aura, never the emulator. To see it there, raise `MAX_ROW_METERS` in a local build. It is not on the back stack, and it may not take the keys by itself (`KeyboardFocusAnchors.listsMayTakeFocus`).
 - A `SpatialPanel` that leaves while the workspace stays composes its content once more, in a window nobody sees. Go through `SidePanel` in `SpatialWorkspace.kt`, which leaves that copy empty; a second copy of a navigation entry crashes.
 - A lazy list in a side panel needs `listKeyboardAnchor` or `savedListFocus`, or F6 comes back to the top of the panel and not to the item.
-- `Subspace` takes `LocalLifecycleOwner` for the activity. Inside a navigation entry, provide the activity's, or the next full-screen route has no window to show in.
+- Use `ActivitySubspace`, never `Subspace`. `Subspace` takes `LocalLifecycleOwner` for the activity: a navigation entry's leaves the next full-screen route with no window to show in, and the activity's own is never let go of, which leaks the screen's ViewModels.
+- The cinema (`SpatialCinema`, a video in Full Space) is a layout of its own, on the outer shell. Its side windows take keys only where `LocalKeyboardFocusAnchors` is provided, and its main panel sets that to null, or J, K and L stop being the player's.
+- `SurfaceEntity`: a `CustomMesh` is drawn scaled by the `Quad` before it, so set a 1×1 `Quad` first. It has no hit area, so a clear `Quad` across its opening takes the clicks. A surface that never got a frame shows the last picture of another, so give it an empty one.
+- When a full-screen route opens, the feed's panel empties and its video unbinds. The feed may only pause or mute the shared player while `mode` is `FeedPreview`.
+- Picture-in-picture does nothing in Full Space, so the cinema has no button for it.
 - A screen's own controls float below the main panel with `WorkspaceToolbar`, which takes the navigation bar's place while it is there (the composer). Only where `LocalSpatialWorkspace` is set: an `Orbiter` inside a Compose `Dialog` crashes. The on-screen keyboard opens over that place, so pass `visible = false` and draw the controls in the panel while it is up.
 - An Orbiter that leaves composes its content once more for a moment, like a side panel. Use `NubecitaOrbiter`, which leaves that copy empty; otherwise the old window registers for the keys on top of the new one.
 - A screen that should have the keys as soon as it opens asks with `giveKeysToMainPanel()`. After a pointer press they stay with the list on purpose.
 - While a full-screen route opens or closes, it and the shell are both in the main panel's window, each with its own workspace. `WorkspacePanelKeys` lets only the newest take lost focus back; with two the app hangs.
 - A card over a photo or video takes `NubecitaTheme(darkTheme = true)` and `surfaceContainerHigh`, not `inverseSurface`, which is near black: see-through glasses show black as nothing.
 - Positive y in an `OrbiterPosition` offset is up. Use the `EdgeAlignment` positions, as `NubecitaOrbiter` does.
-- Orbiters and side panels: `adb shell input tap` can't reach them. The XR emulator can't play video, so video steps need a headset.
+- Orbiters and side panels: `adb shell input tap` can't reach them. The XR emulator plays video only with its own decoder, so `EmulatorSafeMediaCodecSelector` leaves it alone.
 - `:wear:app` must not pull in `androidx.xr` or `com.google.ar`; `WearForbiddenDependencies.kt` fails the build.
 - Journey: `xr_spatial_shell`. Plan and SDK limits: `docs/epics/android-xr-spatial-epic.md`.

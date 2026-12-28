@@ -2,6 +2,7 @@ package net.kikin.nubecita.core.common.input
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -83,24 +84,21 @@ fun consumesMediaKey(
  * make sure something inside the screen holds keyboard focus: Compose sends
  * key events only along the path from the focused element to the root.
  */
-fun Modifier.mediaKeyShortcuts(onAction: (MediaKeyAction) -> Unit): Modifier =
-    onKeyEvent { event ->
-        if (event.nativeKeyEvent.flags and AndroidKeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onKeyEvent false
-        val action =
-            mediaKeyAction(
-                key = event.key,
-                type = event.type,
-                isRepeat = event.nativeKeyEvent.repeatCount > 0,
-                isModifierPressed = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed,
-            )
-        when {
-            action != null -> {
-                onAction(action)
-                true
-            }
-            else -> consumesMediaKey(event.key, action = null)
-        }
-    }
+fun Modifier.mediaKeyShortcuts(onAction: (MediaKeyAction) -> Unit): Modifier = onKeyEvent { it.handleMediaKey(onAction) }
+
+/** [mediaKeyShortcuts] for a screen that gets its key events some other way. True for a key it used. */
+fun KeyEvent.handleMediaKey(onAction: (MediaKeyAction) -> Unit): Boolean {
+    if (nativeKeyEvent.flags and AndroidKeyEvent.FLAG_SOFT_KEYBOARD != 0) return false
+    val action =
+        mediaKeyAction(
+            key = key,
+            type = type,
+            isRepeat = nativeKeyEvent.repeatCount > 0,
+            isModifierPressed = isCtrlPressed || isAltPressed || isMetaPressed || isShiftPressed,
+        )
+    if (action != null) onAction(action)
+    return consumesMediaKey(key, action)
+}
 
 private val MEDIA_KEYS: Map<Key, MediaKeyAction> =
     mapOf(

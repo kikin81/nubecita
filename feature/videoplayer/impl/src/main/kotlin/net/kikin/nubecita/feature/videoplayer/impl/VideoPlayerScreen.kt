@@ -5,6 +5,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -14,6 +15,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,7 +50,9 @@ import net.kikin.nubecita.designsystem.spatial.rememberTheaterMode
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
+import net.kikin.nubecita.feature.videoplayer.impl.ui.CinemaPlayer
 import net.kikin.nubecita.feature.videoplayer.impl.ui.VideoPlayerContent
+import net.kikin.nubecita.feature.videoplayer.impl.ui.cinemaPhase
 
 /**
  * Stateful entry for the fullscreen video player.
@@ -60,6 +64,7 @@ import net.kikin.nubecita.feature.videoplayer.impl.ui.VideoPlayerContent
  *    `@OuterShell`-qualified per `VideoPlayerNavigationModule`, so
  *    dismissing the player pops the outer back stack back to `Main`,
  *    preserving the inner MainShell tab the user was on.
+ *  - In Android XR Full Space, [CinemaPlayer] in place of [VideoPlayerContent].
  *  - Comments sheet presentation via [PostCommentsSheetScaffold],
  *    wiring cross-shell composer navigation on the outer shell navigator.
  *
@@ -116,12 +121,21 @@ internal fun VideoPlayerScreen(
     // device posture underneath it.
     val isTabletop = isTabletopPosture() && !isInPip
 
-    // Android XR (nubecita-h6kf.5): in Full Space the controls float in an Orbiter below
-    // the panel; Theater Mode (Full Space, passthrough faded out) is offered on any XR
-    // device. Both are no-ops elsewhere: spatial UI is never enabled and there is no
-    // session, so the button stays hidden.
-    val spatialControls = rememberSpatialSessionEnvironment().isSpatialUiEnabled && !isInPip
+    // Android XR: in Full Space the player is a layout of several panels, the cinema
+    // (nubecita-l8ls.8). Theater Mode (Full Space, passthrough faded out) is offered on
+    // any XR device. Both are no-ops elsewhere: spatial UI is never enabled and there is
+    // no session, so the button stays hidden.
+    val isCinema = rememberSpatialSessionEnvironment().isSpatialUiEnabled && !isInPip
     val theaterMode = rememberTheaterMode()
+    LaunchedEffect(isCinema) {
+        // The video's place in the window, which it is not in now.
+        if (isCinema) sourceRect = null
+        viewModel.handleEvent(VideoPlayerEvent.CinemaShown(isCinema))
+    }
+    val isReady = state.loadStatus == VideoPlayerLoadStatus.Ready
+    LaunchedEffect(isCinema, isReady, state.postUri) {
+        if (isCinema && isReady) commentsViewModel.handleEvent(PostCommentsEvent.OpenComments(state.postUri))
+    }
 
     // Hardware keyboard: the playback keys (MediaKeys.kt) work while the video holds
     // keyboard focus. One LocalConfiguration read for the whole player, not per item.
@@ -135,7 +149,8 @@ internal fun VideoPlayerScreen(
     // shell there is no MainShell anchor to fall back on. Not while entering: the
     // MainShell underneath is still composed then, and it pulls focus back into itself.
     // Keyboard only: a touch-only device reads no transition and tracks no focus.
-    if (hasHardwareKeyboard) {
+    // The cinema looks after its own keys: it is several windows.
+    if (hasHardwareKeyboard && !isCinema) {
         // No transition (a host outside NavDisplay): nothing is entering, so it has entered.
         val hasEntered =
             entryTransition == null ||
@@ -182,7 +197,7 @@ internal fun VideoPlayerScreen(
 
     LaunchedEffect(state.isCommentsOpen) {
         if (state.isCommentsOpen) {
-            commentsViewModel.handleEvent(PostCommentsEvent.OpenComments(viewModel.postUri))
+            commentsViewModel.handleEvent(PostCommentsEvent.OpenComments(state.postUri))
         }
     }
 
@@ -255,34 +270,55 @@ internal fun VideoPlayerScreen(
         commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
     }
 
+    val onOpenAuthor: (String) -> Unit = { did -> currentNavigator.closeAndOpenInMainShell(Profile(handle = did)) }
+    val onOpenPost: (String) -> Unit = { uri -> currentNavigator.closeAndOpenInMainShell(PostDetailRoute(postUri = uri)) }
+    val comments: @Composable () -> Unit = {
+        PostCommentsSheetContent(
+            state = commentsState,
+            onLikeClick = { comment ->
+                commentsViewModel.handleEvent(PostCommentsEvent.LikeComment(comment.id))
+            },
+            onRetryClick = {
+                commentsViewModel.handleEvent(PostCommentsEvent.RetryLoad)
+            },
+            onRefresh = {
+                commentsViewModel.handleEvent(PostCommentsEvent.Refresh)
+            },
+            onOpenComposer = {
+                commentsViewModel.handleEvent(PostCommentsEvent.OpenComposer)
+            },
+            onAuthorClick = { author -> onOpenAuthor(author.did) },
+            onCommentClick = { comment -> onOpenPost(comment.id) },
+            // Another video in the cinema has other comments, read from the top.
+            lazyListState = key(state.postUri) { rememberLazyListState() },
+        )
+    }
+
+    if (isCinema) {
+        CinemaPlayer(
+            state = state,
+            player = player,
+            phase = entryTransition.cinemaPhase(),
+            hasHardwareKeyboard = hasHardwareKeyboard,
+            onEvent = viewModel::handleEvent,
+            onAuthorClick = { state.author?.let { onOpenAuthor(it.did) } },
+            onPostClick = { onOpenPost(state.postUri) },
+            isTheaterMode = theaterMode?.isActive == true,
+            // Full Space is all that is left of Theater Mode on see-through glasses, and this is it.
+            onTheaterModeToggle = theaterMode?.takeIf { it.isActive || it.darkensRoom }?.let { it::toggle },
+            snackbarHostState = snackbarHostState,
+            comments = comments,
+            modifier = modifier,
+        )
+        return
+    }
+
     PostCommentsSheetScaffold(
         modifier = modifier.then(screenFocusModifier),
         isCommentsOpen = state.isCommentsOpen && !isInPip,
         onDismiss = onDismissComments,
         sheetState = sheetState,
-        commentsContent = {
-            PostCommentsSheetContent(
-                state = commentsState,
-                onLikeClick = { comment ->
-                    commentsViewModel.handleEvent(PostCommentsEvent.LikeComment(comment.id))
-                },
-                onRetryClick = {
-                    commentsViewModel.handleEvent(PostCommentsEvent.RetryLoad)
-                },
-                onRefresh = {
-                    commentsViewModel.handleEvent(PostCommentsEvent.Refresh)
-                },
-                onOpenComposer = {
-                    commentsViewModel.handleEvent(PostCommentsEvent.OpenComposer)
-                },
-                onAuthorClick = { author ->
-                    currentNavigator.closeAndOpenInMainShell(Profile(handle = author.did))
-                },
-                onCommentClick = { comment ->
-                    currentNavigator.closeAndOpenInMainShell(PostDetailRoute(postUri = comment.id))
-                },
-            )
-        },
+        commentsContent = comments,
         content = {
             Scaffold(
                 containerColor = Color.Black,
@@ -297,7 +333,6 @@ internal fun VideoPlayerScreen(
                     onPopOut = onPopOut,
                     isTabletop = isTabletop,
                     contentPadding = innerPadding,
-                    spatialControls = spatialControls,
                     isTheaterMode = theaterMode?.isActive == true,
                     onTheaterModeToggle = theaterMode?.let { it::toggle },
                     keyboardFocusRequester = if (hasHardwareKeyboard) keyboardFocus else null,

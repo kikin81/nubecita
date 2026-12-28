@@ -17,13 +17,16 @@ dependencies {
     // Single-post read surface (full PostUi: video embed + author/stats/viewer);
     // replaces the module-local getPosts resolver (nubecita-6rdb.2).
     implementation(project(":core:posts"))
+    implementation(project(":core:preferences"))
     implementation(project(":core:review"))
     implementation(project(":core:video"))
+    implementation(project(":core:video-feed"))
     implementation(project(":data:models"))
     implementation(project(":designsystem"))
     implementation(project(":feature:composer:api"))
     implementation(project(":feature:postdetail:api"))
     implementation(project(":feature:profile:api"))
+    implementation(libs.kotlinx.collections.immutable)
     implementation(libs.media3.ui.compose)
     implementation(libs.timber)
 

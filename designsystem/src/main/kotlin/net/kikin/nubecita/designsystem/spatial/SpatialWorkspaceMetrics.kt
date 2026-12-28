@@ -92,7 +92,7 @@ internal fun maxListPanelWidth(
 }
 
 /** 1.1 times the size of a dp on the Aura. */
-private const val SMALLEST_DP_METERS = 1.1f / 1_915f
+internal const val SMALLEST_DP_METERS = 1.1f / 1_915f
 
 private const val CURVE_RADIUS_METERS = 1f
 

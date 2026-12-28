@@ -39,16 +39,11 @@
     was stopped with the keyboard open and the system still counts its window as visible. Force-stop
     the keyboard app and launch again.
 
-    Video on the emulator: the Android XR emulator cannot play video at all (checked
-    2026-11-24, emulator image UP1A.231005.007.A1). Its only AVC decoder is the software one,
-    and the GPU cannot import its YV12 frames: a TextureView player (inline feed video,
-    vertical video feed) aborts the app's RenderThread with "Invalid GrBackendTexture", and the
-    SurfaceView fullscreen player aborts SurfaceFlinger. On the emulator, set Settings > Media
-    and animations > Autoplay videos to Never after every launch and relaunch, before scrolling
-    to any video: bench keeps the setting in memory only, so each force-stop resets it to
-    Always, and an autoplaying video crashes the app. The feed does keep its scroll position,
-    so if it was left near a video, clear the app's data before launching again. Run the Fullscreen video steps on
-    hardware (Galaxy XR, XREAL Aura) only.
+    Video on the emulator plays with the image's own decoder. The other emulators get the
+    software decoders, whose frames this image's GPU cannot import, so
+    EmulatorSafeMediaCodecSelector leaves the Android XR one out. If videos there are black, or
+    the app dies with "Invalid GrBackendTexture", look there first. Check the vertical video
+    feed on hardware (Galaxy XR, XREAL Aura).
 
     Video player changes must also re-run video_player_tabletop.journey.xml on a foldable
     and the video steps of media_viewer.journey.xml on a phone.
@@ -56,7 +51,6 @@
   <actions>
     <!-- Home Space -->
     <action>Launch the app normally and verify that it opens on the Home feed in Home Space</action>
-    <action>On the emulator only, open Settings, set Media and animations > Autoplay videos to Never, then return to the Home feed</action>
     <action>Verify that the navigation capsule (Feed, Search, Notifications, Chats, You) is drawn inside the panel at its leading edge, vertically centered, and does not overlap the feed</action>
     <action>Tap the Search destination in the capsule and verify that the Search screen opens, then tap Feed to return to the Home feed</action>
     <action>Open Search, select the search field, press three letters on the on-screen keyboard with the pointer, and verify that all three appear in the field and the search bar stays open</action>
@@ -71,7 +65,6 @@
 
     <!-- Full Space -->
     <action>Relaunch the app in Full Space</action>
-    <action>On the emulator only, set Autoplay videos to Never again, since the relaunch reset it, then return to the Home feed</action>
     <action>Verify that the feed is in a panel of its own on the left, that a second panel to its right says "Select a post to read", and that both are turned slightly towards you with a gap between them</action>
     <action>Verify that the navigation is a horizontal bar floating below the right panel, with a gap between them, and that it covers neither panel</action>
     <action>Verify that the panels are a dark gray, lighter than the near-black of Home Space</action>
@@ -116,13 +109,26 @@
     <action>Look straight ahead at the middle panel and verify that the edges of the other two are readable without turning far, and that text in the third panel is comfortable to read</action>
     <action>Choose Off and verify that the third panel is gone</action>
 
-    <!-- Fullscreen video (hardware only, see the description) -->
-    <action>Tap the Feed destination, tap the Discover feed chip, and drag the feed until a video post is visible and starts playing</action>
-    <action>Tap the video to open the fullscreen video player and verify that the video plays and fills the panel without being cropped</action>
-    <action>Tap an empty area of the video and verify that the Close, Skip back, Pause and Skip forward controls and the seek bar appear and are fully inside the panel</action>
-    <action>Tap Pause and verify that playback stops, then tap Play and verify that it resumes from the same position</action>
-    <action>Drag the seek bar thumb forward and verify that the elapsed time jumps forward and playback continues</action>
-    <action>Tap Close and verify that the feed is visible again, with both panels and the floating navigation bar back</action>
+    <!-- Video in Full Space -->
+    <action>Open the post with a video in the feed, then tap the video in the feed itself, and verify that both panels and the navigation bar make way for the video in the middle, the post with its comments on the left, more videos as still images on the right and the controls below</action>
+    <action>Verify that the video keeps playing with sound, that it is not cropped or stretched, and that the controls stay without fading while you read the comments</action>
+    <action>Select Pause and verify that playback stops, then select Curved screen and verify that the screen bends around you with the same frame still on it, then select it again and verify that it is flat</action>
+    <action>Select Play and verify that it resumes from the same position, then drag the seek bar thumb forward and verify that the elapsed time jumps and playback continues</action>
+    <action>Select the video itself and verify that the panes and the controls go and the video stays, then select it again and verify that they are back. Do the same with the curved screen</action>
+    <action>Select another video on the right and verify that it plays, that the post and the comments on the left are its own, and that the first video is now in the list</action>
+    <action>With a hardware keyboard, press F6 until the focus ring is on More videos, press Down and Enter, and verify that the video plays, then press the Play/Pause key from each pane in turn and verify that playback stops and resumes</action>
+    <action>Hide the panes by selecting the video, press any key, and verify that they are back</action>
+    <action>Select the comment box and verify that the composer opens in front of you, then close it and verify that the cinema is back with the video on its screen, also when the video had finished</action>
+    <action>Let a video finish and verify that its last frame stays on the screen, then select Replay and verify that it starts again</action>
+    <action>Select Close and verify that both panels and the navigation bar are back, with the feed at the same position and the post still open. Open and close the video five more times: the app must not crash, and LeakCanary must report no leak</action>
+    <action>Open the video, select its author on the left, and verify that the profile opens in the right panel with the feed on the left. Do the same with the text of the post</action>
+    <action>Turn on Curved screen, relaunch the app in Full Space, open a video, and verify that it is still curved, then turn it off</action>
+
+    <!-- Fullscreen video in Home Space -->
+    <action>Relaunch the app normally, open a video from the feed, and verify that it fills the panel without being cropped and that its controls are inside the panel</action>
+    <action>Select Play in a floating window and verify that the video continues in a small window, then open the app again and verify that it is back in the panel</action>
+    <action>Where the button is there, select Theater Mode, verify that the video opens in the cinema layout with the room darkened, select it again, and verify that the app is back in Home Space with the video playing</action>
+    <action>Close the video and verify that the feed is visible again</action>
 
     <!-- Back to Home Space -->
     <action>Relaunch the app normally to return to Home Space</action>
