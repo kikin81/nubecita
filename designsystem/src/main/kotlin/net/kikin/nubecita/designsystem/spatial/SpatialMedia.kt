@@ -1,6 +1,5 @@
 package net.kikin.nubecita.designsystem.spatial
 
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -11,11 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.xr.compose.platform.LocalSession
-import androidx.xr.compose.spatial.Orbiter
-import androidx.xr.compose.spatial.OrbiterDefaults
-import androidx.xr.compose.spatial.OrbiterPosition
-import androidx.xr.compose.subspace.layout.SpatialRoundedCornerShape
-import androidx.xr.compose.unit.DpVolumeOffset
 import androidx.xr.runtime.Session
 import androidx.xr.scenecore.SpatialEnvironment
 import androidx.xr.scenecore.scene
@@ -30,19 +24,8 @@ import androidx.xr.scenecore.scene
  */
 @Composable
 fun BottomControlsOrbiter(content: @Composable () -> Unit) {
-    Orbiter(
-        position =
-            OrbiterPosition.BottomCenter(
-                verticalEdgeAlignment = OrbiterPosition.EdgeAlignment.Outside,
-                // Positive y is down in Orbiter offsets: a gap below the panel's bottom edge.
-                offset = DpVolumeOffset(0.dp, ORBITER_GAP, OrbiterDefaults.Elevation),
-            ),
-        shape = SpatialRoundedCornerShape(CornerSize(28.dp)),
-        content = content,
-    )
+    NubecitaOrbiter(edge = OrbiterEdge.Bottom, cornerRadius = 28.dp, content = content)
 }
-
-private val ORBITER_GAP = 24.dp
 
 /**
  * Theater Mode for video on Android XR: Full Space with the passthrough faded out, so the
