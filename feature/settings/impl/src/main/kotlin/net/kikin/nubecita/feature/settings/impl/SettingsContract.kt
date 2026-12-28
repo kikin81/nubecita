@@ -274,6 +274,9 @@ sealed interface SettingsEvent : UiEvent {
     /** User tapped the Watch row. The VM answers with [SettingsEffect.OpenWatchSettings]. */
     data object WatchTapped : SettingsEvent
 
+    /** User tapped the Third panel row. The VM answers with [SettingsEffect.OpenCompanionPanelSettings]. */
+    data object CompanionPanelTapped : SettingsEvent
+
     /** A scroll of the page ended at [position] px; kept in [SettingsViewState.scrollPosition]. */
     data class ScrollSaved(
         val position: Int,
@@ -386,4 +389,7 @@ sealed interface SettingsEffect : UiEffect {
 
     /** Push the Settings → Watch sub-route. */
     data object OpenWatchSettings : SettingsEffect
+
+    /** Push the Settings → Third panel sub-route. */
+    data object OpenCompanionPanelSettings : SettingsEffect
 }

@@ -3,6 +3,7 @@ package net.kikin.nubecita.feature.notifications.impl
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.NotificationSource
@@ -16,6 +17,7 @@ import net.kikin.nubecita.data.models.NotificationReason
 import net.kikin.nubecita.feature.notifications.impl.data.NotificationsPage
 import net.kikin.nubecita.feature.notifications.impl.data.NotificationsRepository
 import net.kikin.nubecita.feature.notifications.impl.data.appendPage
+import net.kikin.nubecita.feature.notifications.impl.store.NotificationsUnreadCountStore
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
 import timber.log.Timber
@@ -51,6 +53,7 @@ internal class NotificationsViewModel
     constructor(
         private val repository: NotificationsRepository,
         private val analytics: AnalyticsClient,
+        private val unreadCountStore: NotificationsUnreadCountStore,
     ) : MviViewModel<NotificationsState, NotificationsEvent, NotificationsEffect>(NotificationsState()) {
         /**
          * Monotonically increasing tag attached to every in-flight fetch.
@@ -65,6 +68,8 @@ internal class NotificationsViewModel
          * runs on Main), so a plain `Int` is race-free without `Atomic*`.
          */
         private var fetchGeneration: Int = 0
+
+        private var arrivalsJob: Job? = null
 
         init {
             // First page on construction. Mirrors FeedViewModel: emits an
@@ -90,7 +95,24 @@ internal class NotificationsViewModel
                 NotificationsEvent.SheetDismissed ->
                     setState { copy(actorListSheet = null) }
                 NotificationsEvent.TabExited -> onTabExited()
+                NotificationsEvent.FollowNewArrivals -> followNewArrivals()
             }
+        }
+
+        /**
+         * Reads the count the app already polls for the badge, so following costs no requests of its
+         * own. Only a rise means something arrived; it falls when the tab marks everything as read.
+         */
+        private fun followNewArrivals() {
+            if (arrivalsJob != null) return
+            arrivalsJob =
+                viewModelScope.launch {
+                    var known = unreadCountStore.unreadCount.value
+                    unreadCountStore.unreadCount.collect { count ->
+                        if (count > known) setState { copy(hasNewArrivals = true) }
+                        known = count
+                    }
+                }
         }
 
         private fun refresh() {
@@ -115,7 +137,7 @@ internal class NotificationsViewModel
             // subsequent fetches.
             val filter = uiState.value.activeFilter
             val gen = ++fetchGeneration
-            setState { copy(loadStatus = NotificationsLoadStatus.Refreshing) }
+            setState { copy(loadStatus = NotificationsLoadStatus.Refreshing, hasNewArrivals = false) }
             viewModelScope.launch {
                 repository
                     .fetchPage(filter = filter, cursor = null)

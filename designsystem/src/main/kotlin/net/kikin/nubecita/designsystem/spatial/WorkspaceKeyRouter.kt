@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** The windows of the Full Space workspace, in the order F6 goes through them. */
-enum class WorkspacePanel { List, Main, NavigationBar }
+enum class WorkspacePanel { List, Main, Companion, NavigationBar }
 
 /** What [WorkspaceKeyRouter] needs from the window a panel is drawn in. */
 internal interface WorkspacePanelWindow {
@@ -17,8 +17,12 @@ internal interface WorkspacePanelWindow {
     /** Hands [event] to this window as if it had arrived here; true when something used it. */
     fun dispatch(event: KeyEvent): Boolean
 
-    /** Puts keyboard focus on this panel's content, on what [parkFocus] left when there is any. */
-    fun takeFocus()
+    /**
+     * Puts keyboard focus on this panel's content, on what [parkFocus] left when there is any.
+     *
+     * @param byKey the user moved here with a key, so this window leaves touch mode as well.
+     */
+    fun takeFocus(byKey: Boolean = false)
 
     /** Takes keyboard focus off this panel's content, so only one panel shows a focus ring. */
     fun parkFocus()
@@ -44,6 +48,9 @@ internal class WorkspaceKeyRouter {
     var active: WorkspacePanel by mutableStateOf(WorkspacePanel.Main)
         private set
 
+    /** The panel beside the main one that had the keys last. */
+    private var lastSidePanel = WorkspacePanel.List
+
     val hasSeveralPanels: Boolean get() = windows.size > 1
 
     fun attach(
@@ -64,10 +71,16 @@ internal class WorkspaceKeyRouter {
     }
 
     /** Makes [panel] the one keys are for, and moves focus to its content. */
-    fun activate(panel: WorkspacePanel) {
+    fun activate(
+        panel: WorkspacePanel,
+        byKey: Boolean = false,
+    ) {
         makeActive(panel)
-        windows[panel]?.takeFocus()
+        windows[panel]?.takeFocus(byKey)
     }
+
+    /** What was open in the main panel has closed: back to the panel it was opened from. */
+    fun activateOpener() = activate(if (lastSidePanel in windows) lastSidePanel else WorkspacePanel.List)
 
     /**
      * The wearer pressed inside [panel], so the keys are for it from now on. Not the navigation bar:
@@ -95,7 +108,7 @@ internal class WorkspaceKeyRouter {
     ): Boolean {
         if (!hasSeveralPanels) return false
         if (event.isPanelSwitch()) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) activate(next(backwards = event.isShiftPressed))
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) activate(next(backwards = event.isShiftPressed), byKey = true)
             return true
         }
         // Back is the same for every panel, and each window already handles it.
@@ -112,6 +125,7 @@ internal class WorkspaceKeyRouter {
 
     private fun makeActive(panel: WorkspacePanel) {
         active = panel
+        if (panel == WorkspacePanel.List || panel == WorkspacePanel.Companion) lastSidePanel = panel
         windows.forEach { (other, window) -> if (other != panel) window.parkFocus() }
     }
 }

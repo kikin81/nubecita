@@ -130,6 +130,8 @@ internal class SettingsViewModelTest {
             vm.effects.test {
                 vm.handleEvent(SettingsEvent.WatchTapped)
                 assertEquals(SettingsEffect.OpenWatchSettings, awaitItem())
+                vm.handleEvent(SettingsEvent.CompanionPanelTapped)
+                assertEquals(SettingsEffect.OpenCompanionPanelSettings, awaitItem())
             }
         }
 

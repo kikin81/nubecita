@@ -12,6 +12,7 @@ import net.kikin.nubecita.core.common.navigation.adaptiveDialog
 import net.kikin.nubecita.feature.settings.api.About
 import net.kikin.nubecita.feature.settings.api.AboutLicenses
 import net.kikin.nubecita.feature.settings.api.Appearance
+import net.kikin.nubecita.feature.settings.api.CompanionPanelSettings
 import net.kikin.nubecita.feature.settings.api.ContentFilters
 import net.kikin.nubecita.feature.settings.api.FeedPreferences
 import net.kikin.nubecita.feature.settings.api.MediaAndAnimations
@@ -22,6 +23,7 @@ import net.kikin.nubecita.feature.settings.api.WatchSettings
 import net.kikin.nubecita.feature.settings.impl.AboutLicensesScreen
 import net.kikin.nubecita.feature.settings.impl.AboutScreen
 import net.kikin.nubecita.feature.settings.impl.AppearanceScreen
+import net.kikin.nubecita.feature.settings.impl.CompanionPanelSettingsScreen
 import net.kikin.nubecita.feature.settings.impl.ContentFiltersScreen
 import net.kikin.nubecita.feature.settings.impl.FeedPreferencesScreen
 import net.kikin.nubecita.feature.settings.impl.MediaAndAnimationsScreen
@@ -116,6 +118,10 @@ internal object SettingsNavigationModule {
             entry<WatchSettings>(metadata = adaptiveDialog()) {
                 val navState = LocalMainShellNavState.current
                 WatchSettingsScreen(onBack = { navState.removeLast() })
+            }
+            entry<CompanionPanelSettings>(metadata = adaptiveDialog()) {
+                val navState = LocalMainShellNavState.current
+                CompanionPanelSettingsScreen(onBack = { navState.removeLast() })
             }
             // Feed preferences — a top-level Settings row, not a Moderation
             // child: these govern what appears in the timeline, whereas

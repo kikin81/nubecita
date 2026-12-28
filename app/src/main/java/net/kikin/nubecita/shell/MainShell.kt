@@ -92,6 +92,7 @@ import net.kikin.nubecita.designsystem.spatial.LocalSpatialMinimumTargetSize
 import net.kikin.nubecita.designsystem.spatial.SpatialMinimumTargetSize
 import net.kikin.nubecita.designsystem.spatial.SpatialWorkspaceState
 import net.kikin.nubecita.designsystem.spatial.WorkspacePanel
+import net.kikin.nubecita.designsystem.spatial.canShowCompanionPanel
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialWorkspaceState
 import net.kikin.nubecita.designsystem.spatial.rememberWorkspacePanelWindowInfo
@@ -625,6 +626,14 @@ fun MainShell(
                         },
                         contentGate = guestEntryGate,
                     )
+                val companion =
+                    rememberCompanionPanel(
+                        isAvailable = isSpatialUiEnabled && !isGuest && canShowCompanionPanel(),
+                        activeTabKey = activeTabKey,
+                        preference = remember(entryPoint) { entryPoint.companionPanelPreference() },
+                        pinnedFeedsRepository = remember(entryPoint) { entryPoint.pinnedFeedsRepository() },
+                        entryProvider = mainShellEntryProvider,
+                    )
                 // Gives routes the width a full-screen route gets (the window minus the
                 // rail), so a screen can tell full-screen from the dialog card. Wraps only
                 // the NavDisplay; it must not re-key it (see the decorators above).
@@ -641,7 +650,7 @@ fun MainShell(
                             listOf(
                                 dialogStrategy,
                                 sheetStrategy,
-                                SpatialWorkspaceSceneStrategy(isSpatialUiEnabled, workspace) {
+                                SpatialWorkspaceSceneStrategy(isSpatialUiEnabled, workspace, companion) {
                                     mainShellNavState.topLevelKey
                                 },
                                 ActiveTabScopedSceneStrategy(sceneStrategy) {

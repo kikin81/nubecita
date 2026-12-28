@@ -16,6 +16,7 @@ import net.kikin.nubecita.feature.chats.api.ManageJoinLink
 import net.kikin.nubecita.feature.chats.api.NewChat
 import net.kikin.nubecita.feature.chats.api.NewGroup
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
+import net.kikin.nubecita.feature.feed.api.CompanionFeed
 import net.kikin.nubecita.feature.feed.api.Feed
 import net.kikin.nubecita.feature.feed.api.FeedView
 import net.kikin.nubecita.feature.feeds.api.Feeds
@@ -27,6 +28,7 @@ import net.kikin.nubecita.feature.moderation.api.BlockedAccounts
 import net.kikin.nubecita.feature.moderation.api.Report
 import net.kikin.nubecita.feature.moderation.api.ReportSubject
 import net.kikin.nubecita.feature.moderation.api.SafetyAndReporting
+import net.kikin.nubecita.feature.notifications.api.CompanionNotifications
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.onboarding.api.NewAccountWelcome
 import net.kikin.nubecita.feature.onboarding.api.Onboarding
@@ -43,6 +45,7 @@ import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.feature.settings.api.About
 import net.kikin.nubecita.feature.settings.api.AboutLicenses
 import net.kikin.nubecita.feature.settings.api.Appearance
+import net.kikin.nubecita.feature.settings.api.CompanionPanelSettings
 import net.kikin.nubecita.feature.settings.api.ContentFilters
 import net.kikin.nubecita.feature.settings.api.FeedPreferences
 import net.kikin.nubecita.feature.settings.api.MediaAndAnimations
@@ -131,6 +134,10 @@ class GuestAccessibilityTest {
             Moderation to false,
             Translation to false,
             WatchSettings to false,
+            CompanionPanelSettings to false,
+            // Beside the workspace, whose choice is the account's.
+            CompanionNotifications to false,
+            CompanionFeed(feedUri = "at://feed", displayName = "Cats", isList = false) to false,
             About to false,
             AboutLicenses to false,
             BlockedAccounts to false,

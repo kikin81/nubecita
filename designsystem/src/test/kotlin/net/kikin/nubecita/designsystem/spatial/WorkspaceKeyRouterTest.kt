@@ -25,7 +25,7 @@ class WorkspaceKeyRouterTest {
             return handles
         }
 
-        override fun takeFocus() {
+        override fun takeFocus(byKey: Boolean) {
             focus += "take"
         }
 
@@ -36,6 +36,7 @@ class WorkspaceKeyRouterTest {
 
     private val list = FakeWindow()
     private val main = FakeWindow()
+    private val companion = FakeWindow()
     private val bar = FakeWindow()
     private val router = WorkspaceKeyRouter()
 
@@ -107,6 +108,47 @@ class WorkspaceKeyRouterTest {
         assertEquals(WorkspacePanel.List, router.active)
         assertTrue(router.onKey(WorkspacePanel.NavigationBar, key(KeyEvent.KEYCODE_J)))
         assertEquals(listOf(KeyEvent.KEYCODE_J), list.received)
+    }
+
+    @Test
+    fun `F6 goes through the companion panel after the main one`() {
+        openWorkspace()
+        router.attach(WorkspacePanel.Companion, companion)
+        router.attach(WorkspacePanel.NavigationBar, bar)
+        router.activate(WorkspacePanel.List)
+
+        val visited = List(3) { router.onKey(router.active, key(KeyEvent.KEYCODE_F6)).let { router.active } }
+
+        assertEquals(listOf(WorkspacePanel.Main, WorkspacePanel.Companion, WorkspacePanel.NavigationBar), visited)
+    }
+
+    @Test
+    fun `closing what a panel opened gives the keys back to that panel`() {
+        openWorkspace()
+        router.attach(WorkspacePanel.Companion, companion)
+
+        router.activate(WorkspacePanel.List)
+        router.activate(WorkspacePanel.Main)
+        router.activateOpener()
+        assertEquals(WorkspacePanel.List, router.active)
+
+        router.onPressed(WorkspacePanel.Companion)
+        router.activate(WorkspacePanel.Main)
+        router.activateOpener()
+        assertEquals(WorkspacePanel.Companion, router.active)
+    }
+
+    @Test
+    fun `when the companion is gone the list gets the keys back`() {
+        openWorkspace()
+        router.attach(WorkspacePanel.Companion, companion)
+        router.activate(WorkspacePanel.Companion)
+        router.activate(WorkspacePanel.Main)
+        router.detach(WorkspacePanel.Companion, companion)
+
+        router.activateOpener()
+
+        assertEquals(WorkspacePanel.List, router.active)
     }
 
     @Test

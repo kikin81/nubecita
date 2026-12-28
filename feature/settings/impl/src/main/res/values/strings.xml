@@ -180,6 +180,15 @@
     </plurals>
     <string name="watch_feed_following">Following</string>
     <string name="watch_save_error">Couldn\'t save your change. Try again.</string>
+    <!-- Settings → Third panel (Android XR, nubecita-l8ls.6) -->
+    <string name="companion_panel_row_label">Third panel</string>
+    <string name="companion_panel_row_supporting">In Full Space, beside your posts</string>
+    <string name="companion_panel_title">Third panel</string>
+    <string name="companion_panel_back_content_desc">Back</string>
+    <string name="companion_panel_description">In Full Space, keep your notifications or one of your pinned feeds open beside what you\'re reading. It uses more battery.</string>
+    <string name="companion_panel_off">Off</string>
+    <string name="companion_panel_notifications">Notifications</string>
+    <string name="companion_panel_save_error">Couldn\'t save your change. Try again.</string>
 
     <!-- Translation settings (epic nubecita-s6xk) -->
     <string name="translation_row_label">Translation</string>

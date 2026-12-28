@@ -89,6 +89,19 @@
     <action>Press Ctrl+N, type a word, and verify that it appears in the composer in the right panel, then close the composer and discard the post</action>
     <action>Press / and type a word, verify that it appears in the search field, then press Ctrl+1 to return to the feed</action>
 
+    <!-- Third panel. Offered only where three panels fit the display: on the emulator the setting is
+         missing, which is correct. To run these steps there, raise MAX_ROW_METERS in
+         SpatialWorkspaceMetrics.kt to 2f in a local build, and don't commit it. -->
+    <action>Open Settings and verify that Display has a "Third panel" row, open it, and verify that Off is selected</action>
+    <action>Choose Notifications and verify that they open at once in a third panel on the right, a little further away than the others, and that the row is centered in front of you again</action>
+    <action>Tap the Feed destination, tap a notification in the third panel, and verify that its post opens in the middle panel and that nothing else changes</action>
+    <action>Open the photo of that post, close the viewer, and verify that the third panel is back at the same position in its list</action>
+    <action>Tap the Notifications destination and verify that the third panel is gone, then tap Feed and verify that it is back. Do this three times: the app must not crash</action>
+    <action>Right after selecting something with the pointer, press F6 until the third panel has the keys, press Down twice and Enter, and verify that the post opens in the middle panel, then press Esc and verify that the ring is back on the same notification</action>
+    <action>In Settings choose a feed for the third panel, press Ctrl+1 and J, and verify that the ring moves in the left panel, that the third one shows the feed's name and posts, and that no video plays there</action>
+    <action>Look straight ahead at the middle panel and verify that the edges of the other two are readable without turning far, and that text in the third panel is comfortable to read</action>
+    <action>Choose Off and verify that the third panel is gone</action>
+
     <!-- Fullscreen video (hardware only, see the description) -->
     <action>Tap the Feed destination, tap the Discover feed chip, and drag the feed until a video post is visible and starts playing</action>
     <action>Tap the video to open the fullscreen video player and verify that the video plays and fills the panel without being cropped</action>

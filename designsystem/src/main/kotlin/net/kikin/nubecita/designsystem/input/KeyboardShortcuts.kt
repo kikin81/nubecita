@@ -69,9 +69,13 @@ private fun KeyEvent.isFirstPress(key: Key): Boolean = type == KeyEventType.KeyD
  * scrolled away), the shell calls [restore] so the next key still has somewhere to go.
  *
  * Plain registration, read only by the shell; nothing is broadcast.
+ *
+ * @param listsMayTakeFocus whether a [listKeyboardAnchor] takes focus when its list appears.
  */
 @Stable
-class KeyboardFocusAnchors {
+class KeyboardFocusAnchors(
+    internal val listsMayTakeFocus: () -> Boolean = { true },
+) {
     private val anchors = mutableListOf<FocusRequesterModifierNode>()
     private val savePoints = mutableListOf<FocusRequesterModifierNode>()
     private var savedIn: FocusRequesterModifierNode? = null
@@ -150,7 +154,17 @@ fun Modifier.keyboardFocusAnchor(
 fun Modifier.listKeyboardAnchor(
     enabled: Boolean,
     anchors: KeyboardFocusAnchors?,
-): Modifier = if (enabled) this then KeyboardFocusAnchorElement(anchors, listKeys = true) then Modifier.focusable() then SavedFocusElement(anchors) else this
+): Modifier = if (enabled) this then KeyboardFocusAnchorElement(anchors, listKeys = true) then Modifier.focusable().savedListFocus(anchors) else this
+
+/**
+ * Remembers the focused item of the lazy list it is put on, so that switching between the panels of
+ * the Android XR workspace comes back to it. Part of [listKeyboardAnchor]; for other lists. Unchanged
+ * when [anchors] is null (no hardware keyboard).
+ *
+ * It has to follow the list's own focusable, if it has one: the next focus target is then the lazy
+ * list's, and its children are the items.
+ */
+fun Modifier.savedListFocus(anchors: KeyboardFocusAnchors?): Modifier = if (anchors == null) this else this then SavedFocusElement(anchors)
 
 /**
  * Makes this element (a whole pane, typically) a keyboard focus anchor that is not focusable
@@ -167,11 +181,7 @@ fun Modifier.paneKeyboardAnchor(
     canTakeFocus: () -> Boolean,
 ): Modifier = if (anchors == null) this else this then PaneKeyboardAnchorElement(anchors, canTakeFocus)
 
-/**
- * Remembers the focused item of the lazy list it is put on, for [KeyboardFocusAnchors.save]. It has
- * to follow the anchor's own focusable: the next focus target is then the list's, and its children
- * are the items.
- */
+/** See [savedListFocus]. */
 private data class SavedFocusElement(
     val anchors: KeyboardFocusAnchors?,
 ) : ModifierNodeElement<SavedFocusNode>() {
@@ -281,7 +291,7 @@ private class KeyboardFocusAnchorNode(
     override fun onAttach() {
         anchors?.add(this)
         // Posted: the focusable that follows this node in the chain attaches after it.
-        coroutineScope.launch { requestFocus() }
+        coroutineScope.launch { if (!listKeys || anchors?.listsMayTakeFocus?.invoke() != false) requestFocus() }
     }
 
     override fun onDetach() {

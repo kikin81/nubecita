@@ -21,9 +21,11 @@ import net.kikin.nubecita.data.models.NotificationItemUiFixtures
 import net.kikin.nubecita.data.models.NotificationReason
 import net.kikin.nubecita.feature.notifications.impl.data.NotificationsPage
 import net.kikin.nubecita.feature.notifications.impl.data.NotificationsRepository
+import net.kikin.nubecita.feature.notifications.impl.store.NotificationsUnreadCountStore
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -51,7 +53,7 @@ internal class NotificationsViewModelTest {
                     pages = listOf(Result.success(page(items = items("a1"), nextCursor = "c1"))),
                 )
             // Construction kicks off the initial fetch via `init`.
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             assertEquals(1, repo.fetchPageCalls.size, "init MUST issue exactly one listNotifications call")
@@ -71,7 +73,7 @@ internal class NotificationsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakeNotificationsRepository(pages = listOf(Result.failure(IOException("network down"))))
 
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             val status = vm.uiState.value.loadStatus
@@ -91,7 +93,7 @@ internal class NotificationsViewModelTest {
         runTest(mainDispatcher.dispatcher) {
             val repo = FakeNotificationsRepository(pages = listOf(Result.failure(NoSessionException())))
 
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             val status = vm.uiState.value.loadStatus
@@ -115,7 +117,7 @@ internal class NotificationsViewModelTest {
                             Result.success(page(items = items("b1"), nextCursor = "c2")),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.handleEvent(NotificationsEvent.Refresh)
@@ -138,7 +140,7 @@ internal class NotificationsViewModelTest {
                             Result.failure(IOException("refresh failed")),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.effects.test {
@@ -173,7 +175,7 @@ internal class NotificationsViewModelTest {
                         }
                     },
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             // Don't advanceUntilIdle — init fetch is parked.
             assertEquals(NotificationsLoadStatus.InitialLoading, vm.uiState.value.loadStatus)
 
@@ -201,7 +203,7 @@ internal class NotificationsViewModelTest {
                         }
                     },
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.handleEvent(NotificationsEvent.LoadMore) // enters Appending
@@ -228,7 +230,7 @@ internal class NotificationsViewModelTest {
                             Result.success(page(items = items("a3"), nextCursor = null)),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.handleEvent(NotificationsEvent.LoadMore)
@@ -267,7 +269,7 @@ internal class NotificationsViewModelTest {
                             ),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.handleEvent(NotificationsEvent.LoadMore)
@@ -286,7 +288,7 @@ internal class NotificationsViewModelTest {
                 FakeNotificationsRepository(
                     pages = listOf(Result.success(page(items = items("a1"), nextCursor = null))),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
             assertEquals(false, vm.uiState.value.hasMore)
             assertEquals(1, repo.fetchPageCalls.size)
@@ -310,7 +312,7 @@ internal class NotificationsViewModelTest {
                             Result.failure(IOException("page failed")),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.effects.test {
@@ -337,7 +339,7 @@ internal class NotificationsViewModelTest {
                 FakeNotificationsRepository(
                     pages = listOf(Result.success(page(items = items("a1"), nextCursor = null))),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
             val before = vm.uiState.value
             assertEquals(1, repo.fetchPageCalls.size)
@@ -362,7 +364,7 @@ internal class NotificationsViewModelTest {
                             Result.success(page(items = items("m1"), nextCursor = "c2")),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.handleEvent(NotificationsEvent.FilterSelected(NotificationFilter.Mentions))
@@ -399,7 +401,7 @@ internal class NotificationsViewModelTest {
                         }
                     },
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             // init fetch parked on allDeferred; activeFilter = All.
 
             vm.handleEvent(NotificationsEvent.FilterSelected(NotificationFilter.Mentions))
@@ -456,7 +458,7 @@ internal class NotificationsViewModelTest {
                         }
                     },
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             // gen 1 = first All (parked)
 
             vm.handleEvent(NotificationsEvent.FilterSelected(NotificationFilter.Mentions))
@@ -512,7 +514,7 @@ internal class NotificationsViewModelTest {
                             Result.failure(IOException("network down")),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.effects.test {
@@ -538,7 +540,7 @@ internal class NotificationsViewModelTest {
                             Result.failure(NoSessionException()),
                         ),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.effects.test {
@@ -870,6 +872,47 @@ internal class NotificationsViewModelTest {
             assertNull(vm.uiState.value.actorListSheet)
         }
 
+    // ---------- New arrivals (third panel of the Android XR workspace) ----------
+
+    @Test
+    fun `a rising unread count says there is something new, until it is loaded`() =
+        runTest(mainDispatcher.dispatcher) {
+            val repo = FakeNotificationsRepository(pageProducer = { _, _ -> Result.success(page(items = items("a1"), nextCursor = null)) })
+            val store = NotificationsUnreadCountStore(repo)
+            val vm = NotificationsViewModel(repo, analytics, store)
+            vm.handleEvent(NotificationsEvent.FollowNewArrivals)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.hasNewArrivals)
+
+            repo.unreadCountResult = Result.success(2)
+            store.refresh()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.hasNewArrivals)
+
+            vm.handleEvent(NotificationsEvent.Refresh)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.hasNewArrivals)
+
+            // Read elsewhere: a falling count is not an arrival.
+            repo.unreadCountResult = Result.success(0)
+            store.refresh()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.hasNewArrivals)
+        }
+
+    @Test
+    fun `the tab does not follow the unread count`() =
+        runTest(mainDispatcher.dispatcher) {
+            val repo = FakeNotificationsRepository(pageProducer = { _, _ -> Result.success(page(items = items("a1"), nextCursor = null)) })
+            val store = NotificationsUnreadCountStore(repo)
+            val vm = NotificationsViewModel(repo, analytics, store)
+            repo.unreadCountResult = Result.success(2)
+            store.refresh()
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.hasNewArrivals)
+        }
+
     // ---------- TabExited ----------
 
     @Test
@@ -879,7 +922,7 @@ internal class NotificationsViewModelTest {
                 FakeNotificationsRepository(
                     pages = listOf(Result.success(page(items = items("a1"), nextCursor = null))),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
             assertEquals(0, repo.markSeenCalls.size)
 
@@ -901,7 +944,7 @@ internal class NotificationsViewModelTest {
                     pages = listOf(Result.success(page(items = items("a1"), nextCursor = null))),
                     markSeenResult = Result.failure(IOException("seen failed")),
                 )
-            val vm = NotificationsViewModel(repo, analytics)
+            val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
             advanceUntilIdle()
 
             vm.effects.test {
@@ -930,7 +973,7 @@ private fun kotlinx.coroutines.test.TestScope.vmWithInitialPage(
         FakeNotificationsRepository(
             pages = listOf(Result.success(page(items = persistentListOf(), nextCursor = null))),
         )
-    val vm = NotificationsViewModel(repo, analytics)
+    val vm = NotificationsViewModel(repo, analytics, NotificationsUnreadCountStore(repo))
     testScheduler.advanceUntilIdle()
     return vm
 }
@@ -964,7 +1007,7 @@ private class FakeNotificationsRepository(
     private val pages: List<Result<NotificationsPage>> = emptyList(),
     private val pageProducer: (suspend (NotificationFilter, String?) -> Result<NotificationsPage>)? = null,
     private val markSeenResult: Result<Unit> = Result.success(Unit),
-    private val unreadCountResult: Result<Int> = Result.success(0),
+    var unreadCountResult: Result<Int> = Result.success(0),
 ) : NotificationsRepository {
     data class FetchCall(
         val filter: NotificationFilter,

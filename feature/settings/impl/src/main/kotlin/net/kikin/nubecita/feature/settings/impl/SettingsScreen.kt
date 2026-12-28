@@ -55,12 +55,14 @@ import net.kikin.nubecita.data.models.BillingPeriod
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.spatial.canShowCompanionPanel
 import net.kikin.nubecita.feature.moderation.api.SafetyAndReporting
 import net.kikin.nubecita.feature.paywall.api.PaywallRoute
 import net.kikin.nubecita.feature.paywall.api.PaywallSource
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.settings.api.About
 import net.kikin.nubecita.feature.settings.api.Appearance
+import net.kikin.nubecita.feature.settings.api.CompanionPanelSettings
 import net.kikin.nubecita.feature.settings.api.FeedPreferences
 import net.kikin.nubecita.feature.settings.api.MediaAndAnimations
 import net.kikin.nubecita.feature.settings.api.Moderation
@@ -204,6 +206,7 @@ internal fun SettingsScreen(
                     currentOnNavigateTo(MediaAndAnimations)
 
                 SettingsEffect.OpenWatchSettings -> currentOnNavigateTo(WatchSettings)
+                SettingsEffect.OpenCompanionPanelSettings -> currentOnNavigateTo(CompanionPanelSettings)
                 is SettingsEffect.OpenManageSubscription -> {
                     // Deep-link to the Play manage-subscription page. The screen
                     // owns the package name; the VM supplied the sku (if known).
@@ -285,6 +288,7 @@ internal fun SettingsScreen(
             versionLabel = versionLabel,
             modifier = Modifier.padding(padding),
             scrollState = scrollState,
+            canShowCompanionPanel = canShowCompanionPanel(),
         )
     }
 }
@@ -332,6 +336,8 @@ internal fun SettingsContent(
     versionLabel: String,
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
+    // An XR headset with room for a third panel; the setting would do nothing anywhere else.
+    canShowCompanionPanel: Boolean = false,
 ) {
     // Header values are session-derived in SettingsViewModel.init: the
     // handle arrives via filterIsInstance<SignedIn>().take(1) on the
@@ -541,9 +547,20 @@ internal fun SettingsContent(
     // would not fit the row.
     val mediaValue = stringResource(R.string.media_row_value, stringResource(state.autoplay.labelRes()))
     val translationLabel = stringResource(R.string.translation_row_label)
+    val companionPanelLabel = stringResource(R.string.companion_panel_row_label)
+    val companionPanelSupporting = stringResource(R.string.companion_panel_row_supporting)
     val displayRows =
-        remember(appearanceLabel, appearanceValue, mediaLabel, mediaValue, translationLabel) {
-            persistentListOf(
+        remember(
+            appearanceLabel,
+            appearanceValue,
+            mediaLabel,
+            mediaValue,
+            translationLabel,
+            canShowCompanionPanel,
+            companionPanelLabel,
+            companionPanelSupporting,
+        ) {
+            listOfNotNull(
                 SettingsRow.Action(
                     icon = NubecitaIconName.Palette,
                     label = appearanceLabel,
@@ -564,7 +581,14 @@ internal fun SettingsContent(
                     // half-truth. The sub-page is one tap away.
                     onClick = { currentOnEvent(SettingsEvent.TranslationTapped) },
                 ),
-            )
+                SettingsRow
+                    .Action(
+                        icon = NubecitaIconName.OpenInFull,
+                        label = companionPanelLabel,
+                        supportingText = companionPanelSupporting,
+                        onClick = { currentOnEvent(SettingsEvent.CompanionPanelTapped) },
+                    ).takeIf { canShowCompanionPanel },
+            ).toPersistentList()
         }
 
     // Only with a paired watch that has the Wear app (state.hasWatchApp): the

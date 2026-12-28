@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
@@ -42,6 +44,8 @@ import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.NotificationFilter
 import net.kikin.nubecita.data.models.NotificationItemUi
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
+import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
+import net.kikin.nubecita.designsystem.input.savedListFocus
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.notifications.impl.ui.ActorListSheet
 import net.kikin.nubecita.feature.notifications.impl.ui.FilterChipRow
@@ -81,6 +85,9 @@ private const val PREFETCH_DISTANCE = 5
  * the actor identity is the only input the navigation needs, so no
  * VM round-trip is required for the destination resolution.
  *
+ * [isCompanion]: shown in the third panel of the Android XR workspace, beside whichever tab is open.
+ * It then never marks anything as read by itself, and opens things on top of the open tab.
+ *
  * Suppresses VM-forwarding lints — see `FeedScreen` / `ComposerScreen`
  * for the rationale (slack compose-lints 1.5.0+ tightened
  * ComposeViewModelForwarding's data-flow analysis; conflicts with
@@ -93,6 +100,7 @@ internal fun NotificationsScreen(
     viewModel: NotificationsViewModel = hiltViewModel(),
     selectedPostUri: String? = null,
     selectedProfileHandle: String? = null,
+    isCompanion: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val mainShellNavState = LocalMainShellNavState.current
@@ -105,11 +113,16 @@ internal fun NotificationsScreen(
     // Sheet visibility lives on `state.actorListSheet` (owned by the VM)
     // rather than local Compose state — see the contract KDoc.
     val onEvent = remember(viewModel) { viewModel::handleEvent }
+    val open: (NavKey) -> Unit =
+        remember(mainShellNavState, isCompanion) {
+            // Beside a tab that isn't its own, replacing the top would close what the reader has open.
+            if (isCompanion) mainShellNavState::add else mainShellNavState::replaceTop
+        }
     val onActorTap =
-        remember(mainShellNavState, onEvent) {
+        remember(open, onEvent) {
             { actor: AuthorUi ->
                 onEvent(NotificationsEvent.SheetDismissed)
-                mainShellNavState.replaceTop(Profile(handle = actor.did))
+                open(Profile(handle = actor.did))
             }
         }
     val onSheetDismiss =
@@ -137,14 +150,14 @@ internal fun NotificationsScreen(
     // actor-list sheet is NOT driven through an effect — it lives on
     // `state.actorListSheet` (a reducer-managed field) and is rendered
     // outside this collector at the bottom of the Root composable.
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, open) {
         // Each snackbar runs in its own child job: awaiting showSnackbar inline
         // would hold the collector for the snackbar's whole duration, so a
         // NavigateTo emitted meanwhile (a row tap) would wait until it's dismissed.
         val effectScope = this
         viewModel.effects.collect { effect ->
             when (effect) {
-                is NotificationsEffect.NavigateTo -> mainShellNavState.replaceTop(effect.target)
+                is NotificationsEffect.NavigateTo -> open(effect.target)
                 is NotificationsEffect.ShowError -> {
                     val message = currentContext.getString(effect.error.snackbarMessageRes())
                     effectScope.launch {
@@ -165,7 +178,9 @@ internal fun NotificationsScreen(
     // two-pane composition off the active tab). The dropWhile only swallows
     // the leading run of NotificationsTab emissions, then lets the first
     // non-Notifications transition through.
-    LaunchedEffect(onEvent, mainShellNavState) {
+    LaunchedEffect(onEvent, mainShellNavState, isCompanion) {
+        // Always on screen beside other tabs, so leaving a tab says nothing about it being read.
+        if (isCompanion) return@LaunchedEffect
         snapshotFlow { mainShellNavState.topLevelKey }
             .dropWhile { it == NotificationsTab }
             .distinctUntilChanged()
@@ -196,6 +211,8 @@ internal fun NotificationsScreen(
         }
     }
 
+    if (isCompanion) LoadNewArrivals(state, listState, onEvent)
+
     NotificationsContent(
         viewState = state.toViewState(),
         activeFilter = state.activeFilter,
@@ -216,6 +233,42 @@ internal fun NotificationsScreen(
         )
     }
 }
+
+/**
+ * Keeps the always-visible list current: loads what has arrived while the reader is at the top, and
+ * otherwise waits until they come back there, so the rows never change under them.
+ */
+@Composable
+private fun LoadNewArrivals(
+    state: NotificationsState,
+    listState: LazyListState,
+    onEvent: (NotificationsEvent) -> Unit,
+) {
+    LaunchedEffect(onEvent) { onEvent(NotificationsEvent.FollowNewArrivals) }
+
+    val currentState by rememberUpdatedState(state)
+    LaunchedEffect(listState, onEvent) {
+        snapshotFlow {
+            currentState.hasNewArrivals &&
+                currentState.loadStatus == NotificationsLoadStatus.Idle &&
+                !listState.canScrollBackward
+        }.filter { it }
+            .collect { onEvent(NotificationsEvent.Refresh) }
+    }
+
+    // The list stays on the row it was on when rows arrive above it. At the top, show them instead.
+    val newestKey = state.items.firstOrNull()?.itemKey
+    val shown = remember { NewestShown(newestKey) }
+    SideEffect {
+        if (shown.key != null && shown.key != newestKey && !listState.canScrollBackward) listState.requestScrollToItem(0)
+        shown.key = newestKey
+    }
+}
+
+/** The newest row the last composition showed. Read and written in an effect only. */
+private class NewestShown(
+    var key: String?,
+)
 
 /**
  * Stateless screen body. Takes the projected [NotificationsScreenViewState]
@@ -338,7 +391,8 @@ private fun LoadedNotifications(
         modifier =
             Modifier
                 .fillMaxSize()
-                .testTag(NotificationsTestTags.LIST),
+                .testTag(NotificationsTestTags.LIST)
+                .savedListFocus(LocalKeyboardFocusAnchors.current),
     ) {
         items(
             items = items,

@@ -55,14 +55,14 @@ class WorkspaceSideWindowTest {
 
         send("KEYCODE_CTRL_LEFT KEYCODE_N", combination = true)
 
-        composeTestRule.waitUntil { composed == 1 }
+        composeTestRule.waitUntil(INPUT_TIMEOUT_MS) { composed == 1 }
     }
 
     @Test
     fun escape_goesBackOnce() {
         send("KEYCODE_ESCAPE")
 
-        composeTestRule.waitUntil { backs > 0 }
+        composeTestRule.waitUntil(INPUT_TIMEOUT_MS) { backs > 0 }
         composeTestRule.waitForIdle()
         assertEquals(1, backs)
     }
@@ -82,5 +82,8 @@ class WorkspaceSideWindowTest {
 
     private companion object {
         const val PANEL = "panel"
+
+        // The shell command that sends the keys can take over a second on a busy emulator.
+        const val INPUT_TIMEOUT_MS = 10_000L
     }
 }
