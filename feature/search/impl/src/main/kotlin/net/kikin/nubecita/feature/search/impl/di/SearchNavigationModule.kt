@@ -14,6 +14,7 @@ import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalSharedImageSurface
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.SharedImageSurfaces
+import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
 import net.kikin.nubecita.feature.search.api.Hashtag
 import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.feature.search.impl.HashtagScreen
@@ -45,7 +46,7 @@ internal object SearchNavigationModule {
         {
             entry<Search>(
                 metadata =
-                    ListDetailSceneStrategy.listPane(
+                    nubecitaListPane(
                         detailPlaceholder = { SearchPane() },
                     ),
             ) {

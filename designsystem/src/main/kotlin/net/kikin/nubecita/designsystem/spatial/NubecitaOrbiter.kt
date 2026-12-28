@@ -2,9 +2,7 @@ package net.kikin.nubecita.designsystem.spatial
 
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.xr.compose.spatial.Orbiter
 import androidx.xr.compose.spatial.OrbiterDefaults
@@ -35,7 +33,7 @@ fun NubecitaOrbiter(
     cornerRadius: Dp,
     content: @Composable () -> Unit,
 ) {
-    val offset = orbiterOffset(edge, LocalLayoutDirection.current)
+    val offset = orbiterOffset(edge)
     Orbiter(
         position =
             when (edge) {
@@ -50,24 +48,16 @@ fun NubecitaOrbiter(
 }
 
 /**
- * The offset that leaves the gap between [edge] and an Orbiter aligned outside it. Orbiter
- * offsets are absolute: x is not mirrored for right-to-left, and positive y is down.
+ * The offset that leaves the gap between [edge] and an Orbiter aligned outside it. Positive y is
+ * up. x is relative to the layout direction: the library mirrors it for right-to-left.
  *
  * Keep to the `EdgeAlignment` positions: the deprecated `OrbiterOffsetType` overload measures
  * the offset to the Orbiter's far edge, which pulls it over the panel's content.
  */
-internal fun orbiterOffset(
-    edge: OrbiterEdge,
-    layoutDirection: LayoutDirection,
-): DpVolumeOffset =
+internal fun orbiterOffset(edge: OrbiterEdge): DpVolumeOffset =
     when (edge) {
-        OrbiterEdge.Start ->
-            DpVolumeOffset(
-                x = if (layoutDirection == LayoutDirection.Ltr) -ORBITER_GAP else ORBITER_GAP,
-                y = 0.dp,
-                z = OrbiterDefaults.Elevation,
-            )
-        OrbiterEdge.Bottom -> DpVolumeOffset(x = 0.dp, y = ORBITER_GAP, z = OrbiterDefaults.Elevation)
+        OrbiterEdge.Start -> DpVolumeOffset(x = -ORBITER_GAP, y = 0.dp, z = OrbiterDefaults.Elevation)
+        OrbiterEdge.Bottom -> DpVolumeOffset(x = 0.dp, y = -ORBITER_GAP, z = OrbiterDefaults.Elevation)
     }
 
 private val ORBITER_GAP = 24.dp

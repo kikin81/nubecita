@@ -33,6 +33,17 @@ For in-layout content hierarchy (cards, embeds, rows), tonal elevation is **not*
 
 Every `Scaffold(` call must set `containerColor = MaterialTheme.colorScheme.surface` explicitly. This codifies that Scaffolds own the screen-canvas paint and prevents the silent `background` → `surface` slippage from M3's default. Every existing Scaffold was migrated as part of workstream 3; code review enforces the rule for new ones.
 
+## See-through displays: Android XR Full Space
+
+XR glasses with see-through lenses can't draw black: dark tones let the room show through. In Full
+Space, `NubecitaTheme` moves the dark scheme's surfaces up (`raisedForSeeThroughDisplay()`), so
+`surface` is drawn with what is normally `surfaceContainer`, and each container one or more steps
+above that. The steps come from what was readable on the XREAL Aura
+(`docs/epics/android-xr-spatial-epic.md`, S6).
+
+Nothing changes in code that uses the tokens: pick them by role, as above. Don't raise a surface by
+hand for XR, and don't rely on a token having the same color in Full Space as elsewhere.
+
 ## Accent roles: adjacency and usage
 
 Two rules govern the accent families (`primary` / `secondary` / `tertiary` and

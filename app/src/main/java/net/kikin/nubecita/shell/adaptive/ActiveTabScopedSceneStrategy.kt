@@ -77,13 +77,21 @@ internal class ActiveTabScopedSceneStrategy<T : Any>(
 ) : SceneStrategy<T> {
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
         val scope = this
-        // Probe entry: `defaultContentKey` is internal to nav3, so round-trip the
-        // active tab key through NavEntry to get the same contentKey the real
-        // entries were built with. Content is never composed.
-        val targetContentKey = NavEntry<T>(key = activeTabKey(), content = {}).contentKey
-        val start = entries.indexOfLast { it.contentKey == targetContentKey }
-        val segment = if (start >= 0) entries.drop(start) else entries
+        val segment = activeTabSegment(entries, activeTabKey())
         if (segment.isEmpty()) return null
         return with(delegate) { scope.calculateScene(segment) }
     }
+}
+
+/** The [entries] from the active tab's root up, or all of them when the root is not there. */
+internal fun <T : Any> activeTabSegment(
+    entries: List<NavEntry<T>>,
+    activeTabKey: T,
+): List<NavEntry<T>> {
+    // Probe entry: `defaultContentKey` is internal to nav3, so round-trip the
+    // active tab key through NavEntry to get the same contentKey the real
+    // entries were built with. Content is never composed.
+    val targetContentKey = NavEntry<T>(key = activeTabKey, content = {}).contentKey
+    val start = entries.indexOfLast { it.contentKey == targetContentKey }
+    return if (start >= 0) entries.drop(start) else entries
 }

@@ -232,12 +232,19 @@ the metadata tag:
 
 2. **A sub-route opened from a detail pane stacks in the detail pane** — it must
    not re-anchor the list. The trap: a route that is *also* a top-level tab (e.g.
-   `Profile`) carries `listPane()` metadata, so pushing it from a detail pane
+   `Profile`) carries `nubecitaListPane()` metadata, so pushing it from a detail pane
    re-anchored the list to it, evicting the list you were browsing. Fix: give such
    a route **instance-dependent** metadata via the `entry(metadata = { key -> … })`
-   DSL form — `Profile(handle = null)` (the tab root) is `listPane()`, while
+   DSL form — `Profile(handle = null)` (the tab root) is
+   `nubecitaListPane()`, while
    `Profile(handle = "…")` (an author sub-route) is `detailPane()` so it stacks in
    the detail pane and the list stays put. See `profilePaneMetadata`.
+
+**In Android XR Full Space** the same tags drive two panels in space instead of two panes.
+`SpatialWorkspaceSceneStrategy` comes before the list-detail strategy: it puts the active tab's list
+entry in a panel of its own and the newest entry above it (or the list's placeholder) in the main
+panel, and applies both rules above. A route with no pane tag (Settings, the composer) takes the
+main panel as well. A feature needs nothing beyond `nubecitaListPane()` / `detailPane()`.
 
 > **North star (not yet built):** the Nav3 three-pane "push" — the list pane
 > slides out and detail + the new pane slide in side-by-side — is the eventual

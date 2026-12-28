@@ -32,7 +32,8 @@ The push site is always a plain `navState.add(route)`. Metadata on the `entry` p
 
 - `adaptiveDialog()`: a full screen below 840dp, a centered 640dp card from 840dp.
 - `adaptiveSheet()`: a short card over the screen it came from: a bottom sheet below 840dp, a centered card from 840dp. Never full-screen. The entry draws only the body, wraps its height, does not scroll itself, and keeps state in `rememberSaveable` or a ViewModel. To go elsewhere it pops itself first (`removeLast()`, then `add`).
-- In `MainShell`'s `sceneStrategies`, overlay strategies come before the list-detail one.
+- A list entry is tagged with `nubecitaListPane(detailPlaceholder = …)`, not the library's `listPane`, whose placeholder can't be read back: the Full Space workspace needs it. A test fixture may use either.
+- In `MainShell`'s `sceneStrategies`, overlay strategies come before the Full Space workspace, which comes before the list-detail one.
 - A route that is both a tab and a sub-route (`Profile`) needs instance-dependent pane metadata (`profilePaneMetadata`), or opening it from a detail pane replaces the list.
 - A picker or dialog opened inside a screen chooses sheet or in-card popup with `isNarrowerThanNavHost(own, LocalNavHostWidth.current)`, measuring `own` with `onSizeChanged`, kept in pixels and converted with `LocalDensity` during composition so a density change is picked up. Not the window size class (the rail makes a full-screen route narrower than the window) and not `BoxWithConstraints` (it runs a frame ahead and the overlay flips during a resize).
 
@@ -45,7 +46,7 @@ A screen keeps its ViewModels and saved state for as long as it is on its tab's 
 - Feed `NavDisplay(entries = …)` from `MainShellNavState.rememberDecoratedEntries`, not from the flattened `backStack`: entries of off-screen tabs would be cleared.
 - Never wrap the inner `NavDisplay` or its decorators in a `key(…)` on window size. It clears every ViewModel store.
 - Sub-routes get their `contentKey` from `scopedEntries`; tab roots keep their registered key.
-- A `listPane(detailPlaceholder = …)` slot is composed outside the list entry. `hiltViewModel()` there lives as long as the logged-in shell, but `rememberSaveable` is lost whenever a detail covers the slot, so keep its state in the ViewModel (reference: `:feature:search:impl` `pane/SearchPane.kt`).
+- A `nubecitaListPane(detailPlaceholder = …)` slot is composed outside the list entry. `hiltViewModel()` there lives as long as the logged-in shell, but `rememberSaveable` is lost whenever a detail covers the slot, so keep its state in the ViewModel (reference: `:feature:search:impl` `pane/SearchPane.kt`).
 
 ## Tab re-tap
 
