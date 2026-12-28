@@ -1,0 +1,65 @@
+package net.kikin.nubecita.designsystem.spatial
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
+
+/**
+ * What the Full Space workspace keeps while its panels come and go: the size the wearer gave the
+ * list panel (the SDK does not store it) and which panel hardware keys are for.
+ *
+ * Hold it above the navigation display, so that it outlives a trip to Home Space.
+ */
+@Stable
+class SpatialWorkspaceState internal constructor(
+    listPanelSize: DpSize = SpatialWorkspaceDefaults.ListPanelSize,
+) {
+    internal var listPanelSize: DpSize by mutableStateOf(listPanelSize)
+        private set
+
+    internal val keys = WorkspaceKeyRouter()
+
+    /** The app-wide shortcuts, for the panels other than the main one. See [rememberSpatialWorkspaceState]. */
+    internal var onShortcut: (KeyEvent) -> Boolean = { false }
+
+    internal fun resizeListPanel(requested: DpSize) {
+        listPanelSize = resizedListPanel(requested)
+    }
+
+    internal companion object {
+        val Saver =
+            Saver<SpatialWorkspaceState, List<Float>>(
+                save = { listOf(it.listPanelSize.width.value, it.listPanelSize.height.value) },
+                restore = { (width, height) -> SpatialWorkspaceState(DpSize(width.dp, height.dp)) },
+            )
+    }
+}
+
+/**
+ * The state for [SpatialWorkspace].
+ *
+ * @param onShortcut handles the app-wide shortcuts and returns true for the keys it used. The main
+ *   panel's window has them already; every other panel is a window of its own and gets them here.
+ */
+@Composable
+fun rememberSpatialWorkspaceState(onShortcut: (KeyEvent) -> Boolean): SpatialWorkspaceState {
+    val currentOnShortcut by rememberUpdatedState(onShortcut)
+    return rememberSaveable(saver = SpatialWorkspaceState.Saver) { SpatialWorkspaceState() }
+        .apply { this.onShortcut = { currentOnShortcut(it) } }
+}
+
+/** [requested] kept between the smallest and the largest list panel that were comfortable. */
+internal fun resizedListPanel(requested: DpSize): DpSize =
+    DpSize(
+        width = requested.width.coerceIn(SpatialWorkspaceDefaults.ListPanelMinSize.width, SpatialWorkspaceDefaults.ListPanelMaxSize.width),
+        height = requested.height.coerceIn(SpatialWorkspaceDefaults.ListPanelMinSize.height, SpatialWorkspaceDefaults.ListPanelMaxSize.height),
+    )

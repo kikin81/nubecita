@@ -38,6 +38,7 @@
     <string name="keyboard_shortcuts_group_posts">Posts</string>
     <string name="keyboard_shortcut_search">Search</string>
     <string name="keyboard_shortcut_new_post">New post</string>
+    <string name="keyboard_shortcut_switch_panel">Switch between panels</string>
     <string name="keyboard_shortcut_next_post">Next post</string>
     <string name="keyboard_shortcut_previous_post">Previous post</string>
     <string name="keyboard_shortcut_reply">Reply to post</string>

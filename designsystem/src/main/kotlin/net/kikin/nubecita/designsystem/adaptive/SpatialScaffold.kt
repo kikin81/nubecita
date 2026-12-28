@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.designsystem.spatial.FullSpaceButton
 import net.kikin.nubecita.designsystem.spatial.NubecitaOrbiter
 import net.kikin.nubecita.designsystem.spatial.OrbiterEdge
+import net.kikin.nubecita.designsystem.spatial.SpatialWorkspaceState
+import net.kikin.nubecita.designsystem.spatial.WorkspacePanel
+import net.kikin.nubecita.designsystem.spatial.WorkspaceSideWindow
 import net.kikin.nubecita.designsystem.spatial.rememberFullSpaceToggle
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 
@@ -53,6 +56,8 @@ import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
  * between the two spaces. [onToggleFullSpace] replaces what it does; by default it asks the XR
  * session, and without a session (previews) there is no button.
  *
+ * [workspace] lets the Full Space capsule, a window of its own, hand hardware keys to the panels.
+ *
  * On standard devices (phones, foldables, tablets), renders standard [NavigationSuiteScaffold]
  * (NavigationBar on compact widths, NavigationRail on medium/expanded widths).
  */
@@ -64,6 +69,7 @@ fun SpatialScaffold(
     containerColor: Color = MaterialTheme.colorScheme.surface,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     onToggleFullSpace: (() -> Unit)? = null,
+    workspace: SpatialWorkspaceState? = null,
     content: @Composable () -> Unit,
 ) {
     val spatialEnvironment = rememberSpatialSessionEnvironment()
@@ -99,6 +105,7 @@ fun SpatialScaffold(
                 isSpatialUiEnabled = spatialEnvironment.isSpatialUiEnabled,
                 onToggleFullSpace =
                     onToggleFullSpace ?: rememberFullSpaceToggle(spatialEnvironment.isSpatialUiEnabled),
+                workspace = workspace,
                 navigationItems = navigationItems,
                 containerColor = containerColor,
                 contentColor = contentColor,
@@ -116,6 +123,7 @@ fun SpatialScaffold(
 private fun SpatialXrScaffold(
     isSpatialUiEnabled: Boolean,
     onToggleFullSpace: (() -> Unit)?,
+    workspace: SpatialWorkspaceState?,
     navigationItems: @Composable () -> Unit,
     containerColor: Color,
     contentColor: Color,
@@ -125,7 +133,17 @@ private fun SpatialXrScaffold(
     if (isSpatialUiEnabled) {
         // Below the panel, not beside it: the workspace's list panel covers the start edge.
         NubecitaOrbiter(edge = OrbiterEdge.Bottom, cornerRadius = CapsuleCornerRadius) {
-            FullSpaceNavigationBar(onExitFullSpace = onToggleFullSpace, navigationItems = navigationItems)
+            if (workspace == null) {
+                FullSpaceNavigationBar(onExitFullSpace = onToggleFullSpace, navigationItems = navigationItems)
+            } else {
+                WorkspaceSideWindow(workspace, WorkspacePanel.NavigationBar) { keys ->
+                    FullSpaceNavigationBar(
+                        onExitFullSpace = onToggleFullSpace,
+                        navigationItems = navigationItems,
+                        modifier = keys,
+                    )
+                }
+            }
         }
         Surface(
             modifier = modifier.fillMaxSize(),

@@ -1,6 +1,7 @@
 package net.kikin.nubecita.designsystem.spatial
 
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
 /**
@@ -11,9 +12,14 @@ import androidx.compose.ui.unit.dp
  * long browsing (`docs/epics/android-xr-spatial-epic.md`, S6).
  */
 internal object SpatialWorkspaceDefaults {
-    val ListPanelWidth: Dp = 400.dp
-    val MainPanelWidth: Dp = 560.dp
-    val PanelHeight: Dp = 600.dp
+    val ListPanelSize: DpSize = DpSize(400.dp, 600.dp)
+    val MainPanelSize: DpSize = DpSize(560.dp, 600.dp)
+
+    /** The narrowest panel that was tried, at a height that still shows a whole post. */
+    val ListPanelMinSize: DpSize = DpSize(360.dp, 480.dp)
+
+    /** The widest panel that was tried, and the Aura's recommended height after its text scale. */
+    val ListPanelMaxSize: DpSize = DpSize(840.dp, 880.dp)
     val PanelGap: Dp = 24.dp
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import net.kikin.nubecita.core.video.SharedVideoPlayer
 import net.kikin.nubecita.designsystem.AppTheme
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.resolvesToDark
+import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.login.api.Login
 import net.kikin.nubecita.feature.postdetail.api.PostDeepLinkKey
@@ -153,6 +155,8 @@ class MainActivity : ComponentActivity() {
      */
     private lateinit var pipBridge: ActivityPipBridge
 
+    private var isFullSpace = false
+
     // Lists the hardware keyboard shortcuts in the system Keyboard Shortcut Helper.
     override fun onProvideKeyboardShortcuts(
         data: MutableList<KeyboardShortcutGroup>,
@@ -160,7 +164,7 @@ class MainActivity : ComponentActivity() {
         deviceId: Int,
     ) {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data += nubecitaKeyboardShortcutGroups(this)
+        data += nubecitaKeyboardShortcutGroups(this, hasPanels = isFullSpace)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -245,6 +249,9 @@ class MainActivity : ComponentActivity() {
                 // like Back. The activity window never does this on its own;
                 // dialogs and sheets are separate windows and opt in themselves.
                 EscapeKeyGoesBack()
+
+                val isSpatialUiEnabled = rememberSpatialSessionEnvironment().isSpatialUiEnabled
+                SideEffect { isFullSpace = isSpatialUiEnabled }
 
                 // testTagsAsResourceId surfaces Compose `Modifier.testTag(...)`
                 // values to UIAutomator as Android resource ids — required so

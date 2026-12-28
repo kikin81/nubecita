@@ -12,6 +12,8 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequesterModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.requestFocus
+import androidx.compose.ui.focus.restoreFocusedChild
+import androidx.compose.ui.focus.saveFocusedChild
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -71,6 +73,8 @@ private fun KeyEvent.isFirstPress(key: Key): Boolean = type == KeyEventType.KeyD
 @Stable
 class KeyboardFocusAnchors {
     private val anchors = mutableListOf<FocusRequesterModifierNode>()
+    private val savePoints = mutableListOf<FocusRequesterModifierNode>()
+    private var savedIn: FocusRequesterModifierNode? = null
 
     internal fun add(anchor: FocusRequesterModifierNode) {
         anchors += anchor
@@ -78,7 +82,28 @@ class KeyboardFocusAnchors {
 
     internal fun remove(anchor: FocusRequesterModifierNode) {
         anchors -= anchor
+        if (savedIn === anchor) savedIn = null
     }
+
+    internal fun addSavePoint(node: FocusRequesterModifierNode) {
+        savePoints += node
+    }
+
+    internal fun removeSavePoint(node: FocusRequesterModifierNode) {
+        savePoints -= node
+        if (savedIn === node) savedIn = null
+    }
+
+    /**
+     * Remembers which element has focus, for [restoreSaved]. Compose does this one level deep, so
+     * the lists are asked first: they remember a post, where the shell would only remember the list.
+     */
+    internal fun save() {
+        savedIn = (savePoints.asReversed() + anchors.asReversed()).firstOrNull { it.saveFocusedChild() }
+    }
+
+    /** Focuses the element [save] found, once; false if there was none or it is gone. */
+    internal fun restoreSaved(): Boolean = savedIn.also { savedIn = null }?.restoreFocusedChild() ?: false
 
     /** Focuses the most recently added anchor that can take focus; false if none could. */
     fun restore(): Boolean = anchors.asReversed().any { (it !is PaneKeyboardAnchorNode || it.canTakeFocus()) && it.requestFocus() }
@@ -125,7 +150,7 @@ fun Modifier.keyboardFocusAnchor(
 fun Modifier.listKeyboardAnchor(
     enabled: Boolean,
     anchors: KeyboardFocusAnchors?,
-): Modifier = if (enabled) this then KeyboardFocusAnchorElement(anchors, listKeys = true) then Modifier.focusable() else this
+): Modifier = if (enabled) this then KeyboardFocusAnchorElement(anchors, listKeys = true) then Modifier.focusable() then SavedFocusElement(anchors) else this
 
 /**
  * Makes this element (a whole pane, typically) a keyboard focus anchor that is not focusable
@@ -141,6 +166,43 @@ fun Modifier.paneKeyboardAnchor(
     anchors: KeyboardFocusAnchors?,
     canTakeFocus: () -> Boolean,
 ): Modifier = if (anchors == null) this else this then PaneKeyboardAnchorElement(anchors, canTakeFocus)
+
+/**
+ * Remembers the focused item of the lazy list it is put on, for [KeyboardFocusAnchors.save]. It has
+ * to follow the anchor's own focusable: the next focus target is then the list's, and its children
+ * are the items.
+ */
+private data class SavedFocusElement(
+    val anchors: KeyboardFocusAnchors?,
+) : ModifierNodeElement<SavedFocusNode>() {
+    override fun create() = SavedFocusNode(anchors)
+
+    override fun update(node: SavedFocusNode) {
+        if (node.anchors === anchors) return
+        if (node.isAttached) {
+            node.anchors?.removeSavePoint(node)
+            anchors?.addSavePoint(node)
+        }
+        node.anchors = anchors
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "savedFocus"
+    }
+}
+
+private class SavedFocusNode(
+    var anchors: KeyboardFocusAnchors?,
+) : Modifier.Node(),
+    FocusRequesterModifierNode {
+    override fun onAttach() {
+        anchors?.addSavePoint(this)
+    }
+
+    override fun onDetach() {
+        anchors?.removeSavePoint(this)
+    }
+}
 
 private data class PaneKeyboardAnchorElement(
     val anchors: KeyboardFocusAnchors,

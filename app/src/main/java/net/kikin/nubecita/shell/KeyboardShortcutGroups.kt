@@ -12,8 +12,14 @@ import net.kikin.nubecita.R
  * the handlers dispatch: `MainShell`'s `keyboardShortcuts` (tabs, new post, search),
  * `PostCard`'s `rememberPostKeyboardShortcuts` (j / k / r / l) and `VideoPlayerScreen`'s
  * `playerKeys` (Space, arrows, M).
+ *
+ * @param hasPanels whether the app is in Full Space on XR, the only place where F6
+ *   (`Modifier.workspacePanelKeys`) does anything.
  */
-internal fun nubecitaKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> {
+internal fun nubecitaKeyboardShortcutGroups(
+    context: Context,
+    hasPanels: Boolean,
+): List<KeyboardShortcutGroup> {
     fun shortcut(
         labelRes: Int,
         keyCode: Int,
@@ -26,9 +32,10 @@ internal fun nubecitaKeyboardShortcutGroups(context: Context): List<KeyboardShor
         KeyboardShortcutGroup(
             context.getString(R.string.app_name),
             tabs +
-                listOf(
+                listOfNotNull(
                     shortcut(R.string.keyboard_shortcut_new_post, KeyEvent.KEYCODE_N, KeyEvent.META_CTRL_ON),
                     shortcut(R.string.keyboard_shortcut_search, KeyEvent.KEYCODE_SLASH),
+                    if (hasPanels) shortcut(R.string.keyboard_shortcut_switch_panel, KeyEvent.KEYCODE_F6) else null,
                 ),
         )
     val posts =
