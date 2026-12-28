@@ -68,6 +68,7 @@ import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerEvent
 import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerState
 import java.util.Locale
 import kotlin.math.roundToInt
+import net.kikin.nubecita.designsystem.R as DesignSystemR
 
 /**
  * Chrome overlay for the fullscreen player. Tap-to-toggle visibility +
@@ -629,6 +630,7 @@ internal fun VideoPlayerActionGroup(
     modifier: Modifier = Modifier,
     // Off where the comments are on screen anyway.
     hasCommentsAction: Boolean = true,
+    hasBookmarkAndShareActions: Boolean = false,
 ) {
     val stats = state.stats
     val viewer = state.viewer
@@ -687,6 +689,23 @@ internal fun VideoPlayerActionGroup(
                 accessibilityLabel = stringResource(R.string.video_player_action_comments),
                 onClick = { onEvent(VideoPlayerEvent.OpenComments) },
                 testTag = "video_player_comment_button",
+            )
+        }
+
+        if (hasBookmarkAndShareActions) {
+            VideoPlayerActionItem(
+                icon = NubecitaIconName.Bookmark,
+                active = viewer?.isBookmarked == true,
+                activeColor = MaterialTheme.colorScheme.primary,
+                accessibilityLabel = stringResource(DesignSystemR.string.postcard_action_bookmark),
+                onClick = { onEvent(VideoPlayerEvent.BookmarkClicked) },
+                testTag = "video_player_bookmark_button",
+            )
+            VideoPlayerActionItem(
+                icon = NubecitaIconName.IosShare,
+                accessibilityLabel = stringResource(DesignSystemR.string.postcard_action_share),
+                onClick = { onEvent(VideoPlayerEvent.ShareClicked) },
+                testTag = "video_player_share_button",
             )
         }
     }

@@ -26,6 +26,9 @@
     <string name="video_player_theater_mode_exit_content_description">Salir del modo cine</string>
     <!-- Android XR Full Space, the cinema layout (nubecita-l8ls.8). -->
     <string name="video_player_more_videos">Más videos</string>
+    <string name="video_player_up_next">A continuación</string>
+    <string name="video_player_next_video">Siguiente video</string>
+    <string name="video_player_previous_video">Video anterior</string>
     <string name="video_player_curved_screen">Pantalla curva</string>
     <string name="video_player_open_post">Abrir publicación</string>
     <string name="video_player_open_profile">Abrir perfil</string>

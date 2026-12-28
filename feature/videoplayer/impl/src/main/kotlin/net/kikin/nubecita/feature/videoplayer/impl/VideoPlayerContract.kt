@@ -9,6 +9,7 @@ import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
 import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
+import net.kikin.nubecita.core.postinteractions.sharing.PostShareIntent
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
@@ -72,8 +73,14 @@ internal data class VideoPlayerState(
     val stats: PostStatsUi? = null,
     val viewer: ViewerStateUi? = null,
     val text: String = "",
-    /** The cinema layout's other videos (Android XR Full Space), without the one being watched. */
+    /**
+     * The cinema layout's other videos (Android XR Full Space), without the one being watched. With a
+     * queue ([hasQueue]) those that come after it, in order.
+     */
     val moreVideos: ImmutableList<PostUi> = persistentListOf(),
+    /** Whether the video was opened from a feed of videos, which the cinema layout goes on with. */
+    val hasQueue: Boolean = false,
+    val hasPreviousVideo: Boolean = false,
     /** Whether the cinema layout's screen is curved. Remembered. */
     val isScreenCurved: Boolean = false,
 ) : UiState
@@ -169,6 +176,18 @@ internal sealed interface VideoPlayerEvent : UiEvent {
         val post: PostUi,
     ) : VideoPlayerEvent
 
+    /** The next and the previous video of the queue. Without one, or at its end, nothing happens. */
+    data object NextVideoClicked : VideoPlayerEvent
+
+    data object PreviousVideoClicked : VideoPlayerEvent
+
+    /** The end of [VideoPlayerState.moreVideos] is in sight. */
+    data object MoreVideosEndReached : VideoPlayerEvent
+
+    data object BookmarkClicked : VideoPlayerEvent
+
+    data object ShareClicked : VideoPlayerEvent
+
     data object CurvedScreenClicked : VideoPlayerEvent
 }
 
@@ -176,7 +195,12 @@ internal sealed interface VideoPlayerEffect : UiEffect {
     /** Pop the fullscreen route off the back stack. */
     data object NavigateBack : VideoPlayerEffect
 
-    /** A guest tapped like or repost: ask for sign-in instead of writing. */
+    /** Open the system share sheet. */
+    data class SharePost(
+        val intent: PostShareIntent,
+    ) : VideoPlayerEffect
+
+    /** A guest tapped like, repost or bookmark: ask for sign-in instead of writing. */
     data class RequireSignIn(
         val action: PendingAction,
         val trigger: SignInTrigger,

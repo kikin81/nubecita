@@ -97,6 +97,7 @@ import net.kikin.nubecita.feature.videos.impl.ui.videoFeedSurfaceAspectRatio
 @Composable
 internal fun VideoFeedScreen(
     onBack: () -> Unit,
+    onWatch: (postUri: String) -> Unit,
     modifier: Modifier = Modifier,
     startPosterUrl: String? = null,
     viewModel: VideoFeedViewModel = hiltViewModel(),
@@ -106,6 +107,15 @@ internal fun VideoFeedScreen(
     val commentsState by commentsViewModel.uiState.collectAsStateWithLifecycle()
     val activePlayer by viewModel.activePlayer.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+
+    val watching =
+        (state.status as? VideoFeedStatus.Content)
+            ?.items
+            ?.getOrNull(state.activeIndex)
+            ?.post
+            ?.id
+    val currentOnWatch by rememberUpdatedState(onWatch)
+    LaunchedEffect(watching) { watching?.let { currentOnWatch(it) } }
 
     val sheetState =
         rememberBottomSheetState(

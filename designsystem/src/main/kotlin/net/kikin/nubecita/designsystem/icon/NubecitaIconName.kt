@@ -102,6 +102,10 @@ enum class NubecitaIconName(
     Send("\uE163"),
     Settings("\uE8B8"),
 
+    // Video player on Android XR: the videos of a feed one after the other (nubecita-l8ls.12).
+    SkipNext("\uE044"),
+    SkipPrevious("\uE045"),
+
     // Video player Theater Mode on Android XR (nubecita-h6kf.5): enter / exit.
     // CloseFullscreen is also the exit from Full Space.
     Theaters("\uE8DA"),

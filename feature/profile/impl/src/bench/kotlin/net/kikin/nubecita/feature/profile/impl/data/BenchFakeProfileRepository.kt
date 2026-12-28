@@ -64,7 +64,7 @@ internal class BenchFakeProfileRepository
         /** A profile fixture post by URI, so the bench `getPost` resolves pins of profile posts. */
         suspend fun findPost(uri: String): PostUi? =
             ensureLoaded().getOrNull()?.let { dto ->
-                BenchProfileMapper.toPostUiList(dto.posts + dto.replies).firstOrNull { it.id == uri }
+                BenchProfileMapper.toPostUiList(dto.posts + dto.replies + dto.media).firstOrNull { it.id == uri }
             }
 
         override suspend fun fetchTab(

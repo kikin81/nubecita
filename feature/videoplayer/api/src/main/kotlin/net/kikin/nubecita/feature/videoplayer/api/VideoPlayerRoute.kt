@@ -27,5 +27,16 @@ import net.kikin.nubecita.core.common.navigation.GuestAccessible
 @Serializable
 data class VideoPlayerRoute(
     val postUri: String,
+    /** The feed the video was opened from, to go on with. Used in Android XR Full Space only. */
+    val queue: VideoQueue? = null,
 ) : NavKey,
     GuestAccessible
+
+/**
+ * A feed of videos to watch one after the other: those of [authorDid] (a DID or a handle), or the
+ * trending ones without it.
+ */
+@Serializable
+data class VideoQueue(
+    val authorDid: String? = null,
+)

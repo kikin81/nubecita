@@ -4,7 +4,10 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import net.kikin.nubecita.core.posts.BenchPostSource
 import net.kikin.nubecita.core.videofeed.BenchVideoFeedSourceFactory
+import net.kikin.nubecita.core.videofeed.BenchVideoPostSource
 import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
 
 /**
@@ -16,4 +19,8 @@ import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
 internal interface VideoFeedModule {
     @Binds
     fun bindVideoFeedSourceFactory(impl: BenchVideoFeedSourceFactory): VideoFeedSourceFactory
+
+    @Binds
+    @IntoSet
+    fun bindVideoPostSource(impl: BenchVideoPostSource): BenchPostSource
 }

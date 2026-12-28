@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.analytics.PipAttempt
 import net.kikin.nubecita.core.analytics.PipOutcome
+import net.kikin.nubecita.core.analytics.PostSurface
+import net.kikin.nubecita.core.analytics.Share
+import net.kikin.nubecita.core.analytics.ShareMethod
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.auth.viewerIsGuest
 import net.kikin.nubecita.core.common.input.MediaKeyAction
@@ -25,6 +28,7 @@ import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
+import net.kikin.nubecita.core.postinteractions.sharing.toShareIntent
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.preferences.CurvedScreenPreference
 import net.kikin.nubecita.core.video.PlaybackMode
@@ -89,7 +93,9 @@ internal class VideoPlayerViewModel
         private val sessionStateProvider: SessionStateProvider,
         private val videoFeedSources: VideoFeedSourceFactory,
         private val curvedScreenPreference: CurvedScreenPreference,
-    ) : MviViewModel<VideoPlayerState, VideoPlayerEvent, VideoPlayerEffect>(VideoPlayerState(postUri = route.postUri)) {
+    ) : MviViewModel<VideoPlayerState, VideoPlayerEvent, VideoPlayerEffect>(
+            VideoPlayerState(postUri = route.postUri, hasQueue = route.queue != null),
+        ) {
         @AssistedFactory
         interface Factory {
             fun create(route: VideoPlayerRoute): VideoPlayerViewModel
@@ -112,6 +118,9 @@ internal class VideoPlayerViewModel
         // that picking another puts this one back on the list. Null until asked for.
         private var cinemaVideos: List<PostUi>? = null
         private var moreVideosJob: Job? = null
+
+        // The feed the video was opened from, which then takes the place of the videos above.
+        private val queue: VideoQueuePages? = route.queue?.let { VideoQueuePages(videoFeedSources.create(it.authorDid)) }
 
         // Tracks whether this VM has incremented the holder's refcount so
         // a successful Retry doesn't double-attach. `onCleared` always
@@ -313,13 +322,10 @@ internal class VideoPlayerViewModel
                     }
                 }
                 is VideoPlayerEvent.CinemaShown -> onCinemaShown(event.isShown)
-                is VideoPlayerEvent.MoreVideoClicked -> {
-                    val video = event.post.embed.video ?: return
-                    // A frame of the last video's shape would stretch the first of this one.
-                    setState { copy(aspectRatio = null) }
-                    show(event.post, video)
-                    showMoreVideos()
-                }
+                is VideoPlayerEvent.MoreVideoClicked -> watch(event.post)
+                VideoPlayerEvent.NextVideoClicked -> queueNeighbours().next.firstOrNull()?.let(::watch)
+                VideoPlayerEvent.PreviousVideoClicked -> queueNeighbours().previous.lastOrNull()?.let(::watch)
+                VideoPlayerEvent.MoreVideosEndReached -> loadMoreOfQueue()
                 VideoPlayerEvent.CurvedScreenClicked -> {
                     val curved = !uiState.value.isScreenCurved
                     viewModelScope.launch { curvedScreenPreference.setCurved(curved) }
@@ -336,6 +342,26 @@ internal class VideoPlayerViewModel
                             postCid = current.cid,
                         )
                     }
+                    scheduleChromeAutoHide()
+                }
+                VideoPlayerEvent.BookmarkClicked -> {
+                    val current = resolvedPost ?: return
+                    if (sessionStateProvider.viewerIsGuest) {
+                        sendEffect(VideoPlayerEffect.RequireSignIn(PendingAction.Bookmark(current.id, current.cid), SignInTrigger.Bookmark))
+                        return
+                    }
+                    viewModelScope.launch {
+                        postInteractionsCache.toggleBookmark(
+                            postUri = current.id,
+                            postCid = current.cid,
+                        )
+                    }
+                    scheduleChromeAutoHide()
+                }
+                VideoPlayerEvent.ShareClicked -> {
+                    val current = resolvedPost ?: return
+                    analytics.log(Share(method = ShareMethod.ShareSheet, surface = PostSurface.Videos))
+                    sendEffect(VideoPlayerEffect.SharePost(current.toShareIntent()))
                     scheduleChromeAutoHide()
                 }
                 VideoPlayerEvent.RepostClicked -> {
@@ -415,7 +441,7 @@ internal class VideoPlayerViewModel
                             return@onSuccess
                         }
                         show(post, video, force)
-                        if (isCinemaShown) loadMoreVideos(post.author.did)
+                        if (isCinemaShown) loadMoreVideos(post)
                         // Arm the auto-hide timer the first time the
                         // screen reaches Ready (subsequent Ready entries
                         // — e.g. retry — don't re-arm; the user's
@@ -461,6 +487,17 @@ internal class VideoPlayerViewModel
                         }
                     }
             }
+        }
+
+        /** Goes on to [post], another video, in place of the current one. */
+        private fun watch(post: PostUi) {
+            val video = post.embed.video ?: return
+            // A frame of the last video's shape would stretch the first of this one.
+            setState { copy(aspectRatio = null) }
+            // A list keeps the post as it was loaded, without a like given since.
+            val interactions = postInteractionsCache.state.value[post.id]
+            show(if (interactions == null) post else post.mergeInteractionState(interactions), video)
+            showMoreVideos()
         }
 
         /** Plays [video] and shows [post] beside it. [force]: also when the player has it already. */
@@ -522,20 +559,40 @@ internal class VideoPlayerViewModel
                 cancelChromeAutoHide()
                 // The comments have a pane of their own there.
                 setState { copy(isCommentsOpen = false, chromeVisible = true) }
-                resolvedPost?.let { loadMoreVideos(it.author.did) }
+                resolvedPost?.let(::loadMoreVideos)
             } else if (uiState.value.chromeVisible && uiState.value.loadStatus == VideoPlayerLoadStatus.Ready) {
                 scheduleChromeAutoHide()
             }
         }
 
-        /** The author's other videos, or what is popular when there are none. */
-        private fun loadMoreVideos(authorDid: String) {
+        /** The queue around [watched]; without one the author's other videos, or what is popular when there are none. */
+        private fun loadMoreVideos(watched: PostUi) {
             if (cinemaVideos != null || moreVideosJob?.isActive == true) return
             moreVideosJob =
                 viewModelScope.launch {
-                    cinemaVideos = videosOf(authorDid).ifEmpty { videosOf(authorDid = null) }
-                    showMoreVideos()
+                    if (queue == null) {
+                        cinemaVideos = videosOf(watched.author.did).ifEmpty { videosOf(authorDid = null) }
+                        showMoreVideos()
+                    } else {
+                        queue.loadUpTo(watched)
+                        cinemaVideos = queue.videos
+                        queue.readAhead()
+                    }
                 }
+        }
+
+        private fun loadMoreOfQueue() {
+            if (queue == null || queue.isAtEnd || cinemaVideos == null || moreVideosJob?.isActive == true) return
+            moreVideosJob = viewModelScope.launch { queue.readAhead(atLeast = queueNeighbours().next.size + 1) }
+        }
+
+        /** Loads until enough videos are left to watch. More than a page when a page is all videos with a warning. */
+        private suspend fun VideoQueuePages.readAhead(atLeast: Int = 0) {
+            showQueue()
+            while (queueNeighbours().next.size < maxOf(atLeast, MIN_VIDEOS_AHEAD) && loadMore()) {
+                cinemaVideos = videos
+                showQueue()
+            }
         }
 
         private suspend fun videosOf(authorDid: String?): List<PostUi> {
@@ -548,12 +605,31 @@ internal class VideoPlayerViewModel
                     ?.items
                     .orEmpty()
                     .distinctBy { it.id }
-            // A still has no place for a content warning's cover, so a video that has one is left out.
-            return videos.filter { it.embed.video?.contentWarning == null }.takeIf { it.any { video -> video.id != postUri } }.orEmpty()
+            return videos.filter { it.canBeOffered }.takeIf { it.any { video -> video.id != postUri } }.orEmpty()
         }
 
         private fun showMoreVideos() {
-            setState { copy(moreVideos = cinemaVideos.orEmpty().filter { it.id != postUri }.toImmutableList()) }
+            if (queue == null) {
+                setState { copy(moreVideos = cinemaVideos.orEmpty().filter { it.id != postUri }.toImmutableList()) }
+                return
+            }
+            showQueue()
+            if (uiState.value.moreVideos.size < MIN_VIDEOS_AHEAD) loadMoreOfQueue()
+        }
+
+        private fun showQueue() {
+            val (previous, next) = queueNeighbours()
+            setState { copy(moreVideos = next.toImmutableList(), hasPreviousVideo = previous.isNotEmpty()) }
+        }
+
+        /** The videos before and after the one being watched, without those that can't be offered. */
+        private fun queueNeighbours(): QueueNeighbours {
+            val videos = if (queue == null) emptyList() else cinemaVideos.orEmpty()
+            val current = videos.indexOfFirst { it.id == postUri }
+            if (current < 0) return QueueNeighbours(emptyList(), emptyList())
+            val (previous, next) =
+                videos.withIndex().filter { it.index != current && it.value.canBeOffered }.partition { it.index < current }
+            return QueueNeighbours(previous.map { it.value }, next.map { it.value })
         }
 
         private fun scheduleChromeAutoHide() {
@@ -583,8 +659,20 @@ internal class VideoPlayerViewModel
 
         private companion object {
             const val CHROME_AUTO_HIDE_MS: Long = 3_000L
+
+            /** With fewer videos than this left in the queue, more are loaded. About as many as the pane shows. */
+            const val MIN_VIDEOS_AHEAD: Int = 5
             const val NO_VIDEO_EMBED: String = "Post has no video embed"
         }
+
+        /** Among the other videos. A still has no place for a content warning's cover, so a video that has one is left out. */
+        private val PostUi.canBeOffered: Boolean
+            get() = embed.video.let { it != null && it.contentWarning == null }
+
+        private data class QueueNeighbours(
+            val previous: List<PostUi>,
+            val next: List<PostUi>,
+        )
 
         // The holder flows the screen state projects, named for the combine's
         // destructuring.
