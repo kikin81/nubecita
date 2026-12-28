@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -71,7 +73,7 @@ internal fun ModerationScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_moderation_label)) },
+                title = { Text(stringResource(R.string.settings_moderation_label), modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         NubecitaIcon(

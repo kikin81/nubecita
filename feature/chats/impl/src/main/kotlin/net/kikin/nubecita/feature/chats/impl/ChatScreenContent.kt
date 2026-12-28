@@ -55,6 +55,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,7 +134,7 @@ internal fun ChatScreenContent(
                                             header.displayName ?: header.handle
                                         },
                                     style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(start = 12.dp),
+                                    modifier = Modifier.padding(start = 12.dp).semantics { heading() },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -147,6 +149,7 @@ internal fun ChatScreenContent(
                                 Column(modifier = Modifier.padding(start = 12.dp)) {
                                     Text(
                                         text = header.name,
+                                        modifier = Modifier.semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,

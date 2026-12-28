@@ -93,6 +93,9 @@
     <!-- Repost menu item: open the composer to quote this post. -->
     <string name="postcard_action_quote">Quote post</string>
     <string name="postcard_action_like">Like</string>
+    <!-- Entry in a screen reader's actions menu for a post the viewer has already liked. It
+         states what happens; the like button itself keeps the noun, as a switch. -->
+    <string name="postcard_action_unlike">Unlike</string>
     <string name="postcard_action_bookmark">Bookmark</string>
     <string name="postcard_action_share">Share post</string>
     <!-- Long-press on the share button copies the post permalink. Surfaced

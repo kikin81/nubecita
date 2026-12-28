@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableSet
@@ -111,7 +113,7 @@ internal fun ChatsScreenContent(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.chats_title)) },
+                    title = { Text(stringResource(R.string.chats_title), modifier = Modifier.semantics { heading() }) },
                     actions = {
                         IconButton(onClick = { onEvent(ChatsEvent.SettingsTapped) }) {
                             NubecitaIcon(
@@ -247,7 +249,7 @@ private fun ChatsSelectionBar(
                 )
             }
         },
-        title = { Text(pluralStringResource(R.plurals.chats_selection_count, count, count)) },
+        title = { Text(pluralStringResource(R.plurals.chats_selection_count, count, count), modifier = Modifier.semantics { heading() }) },
         actions = {
             if (segment == ChatsSegment.Requests) {
                 // Accepting a request moves it into the accepted Chats list.
