@@ -1,15 +1,19 @@
 package net.kikin.nubecita.feature.composer.impl
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
+import net.kikin.nubecita.feature.composer.impl.internal.ComposerCharacterCounter
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerFloatingToolbar
 
 /**
@@ -26,6 +30,7 @@ import net.kikin.nubecita.feature.composer.impl.internal.ComposerFloatingToolbar
 private fun ToolbarInWindow(
     canPost: Boolean = true,
     canAddPost: Boolean = true,
+    isFloating: Boolean = false,
 ) {
     NubecitaCanvasPreviewTheme {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -43,6 +48,13 @@ private fun ToolbarInWindow(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
                 canAddPost = canAddPost,
                 showAddPost = true,
+                containerColor = if (isFloating) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Unspecified,
+                counter =
+                    if (isFloating) {
+                        { ComposerCharacterCounter(graphemeCount = 120, isOverLimit = false, contentDescription = "180 characters remaining") }
+                    } else {
+                        null
+                    },
             )
         }
     }
@@ -69,4 +81,13 @@ private fun ComposerToolbarPhoneScreenshot() {
 @Composable
 private fun ComposerToolbarAddPostDisabledScreenshot() {
     ToolbarInWindow(canPost = false, canAddPost = false)
+}
+
+/** Android XR Full Space, where the toolbar floats below the composer's panel with the counter in it. */
+@PreviewTest
+@Preview(name = "composer-toolbar-full-space-light", widthDp = 560, heightDp = 120)
+@Preview(name = "composer-toolbar-full-space-dark", widthDp = 560, heightDp = 120, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ComposerToolbarFullSpaceScreenshot() {
+    ToolbarInWindow(isFloating = true)
 }

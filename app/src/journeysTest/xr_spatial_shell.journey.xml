@@ -35,6 +35,10 @@
     the exception: use `adb shell input keyevent KEYCODE_J`, `input keycombination
     KEYCODE_CTRL_LEFT KEYCODE_4` and `input text`. Always write KEYCODE_: a bare 3 is Home.
 
+    If the composer's toolbar stays inside the panel in Full Space with no keyboard in sight, an app
+    was stopped with the keyboard open and the system still counts its window as visible. Force-stop
+    the keyboard app and launch again.
+
     Video on the emulator: the Android XR emulator cannot play video at all (checked
     2026-11-24, emulator image UP1A.231005.007.A1). Its only AVC decoder is the software one,
     and the GPU cannot import its YV12 frames: a TextureView player (inline feed video,
@@ -76,9 +80,17 @@
     <action>Tap a post author's avatar in the feed and verify that their profile opens in the right panel</action>
     <action>Select an empty part of the feed so that its panel has the focus, press Back, and verify that the right panel shows the thread again and the feed has not changed</action>
     <action>Open You, select the settings button, and verify that Settings opens in the right panel with the profile still on the left, then press Back and return to the feed</action>
-    <action>Tap Compose and verify that the composer opens in the right panel, then close it</action>
+    <action>Tap Compose and verify that the composer opens in the right panel, that its toolbar (the character count, image, GIF, language, audience, add post and send) floats below the panel where the navigation bar was, and that the bar is gone</action>
+    <action>Type a word on a hardware keyboard without selecting anything first, and verify that it appears in the post and that the count goes down</action>
+    <action>Select the text with the pointer so that the on-screen keyboard opens, and verify that the toolbar moves into the panel and is not behind the keyboard, then close the keyboard and verify that it moves back out</action>
+    <action>Open the language, audience and GIF pickers from the toolbar in turn, and verify that each opens over the right panel and closes on its own</action>
+    <action>Close the composer, discard the post, and verify that the navigation bar is back</action>
     <action>Open Search, search for "moon", tap the photo in the first result, and verify that the photo viewer opens in one large panel and does not leave the space empty</action>
-    <action>Close the photo viewer and verify that both panels and the navigation bar are back, with the same search results</action>
+    <action>Verify that the author, the text and the actions are on a dark gray card below the photo, that they cover none of it, and that the card is the same in the light theme</action>
+    <action>Select Like on the card and verify that the count changes, then press the right arrow on a hardware keyboard and verify that a post with several photos shows the next one</action>
+    <action>Press F6 and verify that the focus ring is on the card, press F6 again, press the right arrow, and verify that the photo changes</action>
+    <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel</action>
+    <action>Close the photo viewer with Esc and verify that both panels and the navigation bar are back, with the same search results, and that J still moves through the list: the app must not hang</action>
     <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>
     <action>Point just outside a corner of the left panel until its resize handle shows, drag it outwards, and verify that the feed gets larger with its text reflowed, that the right panel and the bar move over, and that nothing overlaps</action>
     <action>Drag the handle inwards as far as it goes and verify that the feed panel stops while a post is still readable</action>
@@ -86,7 +98,9 @@
     <action>With a hardware keyboard (the emulator has one; pair one over Bluetooth on glasses), press Ctrl+4 as the first key after the resize and verify that Chats opens, then press Ctrl+1</action>
     <action>Press J twice and Enter, and verify that the focus ring moves through the feed and that the post opens in the right panel with the focus there and no ring left in the feed</action>
     <action>Press F6 until the ring is back on the same post of the feed, press L, and verify that only that post is liked</action>
-    <action>Press Ctrl+N, type a word, and verify that it appears in the composer in the right panel, then close the composer and discard the post</action>
+    <action>Press Ctrl+N, type a word, and verify that it appears in the composer in the right panel</action>
+    <action>Press F6 and verify that a button of the toolbar has the focus, go to the language button, press Enter, and verify that the picker opens, then press Esc and verify that only the picker closes</action>
+    <action>Press F6 until the text has the focus again, type another word, and verify that it is added to the first, then close the composer and discard the post</action>
     <action>Press / and type a word, verify that it appears in the search field, then press Ctrl+1 to return to the feed</action>
 
     <!-- Third panel. Offered only where three panels fit the display: on the emulator the setting is

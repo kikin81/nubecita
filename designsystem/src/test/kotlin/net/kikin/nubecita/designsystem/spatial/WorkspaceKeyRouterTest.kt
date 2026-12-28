@@ -80,7 +80,7 @@ class WorkspaceKeyRouterTest {
     @Test
     fun `F6 goes through the navigation bar, and Shift+F6 goes the other way`() {
         openWorkspace()
-        router.attach(WorkspacePanel.NavigationBar, bar)
+        router.attach(WorkspacePanel.BottomBar, bar)
         router.activate(WorkspacePanel.List)
         val visited = mutableListOf<WorkspacePanel>()
 
@@ -92,7 +92,7 @@ class WorkspaceKeyRouterTest {
         visited += router.active
 
         assertEquals(
-            listOf(WorkspacePanel.Main, WorkspacePanel.NavigationBar, WorkspacePanel.List, WorkspacePanel.NavigationBar),
+            listOf(WorkspacePanel.Main, WorkspacePanel.BottomBar, WorkspacePanel.List, WorkspacePanel.BottomBar),
             visited,
         )
     }
@@ -100,13 +100,13 @@ class WorkspaceKeyRouterTest {
     @Test
     fun `pressing a panel gives it the keys, pressing the navigation bar does not`() {
         openWorkspace()
-        router.attach(WorkspacePanel.NavigationBar, bar)
+        router.attach(WorkspacePanel.BottomBar, bar)
 
         router.onPressed(WorkspacePanel.List)
-        router.onPressed(WorkspacePanel.NavigationBar)
+        router.onPressed(WorkspacePanel.BottomBar)
 
         assertEquals(WorkspacePanel.List, router.active)
-        assertTrue(router.onKey(WorkspacePanel.NavigationBar, key(KeyEvent.KEYCODE_J)))
+        assertTrue(router.onKey(WorkspacePanel.BottomBar, key(KeyEvent.KEYCODE_J)))
         assertEquals(listOf(KeyEvent.KEYCODE_J), list.received)
     }
 
@@ -114,12 +114,12 @@ class WorkspaceKeyRouterTest {
     fun `F6 goes through the companion panel after the main one`() {
         openWorkspace()
         router.attach(WorkspacePanel.Companion, companion)
-        router.attach(WorkspacePanel.NavigationBar, bar)
+        router.attach(WorkspacePanel.BottomBar, bar)
         router.activate(WorkspacePanel.List)
 
         val visited = List(3) { router.onKey(router.active, key(KeyEvent.KEYCODE_F6)).let { router.active } }
 
-        assertEquals(listOf(WorkspacePanel.Main, WorkspacePanel.Companion, WorkspacePanel.NavigationBar), visited)
+        assertEquals(listOf(WorkspacePanel.Main, WorkspacePanel.Companion, WorkspacePanel.BottomBar), visited)
     }
 
     @Test
@@ -271,5 +271,37 @@ class WorkspaceKeyRouterTest {
         router.onKey(WorkspacePanel.Main, key(KeyEvent.KEYCODE_J))
 
         assertEquals(listOf(KeyEvent.KEYCODE_J), replacement.received)
+    }
+
+    // What a leaving Orbiter does: the navigation bar comes back for a moment, after the toolbar took its place.
+    @Test
+    fun `an old window that comes back and leaves again does not remove its replacement`() {
+        openWorkspace()
+        router.attach(WorkspacePanel.BottomBar, bar)
+        val toolbar = FakeWindow()
+        router.detach(WorkspacePanel.BottomBar, bar)
+        router.attach(WorkspacePanel.BottomBar, toolbar)
+        router.attach(WorkspacePanel.BottomBar, bar)
+        router.detach(WorkspacePanel.BottomBar, bar)
+        router.activate(WorkspacePanel.BottomBar)
+
+        router.onKey(WorkspacePanel.Main, key(KeyEvent.KEYCODE_J))
+
+        assertEquals(listOf(KeyEvent.KEYCODE_J), toolbar.received)
+        assertTrue(bar.received.isEmpty())
+    }
+
+    @Test
+    fun `a window that was replaced and then left is not brought back`() {
+        openWorkspace()
+        val replacement = FakeWindow()
+        router.attach(WorkspacePanel.List, replacement)
+        router.detach(WorkspacePanel.List, list)
+        router.activate(WorkspacePanel.List)
+
+        router.detach(WorkspacePanel.List, replacement)
+
+        assertEquals(WorkspacePanel.Main, router.active)
+        assertFalse(router.hasSeveralPanels)
     }
 }

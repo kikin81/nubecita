@@ -115,6 +115,7 @@ import net.kikin.nubecita.designsystem.component.PostRepostSheet
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spacing
+import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
@@ -297,6 +298,7 @@ internal fun MediaViewerScreen(
             onRepostDismiss = onRepostDismiss,
             onInteraction = onInteraction,
             onKeyboardActivity = onKeyboardActivity,
+            detailsFloatBelow = rememberSpatialSessionEnvironment().isSpatialUiEnabled,
         )
     }
 }
@@ -324,6 +326,8 @@ internal fun MediaViewerScreenContent(
     onRepostDismiss: () -> Unit = {},
     onInteraction: () -> Unit = {},
     onKeyboardActivity: () -> Unit = {},
+    // Android XR Full Space: the post details float below the panel instead of covering the photo.
+    detailsFloatBelow: Boolean = false,
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -358,6 +362,7 @@ internal fun MediaViewerScreenContent(
                         onRepostDismiss = onRepostDismiss,
                         onInteraction = onInteraction,
                         onKeyboardActivity = onKeyboardActivity,
+                        detailsFloatBelow = detailsFloatBelow,
                     )
             }
             SnackbarHost(
@@ -432,6 +437,7 @@ private fun LoadedState(
     onRepostDismiss: () -> Unit,
     onInteraction: () -> Unit,
     onKeyboardActivity: () -> Unit,
+    detailsFloatBelow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val pagerState =
@@ -516,10 +522,20 @@ private fun LoadedState(
         if (status.isChromeVisible) keyboardFocus.focusChrome(direction)
     }
 
+    val detailsWindow = if (detailsFloatBelow) rememberDetailsWindow(hasHardwareKeyboard) else null
+    val transition = LocalAnimatedVisibilityScope.current?.transition
+    val detailsPlacement =
+        postDetailsPlacement(
+            floatsBelow = detailsFloatBelow,
+            isTransitionRunning =
+                detailsFloatBelow && transition != null && isSharedTransitionRunning(transition.currentState, transition.targetState),
+        )
+
     Box(
         modifier =
             modifier
                 .fillMaxSize()
+                .then(detailsWindow?.photoKeys ?: Modifier)
                 // The keyboard's tap: any key but Esc / Back shows the controls
                 // and restarts their fade, and is otherwise left alone, so Esc
                 // still closes the viewer in one press. Only a Tab that finds
@@ -556,7 +572,7 @@ private fun LoadedState(
                         }
                         dismissDragOffset = 0f
                     },
-                ),
+                ).then(detailsWindow?.photoFocusAnchor ?: Modifier),
     ) {
         val chromeEnter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec())
         val chromeExit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
@@ -589,7 +605,7 @@ private fun LoadedState(
         }
 
         AnimatedVisibility(
-            visible = status.isChromeVisible,
+            visible = status.isChromeVisible && detailsPlacement == PostDetailsPlacement.OverPhoto,
             enter = chromeEnter,
             exit = chromeExit,
             modifier =
@@ -609,6 +625,21 @@ private fun LoadedState(
                 onInteraction = onInteraction,
                 lastControlFocusRequester = keyboardFocus.lastControl,
             )
+        }
+
+        if (detailsWindow != null && detailsPlacement == PostDetailsPlacement.BelowPanel) {
+            // Always there: it covers nothing, and what the wearer is about to select must not fade.
+            detailsWindow.Below {
+                PostDetailsCard(
+                    post = status.post,
+                    callbacks = postCallbacks,
+                    onAuthorClick = onAuthorClick,
+                    onCaptionClick = onCaptionClick,
+                    onCommentsClick = onCommentsClick,
+                    onRepostClick = onRepostClick,
+                    onInteraction = onInteraction,
+                )
+            }
         }
 
         HorizontalPager(

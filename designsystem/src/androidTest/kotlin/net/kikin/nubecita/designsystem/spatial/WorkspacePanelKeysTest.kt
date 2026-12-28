@@ -144,6 +144,19 @@ class WorkspacePanelKeysTest {
         composeTestRule.onNodeWithTag("${ROW}1").assertIsFocused()
     }
 
+    // The composer, opened from the list with a pointer: whoever opens it wants to type in it.
+    @Test
+    fun aScreenThatAsksForTheKeys_getsThem() {
+        openList()
+        press(Key.F6)
+
+        composeTestRule.runOnIdle { state.giveKeysToMainPanel() }
+        press(Key.L)
+
+        assertEquals(1, likes)
+        assertEquals(emptyList<Int>(), forwarded)
+    }
+
     @Test
     fun contentThatTakesFocus_getsTheKeysBack() {
         openList()

@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** The windows of the Full Space workspace, in the order F6 goes through them. */
-enum class WorkspacePanel { List, Main, Companion, NavigationBar }
+enum class WorkspacePanel { List, Main, Companion, BottomBar }
 
 /** What [WorkspaceKeyRouter] needs from the window a panel is drawn in. */
 internal interface WorkspacePanelWindow {
@@ -35,7 +35,8 @@ internal interface WorkspacePanelWindow {
  * pointer, and code cannot move that: a focus request reports success and changes nothing. So the
  * router keeps the [active] panel itself, and a key that arrives in the other one is handed over.
  *
- * The navigation bar is a window as well, and the system often gives it the keys at launch.
+ * The navigation bar, or the toolbar in its place, is a window as well, and the system often gives
+ * it the keys at launch.
  *
  * F6 goes to the next window and Shift+F6 to the previous one. It is the usual key for moving
  * between panes, and unlike `[` and `]` it is one key press on every keyboard layout.
@@ -43,6 +44,12 @@ internal interface WorkspacePanelWindow {
 internal class WorkspaceKeyRouter {
     // Both are snapshot state for [isFocused], which content observes.
     private val windows = mutableStateMapOf<WorkspacePanel, WorkspacePanelWindow>()
+
+    /**
+     * Windows that are still there while another one has their place. When one replaces the other, the
+     * two overlap for a moment, and either may be the first to go.
+     */
+    private val covered = mutableListOf<Pair<WorkspacePanel, WorkspacePanelWindow>>()
 
     /** The panel keys are for. It may not be on screen: then nothing is handed over. */
     var active: WorkspacePanel by mutableStateOf(WorkspacePanel.Main)
@@ -57,7 +64,8 @@ internal class WorkspaceKeyRouter {
         panel: WorkspacePanel,
         window: WorkspacePanelWindow,
     ) {
-        windows[panel] = window
+        covered -= panel to window
+        windows.put(panel, window)?.let { previous -> if (previous !== window) covered += panel to previous }
         if (panel == active) window.takeFocus()
     }
 
@@ -65,9 +73,17 @@ internal class WorkspaceKeyRouter {
         panel: WorkspacePanel,
         window: WorkspacePanelWindow,
     ) {
+        covered -= panel to window
         if (windows[panel] !== window) return
-        windows -= panel
-        if (panel == active) active = WorkspacePanel.Main
+        val remaining = covered.lastOrNull { it.first == panel }
+        if (remaining == null) {
+            windows -= panel
+            if (panel == active) active = WorkspacePanel.Main
+        } else {
+            covered -= remaining
+            windows[panel] = remaining.second
+            if (panel == active) remaining.second.takeFocus()
+        }
     }
 
     /** Makes [panel] the one keys are for, and moves focus to its content. */
@@ -83,11 +99,12 @@ internal class WorkspaceKeyRouter {
     fun activateOpener() = activate(if (lastSidePanel in windows) lastSidePanel else WorkspacePanel.List)
 
     /**
-     * The wearer pressed inside [panel], so the keys are for it from now on. Not the navigation bar:
-     * whoever picks a tab with a pointer wants to use that tab next.
+     * The wearer pressed inside [panel], so the keys are for it from now on. Not the bottom bar:
+     * whoever picks a tab there with a pointer wants to use that tab next, and after a tool of the
+     * composer, the text.
      */
     fun onPressed(panel: WorkspacePanel) {
-        if (hasSeveralPanels && panel != active && panel != WorkspacePanel.NavigationBar) activate(panel)
+        if (hasSeveralPanels && panel != active && panel != WorkspacePanel.BottomBar) activate(panel)
     }
 
     /** Something inside [panel] took focus by itself, such as a text field or a panel just opened. */

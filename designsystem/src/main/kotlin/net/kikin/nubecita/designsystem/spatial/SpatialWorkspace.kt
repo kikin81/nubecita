@@ -135,7 +135,9 @@ fun SpatialWorkspace(
             }
         }
     }
-    Box(modifier = modifier.fillMaxSize()) { mainPanel() }
+    CompositionLocalProvider(LocalSpatialWorkspace provides state.takeIf { session != null }) {
+        Box(modifier = modifier.fillMaxSize()) { mainPanel() }
+    }
 }
 
 @Composable

@@ -18,6 +18,11 @@ paths:
 - A `SpatialPanel` that leaves while the workspace stays composes its content once more, in a window nobody sees. Go through `SidePanel` in `SpatialWorkspace.kt`, which leaves that copy empty; a second copy of a navigation entry crashes.
 - A lazy list in a side panel needs `listKeyboardAnchor` or `savedListFocus`, or F6 comes back to the top of the panel and not to the item.
 - `Subspace` takes `LocalLifecycleOwner` for the activity. Inside a navigation entry, provide the activity's, or the next full-screen route has no window to show in.
+- A screen's own controls float below the main panel with `WorkspaceToolbar`, which takes the navigation bar's place while it is there (the composer). Only where `LocalSpatialWorkspace` is set: an `Orbiter` inside a Compose `Dialog` crashes. The on-screen keyboard opens over that place, so pass `visible = false` and draw the controls in the panel while it is up.
+- An Orbiter that leaves composes its content once more for a moment, like a side panel. Use `NubecitaOrbiter`, which leaves that copy empty; otherwise the old window registers for the keys on top of the new one.
+- A screen that should have the keys as soon as it opens asks with `giveKeysToMainPanel()`. After a pointer press they stay with the list on purpose.
+- While a full-screen route opens or closes, it and the shell are both in the main panel's window, each with its own workspace. `WorkspacePanelKeys` lets only the newest take lost focus back; with two the app hangs.
+- A card over a photo or video takes `NubecitaTheme(darkTheme = true)` and `surfaceContainerHigh`, not `inverseSurface`, which is near black: see-through glasses show black as nothing.
 - Positive y in an `OrbiterPosition` offset is up. Use the `EdgeAlignment` positions, as `NubecitaOrbiter` does.
 - Orbiters and side panels: `adb shell input tap` can't reach them. The XR emulator can't play video, so video steps need a headset.
 - `:wear:app` must not pull in `androidx.xr` or `com.google.ar`; `WearForbiddenDependencies.kt` fails the build.

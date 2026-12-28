@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -140,6 +141,8 @@ internal class ComposerPostActions(
  * @param belowSuggestions Shown under the typeahead's suggestions: the first
  *   post carries a reopened draft's media notice there.
  * @param menuSlot The ⋮ menu, its reserved width, or neither ([postMenuSlot]).
+ * @param toolbarClearance Room kept below a field or a suggestion list brought into view: what the
+ *   floating toolbar covers.
  */
 @Composable
 internal fun ComposerPostRow(
@@ -162,6 +165,7 @@ internal fun ComposerPostRow(
     modifier: Modifier = Modifier,
     belowText: (@Composable ColumnScope.() -> Unit)? = null,
     belowSuggestions: (@Composable ColumnScope.() -> Unit)? = null,
+    toolbarClearance: Dp = ComposerToolbarClearance,
 ) {
     val postId = post.id
     val isFirst = position == 0
@@ -216,6 +220,7 @@ internal fun ComposerPostRow(
                 focusRequest = focusRequest,
                 actions = actions,
                 onFocusRequestComplete = onFocusRequestComplete,
+                toolbarClearance = toolbarClearance,
             )
             if (!isActive && post.isOverLimit) {
                 InactivePostCount(
@@ -228,7 +233,7 @@ internal fun ComposerPostRow(
             // Suggestions / NoResults. Hidden while submitting: the VM ignores a
             // suggestion tap then, so the rows would be controls that do nothing.
             if (isActive && !isSubmitting) {
-                ComposerPostSuggestions(typeahead = typeahead, onSuggestionClick = onSuggestionClick)
+                ComposerPostSuggestions(typeahead = typeahead, onSuggestionClick = onSuggestionClick, toolbarClearance = toolbarClearance)
             }
             belowSuggestions?.invoke(this)
             ComposerPostMedia(
@@ -298,6 +303,7 @@ private fun ComposerPostField(
     focusRequest: ComposerFocusRequest?,
     actions: ComposerPostActions,
     onFocusRequestComplete: (ComposerFocusRequest) -> Unit,
+    toolbarClearance: Dp,
 ) {
     val focusRequester = remember { FocusRequester() }
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -310,7 +316,7 @@ private fun ComposerPostField(
     // first measure (a post just added has none yet); read only inside the
     // effect, never in composition, so a growing field doesn't recompose the row.
     var fieldSize by remember { mutableStateOf(IntSize.Zero) }
-    val toolbarClearancePx = with(density) { ComposerToolbarClearance.toPx() }
+    val toolbarClearancePx = with(density) { toolbarClearance.toPx() }
     // The reveal scroll runs in the row's scope, not in the effect that asks for
     // it, so only the row leaving (or a newer reveal) stops it. The rect is fixed
     // when it is passed, so it waits for the field's first measure: a post just
@@ -596,13 +602,14 @@ private fun InactivePostCount(
 private fun ComposerPostSuggestions(
     typeahead: TypeaheadStatus,
     onSuggestionClick: (ActorUi) -> Unit,
+    toolbarClearance: Dp,
 ) {
     val requester = remember { BringIntoViewRequester() }
     val showing = typeahead is TypeaheadStatus.Suggestions || typeahead is TypeaheadStatus.NoResults
     // The list's size, read only inside the effect (never in composition), so
     // results arriving don't recompose the row for it.
     var listSize by remember { mutableStateOf(IntSize.Zero) }
-    val clearancePx = with(LocalDensity.current) { ComposerToolbarClearance.toPx() }
+    val clearancePx = with(LocalDensity.current) { toolbarClearance.toPx() }
     LaunchedEffect(showing, clearancePx) {
         if (!showing) {
             // While idle or querying the list lays out nothing, so its last size

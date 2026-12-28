@@ -1,5 +1,6 @@
 package net.kikin.nubecita.designsystem.spatial
 
+import android.view.View
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -17,6 +18,7 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireView
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.input.KeyboardFocusAnchors
 import android.view.KeyEvent as AndroidKeyEvent
 
@@ -73,6 +76,9 @@ private class WorkspacePanelKeysNode(
     private var hasFocus = false
     private var contentHadFocus = false
 
+    /** Every such node in this one's window, the newest last. */
+    private var rootsInWindow = mutableListOf<WorkspacePanelKeysNode>()
+
     fun update(
         router: WorkspaceKeyRouter,
         panel: WorkspacePanel,
@@ -87,6 +93,7 @@ private class WorkspacePanelKeysNode(
     }
 
     override fun onAttach() {
+        rootsInWindow = rootsIn(requireView()).also { it += this }
         router.attach(panel, this)
         // A window that is not laid out yet refuses focus. Ask again once the system sends it keys, or
         // they are lost: Ctrl shortcuts were, until a letter had been typed.
@@ -98,6 +105,8 @@ private class WorkspacePanelKeysNode(
     }
 
     override fun onDetach() {
+        rootsInWindow -= this
+        rootsInWindow = mutableListOf()
         router.detach(panel, this)
         hasFocus = false
         contentHadFocus = false
@@ -138,9 +147,11 @@ private class WorkspacePanelKeysNode(
     /**
      * Only the panel with the keys gives lost focus to its content. In another one the content would
      * claim the keys back, and parking focus reports it lost for a moment: two panels answering each
-     * other like that never stop.
+     * other like that never stop. The same goes for two roots in one window, each with a workspace of
+     * its own: the shell and a full-screen route that is on its way out.
      */
     private fun restoreLostFocus() {
+        if (rootsInWindow.lastOrNull() !== this) return
         // Focus moving from the root to an element is reported as lost in between.
         if (contentHadFocus) return
         if (router.mayFocusContent(panel)) {
@@ -181,3 +192,9 @@ private class WorkspacePanelKeysNode(
 
     override fun onCancelPointerInput() = Unit
 }
+
+/** Kept on the window's Compose view, which nodes of separate workspaces have in common. */
+@Suppress("UNCHECKED_CAST")
+private fun rootsIn(view: View): MutableList<WorkspacePanelKeysNode> =
+    view.getTag(R.id.workspace_panel_roots) as MutableList<WorkspacePanelKeysNode>?
+        ?: mutableListOf<WorkspacePanelKeysNode>().also { view.setTag(R.id.workspace_panel_roots, it) }

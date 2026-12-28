@@ -132,16 +132,19 @@ private fun SpatialXrScaffold(
 ) {
     if (isSpatialUiEnabled) {
         // Below the panel, not beside it: the workspace's list panel covers the start edge.
-        NubecitaOrbiter(edge = OrbiterEdge.Bottom, cornerRadius = CapsuleCornerRadius) {
-            if (workspace == null) {
-                FullSpaceNavigationBar(onExitFullSpace = onToggleFullSpace, navigationItems = navigationItems)
-            } else {
-                WorkspaceSideWindow(workspace, WorkspacePanel.NavigationBar) { keys ->
-                    FullSpaceNavigationBar(
-                        onExitFullSpace = onToggleFullSpace,
-                        navigationItems = navigationItems,
-                        modifier = keys,
-                    )
+        // A screen's own toolbar takes its place, see WorkspaceToolbar.
+        if (workspace?.isToolbarShown != true) {
+            NubecitaOrbiter(edge = OrbiterEdge.Bottom, cornerRadius = CapsuleCornerRadius) {
+                if (workspace == null) {
+                    FullSpaceNavigationBar(onExitFullSpace = onToggleFullSpace, navigationItems = navigationItems)
+                } else {
+                    WorkspaceSideWindow(workspace, WorkspacePanel.BottomBar) { keys ->
+                        FullSpaceNavigationBar(
+                            onExitFullSpace = onToggleFullSpace,
+                            navigationItems = navigationItems,
+                            modifier = keys,
+                        )
+                    }
                 }
             }
         }
