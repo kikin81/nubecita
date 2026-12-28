@@ -25,10 +25,15 @@
     `... 0 0`, in screenshot pixels (move there first, or the press only hovers). Dragging with
     `event mouse` does not scroll; scroll a list in Home Space before entering Full Space.
 
+    Resizing from adb: hover a few pixels outside the left panel's lower left corner until the
+    handle shows, press there, move in small steps and release.
+
     Typing steps: press the on-screen keys with the emulator's mouse, or with
     `adb emu event mouse X Y 0 1` then `... 0 0` in screenshot pixels. Those go through the
     XR pointer, as a pinch does. `adb shell input tap` and `input text` skip it, so they type
-    fine even when a real key press closes the popup (nubecita-xckz).
+    fine even when a real key press closes the popup (nubecita-xckz). Hardware keyboard steps are
+    the exception: use `adb shell input keyevent KEYCODE_J`, `input keycombination
+    KEYCODE_CTRL_LEFT KEYCODE_4` and `input text`. Always write KEYCODE_: a bare 3 is Home.
 
     Video on the emulator: the Android XR emulator cannot play video at all (checked
     2026-11-24, emulator image UP1A.231005.007.A1). Its only AVC decoder is the software one,
@@ -75,6 +80,14 @@
     <action>Open Search, search for "moon", tap the photo in the first result, and verify that the photo viewer opens in one large panel and does not leave the space empty</action>
     <action>Close the photo viewer and verify that both panels and the navigation bar are back, with the same search results</action>
     <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>
+    <action>Point just outside a corner of the left panel until its resize handle shows, drag it outwards, and verify that the feed gets larger with its text reflowed, that the right panel and the bar move over, and that nothing overlaps</action>
+    <action>Drag the handle inwards as far as it goes and verify that the feed panel stops while a post is still readable</action>
+    <action>Open Notifications, return to the feed, and verify that the left panel kept its size</action>
+    <action>With a hardware keyboard (the emulator has one; pair one over Bluetooth on glasses), press Ctrl+4 as the first key after the resize and verify that Chats opens, then press Ctrl+1</action>
+    <action>Press J twice and Enter, and verify that the focus ring moves through the feed and that the post opens in the right panel with the focus there and no ring left in the feed</action>
+    <action>Press F6 until the ring is back on the same post of the feed, press L, and verify that only that post is liked</action>
+    <action>Press Ctrl+N, type a word, and verify that it appears in the composer in the right panel, then close the composer and discard the post</action>
+    <action>Press / and type a word, verify that it appears in the search field, then press Ctrl+1 to return to the feed</action>
 
     <!-- Fullscreen video (hardware only, see the description) -->
     <action>Tap the Feed destination, tap the Discover feed chip, and drag the feed until a video post is visible and starts playing</action>

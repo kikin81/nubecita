@@ -7,6 +7,7 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import net.kikin.nubecita.designsystem.adaptive.detailPlaceholder
 import net.kikin.nubecita.designsystem.spatial.SpatialWorkspace
+import net.kikin.nubecita.designsystem.spatial.SpatialWorkspaceState
 import net.kikin.nubecita.shell.listDetailPaneRole
 import net.kikin.nubecita.shell.workspaceListIndex
 
@@ -28,6 +29,7 @@ import net.kikin.nubecita.shell.workspaceListIndex
  */
 internal class SpatialWorkspaceSceneStrategy<T : Any>(
     private val isSpatialUiEnabled: Boolean,
+    private val workspace: SpatialWorkspaceState,
     private val activeTabKey: () -> T,
 ) : SceneStrategy<T> {
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
@@ -35,6 +37,7 @@ internal class SpatialWorkspaceSceneStrategy<T : Any>(
         val tab = activeTabSegment(entries, activeTabKey())
         val list = workspaceListIndex(tab.map { listDetailPaneRole(it.metadata) })?.let(tab::get) ?: return null
         return SpatialWorkspaceScene(
+            workspace = workspace,
             list = list,
             main = tab.last().takeIf { it !== list },
             placeholder = detailPlaceholder(list.metadata),
@@ -45,6 +48,7 @@ internal class SpatialWorkspaceSceneStrategy<T : Any>(
 
 /** See [SpatialWorkspaceSceneStrategy]. A data class, as the [Scene] contract asks for equality. */
 internal data class SpatialWorkspaceScene<T : Any>(
+    val workspace: SpatialWorkspaceState,
     val list: NavEntry<T>,
     val main: NavEntry<T>?,
     val placeholder: (@Composable () -> Unit)?,
@@ -56,7 +60,11 @@ internal data class SpatialWorkspaceScene<T : Any>(
     override val entries: List<NavEntry<T>> = listOfNotNull(list, main)
 
     override val content: @Composable () -> Unit = {
-        SpatialWorkspace(listPanel = { list.Content() }) {
+        SpatialWorkspace(
+            state = workspace,
+            mainContentKey = main?.contentKey,
+            listPanel = { list.Content() },
+        ) {
             if (main != null) main.Content() else placeholder?.invoke()
         }
     }

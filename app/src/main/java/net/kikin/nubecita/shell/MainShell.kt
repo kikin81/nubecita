@@ -35,7 +35,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -43,8 +42,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -91,7 +90,12 @@ import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spatial.LocalSpatialMinimumTargetSize
 import net.kikin.nubecita.designsystem.spatial.SpatialMinimumTargetSize
+import net.kikin.nubecita.designsystem.spatial.SpatialWorkspaceState
+import net.kikin.nubecita.designsystem.spatial.WorkspacePanel
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
+import net.kikin.nubecita.designsystem.spatial.rememberSpatialWorkspaceState
+import net.kikin.nubecita.designsystem.spatial.rememberWorkspacePanelWindowInfo
+import net.kikin.nubecita.designsystem.spatial.workspacePanelKeys
 import net.kikin.nubecita.feature.chats.api.Chats
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.feed.api.Feed
@@ -508,7 +512,6 @@ fun MainShell(
     // (j / k / r / l) live on PostCard.
     val hasHardwareKeyboard = rememberHasHardwareKeyboard()
     val focusAnchors = remember { KeyboardFocusAnchors() }
-    val focusRestoreScope = rememberCoroutineScope()
     var pendingSearchFocus by remember { mutableStateOf(false) }
     LaunchedEffect(pendingSearchFocus) {
         if (!pendingSearchFocus) return@LaunchedEffect
@@ -521,40 +524,41 @@ fun MainShell(
         pendingSearchFocus = false
     }
     val currentOnTabClick by rememberUpdatedState(onTabClick)
+    val onShortcut: (KeyEvent) -> Boolean = { event ->
+        val tab = TAB_KEYS.indexOfFirst { event.isCtrlPress(it) }
+        when {
+            tab >= 0 -> {
+                TopLevelDestinations.getOrNull(tab)?.let { currentOnTabClick(it.key) }
+                true
+            }
+            event.isCtrlPress(Key.N) -> {
+                mainShellNavState.add(ComposerRoute())
+                true
+            }
+            event.isPlainPress(Key.Slash) -> {
+                if (mainShellNavState.topLevelKey == Search) {
+                    tabReTapSignal.tryEmit(Unit)
+                } else {
+                    mainShellNavState.addTopLevel(Search)
+                    pendingSearchFocus = true
+                }
+                true
+            }
+            else -> false
+        }
+    }
+    // Full Space only: its list panel is a window of its own and gets the shortcuts through this.
+    val workspace = rememberSpatialWorkspaceState(onShortcut)
     val keyboardShortcuts =
         if (!hasHardwareKeyboard || !isCurrent) {
             Modifier
         } else {
             // When nothing in the shell holds focus any more, hand it back to the newest
-            // anchor (the feed list when one is showing, else the shell itself). Posted,
-            // not requested inside the focus callback.
+            // anchor (the feed list when one is showing, else the shell itself).
             Modifier
-                .onFocusChanged { state ->
-                    if (!state.hasFocus) focusRestoreScope.launch { focusAnchors.restore() }
-                }.keyboardFocusAnchor(enabled = true, anchors = focusAnchors)
-                .onKeyEvent { event ->
-                    val tab = TAB_KEYS.indexOfFirst { event.isCtrlPress(it) }
-                    when {
-                        tab >= 0 -> {
-                            TopLevelDestinations.getOrNull(tab)?.let { currentOnTabClick(it.key) }
-                            true
-                        }
-                        event.isCtrlPress(Key.N) -> {
-                            mainShellNavState.add(ComposerRoute())
-                            true
-                        }
-                        event.isPlainPress(Key.Slash) -> {
-                            if (mainShellNavState.topLevelKey == Search) {
-                                tabReTapSignal.tryEmit(Unit)
-                            } else {
-                                mainShellNavState.addTopLevel(Search)
-                                pendingSearchFocus = true
-                            }
-                            true
-                        }
-                        else -> false
-                    }
-                }
+                .workspacePanelKeys(workspace, WorkspacePanel.Main, focusAnchors)
+                .keyboardFocusAnchor(enabled = true, anchors = focusAnchors)
+                .onKeyEvent(onShortcut)
         }
 
     CompositionLocalProvider(
@@ -566,6 +570,7 @@ fun MainShell(
         // configuration change, e.g. each step of an XR panel resize, does not recompose
         // every card.
         LocalKeyboardFocusAnchors provides if (hasHardwareKeyboard && isCurrent) focusAnchors else null,
+        LocalWindowInfo provides if (isXr) rememberWorkspacePanelWindowInfo(workspace, WorkspacePanel.Main) else LocalWindowInfo.current,
         // Raycast / pinch targets for dense inline actions (post action row) on XR;
         // touch devices keep Compose's built-in 48dp touch extension.
         LocalSpatialMinimumTargetSize provides if (isXr) SpatialMinimumTargetSize else Dp.Unspecified,
@@ -578,6 +583,7 @@ fun MainShell(
             onTabClick = onTabClick,
             layoutType = layoutType,
             modifier = modifier.then(keyboardShortcuts),
+            workspace = workspace,
             // XR keeps its own capsule items whatever the panel's height.
             isCompactHeight = !isXr && !adaptiveInfo.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND),
         ) {
@@ -635,7 +641,7 @@ fun MainShell(
                             listOf(
                                 dialogStrategy,
                                 sheetStrategy,
-                                SpatialWorkspaceSceneStrategy(isSpatialUiEnabled) {
+                                SpatialWorkspaceSceneStrategy(isSpatialUiEnabled, workspace) {
                                     mainShellNavState.topLevelKey
                                 },
                                 ActiveTabScopedSceneStrategy(sceneStrategy) {
@@ -701,6 +707,7 @@ internal fun MainShellChrome(
     // chats-badge screenshot passes a non-zero value explicitly.
     chatsUnreadCount: Int = 0,
     isCompactHeight: Boolean = false,
+    workspace: SpatialWorkspaceState? = null,
     content: @Composable () -> Unit,
 ) {
     val itemModifier =
@@ -725,6 +732,7 @@ internal fun MainShellChrome(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         navigationSuiteType = layoutType,
+        workspace = workspace,
         navigationItems = {
             TopLevelDestinations.forEach { destination ->
                 val isSelected = activeKey == destination.key

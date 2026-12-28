@@ -6,9 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SceneStrategyScope
+import io.mockk.mockk
 import kotlinx.serialization.Serializable
 import net.kikin.nubecita.core.common.navigation.adaptiveDialog
 import net.kikin.nubecita.designsystem.adaptive.nubecitaListPane
+import net.kikin.nubecita.designsystem.spatial.SpatialWorkspaceState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -27,6 +29,7 @@ class SpatialWorkspaceSceneStrategyTest {
 
     @Serializable private data object SettingsRoute : NavKey
 
+    private val workspace = mockk<SpatialWorkspaceState>()
     private val feedPlaceholder: @Composable () -> Unit = {}
     private val feed = NavEntry<NavKey>(FeedTab, metadata = nubecitaListPane(feedPlaceholder)) {}
     private val chats = NavEntry<NavKey>(ChatsTab, metadata = nubecitaListPane {}) {}
@@ -40,7 +43,7 @@ class SpatialWorkspaceSceneStrategyTest {
         isSpatialUiEnabled: Boolean = true,
     ): SpatialWorkspaceScene<NavKey>? =
         with(SceneStrategyScope<NavKey>()) {
-            SpatialWorkspaceSceneStrategy(isSpatialUiEnabled) { activeTab }.run { calculateScene(entries.toList()) }
+            SpatialWorkspaceSceneStrategy(isSpatialUiEnabled, workspace) { activeTab }.run { calculateScene(entries.toList()) }
         } as SpatialWorkspaceScene<NavKey>?
 
     @Test

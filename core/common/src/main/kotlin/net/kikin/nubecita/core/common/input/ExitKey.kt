@@ -1,9 +1,12 @@
 package net.kikin.nubecita.core.common.input
 
-import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -104,19 +107,24 @@ internal fun unhandledExitKey(
 @Composable
 fun EscapeKeyGoesBack() {
     val view = LocalView.current
+    val inheritedOwner by rememberUpdatedState(LocalOnBackPressedDispatcherOwner.current)
     DisposableEffect(view) {
-        val listener = ViewCompat.OnUnhandledKeyEventListenerCompat(::onUnhandledKey)
+        val listener =
+            ViewCompat.OnUnhandledKeyEventListenerCompat { listenerView, event ->
+                // An XR panel or Orbiter has no owner in its view tree and shares the activity's.
+                val owner = listenerView.findViewTreeOnBackPressedDispatcherOwner() ?: inheritedOwner
+                owner != null && onUnhandledKey(owner.onBackPressedDispatcher, event)
+            }
         ViewCompat.addOnUnhandledKeyEventListener(view, listener)
         onDispose { ViewCompat.removeOnUnhandledKeyEventListener(view, listener) }
     }
 }
 
 private fun onUnhandledKey(
-    view: View,
+    dispatcher: OnBackPressedDispatcher,
     nativeEvent: AndroidKeyEvent,
 ): Boolean {
     if (nativeEvent.keyCode != AndroidKeyEvent.KEYCODE_ESCAPE && nativeEvent.keyCode != AndroidKeyEvent.KEYCODE_BACK) return false
-    val dispatcher = view.findViewTreeOnBackPressedDispatcherOwner()?.onBackPressedDispatcher ?: return false
     val event = KeyEvent(nativeEvent)
     return when (
         unhandledExitKey(
