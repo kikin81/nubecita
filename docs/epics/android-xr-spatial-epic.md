@@ -136,6 +136,7 @@ Modelled on YouTube's Full Space player, which was measured on the Aura (§6.1).
 The values are in activity-space metres and are starting points. The system then scales the whole scene (about 1.75× on the Aura). Panes and controls sit in front of the video's plane, which is also the only order that works: a surface placed forward still draws behind the panels.
 
 - **The panes come and go with the controls.** They appear and hide together, by the same rule as today's player controls, which leaves only the video on screen. Hidden panes leave composition. The list panel A is hidden while a video is open and keeps its state.
+- **The vertical video feed opens in the same cinema** (PR 11), and only in Full Space. The player gets the feed as a queue: "Up next" on the right in the feed's order, Previous and Next in the controls (keys N and P), and bookmark and share next to the post. It stops at the end of a video, as the player does, and doesn't go on by itself. The flat feed stays in Home Space and on every other device.
 - **Turning your head for the panes is fine.** Seen straight on, they start just outside the video's edges. YouTube makes the same choice.
 - **Comments stay readable:** they replace the bottom sheet in this layout. That closes openspec task 3.2 in a better way than `SupportingPaneSceneStrategy`.
 - **Flat by default, with a "Curved screen" switch**, in the first version. The switch is in the player's settings in Full Space only, starts off, and is remembered. The curve's radius equals the video's width, which is what YouTube's curve measures as (§6.1).
@@ -283,6 +284,7 @@ Each child gets **lint on its touched modules**. The top of the stack gets the f
 | 8 | `feat(xr): panel-anchored spatial audio` | `rememberPointSourceExoplayerAudioOutput` on the video. **Optional: ships only under the conditions in §4.2** | Audio follows the panel when it is resized or moved, and normal audio comes back on close | Hardware only (Galaxy XR / Aura); note in the journey |
 | 9 | `feat(xr): spatial lightbox with elevation depth` | Media viewer without its panel, moved forward, with feathered neighbours behind it | Carousel swipes, zoom and keys unchanged. Depth only in Full Space | `gallery_lightbox_carousel` journey + XR steps |
 | 10 | `docs(xr): workspace journeys and Play XR screenshots` | Update `xr_spatial_shell`, `MarketingScreenshotJourney` XR set, Fastfile crop (one 16:9 box around the row) | New 16:9 store set that shows the workspace | Run the XR store set and check the crops |
+| 11 | `feat(xr): vertical video feed in Full Space` | The vertical video feed in the cinema of §4.2, as a queue. In the stack before PR 10, whose journeys and screenshots cover it | Trending and profile videos open in the cinema in the feed's order. Closing goes back to where it was opened. Home Space and phones unchanged | Queue unit tests, screenshots, `xr_spatial_shell` |
 
 At least one child is `feat:`, so the stack cuts one minor release that reaches Play.
 
@@ -314,5 +316,6 @@ Epic **`nubecita-l8ls`**, created 2026-12-04. All children are labelled `xr`.
 | `nubecita-l8ls.9` | PR 8: panel-anchored spatial audio (optional) |
 | `nubecita-l8ls.10` | PR 9: spatial lightbox |
 | `nubecita-l8ls.11` | PR 10: journeys + Play XR screenshots |
+| `nubecita-l8ls.12` | PR 11: vertical video feed in Full Space |
 
 Still to do before the stack starts: close `nubecita-h6kf` and archive `openspec/changes/android-xr-readiness`. Its open tasks 3.3, 4.4 and 5.4 are covered by this epic's journey and verification steps.
