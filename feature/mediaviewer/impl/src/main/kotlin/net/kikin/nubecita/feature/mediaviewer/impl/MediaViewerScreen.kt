@@ -30,6 +30,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -257,6 +259,8 @@ internal fun MediaViewerScreen(
         }
     }
 
+    val isSpatialUiEnabled = rememberSpatialSessionEnvironment().isSpatialUiEnabled
+    val floating = remember(isSpatialUiEnabled) { if (isSpatialUiEnabled) FloatingPhotoState() else null }
     PostCommentsSheetScaffold(
         isCommentsOpen = isCommentsOpen,
         onDismiss = onCommentsDismiss,
@@ -277,29 +281,32 @@ internal fun MediaViewerScreen(
             )
         },
     ) {
-        MediaViewerScreenContent(
-            state = state,
-            onRetry = onRetry,
-            onDismissRequest = onDismissRequest,
-            onPageChange = onPageChange,
-            onTapImage = onTapImage,
-            onAltBadgeClick = onAltBadgeClick,
-            onAltSheetDismiss = onAltSheetDismiss,
-            onChromeAutoFadeTimeout = onChromeAutoFadeTimeout,
-            onSaveClick = onSaveClick,
-            postUri = viewModel.postUri,
-            contextKey = viewModel.contextKey,
-            snackbarHostState = snackbarHostState,
-            postCallbacks = postCallbacks,
-            onAuthorClick = onAuthorClick,
-            onCaptionClick = onCaptionClick,
-            onCommentsClick = onCommentsClick,
-            onRepostClick = onRepostClick,
-            onRepostDismiss = onRepostDismiss,
-            onInteraction = onInteraction,
-            onKeyboardActivity = onKeyboardActivity,
-            detailsFloatBelow = rememberSpatialSessionEnvironment().isSpatialUiEnabled,
-        )
+        val screen: @Composable () -> Unit = {
+            MediaViewerScreenContent(
+                state = state,
+                onRetry = onRetry,
+                onDismissRequest = onDismissRequest,
+                onPageChange = onPageChange,
+                onTapImage = onTapImage,
+                onAltBadgeClick = onAltBadgeClick,
+                onAltSheetDismiss = onAltSheetDismiss,
+                onChromeAutoFadeTimeout = onChromeAutoFadeTimeout,
+                onSaveClick = onSaveClick,
+                postUri = viewModel.postUri,
+                contextKey = viewModel.contextKey,
+                snackbarHostState = snackbarHostState,
+                postCallbacks = postCallbacks,
+                onAuthorClick = onAuthorClick,
+                onCaptionClick = onCaptionClick,
+                onCommentsClick = onCommentsClick,
+                onRepostClick = onRepostClick,
+                onRepostDismiss = onRepostDismiss,
+                onInteraction = onInteraction,
+                onKeyboardActivity = onKeyboardActivity,
+                floating = floating,
+            )
+        }
+        if (floating == null) screen() else FloatingPhoto(floating, state.loadStatus, content = screen)
     }
 }
 
@@ -326,22 +333,26 @@ internal fun MediaViewerScreenContent(
     onRepostDismiss: () -> Unit = {},
     onInteraction: () -> Unit = {},
     onKeyboardActivity: () -> Unit = {},
-    // Android XR Full Space: the post details float below the panel instead of covering the photo.
-    detailsFloatBelow: Boolean = false,
+    // Android XR Full Space, where the photo floats by itself and the post details below it.
+    floating: FloatingPhotoState? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color.Black,
+        color = if (floating == null) Color.Black else Color.Transparent,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             when (val status = state.loadStatus) {
-                MediaViewerLoadStatus.Loading -> LoadingState()
-                is MediaViewerLoadStatus.Error ->
-                    ErrorState(
-                        error = status.error,
-                        onRetry = onRetry,
-                        onDismiss = onDismissRequest,
-                    )
+                MediaViewerLoadStatus.Loading -> if (floating == null) LoadingState() else FloatingStatus { LoadingState() }
+                is MediaViewerLoadStatus.Error -> {
+                    val errorState: @Composable () -> Unit = {
+                        ErrorState(
+                            error = status.error,
+                            onRetry = onRetry,
+                            onDismiss = onDismissRequest,
+                        )
+                    }
+                    if (floating == null) errorState() else FloatingStatus(content = errorState)
+                }
                 is MediaViewerLoadStatus.Loaded ->
                     LoadedState(
                         status = status,
@@ -362,7 +373,7 @@ internal fun MediaViewerScreenContent(
                         onRepostDismiss = onRepostDismiss,
                         onInteraction = onInteraction,
                         onKeyboardActivity = onKeyboardActivity,
-                        detailsFloatBelow = detailsFloatBelow,
+                        floating = floating,
                     )
             }
             SnackbarHost(
@@ -437,7 +448,7 @@ private fun LoadedState(
     onRepostDismiss: () -> Unit,
     onInteraction: () -> Unit,
     onKeyboardActivity: () -> Unit,
-    detailsFloatBelow: Boolean,
+    floating: FloatingPhotoState?,
     modifier: Modifier = Modifier,
 ) {
     val pagerState =
@@ -468,6 +479,19 @@ private fun LoadedState(
 
     var activePageZoomFraction by remember { mutableFloatStateOf(0f) }
     val isAtMinZoom = activePageZoomFraction <= MIN_ZOOM_TOLERANCE
+
+    if (floating != null) {
+        DisposableEffect(floating, pagerState) {
+            floating.pager = pagerState
+            onDispose { floating.pager = null }
+        }
+        SideEffect {
+            floating.isAtMinZoom = isAtMinZoom
+            floating.isCommentsOpen = status.isCommentsOpen
+        }
+    }
+    // Dimming would show the see-through sides of the panel as grey bars.
+    val sheetScrim = if (floating == null) BottomSheetDefaults.ScrimColor else Color.Transparent
 
     val swipeDownThresholdPx = with(LocalDensity.current) { SWIPE_DOWN_DISMISS_THRESHOLD_DP.dp.toPx() }
     var dismissDragOffset by remember { mutableFloatStateOf(0f) }
@@ -522,13 +546,13 @@ private fun LoadedState(
         if (status.isChromeVisible) keyboardFocus.focusChrome(direction)
     }
 
-    val detailsWindow = if (detailsFloatBelow) rememberDetailsWindow(hasHardwareKeyboard) else null
+    val detailsWindow = if (floating != null) rememberDetailsWindow(hasHardwareKeyboard) else null
     val transition = LocalAnimatedVisibilityScope.current?.transition
     val detailsPlacement =
         postDetailsPlacement(
-            floatsBelow = detailsFloatBelow,
+            floatsBelow = floating != null,
             isTransitionRunning =
-                detailsFloatBelow && transition != null && isSharedTransitionRunning(transition.currentState, transition.targetState),
+                floating != null && transition != null && isSharedTransitionRunning(transition.currentState, transition.targetState),
         )
 
     Box(
@@ -572,7 +596,7 @@ private fun LoadedState(
                         }
                         dismissDragOffset = 0f
                     },
-                ).then(detailsWindow?.photoFocusAnchor ?: Modifier),
+                ).then(detailsWindow?.photoFocusParking ?: Modifier),
     ) {
         val chromeEnter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec())
         val chromeExit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
@@ -589,7 +613,13 @@ private fun LoadedState(
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
                     .zIndex(2f)
-                    .onFocusChanged { isFocusInTopChrome = it.hasFocus },
+                    .then(
+                        if (floating == null) {
+                            Modifier
+                        } else {
+                            Modifier.onPhoto(floating, pagerState) { status.images.getOrNull(it)?.aspectRatio }
+                        },
+                    ).onFocusChanged { isFocusInTopChrome = it.hasFocus },
         ) {
             OverlayChrome(
                 currentIndex = status.currentIndex,
@@ -651,8 +681,9 @@ private fun LoadedState(
             val zoomableState = rememberZoomableImageState(rememberZoomableState())
             val isActivePage = page == pagerState.currentPage
 
-            LaunchedEffect(isActivePage, zoomableState) {
+            LaunchedEffect(isActivePage, zoomableState, floating) {
                 if (isActivePage) {
+                    floating?.photoBounds = { zoomableState.zoomableState.photoBounds }
                     snapshotFlow { zoomableState.zoomableState.zoomFraction ?: 0f }
                         .collect { activePageZoomFraction = it }
                 }
@@ -690,7 +721,7 @@ private fun LoadedState(
                     surface = contextKey,
                     // Inverted relative to the card: the viewer rests square
                     // and rounds off toward the card's radius as it shrinks.
-                    cornerRadius = SharedImageCorners.VIEWER,
+                    cornerRadius = if (floating == null) SharedImageCorners.VIEWER else SharedImageCorners.CARD,
                     peerCornerRadius = SharedImageCorners.CARD,
                 )
 
@@ -752,6 +783,7 @@ private fun LoadedState(
                     Modifier
                         .fillMaxSize()
                         .focusRequester(pageFocusRequester)
+                        .then(detailsWindow?.pageFocusAnchor { page == pagerState.currentPage } ?: Modifier)
                         .onPreviewKeyEvent { event ->
                             // Tab leaves the image for the controls: forward to
                             // Close, back to the last post action. Left to the
@@ -814,6 +846,15 @@ private fun LoadedState(
                             }
                         }
                     }
+                val photoCorners =
+                    if (floating == null) {
+                        Modifier
+                    } else {
+                        Modifier.roundPhotoCorners(SharedImageCorners.CARD) { zoomableState.zoomableState.photoBounds }
+                    }
+                if (floating != null && !zoomableState.isImageDisplayed && !zoomableState.isPlaceholderDisplayed) {
+                    PhotoPlaceholder(image.aspectRatio)
+                }
                 ZoomableAsyncImage(
                     model = imageRequest,
                     contentDescription = image.altText,
@@ -822,10 +863,29 @@ private fun LoadedState(
                         if (fittedRatio != null) {
                             Modifier.aspectRatio(fittedRatio).then(sharedModifier)
                         } else {
-                            Modifier.fillMaxSize().then(sharedModifier).then(wheelZoom)
+                            Modifier
+                                .fillMaxSize()
+                                .then(sharedModifier)
+                                .then(photoCorners)
+                                .then(wheelZoom)
                         },
                     contentScale = ContentScale.Fit,
-                    onClick = { onTapImage() },
+                    onClick = { tap ->
+                        val neighbour =
+                            if (floating?.showsNeighbours == true) {
+                                neighbourPageAt(
+                                    tapX = tap.x,
+                                    aspectRatio = image.aspectRatio,
+                                    panel = pagerState.layoutInfo.viewportSize,
+                                    currentPage = page,
+                                    pageCount = pagerState.pageCount,
+                                    isRtl = isRtl,
+                                )
+                            } else {
+                                null
+                            }
+                        if (neighbour == null) onTapImage() else scope.launch { pagerState.animateScrollToPage(neighbour) }
+                    },
                 )
             }
         }
@@ -834,6 +894,7 @@ private fun LoadedState(
         if (status.isRepostSheetOpen) {
             PostRepostSheet(
                 isReposted = status.post.viewer.isRepostedByViewer,
+                scrimColor = sheetScrim,
                 onDismiss = onRepostDismiss,
                 onAction = { action ->
                     when (action) {
@@ -849,6 +910,7 @@ private fun LoadedState(
             NubecitaModalBottomSheet(
                 onDismissRequest = onAltSheetDismiss,
                 sheetState = sheetState,
+                scrimColor = sheetScrim,
             ) {
                 Text(
                     text = status.images[status.currentIndex].altText.orEmpty(),
@@ -892,7 +954,7 @@ private class MediaViewerKeyboardFocus {
 }
 
 @Composable
-private fun OverlayChrome(
+internal fun OverlayChrome(
     currentIndex: Int,
     totalImages: Int,
     hasAltText: Boolean,

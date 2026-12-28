@@ -45,8 +45,13 @@ internal object SpatialCinemaDefaults {
 internal fun cinemaScale(dpPerMeter: Float): Float = dpPerMeter * SMALLEST_DP_METERS
 
 /** The largest screen of [aspectRatio] (width / height) that fits in [SpatialCinemaDefaults.ScreenSize]. */
-internal fun cinemaScreenSize(aspectRatio: Float?): DpSize {
-    val limit = SpatialCinemaDefaults.ScreenSize
+internal fun cinemaScreenSize(aspectRatio: Float?): DpSize = fittedSize(aspectRatio, SpatialCinemaDefaults.ScreenSize)
+
+/** The largest size of [aspectRatio] (width / height) inside [limit], and [limit] while it is not known. */
+internal fun fittedSize(
+    aspectRatio: Float?,
+    limit: DpSize,
+): DpSize {
     if (aspectRatio == null || !aspectRatio.isFinite() || aspectRatio <= 0f) return limit
     return if (aspectRatio >= limit.width / limit.height) {
         DpSize(limit.width, limit.width / aspectRatio)

@@ -47,12 +47,12 @@ import net.kikin.nubecita.designsystem.adaptive.isTabletopPosture
 import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 import net.kikin.nubecita.designsystem.spatial.rememberTheaterMode
+import net.kikin.nubecita.designsystem.spatial.spatialRoutePhase
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.videoplayer.impl.ui.CinemaPlayer
 import net.kikin.nubecita.feature.videoplayer.impl.ui.VideoPlayerContent
-import net.kikin.nubecita.feature.videoplayer.impl.ui.cinemaPhase
 
 /**
  * Stateful entry for the fullscreen video player.
@@ -298,7 +298,7 @@ internal fun VideoPlayerScreen(
         CinemaPlayer(
             state = state,
             player = player,
-            phase = entryTransition.cinemaPhase(),
+            phase = entryTransition.spatialRoutePhase(),
             hasHardwareKeyboard = hasHardwareKeyboard,
             onEvent = viewModel::handleEvent,
             onAuthorClick = { state.author?.let { onOpenAuthor(it.did) } },

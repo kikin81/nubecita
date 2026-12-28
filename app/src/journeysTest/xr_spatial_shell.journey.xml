@@ -78,11 +78,16 @@
     <action>Select the text with the pointer so that the on-screen keyboard opens, and verify that the toolbar moves into the panel and is not behind the keyboard, then close the keyboard and verify that it moves back out</action>
     <action>Open the language, audience and GIF pickers from the toolbar in turn, and verify that each opens over the right panel and closes on its own</action>
     <action>Close the composer, discard the post, and verify that the navigation bar is back</action>
-    <action>Open Search, search for "moon", tap the photo in the first result, and verify that the photo viewer opens in one large panel and does not leave the space empty</action>
+    <action>Open Search, search for "moon", tap the photo in the first result, and verify that the photo floats by itself in the middle, with round corners and no black panel around it</action>
+    <action>Return to the feed, open a photo of a post with several (Juno Reyes has ten), and verify that the next photo looks out from behind the right side of the open one, further away, a little darker and with soft edges, and that nothing is on the left</action>
+    <action>Select that photo and verify that it becomes the open one and that the previous one now looks out on the left, then select the previous one and verify that the first photo is back</action>
+    <action>Press the right arrow through all the photos and verify that the close button, the count, ALT and save stay on the photo for every shape, and that the photos on the sides go while a page turns</action>
+    <action>Double-select the photo and verify that it zooms, that the controls stay on the part that shows, and that no photo is beside it, then double-select it again</action>
+    <action>Select ALT and verify that its sheet opens over the photo with nothing black around it, then press Esc and verify that only the sheet closes</action>
     <action>Verify that the author, the text and the actions are on a dark gray card below the photo, that they cover none of it, and that the card is the same in the light theme</action>
     <action>Select Like on the card and verify that the count changes, then press the right arrow on a hardware keyboard and verify that a post with several photos shows the next one</action>
     <action>Press F6 and verify that the focus ring is on the card, press F6 again, press the right arrow, and verify that the photo changes</action>
-    <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel</action>
+    <action>Select Repost and then the comments on the card, and verify that both open in the photo's panel, and that no photo is beside the open one while the comments are there</action>
     <action>Close the photo viewer with Esc and verify that both panels and the navigation bar are back, with the same search results, and that J still moves through the list: the app must not hang</action>
     <action>Return to the feed, open a post, select Exit Full Space, and verify that Home Space shows the feed at the same position with the same post beside it, then enter Full Space again and verify the same</action>
     <action>Point just outside a corner of the left panel until its resize handle shows, drag it outwards, and verify that the feed gets larger with its text reflowed, that the right panel and the bar move over, and that nothing overlaps</action>

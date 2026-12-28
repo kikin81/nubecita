@@ -1,7 +1,5 @@
 package net.kikin.nubecita.feature.videoplayer.impl.ui
 
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.Transition
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,7 +24,7 @@ import net.kikin.nubecita.designsystem.input.KeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
 import net.kikin.nubecita.designsystem.input.keyboardFocusAnchor
 import net.kikin.nubecita.designsystem.spatial.SpatialCinema
-import net.kikin.nubecita.designsystem.spatial.SpatialCinemaPhase
+import net.kikin.nubecita.designsystem.spatial.SpatialRoutePhase
 import net.kikin.nubecita.designsystem.spatial.SpatialWorkspaceState
 import net.kikin.nubecita.designsystem.spatial.WorkspacePanel
 import net.kikin.nubecita.designsystem.spatial.rememberSpatialWorkspaceState
@@ -48,7 +46,7 @@ import net.kikin.nubecita.feature.videoplayer.impl.VideoPlayerState
 internal fun CinemaPlayer(
     state: VideoPlayerState,
     player: Player?,
-    phase: SpatialCinemaPhase,
+    phase: SpatialRoutePhase,
     hasHardwareKeyboard: Boolean,
     onEvent: (VideoPlayerEvent) -> Unit,
     onAuthorClick: () -> Unit,
@@ -169,16 +167,3 @@ private fun cinemaKeys(
         }.mediaKeyShortcuts { onEvent(VideoPlayerEvent.MediaKey(it)) }
         .keyboardFocusAnchor(enabled = true, anchors = anchors)
 }
-
-/** Where the player is in its navigation transition. Null: a host without one, so it is open. */
-internal fun Transition<EnterExitState>?.cinemaPhase(): SpatialCinemaPhase = if (this == null) SpatialCinemaPhase.Open else cinemaPhase(currentState, targetState)
-
-internal fun cinemaPhase(
-    current: EnterExitState,
-    target: EnterExitState,
-): SpatialCinemaPhase =
-    when {
-        target != EnterExitState.Visible -> SpatialCinemaPhase.Closing
-        current != EnterExitState.Visible -> SpatialCinemaPhase.Opening
-        else -> SpatialCinemaPhase.Open
-    }
