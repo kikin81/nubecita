@@ -847,7 +847,7 @@ class MarketingScreenshotJourney {
         // Nubecita_Bench_XR, against the store crop in the Fastfile.
         const val WORKSPACE_STEP_BACK_M = 0.35f
         const val CINEMA_STEP_BACK_M = 0.35f
-        const val PHOTOS_STEP_BACK_M = 0.65f
+        const val PHOTOS_STEP_BACK_M = 1.15f
 
         const val XR_SURFACE_GC_ROUNDS = 3
 
