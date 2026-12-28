@@ -1,6 +1,6 @@
 # Epic: Android XR Spatial Experience
 
-Status: design updated 2026-12-27 from the spikes and from measurements on an XREAL Aura (§6.1). PRs 1 to 3 are in review as one stack. This doc holds the design: no `xr-spatial-workspace` openspec change was written.
+Status: built, except spatial audio (PR 8), and in review as one stack on 2026-12-28. The whole stack was tried on an XREAL Aura that day (§6.2); the design rests on the spikes and on measurements there (§6.1). This doc holds the design: no `xr-spatial-workspace` openspec change was written.
 
 Targets: Android XR headsets (Galaxy XR, `Nubecita_Bench_XR` emulator) and optical see-through glasses (XREAL Aura: 1920×1200 per eye, 6DoF, hand tracking, trackpad puck, Bluetooth keyboard).
 
@@ -107,9 +107,9 @@ Home Space / not XR: the strategy declines, so today's ListDetailSceneStrategy r
 - **Panel A** holds the entry tagged `listPane` (Feed timeline, Search results, Notifications, Chats list). **Panel B** is the main window. It renders the `detailPane` entry or, when nothing is selected, the **existing `detailPlaceholder`** (Search's Explore pane, etc.), so no new placeholder UI is needed. Sub-routes without pane metadata (Settings, Composer) render in B, and so does a second `listPane` entry, such as the account's own profile opened from a notification.
 - **Panel C (companion)** is Notifications or a pinned feed, chosen in Settings. It is a lightweight screen with no back stack of its own. A tap pushes onto `MainShellNavState`, so the target opens in B.
 - **Radius:** the library default of 825dp is about 1.0 m on the emulator but only 0.43 m on the Aura, before the system's own scaling, so the same row bends much more there. PR 3 converts a radius in metres instead: 1.0 m. The Aura then scales the scene by about 1.75, which puts the centre of the curve where the wearer is, 1.73 m away. The wearer saw no difference between 1.0 m and 0.43 m (§6.1).
-- **Text size:** the smallest comfortable text on the Aura was 18sp, and post text is 17sp. PR 3 scales the whole row, `max(1, dpPerMeter × 1.1 / 1915)`, so layouts keep their dp widths: 1.1× on the Aura and unchanged on the emulator, where text is already larger. 1.1 is a starting value that has not been tried on the glasses.
+- **Text size:** the smallest comfortable text on the Aura was 18sp, and post text is 17sp. PR 3 scales the whole row, `max(1, dpPerMeter × 1.1 / 1915)`, so layouts keep their dp widths: 1.1× on the Aura and unchanged on the emulator, where text is already larger. Post text was good to read on the glasses with 1.1 (§6.2).
 - **Z hierarchy:** A and B at z = 0, C pushed back slightly. Positive z is towards the viewer. The lightbox sits *forward* of the row (§4.3). While a video is open, its layout replaces the row (§4.2). The Δ values are tuned on device (spike S6).
-- **Move and resize:** `.resizable` on A, from 360×480dp to 840×880dp (the sizes tried on the glasses). C has a fixed size: with three panels the row is already at its widest. It needs a custom `ResizePolicy`: the system's own resizes the panel without telling the row, and A would cover B. The size is kept for the session. B's size is handled by the system. `.movable()` stays **off** in v1, because the curved row *is* the layout and the SDK does not persist positions. A follow-up could reconsider it with a custom `MovePolicy` and persisted offsets.
+- **Move and resize:** `.resizable` on A, from 360×480dp to 840×880dp (the sizes tried on the glasses). C has a fixed size: with three panels the row is already at its widest. It needs a custom `ResizePolicy`: the system's own resizes the panel without telling the row, and A would cover B. The size is kept for the session. B's size is handled by the system. `.movable()` stays **off** in v1, because the curved row *is* the layout and the SDK does not persist positions. A follow-up could reconsider it with a custom `MovePolicy` and persisted offsets: the wearer looked for a way to move the row, and found it a little low (§6.2).
 - **Nav Orbiter:** `SpatialScaffold`'s capsule stays attached to B. On a wide row its `CenterStart` position falls between A and B, where panel A hides it (seen on the emulator, §6.1). PR 3 moves it to `BottomCenter` of B as a horizontal bar, which worked in the spike. It has to stay visible when a detail is open. That gets a screenshot plus a device check. The composer's toolbar takes its place while it is open.
 - **State:** entries are still decorated by `MainShellNavState.rememberDecoratedEntries`, and the strategy only chooses *where* `entry.Content()` composes. `SaveableStateHolder` and `ViewModelStore` are CompositionLocal-scoped, and spike S1 confirmed that both hold when an entry moves into a `SpatialPanel` and back (§6.1). Plain `remember` does not survive the move into the panel, so anything a list screen must keep goes in `rememberSaveable` or the ViewModel.
 - **Popups from panel A:** a bottom sheet or the expanded search opened from A is drawn over B (§6.1). PR 3 accepts that: they work there, and hosting them in A would need a second implementation of each.
@@ -151,7 +151,9 @@ The values are in activity-space metres and are starting points. The system then
 
 - **No stereo.** rc01 can display side-by-side or top-bottom content through `SpatialExternalSurface`, but `app.bsky.embed.images` carries no stereo metadata. Guessing from aspect ratio would split ordinary panoramas in half. Rejected until Bluesky has a stereo or spatial media lexicon.
 - **No `Volume` and no glTF.** `Volume` does not exist in rc01, and glTF is a heavy asset pipeline that is out of scope.
-- **What to ship:** the media viewer (`feature/mediaviewer/impl/MediaViewerScreen.kt`) stays in the main panel, which moves 0.1 m forward and has its background cleared, so only the photo shows. The photos before and after it are `SurfaceEntity` pictures 0.12 m further back, at 0.8 of its height, darker and with feathered edges; selecting one turns the page. Both distances still need the glasses.
+- **What to ship:** the media viewer (`feature/mediaviewer/impl/MediaViewerScreen.kt`) stays in the main panel, which moves 0.1 m forward and has its background cleared, so only the photo shows.
+- **The post's other photos are in a strip below the open one** (`PhotoStrip`), a Material 3 carousel between the photo and its card, as in the Android XR spatial UI guide. Selecting or dragging in it turns the page. First built as pictures looking out from behind the photo, 0.12 m further back. On the glasses those competed with swiping as a second way to page, and a wide photo hid them (§6.2).
+- **The photo can be resized** by the handle at its panel's corners, from 0.6 to 1.5 times the normal size. The panel keeps its shape and the size stays while paging. The panel is larger than most photos, so the handle is away from a tall one; the wearer had no objection to that.
 - **Why not `SpatialElevation` and feathering on the photo,** as first planned: `SpatialElevation` puts its content in another window, which breaks the pager's swipe, zoom, keys and the shared element, and `SpatialFeatheringEffect` doesn't work on panels.
 - **Details and input:** `PostDetailsOverlay` (author, text, engagement) moves to a card in a bottom Orbiter (PR 6), dark in both themes. It waits for the opening transition, because the shell's navigation bar is there until then. Zoom (`ScrollZoom.kt`) and keys (`MediaViewerKeys.kt`) don't change.
 
@@ -226,7 +228,7 @@ Layout notes from the same run:
 - **YouTube's curve:** a "Curved screen" switch in the player settings. The radius is not reported by the system. Fitted from one capture, it is about 1.0× the video's width (plausible range 0.8–1.3×). The panes were further out in that session, but the video was also larger, so the cause is not known.
 - **Tilt:** Full Space content follows where the window was placed. The test app once opened tilted by 19°.
 - **Moving B to the left slot** and back, and leaving it out while the panes are hidden, kept its content's state on the emulator. Not checked on the Aura.
-- **Still open:** long-session comfort, bright or outdoor backgrounds, spatial audio on the left, battery (flat against curved), how far back panel C sits, where the glasses open the on-screen keyboard, and a Bluetooth keyboard.
+- **Still open:** long-session comfort, outdoor backgrounds, spatial audio on the left, battery (flat against curved), and a Bluetooth keyboard. Bright indoor light, the third panel and the on-screen keyboard were tried with the finished stack (§6.2).
 
 **S6 results (2026-12-27).** One wearer, seated indoors in daylight with a TV behind the panels. Build `UXP4.261122.001.O5` (17117622). The test app asked 18 questions inside the glasses. Angles come from `dumpsys spf_cpm`, with the scene 1.73 m away and scaled by 1.75.
 
@@ -260,15 +262,34 @@ Layout notes from the same run:
    | `maxRowWidth` | 0.76 m (1,464dp, 44°) | Widest row tried. It fitted easily, so the real limit is higher |
 
    Widths are before the text enlargement in §4.1. **Rule for panel C:** offer it only when all three panels fit in `maxRowWidth`, and keep it off by default.
-2. **Minimum surface tone in Full Space: done.** The darkest tone allowed is dark-scheme `surfaceContainer` (`#171A1D`, relative luminance 0.010). Today's canvas is `surface` (`#090B0E`, 0.003), which was not easy to read over the room. PR 3 raises the whole dark surface ladder in Full Space from one place, so that insets on `surfaceContainerLow` do not end up more see-through than their panel. `docs/design-system/surface-roles.md` records it as an XR exception in the same PR. Roots, Orbiters and dialogs that must look solid use `surfaceContainerHighest`. The light theme showed no problem indoors.
+2. **Minimum surface tone in Full Space: done.** The darkest tone allowed is dark-scheme `surfaceContainer` (`#171A1D`, relative luminance 0.010). Today's canvas is `surface` (`#090B0E`, 0.003), which was not easy to read over the room. PR 3 raises the whole dark surface ladder in Full Space from one place, so that insets on `surfaceContainerLow` do not end up more see-through than their panel. `docs/design-system/surface-roles.md` records it as an XR exception in the same PR. Roots, Orbiters and dialogs that must look solid use `surfaceContainerHighest`. The light theme showed no problem indoors, in bright light either (§6.2).
 3. **Evidence: open.** Photos through the Aura's lens (light and dark theme, indoor and bright backgrounds) committed under `docs/adaptive-testing/`, with the device firmware and date. A screen capture can't replace them: the system draws it over a camera image, so dark tones look solid in it.
 4. **Theater Mode on see-through glasses: done.** `preferredPassthroughOpacity = 0` does nothing visible. PR 7 adjusts Theater Mode's copy and behaviour on optical see-through devices.
+
+### 6.2 The finished stack on the Aura (2026-12-28)
+
+One wearer, indoors, build `UXP4.261122.001.O5`, with the offline bench build of the stack installed beside the real app. Seven rounds of questions, answered in the wearer's own words or, for the last three rows, with one "all good" for the round. No crash. LeakCanary found no leak after the video rounds.
+
+| Part | Answer |
+|---|---|
+| Two panels, dark theme | Text, scrolling, gestures and the navigation bar are good, and a post opens on the right while the feed stays. The panels appeared "a little low"; the system chooses the height at each launch |
+| Composer | The on-screen keyboard covers neither the text nor the toolbar. The toolbar's height and distance are good. Attaching a photo works |
+| Video | Size, distance and controls are good. Seeing the panes takes a slight turn of the head, as in YouTube. Flat and curved are both liked: **it starts flat and keeps the switch** |
+| Vertical videos | Good, stopping at the end included. **The seek bar is not:** the handle doesn't follow the finger from the press, and jumps back on release (`nubecita-6wzj`; the player's own, not only in XR) |
+| Photos | Good, except the neighbouring photos, replaced by the strip (§4.3) |
+| Photo strip and resizing | All good, and dragging the strip works, which the emulator can't show |
+| Third panel | All good: reading, comfort, opening a post from it, a feed in place of notifications |
+| Bright room, light theme, feed panel's handle, a profile's video | All good |
+
+**Not checked:** a Bluetooth keyboard, TalkBack and Gemini with the post actions, battery with a flat against a curved video, outdoors, and photos through the lens (S6 deliverable 3).
+
+**Follow-ups:** the seek bar (`nubecita-6wzj`), a way to move the row (§4.1), and the XR library's abort when the app is dismissed over an open video (`nubecita-l8ls.13`).
 
 ---
 
 ## 7. PR stack (`gh stack`, one release)
 
-Before the stack, as a standalone PR to `main`: this doc. Close `nubecita-h6kf` and archive `android-xr-readiness` separately.
+This doc's own changes are the top PR of the stack, so that everything lands together. Close `nubecita-h6kf` and archive `android-xr-readiness` separately.
 
 Each child gets **lint on its touched modules**. The top of the stack gets the full gate (`:app:assembleDebug`, lint on all touched modules, compose-expert review of `git diff origin/main...HEAD`).
 
@@ -282,9 +303,11 @@ Each child gets **lint on its touched modules**. The top of the stack gets the f
 | 6 | `feat(xr): composer and media chrome in Orbiters` | Composer in B with toolbar Orbiter; media viewer `PostDetailsOverlay` Orbiter | Nothing clipped or overlapping in Full Space. Home Space and phones unchanged | Composer and media-viewer screenshots (non-XR unchanged). `composer` + `media_viewer` journeys |
 | 7 | `feat(xr): cinema layout for video` | §4.2: video in the centre, post and comments left, more videos right, controls below, all shown and hidden together. "Curved screen" switch (es-419/pt-BR strings), off by default and remembered. Closes `nubecita-0639` | Opening a video in Full Space shows the layout, and closing it restores the row with its state. The switch changes shape without restarting the video. PiP and tabletop unchanged | Placement and mesh unit tests. `video_player_tabletop` + phone `media_viewer` + XR hardware video steps |
 | 8 | `feat(xr): panel-anchored spatial audio` | `rememberPointSourceExoplayerAudioOutput` on the video. **Optional: ships only under the conditions in §4.2** | Audio follows the panel when it is resized or moved, and normal audio comes back on close | Hardware only (Galaxy XR / Aura); note in the journey |
-| 9 | `feat(xr): spatial lightbox with elevation depth` | Media viewer without its panel, moved forward, with feathered neighbours behind it | Carousel swipes, zoom and keys unchanged. Depth only in Full Space | `gallery_lightbox_carousel` journey + XR steps |
+| 9 | `feat(xr): spatial lightbox with elevation depth` | Media viewer without its panel, moved forward. Its neighbouring photos are replaced in PR 12 | Carousel swipes, zoom and keys unchanged. Depth only in Full Space | `gallery_lightbox_carousel` journey + XR steps |
 | 10 | `docs(xr): workspace journeys and Play XR screenshots` | Update `xr_spatial_shell`, `MarketingScreenshotJourney` XR set, Fastfile crop (one 16:9 box around the row) | New 16:9 store set that shows the workspace | Run the XR store set and check the crops |
 | 11 | `feat(xr): vertical video feed in Full Space` | The vertical video feed in the cinema of §4.2, as a queue. In the stack before PR 10, whose journeys and screenshots cover it | Trending and profile videos open in the cinema in the feed's order. Closing goes back to where it was opened. Home Space and phones unchanged | Queue unit tests, screenshots, `xr_spatial_shell` |
+| 12 | `feat(xr): strip of photos and a resizable photo viewer` | §4.3: a strip of the post's photos below the open one, in place of the neighbours, and a resize handle | Selecting in the strip and paging follow each other. The size stays while paging. No strip for one photo | Unit tests for the sizes, screenshots of the strip, `xr_spatial_shell` |
+| 13 | `docs(xr): update spatial epic with headset results and video layout` | This doc | | |
 
 At least one child is `feat:`, so the stack cuts one minor release that reaches Play.
 
@@ -317,5 +340,7 @@ Epic **`nubecita-l8ls`**, created 2026-12-04. All children are labelled `xr`.
 | `nubecita-l8ls.10` | PR 9: spatial lightbox |
 | `nubecita-l8ls.11` | PR 10: journeys + Play XR screenshots |
 | `nubecita-l8ls.12` | PR 11: vertical video feed in Full Space |
+| `nubecita-l8ls.13` | Bug in the XR library: abort when the app is dismissed over an open video (waits for a newer SceneCore) |
+| `nubecita-l8ls.14` | PR 12: photo strip and resizing |
 
 Still to do before the stack starts: close `nubecita-h6kf` and archive `openspec/changes/android-xr-readiness`. Its open tasks 3.3, 4.4 and 5.4 are covered by this epic's journey and verification steps.
