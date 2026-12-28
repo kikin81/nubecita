@@ -323,7 +323,7 @@ class MarketingScreenshotJourney {
             }
         }
 
-    /** 09, XR only: a post's photos, floating by themselves with the next one behind. */
+    /** 09, XR only: a post's photos, floating by themselves with a strip of them below. */
     @Test
     fun a09Photos() {
         assumeTrue("Photos float by themselves in XR Full Space only", xrFullSpace)
@@ -334,7 +334,6 @@ class MarketingScreenshotJourney {
             afterCapture = {
                 device.pressBack()
                 device.wait(Until.hasObject(By.res(FEED_LIST)), WAIT_MS)
-                releaseClosedXrSurfaces()
             },
         ) {
             awaitFollowingFeed()
@@ -634,7 +633,7 @@ class MarketingScreenshotJourney {
     }
 
     /**
-     * The XR runtime lets go of the surface of a closed video or photo when it
+     * The XR runtime lets go of the surface of a closed video when it
      * is garbage collected, and aborts the process, and the run with it, if
      * the activity is destroyed before that (nubecita-l8ls.13).
      */

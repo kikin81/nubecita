@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,31 +28,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toSize
-import kotlinx.coroutines.launch
 import me.saket.telephoto.ExperimentalTelephotoApi
 import me.saket.telephoto.zoomable.Viewport
 import me.saket.telephoto.zoomable.ZoomableState
 import me.saket.telephoto.zoomable.spatial.CoordinateSpace
 import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
 import net.kikin.nubecita.core.common.navigation.SharedImageCorners
-import net.kikin.nubecita.data.models.ImageUi
-import net.kikin.nubecita.data.models.thumbOrFullsize
 import net.kikin.nubecita.designsystem.NubecitaTheme
-import net.kikin.nubecita.designsystem.spatial.LightboxNeighbour
 import net.kikin.nubecita.designsystem.spatial.SpatialLightbox
 import net.kikin.nubecita.designsystem.spatial.spatialRoutePhase
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -62,64 +54,30 @@ import kotlin.math.roundToInt
  * may be placed by the panel's edges.
  */
 
-/** What the panel's surroundings follow of the photos in it: the viewer's pages, once there are any. */
+/** Where the open photo is, for the controls that lie on it. */
 @Stable
 internal class FloatingPhotoState {
-    var pager: PagerState? by mutableStateOf(null)
     var isAtMinZoom: Boolean by mutableStateOf(true)
-    var isCommentsOpen: Boolean by mutableStateOf(false)
 
     /** Where the open photo is drawn in the panel. */
     var photoBounds: () -> Rect? by mutableStateOf({ null })
-
-    val showsNeighbours: Boolean
-        get() = isAtMinZoom && !isCommentsOpen
-
-    val neighbourAlpha: Float
-        get() = pager?.takeIf { showsNeighbours }?.let { neighbourAlpha(it.currentPageOffsetFraction) } ?: 0f
 }
 
-/** The viewer's layout in Full Space, with the photos before and after the one [content] shows. */
+/** The viewer's layout in Full Space. */
 @Composable
 @UiComposable
 internal fun FloatingPhoto(
-    floating: FloatingPhotoState,
-    status: MediaViewerLoadStatus,
     modifier: Modifier = Modifier,
     content:
         @Composable @UiComposable
         () -> Unit,
 ) {
-    val loaded = status as? MediaViewerLoadStatus.Loaded
-    val index = loaded?.currentIndex ?: 0
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val leftPage = if (isRtl) index + 1 else index - 1
-    val rightPage = if (isRtl) index - 1 else index + 1
-    val scope = rememberCoroutineScope()
-
-    fun turnTo(page: Int) {
-        scope.launch { floating.pager?.animateScrollToPage(page) }
-    }
     SpatialLightbox(
         phase = LocalAnimatedVisibilityScope.current?.transition.spatialRoutePhase(),
-        photoAspectRatio = loaded?.images?.get(index)?.aspectRatio,
-        left = loaded?.images?.getOrNull(leftPage)?.toNeighbour(),
-        right = loaded?.images?.getOrNull(rightPage)?.toNeighbour(),
-        neighbourAlpha = { floating.neighbourAlpha },
-        onLeftClick = { turnTo(leftPage) },
-        onRightClick = { turnTo(rightPage) },
         modifier = modifier,
         content = content,
     )
 }
-
-private fun ImageUi.toNeighbour() = LightboxNeighbour(url = thumbOrFullsize(), aspectRatio = aspectRatio)
-
-/**
- * How visible the neighbours are while a page is turned by [pageOffset], from -0.5 to 0.5: gone halfway,
- * where the next photo becomes the open one and they become others.
- */
-internal fun neighbourAlpha(pageOffset: Float): Float = (1f - 2f * abs(pageOffset)).coerceIn(0f, 1f)
 
 /** The largest size of [aspectRatio] in [panel]. */
 private fun fittedSize(
@@ -149,24 +107,6 @@ internal fun chromeBounds(
     val width = maxOf(photo.width, minWidth).coerceAtMost(panel.width)
     val left = (photo.center.x - width / 2).coerceIn(0, panel.width - width)
     return IntRect(left, photo.top, left + width, photo.bottom)
-}
-
-/**
- * The page a tap at [tapX] turns to: that of the neighbour looking out from behind the photo on that
- * side. Null on the photo itself, and where there is no neighbour.
- */
-internal fun neighbourPageAt(
-    tapX: Float,
-    aspectRatio: Float?,
-    panel: IntSize,
-    currentPage: Int,
-    pageCount: Int,
-    isRtl: Boolean,
-): Int? {
-    val fromMiddle = tapX - panel.width / 2f
-    if (abs(fromMiddle) <= fittedSize(aspectRatio, panel).width / 2f) return null
-    val isNext = (fromMiddle > 0) != isRtl
-    return (if (isNext) currentPage + 1 else currentPage - 1).takeIf { it in 0 until pageCount }
 }
 
 /** [chromeBounds] while the pager is at [position], between two pages while one is turned. */
