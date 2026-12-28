@@ -3,6 +3,7 @@ package net.kikin.nubecita.designsystem.spatial
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
@@ -29,8 +30,20 @@ class SpatialWorkspaceState internal constructor(
 
     internal val keys = WorkspaceKeyRouter()
 
+    /** How many there are: when one screen replaces another, the new toolbar comes before the old one goes. */
+    internal var toolbars: Int by mutableIntStateOf(0)
+
+    /** Whether a [WorkspaceToolbar] is below the main panel, in the navigation bar's place. */
+    val isToolbarShown: Boolean get() = toolbars > 0
+
     /** The app-wide shortcuts, for the panels other than the main one. See [rememberSpatialWorkspaceState]. */
     internal var onShortcut: (KeyEvent) -> Boolean = { false }
+
+    /**
+     * Hardware keys are for the main panel from now on. For a screen that opens to be typed in: a post
+     * opened with a pointer leaves the keys with the list.
+     */
+    fun giveKeysToMainPanel() = keys.activate(WorkspacePanel.Main)
 
     internal fun resizeListPanel(
         requested: DpSize,

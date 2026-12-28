@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -49,6 +52,8 @@ import net.kikin.nubecita.feature.composer.impl.R
  *   thread root.
  * @param canAddPost false at the thread's post limit or while submitting.
  * @param showAddPost false in edit mode: an edit is one post.
+ * @param containerColor the bar's background. Lighter in Android XR Full Space, where it floats in the room.
+ * @param counter shown before the actions, where the bar floats away from the composer's top bar.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,11 +77,16 @@ internal fun ComposerFloatingToolbar(
     // Accessible name of the FAB when it posts a thread ("Post thread of 3");
     // null names it plainly.
     postLabel: String? = null,
+    containerColor: Color = Color.Unspecified,
+    counter: (@Composable () -> Unit)? = null,
 ) {
     HorizontalFloatingToolbar(
         expanded = true,
         modifier = modifier.fitWithinNarrowWindow(),
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        colors =
+            FloatingToolbarDefaults.standardFloatingToolbarColors().let { colors ->
+                if (containerColor.isSpecified) colors.copy(toolbarContainerColor = containerColor) else colors
+            },
         floatingActionButton = {
             ComposerPostFab(
                 enabled = canPost && !isSubmitting,
@@ -87,6 +97,9 @@ internal fun ComposerFloatingToolbar(
             )
         },
     ) {
+        if (counter != null) {
+            Box(modifier = Modifier.padding(horizontal = 8.dp)) { counter() }
+        }
         IconButton(onClick = onAddImageClick, enabled = canAddImage) {
             NubecitaIcon(
                 name = NubecitaIconName.AddPhotoAlternate,

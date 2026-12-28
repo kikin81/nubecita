@@ -7,10 +7,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.exclude
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -78,6 +82,10 @@ import net.kikin.nubecita.core.posting.EditBlockReason
 import net.kikin.nubecita.data.models.ActorUi
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
+import net.kikin.nubecita.designsystem.input.savedListFocus
+import net.kikin.nubecita.designsystem.spatial.LocalSpatialWorkspace
+import net.kikin.nubecita.designsystem.spatial.WorkspaceToolbar
 import net.kikin.nubecita.feature.composer.impl.internal.AltEditorLayer
 import net.kikin.nubecita.feature.composer.impl.internal.AudiencePicker
 import net.kikin.nubecita.feature.composer.impl.internal.ComposerCharacterCounter
@@ -749,7 +757,7 @@ internal fun ComposerScreen(
  * @param focusRequest The post whose field to focus and bring into view, until
  *   [onFocusPostComplete] says it is done.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ComposerScreenContent(
     state: ComposerState,
@@ -781,6 +789,8 @@ internal fun ComposerScreenContent(
     onCloseAltEditor: () -> Unit = {},
     onSetAltText: (postId: String, index: Int, text: String) -> Unit = { _, _, _ -> },
     onSetVideoAlt: (postId: String, text: String) -> Unit = { _, _ -> },
+    // Asked only where the toolbar can float, so that nothing else recomposes when the keyboard opens.
+    isKeyboardOnScreen: Boolean = LocalSpatialWorkspace.current != null && WindowInsets.isImeVisible,
 ) {
     // Alt editor is a layer within the composer's own surface: when a photo is
     // being described, it replaces the composer body (full-screen on phone, or
@@ -843,6 +853,22 @@ internal fun ComposerScreenContent(
         }
     val fieldReady = !state.isEditing || state.editLoad is EditLoadStatus.Ready
     val isSubmitting = state.submitStatus.isBusy
+    // Android XR Full Space: the toolbar floats below the panel, and the counter goes with it. Not
+    // while the on-screen keyboard is there, which would cover both.
+    val workspace = LocalSpatialWorkspace.current
+    val isToolbarFloating = workspace != null && !isKeyboardOnScreen
+    val toolbarClearance = if (isToolbarFloating) FloatedToolbarClearance else ComposerToolbarClearance
+    LaunchedEffect(workspace) { workspace?.giveKeysToMainPanel() }
+    val activePost = state.activePost
+    // The post being typed in; any other post over the limit shows its own count under its text.
+    val counter: @Composable (Modifier) -> Unit = { counterModifier ->
+        ComposerCharacterCounter(
+            graphemeCount = activePost.graphemeCount,
+            isOverLimit = activePost.isOverLimit,
+            contentDescription = counterContentDescription(activePost.graphemeCount, activePost.isOverLimit),
+            modifier = counterModifier,
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -899,15 +925,7 @@ internal fun ComposerScreenContent(
                                 )
                             }
                         }
-                        // The post being typed in; any other post over the limit
-                        // shows its own count under its text.
-                        val activePost = state.activePost
-                        ComposerCharacterCounter(
-                            graphemeCount = activePost.graphemeCount,
-                            isOverLimit = activePost.isOverLimit,
-                            contentDescription = counterContentDescription(activePost.graphemeCount, activePost.isOverLimit),
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
+                        if (!isToolbarFloating) counter(Modifier.padding(end = 12.dp))
                     },
                     colors = TopAppBarDefaults.topAppBarColors(),
                 )
@@ -942,7 +960,9 @@ internal fun ComposerScreenContent(
                         .fillMaxSize()
                         .imePadding()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ComposerToolbarClearance),
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = toolbarClearance)
+                        // F6 to the toolbar's window and back returns to the text, not to Close.
+                        .then(if (workspace == null) Modifier else Modifier.savedListFocus(LocalKeyboardFocusAnchors.current).focusGroup()),
                 verticalArrangement = Arrangement.Top,
                 horizontalAlignment = Alignment.Start,
             ) {
@@ -966,44 +986,50 @@ internal fun ComposerScreenContent(
                     onSuggestionClick = onSuggestionClick,
                     onRemoveDraftMedia = onRemoveDraftMedia,
                     onFocusComplete = onFocusComplete,
+                    toolbarClearance = toolbarClearance,
                 )
             }
             // An edit adds no media: the embed stays as posted.
             val mediaLocked = state.draftMedia is DraftMedia.OnOtherDevice || state.isEditing
-            val activePost = state.activePost
-            ComposerFloatingToolbar(
-                // Every post's text: the same gate the ViewModel applies on submit.
-                canPost = canPost,
-                isSubmitting = isSubmitting,
-                // GIF XOR photos: they share the single embed slot. Photos also
-                // stop at the attachment cap. Both act on the active post.
-                // A draft holding another device's media takes none from this
-                // one until that media is removed (the notice offers it).
-                canAddImage =
-                    !isSubmitting &&
-                        !mediaLocked &&
-                        !activePost.hasGif &&
-                        activePost.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
-                canAddGif = !isSubmitting && !mediaLocked && activePost.attachments.isEmpty(),
-                showAudience = state.replyToUri == null && !state.isEditing,
-                onPostClick = onSubmit,
-                onAddImageClick = onAddImageClick,
-                onGifClick = onGifChipClick,
-                onLanguageClick = onLanguageChipClick,
-                onAudienceClick = onAudienceChipClick,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .imePadding()
-                        .padding(bottom = 16.dp),
-                isEdit = state.isEditing,
-                canAddPost = state.canAddPost,
-                // An edit is one post.
-                showAddPost = !state.isEditing,
-                onAddPostClick = onAddPost,
-                postLabel =
-                    if (state.isThread) stringResource(R.string.composer_post_thread_action, state.posts.size) else null,
-            )
+            val toolbar: @Composable (Modifier) -> Unit = { toolbarModifier ->
+                ComposerFloatingToolbar(
+                    // Every post's text: the same gate the ViewModel applies on submit.
+                    canPost = canPost,
+                    isSubmitting = isSubmitting,
+                    // GIF XOR photos: they share the single embed slot. Photos also
+                    // stop at the attachment cap. Both act on the active post.
+                    // A draft holding another device's media takes none from this
+                    // one until that media is removed (the notice offers it).
+                    canAddImage =
+                        !isSubmitting &&
+                            !mediaLocked &&
+                            !activePost.hasGif &&
+                            activePost.attachments.size < ComposerViewModel.MAX_ATTACHMENTS,
+                    canAddGif = !isSubmitting && !mediaLocked && activePost.attachments.isEmpty(),
+                    showAudience = state.replyToUri == null && !state.isEditing,
+                    onPostClick = onSubmit,
+                    onAddImageClick = onAddImageClick,
+                    onGifClick = onGifChipClick,
+                    onLanguageClick = onLanguageChipClick,
+                    onAudienceClick = onAudienceChipClick,
+                    modifier = toolbarModifier,
+                    isEdit = state.isEditing,
+                    canAddPost = state.canAddPost,
+                    // An edit is one post.
+                    showAddPost = !state.isEditing,
+                    onAddPostClick = onAddPost,
+                    postLabel =
+                        if (state.isThread) stringResource(R.string.composer_post_thread_action, state.posts.size) else null,
+                    containerColor = if (isToolbarFloating) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Unspecified,
+                    counter = if (isToolbarFloating) ({ counter(Modifier) }) else null,
+                )
+            }
+            if (!isToolbarFloating) {
+                toolbar(Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = 16.dp))
+            }
+            if (workspace != null) {
+                WorkspaceToolbar(workspace, cornerRadius = FloatedToolbarCornerRadius, visible = isToolbarFloating) { toolbar(Modifier) }
+            }
         }
     }
 }
@@ -1028,6 +1054,7 @@ private fun ComposerThread(
     onSuggestionClick: (ActorUi) -> Unit,
     onRemoveDraftMedia: () -> Unit,
     onFocusComplete: (ComposerFocusRequest) -> Unit,
+    toolbarClearance: Dp,
 ) {
     val isSubmitting = state.submitStatus.isBusy
     val postCount = state.posts.size
@@ -1085,6 +1112,7 @@ private fun ComposerThread(
                 onFocusRequestComplete = onFocusComplete,
                 belowText = if (index == 0) firstPostNotes else null,
                 belowSuggestions = if (index == 0) firstPostDraftNotice else null,
+                toolbarClearance = toolbarClearance,
             )
         }
     }
@@ -1104,6 +1132,12 @@ internal fun composerFocusTarget(
 ): ComposerFocusRequest? =
     requested?.takeIf { request -> posts.any { it.id == request.postId } }
         ?: ComposerFocusRequest(activePostId, ComposerFocusRequest.ENTRY).takeIf { entryPending }
+
+/** Room below the last card when no toolbar covers the composer's body. */
+private val FloatedToolbarClearance = 16.dp
+
+/** Half the toolbar's height: it is drawn as a pill. */
+private val FloatedToolbarCornerRadius = 32.dp
 
 /** No upload progress for any post: previews and screenshot fixtures. */
 private val NO_VIDEO_PROGRESS: StateFlow<Float?> = MutableStateFlow<Float?>(null).asStateFlow()

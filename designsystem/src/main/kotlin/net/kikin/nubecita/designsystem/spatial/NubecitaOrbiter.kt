@@ -2,6 +2,11 @@ package net.kikin.nubecita.designsystem.spatial
 
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.xr.compose.spatial.Orbiter
@@ -34,6 +39,10 @@ fun NubecitaOrbiter(
     content: @Composable () -> Unit,
 ) {
     val offset = orbiterOffset(edge)
+    // An Orbiter that leaves composes its content once more in a window nobody sees, as a SpatialPanel
+    // does (see SidePanel in SpatialWorkspace.kt). A navigation bar left there would still take keys.
+    var isShown by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { isShown = false } }
     Orbiter(
         position =
             when (edge) {
@@ -43,7 +52,7 @@ fun NubecitaOrbiter(
                     OrbiterPosition.BottomCenter(verticalEdgeAlignment = EdgeAlignment.Outside, offset = offset)
             },
         shape = SpatialRoundedCornerShape(CornerSize(cornerRadius)),
-        content = content,
+        content = { if (isShown) content() },
     )
 }
 

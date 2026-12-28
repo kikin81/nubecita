@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- View tag: see WorkspacePanelKeys.kt. -->
+    <item name="workspace_panel_roots" type="id" />
+</resources>

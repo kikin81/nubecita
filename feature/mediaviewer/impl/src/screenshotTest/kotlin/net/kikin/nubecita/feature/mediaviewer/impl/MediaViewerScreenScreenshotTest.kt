@@ -1,9 +1,13 @@
 package net.kikin.nubecita.feature.mediaviewer.impl
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.data.models.AuthorUi
@@ -14,7 +18,10 @@ import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.LocalFocusShownInFixture
+import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
+import net.kikin.nubecita.designsystem.spatial.DefaultSpatialSessionEnvironment
+import net.kikin.nubecita.designsystem.spatial.LocalSpatialSessionEnvironment
 import kotlin.time.Instant
 
 /**
@@ -322,6 +329,33 @@ private fun MediaViewerDetailsFocusAuthorScreenshot() {
 private fun MediaViewerDetailsFocusCaptionScreenshot() {
     CompositionLocalProvider(LocalFocusShownInFixture provides FixtureFocus.MediaViewerCaption) {
         DetailsPreview(previewPost())
+    }
+}
+
+/**
+ * Android XR Full Space, where the details float below the photo's panel. Only the light theme: the card
+ * is the same in both, and dark over a light theme is what could go wrong.
+ */
+@PreviewTest
+@Preview(name = "details-card-light", widthDp = 600)
+@Composable
+private fun MediaViewerDetailsCardScreenshot() {
+    CompositionLocalProvider(
+        LocalSpatialSessionEnvironment provides DefaultSpatialSessionEnvironment(isXr = true, isSpatialUiEnabled = true),
+    ) {
+        NubecitaCanvasPreviewTheme {
+            Box(Modifier.padding(20.dp)) {
+                PostDetailsCard(
+                    post = previewPost(text = LONG_CAPTION, liked = true),
+                    callbacks = PostCallbacks(),
+                    onAuthorClick = {},
+                    onCaptionClick = {},
+                    onCommentsClick = {},
+                    onRepostClick = {},
+                    onInteraction = {},
+                )
+            }
+        }
     }
 }
 

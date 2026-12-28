@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.NubecitaOverlayIconButton
@@ -83,8 +86,15 @@ internal fun PostDetailsOverlay(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                 ),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s2),
+        PostDetails(
+            post = post,
+            callbacks = callbacks,
+            onAuthorClick = onAuthorClick,
+            onCaptionClick = onCaptionClick,
+            onCommentsClick = onCommentsClick,
+            onRepostClick = onRepostClick,
+            onInteraction = onInteraction,
+            lastControlFocusRequester = lastControlFocusRequester,
             modifier =
                 Modifier
                     .widthIn(max = MAX_WIDTH)
@@ -95,40 +105,98 @@ internal fun PostDetailsOverlay(
                         top = SCRIM_LEAD_IN,
                         bottom = MaterialTheme.spacing.s2,
                     ),
+        )
+    }
+}
+
+/**
+ * The same details on a card of their own, for Android XR Full Space, where they float below the
+ * photo's panel and cover none of it.
+ *
+ * The card is dark in both themes, like the viewer, because the text and the controls are white. Not
+ * the viewer's black: a see-through display shows black as nothing at all. So it takes the app's dark
+ * theme, which has the tones that look solid there.
+ */
+@Composable
+internal fun PostDetailsCard(
+    post: PostUi,
+    callbacks: PostCallbacks,
+    onAuthorClick: () -> Unit,
+    onCaptionClick: () -> Unit,
+    onCommentsClick: () -> Unit,
+    onRepostClick: () -> Unit,
+    onInteraction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NubecitaTheme(darkTheme = true, dynamicColor = false) {
+        Surface(
+            modifier = modifier.width(CARD_WIDTH),
+            shape = RoundedCornerShape(PostDetailsCardCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            AuthorRow(post = post, onClick = onAuthorClick)
-            if (post.text.isNotBlank()) {
-                Text(
-                    text = post.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                    maxLines = CAPTION_MAX_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MIN_TOUCH_HEIGHT)
-                            .keyboardFocusRing(
-                                CaptionFocusShape,
-                                MaterialTheme.semanticColors.onVideoOverlay,
-                                outset = FOCUS_RING_OUTSET,
-                                fixtureTarget = FixtureFocus.MediaViewerCaption,
-                            ).clickable(
-                                role = Role.Button,
-                                onClickLabel = stringResource(R.string.mediaviewer_open_post),
-                                onClick = onCaptionClick,
-                            ),
-                )
-            }
-            ActionRow(
+            PostDetails(
                 post = post,
                 callbacks = callbacks,
+                onAuthorClick = onAuthorClick,
+                onCaptionClick = onCaptionClick,
                 onCommentsClick = onCommentsClick,
                 onRepostClick = onRepostClick,
                 onInteraction = onInteraction,
-                lastControlFocusRequester = lastControlFocusRequester,
+                lastControlFocusRequester = null,
+                modifier = Modifier.padding(MaterialTheme.spacing.s4),
             )
         }
+    }
+}
+
+@Composable
+private fun PostDetails(
+    post: PostUi,
+    callbacks: PostCallbacks,
+    onAuthorClick: () -> Unit,
+    onCaptionClick: () -> Unit,
+    onCommentsClick: () -> Unit,
+    onRepostClick: () -> Unit,
+    onInteraction: () -> Unit,
+    lastControlFocusRequester: FocusRequester?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s2),
+        modifier = modifier,
+    ) {
+        AuthorRow(post = post, onClick = onAuthorClick)
+        if (post.text.isNotBlank()) {
+            Text(
+                text = post.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                maxLines = CAPTION_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MIN_TOUCH_HEIGHT)
+                        .keyboardFocusRing(
+                            CaptionFocusShape,
+                            MaterialTheme.semanticColors.onVideoOverlay,
+                            outset = FOCUS_RING_OUTSET,
+                            fixtureTarget = FixtureFocus.MediaViewerCaption,
+                        ).clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.mediaviewer_open_post),
+                            onClick = onCaptionClick,
+                        ),
+            )
+        }
+        ActionRow(
+            post = post,
+            callbacks = callbacks,
+            onCommentsClick = onCommentsClick,
+            onRepostClick = onRepostClick,
+            onInteraction = onInteraction,
+            lastControlFocusRequester = lastControlFocusRequester,
+        )
     }
 }
 
@@ -255,6 +323,10 @@ private val SCRIM_LEAD_IN = 96.dp
 private val AVATAR_SIZE = 40.dp
 private val MIN_TOUCH_HEIGHT = 48.dp
 private val MAX_WIDTH = 640.dp
+
+/** As wide as the main panel of the Full Space workspace, which this replaces. */
+private val CARD_WIDTH = 560.dp
+internal val PostDetailsCardCornerRadius = 28.dp
 
 // The rings' shapes and outset match the post card's author row and author line: the
 // 2dp stroke plus 2dp of clear space, drawn outside the row so no layout changes.
