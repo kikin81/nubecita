@@ -45,7 +45,7 @@ internal class AuthorVideoSource
         override suspend fun loadPage(cursor: String?): Result<VideoFeedPage> =
             withContext(dispatcher) {
                 runCatchingCancellable {
-                    val client = xrpcClientProvider.authenticated()
+                    val client = xrpcClientProvider.reader()
                     val response = FeedService(client).getAuthorFeed(authorVideoFeedRequest(actor, cursor))
                     VideoFeedPage(items = toVideoPosts(response.feed, sessionStateProvider.viewerDidOrNull, sessionStateProvider.viewerIsGuest), cursor = response.cursor)
                 }.onFailure { throwable ->

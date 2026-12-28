@@ -684,8 +684,8 @@ through a Jetpack XR `Session` and opens tabs through accessibility actions
 (injected taps never reach the navigation Orbiter's window). Captures are
 2558 × 2558 (the environment with the panel and the Orbiter); the store crop,
 `2320x1305+5+775`, is one 16:9 box around the panel and the Orbiter for every
-screen. The video screen is left out: the XR emulator cannot play video (see
-`app/src/journeysTest/xr_spatial_shell.journey.xml`). One more thing differs
+screen. The video screen is left out: the XR emulator could not play video when
+these were taken (it can since `nubecita-l8ls.8`). One more thing differs
 there: lifting the finger of the slow drag that positions the translated posts
 opens the post under it in the second pane, more often than not
 (`nubecita-j2uf`). The journey waits a moment for that thread and closes it

@@ -30,4 +30,9 @@
     <!-- Android XR Theater Mode button (nubecita-h6kf.5). -->
     <string name="video_player_theater_mode_content_description">Theater mode</string>
     <string name="video_player_theater_mode_exit_content_description">Exit theater mode</string>
+    <!-- Android XR Full Space, the cinema layout (nubecita-l8ls.8). -->
+    <string name="video_player_more_videos">More videos</string>
+    <string name="video_player_curved_screen">Curved screen</string>
+    <string name="video_player_open_post">Open post</string>
+    <string name="video_player_open_profile">Open profile</string>
 </resources>

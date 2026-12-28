@@ -306,9 +306,14 @@ class FeedVideoPlayerCoordinator(
             // Cross-card transition (or unbind): drop the unmute state +
             // audio focus + NOISY receiver first per the "scroll-away
             // from an unmuted card auto-mutes" contract.
+            //
+            // The fullscreen player may have taken the player over by now: in
+            // Android XR's Full Space the feed's panel empties once the video
+            // is open. It plays on, with its sound.
+            val isPlayerOurs = sharedVideoPlayer.mode.value == PlaybackMode.FeedPreview
             if (_isUnmuted.value) {
                 releaseFocusAndUnregisterNoisy()
-                sharedVideoPlayer.player.value?.volume = 0f
+                if (isPlayerOurs) sharedVideoPlayer.player.value?.volume = 0f
                 _isUnmuted.value = false
             }
             _playbackHint.value = PlaybackHint.None
@@ -320,7 +325,7 @@ class FeedVideoPlayerCoordinator(
                 // holder's bound URL. The same playlist stays prepared
                 // so a future fullscreen tap (zak.4 / zak.5) can pick
                 // up mid-playback via the instance-transfer payoff.
-                sharedVideoPlayer.player.value?.pause()
+                if (isPlayerOurs) sharedVideoPlayer.player.value?.pause()
                 sharedVideoPlayer.detachSurface()
                 _boundPostId.value = null
                 return@withLock

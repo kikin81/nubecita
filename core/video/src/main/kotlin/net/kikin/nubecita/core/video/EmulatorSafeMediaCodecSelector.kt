@@ -12,8 +12,12 @@ private val isEmulator: Boolean =
         Build.FINGERPRINT.contains("generic", ignoreCase = true) ||
         Build.PRODUCT.contains("sdk_gphone", ignoreCase = true)
 
+// The Android XR emulator is the other way round: its GPU can't import what the software decoders
+// put out (a black video, or a crash of the renderer), and its own decoder works.
+private val needsSoftwareDecoders: Boolean = isEmulator && !Build.PRODUCT.contains("sdk_xr", ignoreCase = true)
+
 /**
- * The default decoder order, except on an emulator, where the software
+ * The default decoder order, except on a phone or tablet emulator, where the software
  * decoders (`c2.android.*`, `OMX.google.*`) go first.
  *
  * The goldfish hardware decoder on ARM64 emulators fails in `queueInputBuffer`
@@ -31,7 +35,7 @@ internal val emulatorSafeMediaCodecSelector =
                 requiresSecureDecoder,
                 requiresTunnelingDecoder,
             )
-        if (isEmulator) {
+        if (needsSoftwareDecoders) {
             decoders.sortedBy { decoder ->
                 if (decoder.name.startsWith("c2.android.") || decoder.name.startsWith("OMX.google.")) 0 else 1
             }

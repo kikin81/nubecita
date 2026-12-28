@@ -5,7 +5,9 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import net.kikin.nubecita.core.preferences.CompanionPanelPreference
+import net.kikin.nubecita.core.preferences.CurvedScreenPreference
 import net.kikin.nubecita.core.preferences.DefaultCompanionPanelPreference
+import net.kikin.nubecita.core.preferences.DefaultCurvedScreenPreference
 import net.kikin.nubecita.core.preferences.DefaultDmPollCursorStore
 import net.kikin.nubecita.core.preferences.DefaultMessageCheckingPreference
 import net.kikin.nubecita.core.preferences.DefaultNewAccountOnboardingStore
@@ -48,6 +50,11 @@ abstract class BackgroundMessagingPreferencesModule {
     @Binds
     @Singleton
     internal abstract fun bindCompanionPanelPreference(impl: DefaultCompanionPanelPreference): CompanionPanelPreference
+
+    // And again (nubecita-l8ls.8).
+    @Binds
+    @Singleton
+    internal abstract fun bindCurvedScreenPreference(impl: DefaultCurvedScreenPreference): CurvedScreenPreference
 
     @Binds
     @Singleton

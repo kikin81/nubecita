@@ -60,6 +60,7 @@ internal class FeedVideoPlayerCoordinatorTest {
     private lateinit var audioManager: AudioManager
     private lateinit var mockPlayer: ExoPlayer
     private lateinit var holder: SharedVideoPlayer
+    private val mode = MutableStateFlow(PlaybackMode.FeedPreview)
 
     @BeforeEach
     fun setUp() {
@@ -94,6 +95,7 @@ internal class FeedVideoPlayerCoordinatorTest {
         mockPlayer = mockk(relaxed = true)
         holder = mockk(relaxed = true)
         every { holder.player } returns MutableStateFlow<Player?>(mockPlayer).asStateFlow()
+        every { holder.mode } returns mode
     }
 
     @AfterEach
@@ -208,6 +210,31 @@ internal class FeedVideoPlayerCoordinatorTest {
             // stay prepared on the holder so a future fullscreen tap (zak.4 / zak.5)
             // can pick up mid-playback without a re-prepare cycle.
             verify(exactly = 0) { holder.bind(any(), any()) }
+
+            coordinator.release()
+        }
+
+    @Test
+    fun `unbinding leaves a video the fullscreen player has taken over playing`() =
+        runTest(dispatcher) {
+            every { audioManager.requestAudioFocus(any<AudioFocusRequest>()) } returns
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            val coordinator = newCoordinator()
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            coordinator.toggleMute()
+            advanceUntilIdle()
+            clearMocks(holder, mockPlayer, answers = false, recordedCalls = true, childMocks = false)
+
+            mode.value = PlaybackMode.Fullscreen
+            coordinator.bindMostVisibleVideo(null)
+            advanceUntilIdle()
+
+            verify(exactly = 0) { mockPlayer.pause() }
+            verify(exactly = 0) { mockPlayer.volume = any() }
+            // The feed's own share of the player still goes.
+            verify(exactly = 1) { holder.detachSurface() }
+            verify(exactly = 1) { audioManager.abandonAudioFocusRequest(any()) }
+            assertEquals(null, coordinator.boundPostId.value)
 
             coordinator.release()
         }

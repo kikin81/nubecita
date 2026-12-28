@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -82,14 +83,13 @@ import kotlin.math.roundToInt
  * single cell and are pinned to its edges, which is the overlay that sits on
  * top of the video. [VideoPlayerChromeLayout.Stacked] gives them a row each,
  * for the half-height tabletop panel where the centered transport would
- * otherwise collide with the bottom band. [VideoPlayerChromeLayout.Orbiter]
- * stacks them at their own size, for the Android XR Orbiter below the panel.
- * Same children in every layout; see [VideoPlayerChromeGridConfiguration].
+ * otherwise collide with the bottom band. Same children in both; see
+ * [VideoPlayerChromeGridConfiguration]. Android XR Full Space has controls of
+ * its own, made of the same parts: [CinemaControls].
  *
  * [onTheaterModeToggle] shows the Theater Mode button (Android XR only; null
  * elsewhere), labelled by [isTheaterMode].
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VideoPlayerChrome(
     state: VideoPlayerState,
@@ -104,25 +104,14 @@ internal fun VideoPlayerChrome(
     isTheaterMode: Boolean = false,
     onTheaterModeToggle: (() -> Unit)? = null,
 ) {
-    // Remembered so the morph button's `shapes` is a stable instance —
-    // IconButtonShapes isn't @Stable, so allocating it inline would defeat
-    // skipping and re-run the button on every position tick (120hz target).
-    val playPauseShapes =
-        remember {
-            IconButtonShapes(
-                shape = CircleShape,
-                pressedShape = RoundedCornerShape(PLAY_PAUSE_PRESSED_CORNER),
-            )
-        }
     val gridConfig =
         when (layout) {
             VideoPlayerChromeLayout.Overlay -> VideoPlayerChromeGridConfiguration.Overlay
             VideoPlayerChromeLayout.Stacked -> VideoPlayerChromeGridConfiguration.Stacked
-            VideoPlayerChromeLayout.Orbiter -> VideoPlayerChromeGridConfiguration.Orbiter
         }
     // Stacked means this panel is the flat half below the fold: its top edge is
     // the hinge, not the top of the window, so the status bar inset does not
-    // apply to it. An Orbiter floats outside the window and takes no insets.
+    // apply to it.
     // Remembered: this composable re-runs on every 250ms position tick, and a
     // fresh `only(...)` wrapper each time would hand windowInsetsPadding a new
     // insets instance to compare on each of them.
@@ -132,7 +121,6 @@ internal fun VideoPlayerChrome(
             when (layout) {
                 VideoPlayerChromeLayout.Overlay -> systemBars
                 VideoPlayerChromeLayout.Stacked -> systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                VideoPlayerChromeLayout.Orbiter -> NoInsets
             }
         }
     Grid(
@@ -157,62 +145,7 @@ internal fun VideoPlayerChrome(
         TransportCluster(
             modifier = Modifier.gridItem(areaId = VideoPlayerChromeArea.Transport, alignment = Alignment.Center),
             transport = {
-                // Transport: skip-back 10s · large morphing play/pause · skip-forward 10s.
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NubecitaOverlayIconButton(
-                        icon = NubecitaIconName.Replay10,
-                        accessibilityLabel = stringResource(R.string.video_player_skip_back_content_description),
-                        onClick = { onEvent(VideoPlayerEvent.SkipBack) },
-                        size = SKIP_BUTTON_SIZE,
-                        glyphSize = SKIP_ICON_SIZE,
-                    )
-                    // The one element that breaks from the surrounding circular shape
-                    // language: a large filled primary button that morphs round→squircle
-                    // on press (design panel C). The `shapes` overload animates between
-                    // `shape` and `pressedShape` from the interaction source.
-                    // Not an overlay control, so it draws its own keyboard focus ring:
-                    // inside its edge like the overlay controls' rings, and like theirs in
-                    // the colour of its own content (onPrimary). The overlay controls' white
-                    // would vanish on the dark theme's light primary fill.
-                    FilledIconButton(
-                        onClick = { onEvent(VideoPlayerEvent.PlayPauseClicked) },
-                        modifier =
-                            Modifier
-                                .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, fixtureTarget = FixtureFocus.PlayPause)
-                                .size(PLAY_PAUSE_BUTTON_SIZE),
-                        shapes = playPauseShapes,
-                    ) {
-                        // A finished clip offers Replay (nubecita-96l4.2.7): Play would
-                        // read as "carry on", and there is nothing left to carry on.
-                        NubecitaIcon(
-                            name =
-                                when {
-                                    state.hasEnded -> NubecitaIconName.Replay
-                                    state.isPlaying -> NubecitaIconName.Pause
-                                    else -> NubecitaIconName.PlayArrow
-                                },
-                            contentDescription =
-                                stringResource(
-                                    when {
-                                        state.hasEnded -> R.string.video_player_replay_content_description
-                                        state.isPlaying -> R.string.video_player_pause_content_description
-                                        else -> R.string.video_player_play_content_description
-                                    },
-                                ),
-                            opticalSize = PLAY_PAUSE_ICON_SIZE,
-                        )
-                    }
-                    NubecitaOverlayIconButton(
-                        icon = NubecitaIconName.Forward10,
-                        accessibilityLabel = stringResource(R.string.video_player_skip_forward_content_description),
-                        onClick = { onEvent(VideoPlayerEvent.SkipForward) },
-                        size = SKIP_BUTTON_SIZE,
-                        glyphSize = SKIP_ICON_SIZE,
-                    )
-                }
+                TransportRow(state = state, onEvent = onEvent)
             },
             utility = {
                 // Utility row: mute + optional pop-out (PiP), centered under the
@@ -224,45 +157,9 @@ internal fun VideoPlayerChrome(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Stays a Role.Button with a state-dependent label rather than
-                    // becoming a Role.Switch like the trending feed's mute cell. The
-                    // switch form wants a plain noun ("Mute") and these strings are
-                    // inverse verbs ("Unmute"/"Mute"), so converting would change
-                    // TalkBack output and need new strings in three locales. That is
-                    // a deliberate follow-up, not a silent side effect of restyling.
-                    NubecitaOverlayIconButton(
-                        icon = if (state.isMuted) NubecitaIconName.VolumeOff else NubecitaIconName.VolumeUp,
-                        accessibilityLabel =
-                            stringResource(
-                                if (state.isMuted) {
-                                    R.string.video_player_unmute_content_description
-                                } else {
-                                    R.string.video_player_mute_content_description
-                                },
-                            ),
-                        onClick = { onEvent(VideoPlayerEvent.MuteClicked) },
-                    )
-                    if (onPopOut != null) {
-                        NubecitaOverlayIconButton(
-                            icon = NubecitaIconName.PictureInPictureAlt,
-                            accessibilityLabel = stringResource(R.string.video_player_pip_content_description),
-                            onClick = onPopOut,
-                        )
-                    }
-                    if (onTheaterModeToggle != null) {
-                        NubecitaOverlayIconButton(
-                            icon = if (isTheaterMode) NubecitaIconName.CloseFullscreen else NubecitaIconName.Theaters,
-                            accessibilityLabel =
-                                stringResource(
-                                    if (isTheaterMode) {
-                                        R.string.video_player_theater_mode_exit_content_description
-                                    } else {
-                                        R.string.video_player_theater_mode_content_description
-                                    },
-                                ),
-                            onClick = onTheaterModeToggle,
-                        )
-                    }
+                    MuteButton(isMuted = state.isMuted, onClick = { onEvent(VideoPlayerEvent.MuteClicked) })
+                    if (onPopOut != null) PopOutButton(onClick = onPopOut)
+                    if (onTheaterModeToggle != null) TheaterModeButton(isActive = isTheaterMode, onClick = onTheaterModeToggle)
                 }
             },
         )
@@ -307,6 +204,136 @@ internal fun VideoPlayerChrome(
             )
         }
     }
+}
+
+/** Skip back 10s, a large morphing play / pause, skip forward 10s. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun TransportRow(
+    state: VideoPlayerState,
+    onEvent: (VideoPlayerEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    gap: Dp = 24.dp,
+) {
+    // Remembered so the morph button's `shapes` is a stable instance —
+    // IconButtonShapes isn't @Stable, so allocating it inline would defeat
+    // skipping and re-run the button on every position tick (120hz target).
+    val playPauseShapes =
+        remember {
+            IconButtonShapes(
+                shape = CircleShape,
+                pressedShape = RoundedCornerShape(PLAY_PAUSE_PRESSED_CORNER),
+            )
+        }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NubecitaOverlayIconButton(
+            icon = NubecitaIconName.Replay10,
+            accessibilityLabel = stringResource(R.string.video_player_skip_back_content_description),
+            onClick = { onEvent(VideoPlayerEvent.SkipBack) },
+            size = SKIP_BUTTON_SIZE,
+            glyphSize = SKIP_ICON_SIZE,
+        )
+        // The one element that breaks from the surrounding circular shape
+        // language: a large filled primary button that morphs round→squircle
+        // on press (design panel C). The `shapes` overload animates between
+        // `shape` and `pressedShape` from the interaction source.
+        // Not an overlay control, so it draws its own keyboard focus ring:
+        // inside its edge like the overlay controls' rings, and like theirs in
+        // the colour of its own content (onPrimary). The overlay controls' white
+        // would vanish on the dark theme's light primary fill.
+        FilledIconButton(
+            onClick = { onEvent(VideoPlayerEvent.PlayPauseClicked) },
+            modifier =
+                Modifier
+                    .keyboardFocusRing(CircleShape, MaterialTheme.colorScheme.onPrimary, fixtureTarget = FixtureFocus.PlayPause)
+                    .size(PLAY_PAUSE_BUTTON_SIZE),
+            shapes = playPauseShapes,
+        ) {
+            // A finished clip offers Replay (nubecita-96l4.2.7): Play would
+            // read as "carry on", and there is nothing left to carry on.
+            NubecitaIcon(
+                name =
+                    when {
+                        state.hasEnded -> NubecitaIconName.Replay
+                        state.isPlaying -> NubecitaIconName.Pause
+                        else -> NubecitaIconName.PlayArrow
+                    },
+                contentDescription =
+                    stringResource(
+                        when {
+                            state.hasEnded -> R.string.video_player_replay_content_description
+                            state.isPlaying -> R.string.video_player_pause_content_description
+                            else -> R.string.video_player_play_content_description
+                        },
+                    ),
+                opticalSize = PLAY_PAUSE_ICON_SIZE,
+            )
+        }
+        NubecitaOverlayIconButton(
+            icon = NubecitaIconName.Forward10,
+            accessibilityLabel = stringResource(R.string.video_player_skip_forward_content_description),
+            onClick = { onEvent(VideoPlayerEvent.SkipForward) },
+            size = SKIP_BUTTON_SIZE,
+            glyphSize = SKIP_ICON_SIZE,
+        )
+    }
+}
+
+@Composable
+internal fun MuteButton(
+    isMuted: Boolean,
+    onClick: () -> Unit,
+) {
+    // Stays a Role.Button with a state-dependent label rather than
+    // becoming a Role.Switch like the trending feed's mute cell. The
+    // switch form wants a plain noun ("Mute") and these strings are
+    // inverse verbs ("Unmute"/"Mute"), so converting would change
+    // TalkBack output and need new strings in three locales. That is
+    // a deliberate follow-up, not a silent side effect of restyling.
+    NubecitaOverlayIconButton(
+        icon = if (isMuted) NubecitaIconName.VolumeOff else NubecitaIconName.VolumeUp,
+        accessibilityLabel =
+            stringResource(
+                if (isMuted) {
+                    R.string.video_player_unmute_content_description
+                } else {
+                    R.string.video_player_mute_content_description
+                },
+            ),
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun PopOutButton(onClick: () -> Unit) {
+    NubecitaOverlayIconButton(
+        icon = NubecitaIconName.PictureInPictureAlt,
+        accessibilityLabel = stringResource(R.string.video_player_pip_content_description),
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun TheaterModeButton(
+    isActive: Boolean,
+    onClick: () -> Unit,
+) {
+    NubecitaOverlayIconButton(
+        icon = if (isActive) NubecitaIconName.CloseFullscreen else NubecitaIconName.Theaters,
+        accessibilityLabel =
+            stringResource(
+                if (isActive) {
+                    R.string.video_player_theater_mode_exit_content_description
+                } else {
+                    R.string.video_player_theater_mode_content_description
+                },
+            ),
+        onClick = onClick,
+    )
 }
 
 /**
@@ -405,7 +432,7 @@ private val PLAY_PAUSE_PRESSED_CORNER = 27.dp
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun VideoPlayerSeekBar(
+internal fun VideoPlayerSeekBar(
     positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
@@ -424,8 +451,9 @@ private fun VideoPlayerSeekBar(
             0f
         }
     // Flatten the wave (amplitude → 0) while the user scrubs or if the video is paused/ended, then ease it back.
+    // At the very end it stays flat even if playing: a finished clip plays for a moment to draw its last frame.
     val waveAmplitude by animateFloatAsState(
-        targetValue = if (draggingFraction != null || !isPlaying) 0f else 1f,
+        targetValue = if (draggingFraction != null || !isPlaying || positionFraction == 1f) 0f else 1f,
         label = "seekBarAmplitude",
     )
     // Smooth the playhead between the 250ms position-polling ticks
@@ -523,7 +551,7 @@ private fun VideoPlayerSeekBar(
  * tests). Operates on milliseconds (the chrome's native unit) instead
  * of seconds.
  */
-private fun formatPositionMs(positionMs: Long): String {
+internal fun formatPositionMs(positionMs: Long): String {
     val totalSec = (positionMs / 1_000L).coerceAtLeast(0L)
     val h = totalSec / 3600L
     val m = (totalSec % 3600L) / 60L
@@ -536,12 +564,15 @@ private fun formatPositionMs(positionMs: Long): String {
 }
 
 @Composable
-internal fun VideoPlayerLoadingBody(modifier: Modifier = Modifier) {
+internal fun VideoPlayerLoadingBody(
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Black,
+) {
     val loadingContentDescription = stringResource(R.string.video_player_loading_content_description)
     Box(
         modifier =
             modifier
-                .background(Color.Black)
+                .background(containerColor)
                 .semantics { contentDescription = loadingContentDescription },
         contentAlignment = Alignment.Center,
     ) {
@@ -554,6 +585,7 @@ internal fun VideoPlayerErrorBody(
     error: VideoPlayerError,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    containerColor: Color = Color.Black,
 ) {
     val (titleRes, bodyRes) =
         when (error) {
@@ -567,7 +599,7 @@ internal fun VideoPlayerErrorBody(
     Column(
         modifier =
             modifier
-                .background(Color.Black)
+                .background(containerColor)
                 .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -595,6 +627,8 @@ internal fun VideoPlayerActionGroup(
     state: VideoPlayerState,
     onEvent: (VideoPlayerEvent) -> Unit,
     modifier: Modifier = Modifier,
+    // Off where the comments are on screen anyway.
+    hasCommentsAction: Boolean = true,
 ) {
     val stats = state.stats
     val viewer = state.viewer
@@ -637,22 +671,24 @@ internal fun VideoPlayerActionGroup(
             testTag = "video_player_repost_button",
         )
 
-        Box(
-            modifier =
-                Modifier
-                    .size(width = 1.dp, height = 20.dp)
-                    .background(MaterialTheme.semanticColors.onVideoOverlay.copy(alpha = 0.16f)),
-        )
+        if (hasCommentsAction) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(width = 1.dp, height = 20.dp)
+                        .background(MaterialTheme.semanticColors.onVideoOverlay.copy(alpha = 0.16f)),
+            )
 
-        VideoPlayerActionItem(
-            icon = NubecitaIconName.ChatBubble,
-            count = stats?.replyCount?.toLong(),
-            active = state.isCommentsOpen,
-            activeColor = MaterialTheme.colorScheme.primary,
-            accessibilityLabel = stringResource(R.string.video_player_action_comments),
-            onClick = { onEvent(VideoPlayerEvent.OpenComments) },
-            testTag = "video_player_comment_button",
-        )
+            VideoPlayerActionItem(
+                icon = NubecitaIconName.ChatBubble,
+                count = stats?.replyCount?.toLong(),
+                active = state.isCommentsOpen,
+                activeColor = MaterialTheme.colorScheme.primary,
+                accessibilityLabel = stringResource(R.string.video_player_action_comments),
+                onClick = { onEvent(VideoPlayerEvent.OpenComments) },
+                testTag = "video_player_comment_button",
+            )
+        }
     }
 }
 
@@ -709,9 +745,4 @@ internal enum class VideoPlayerChromeLayout {
 
     /** The flat lower half of a foldable in tabletop posture. */
     Stacked,
-
-    /** An Android XR Orbiter below the panel, in Full Space. */
-    Orbiter,
 }
-
-private val NoInsets = WindowInsets(0, 0, 0, 0)

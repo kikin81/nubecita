@@ -1,6 +1,8 @@
 package net.kikin.nubecita.feature.videoplayer.impl
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.common.input.MediaKeyAction
 import net.kikin.nubecita.core.common.mvi.UiEffect
 import net.kikin.nubecita.core.common.mvi.UiEvent
@@ -9,6 +11,7 @@ import net.kikin.nubecita.core.common.navigation.PendingAction
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.PostStatsUi
+import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 
 /**
@@ -32,6 +35,8 @@ import net.kikin.nubecita.data.models.ViewerStateUi
  */
 @Immutable
 internal data class VideoPlayerState(
+    /** The post being watched: the one the route opened, until another is picked in the cinema layout. */
+    val postUri: String = "",
     val loadStatus: VideoPlayerLoadStatus = VideoPlayerLoadStatus.Idle,
     val posterUrl: String? = null,
     val altText: String? = null,
@@ -66,6 +71,11 @@ internal data class VideoPlayerState(
     val author: AuthorUi? = null,
     val stats: PostStatsUi? = null,
     val viewer: ViewerStateUi? = null,
+    val text: String = "",
+    /** The cinema layout's other videos (Android XR Full Space), without the one being watched. */
+    val moreVideos: ImmutableList<PostUi> = persistentListOf(),
+    /** Whether the cinema layout's screen is curved. Remembered. */
+    val isScreenCurved: Boolean = false,
 ) : UiState
 
 /**
@@ -145,6 +155,21 @@ internal sealed interface VideoPlayerEvent : UiEvent {
     data object LikeClicked : VideoPlayerEvent
 
     data object RepostClicked : VideoPlayerEvent
+
+    /**
+     * The cinema layout (Android XR Full Space) was opened or closed. The controls don't fade in it:
+     * the panes come and go with them, and one of them is being read. A tap on the video hides them.
+     */
+    data class CinemaShown(
+        val isShown: Boolean,
+    ) : VideoPlayerEvent
+
+    /** Watch [post], one of [VideoPlayerState.moreVideos], in place of the current video. */
+    data class MoreVideoClicked(
+        val post: PostUi,
+    ) : VideoPlayerEvent
+
+    data object CurvedScreenClicked : VideoPlayerEvent
 }
 
 internal sealed interface VideoPlayerEffect : UiEffect {
