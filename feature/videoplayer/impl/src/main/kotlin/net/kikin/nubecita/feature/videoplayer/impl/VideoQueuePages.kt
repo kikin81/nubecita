@@ -28,15 +28,22 @@ internal class VideoQueuePages(
         return posts.size > sizeBefore
     }
 
-    /** Reads on until [post] is there. It comes first when the feed has moved on without it. */
-    suspend fun loadUpTo(post: PostUi) {
+    /**
+     * Reads on until [post] is there. It comes first when the feed has moved on without it. False when a
+     * page failed to load before that was known; the next call goes on from there.
+     */
+    suspend fun loadUpTo(post: PostUi): Boolean {
         var pages = 0
-        while (post.id !in posts && pages < MAX_SEEK_PAGES && loadMore()) pages++
-        if (post.id in posts) return
+        while (post.id !in posts && pages < MAX_SEEK_PAGES && !isAtEnd) {
+            if (!loadMore() && !isAtEnd) return false
+            pages++
+        }
+        if (post.id in posts) return true
         val loaded = posts.toMap()
         posts.clear()
         posts[post.id] = post
         posts.putAll(loaded)
+        return true
     }
 
     private companion object {

@@ -118,6 +118,7 @@ internal class VideoPlayerViewModel
         // that picking another puts this one back on the list. Null until asked for.
         private var cinemaVideos: List<PostUi>? = null
         private var moreVideosJob: Job? = null
+        private var resolveJob: Job? = null
 
         // The feed the video was opened from, which then takes the place of the videos above.
         private val queue: VideoQueuePages? = route.queue?.let { VideoQueuePages(videoFeedSources.create(it.authorDid)) }
@@ -407,91 +408,95 @@ internal class VideoPlayerViewModel
 
         private fun resolveAndBind(force: Boolean = false) {
             setState { copy(loadStatus = VideoPlayerLoadStatus.Resolving) }
-            viewModelScope.launch {
-                postRepository
-                    .getPost(postUri)
-                    .onSuccess { post ->
-                        val video = post.embed.video
-                        if (video == null) {
-                            // The post resolved but carries no video anywhere in
-                            // its embed. Treat as a resolution error (no Retry
-                            // will change the embed type, but the error layout
-                            // is the right surface). Mirrors the old resolver's
-                            // IllegalStateException → Unknown mapping.
-                            //
-                            // Logged at WARN because this branch is where a
-                            // too-narrow extraction hides: it renders the same
-                            // "Something went wrong" as a genuine playback
-                            // failure, which is how quote-post videos stayed
-                            // broken (nubecita-o91i). The embed class name is
-                            // the fact that identifies a repeat.
+            resolveJob?.cancel()
+            resolveJob =
+                viewModelScope.launch {
+                    postRepository
+                        .getPost(postUri)
+                        .onSuccess { post ->
+                            val video = post.embed.video
+                            if (video == null) {
+                                // The post resolved but carries no video anywhere in
+                                // its embed. Treat as a resolution error (no Retry
+                                // will change the embed type, but the error layout
+                                // is the right surface). Mirrors the old resolver's
+                                // IllegalStateException → Unknown mapping.
+                                //
+                                // Logged at WARN because this branch is where a
+                                // too-narrow extraction hides: it renders the same
+                                // "Something went wrong" as a genuine playback
+                                // failure, which is how quote-post videos stayed
+                                // broken (nubecita-o91i). The embed class name is
+                                // the fact that identifies a repeat.
+                                Timber.w(
+                                    "video resolve failed: no video in embed=%s uri=%s",
+                                    post.embed.javaClass.simpleName,
+                                    postUri,
+                                )
+                                setState {
+                                    copy(
+                                        loadStatus =
+                                            VideoPlayerLoadStatus.Error(
+                                                VideoPlayerError.Unknown(cause = NO_VIDEO_EMBED),
+                                            ),
+                                    )
+                                }
+                                return@onSuccess
+                            }
+                            show(post, video, force)
+                            if (isCinemaShown) loadMoreVideos(post)
+                            // Arm the auto-hide timer the first time the
+                            // screen reaches Ready (subsequent Ready entries
+                            // — e.g. retry — don't re-arm; the user's
+                            // interactions are the only thing that does).
+                            if (!autoHideArmed) {
+                                autoHideArmed = true
+                                scheduleChromeAutoHide()
+                            }
+                        }.onFailure { throwable ->
+                            // DefaultPostRepository.getPost wraps its body in
+                            // runCatching and does NOT rethrow, so navigating away
+                            // mid-resolve arrives here as a
+                            // Result.failure(CancellationException) — nothing
+                            // failed, the screen is going away. Rethrow to restore
+                            // the cooperative cancellation runCatching swallowed,
+                            // which also skips the log and the error paint: this
+                            // block is still reached on a cancelled scope because
+                            // neither is a suspension point.
+                            if (throwable is CancellationException) throw throwable
+                            // The third failure path into the same vague "Something
+                            // went wrong": getPost itself failed (network, 5xx, bad
+                            // URI). Log the cause's type, don't pass the throwable
+                            // — Timber folds a stack trace into the message and
+                            // CrashlyticsTree makes every WARN a breadcrumb, so a
+                            // trace here would eat the per-breadcrumb budget for no
+                            // added signal. `name`, not `simpleName` like the two
+                            // logs above: those print sealed types whose every
+                            // implementor is a named declaration, whereas an
+                            // arbitrary Throwable really can be anonymous — and
+                            // `simpleName` is empty for those.
                             Timber.w(
-                                "video resolve failed: no video in embed=%s uri=%s",
-                                post.embed.javaClass.simpleName,
+                                "video resolve failed: %s uri=%s",
+                                throwable.javaClass.name,
                                 postUri,
                             )
                             setState {
                                 copy(
                                     loadStatus =
                                         VideoPlayerLoadStatus.Error(
-                                            VideoPlayerError.Unknown(cause = NO_VIDEO_EMBED),
+                                            throwable.toVideoPlayerError(),
                                         ),
                                 )
                             }
-                            return@onSuccess
                         }
-                        show(post, video, force)
-                        if (isCinemaShown) loadMoreVideos(post)
-                        // Arm the auto-hide timer the first time the
-                        // screen reaches Ready (subsequent Ready entries
-                        // — e.g. retry — don't re-arm; the user's
-                        // interactions are the only thing that does).
-                        if (!autoHideArmed) {
-                            autoHideArmed = true
-                            scheduleChromeAutoHide()
-                        }
-                    }.onFailure { throwable ->
-                        // DefaultPostRepository.getPost wraps its body in
-                        // runCatching and does NOT rethrow, so navigating away
-                        // mid-resolve arrives here as a
-                        // Result.failure(CancellationException) — nothing
-                        // failed, the screen is going away. Rethrow to restore
-                        // the cooperative cancellation runCatching swallowed,
-                        // which also skips the log and the error paint: this
-                        // block is still reached on a cancelled scope because
-                        // neither is a suspension point.
-                        if (throwable is CancellationException) throw throwable
-                        // The third failure path into the same vague "Something
-                        // went wrong": getPost itself failed (network, 5xx, bad
-                        // URI). Log the cause's type, don't pass the throwable
-                        // — Timber folds a stack trace into the message and
-                        // CrashlyticsTree makes every WARN a breadcrumb, so a
-                        // trace here would eat the per-breadcrumb budget for no
-                        // added signal. `name`, not `simpleName` like the two
-                        // logs above: those print sealed types whose every
-                        // implementor is a named declaration, whereas an
-                        // arbitrary Throwable really can be anonymous — and
-                        // `simpleName` is empty for those.
-                        Timber.w(
-                            "video resolve failed: %s uri=%s",
-                            throwable.javaClass.name,
-                            postUri,
-                        )
-                        setState {
-                            copy(
-                                loadStatus =
-                                    VideoPlayerLoadStatus.Error(
-                                        throwable.toVideoPlayerError(),
-                                    ),
-                            )
-                        }
-                    }
-            }
+                }
         }
 
         /** Goes on to [post], another video, in place of the current one. */
         private fun watch(post: PostUi) {
             val video = post.embed.video ?: return
+            // A late answer for the last video would put that one back.
+            resolveJob?.cancel()
             // A frame of the last video's shape would stretch the first of this one.
             setState { copy(aspectRatio = null) }
             // A list keeps the post as it was loaded, without a like given since.
@@ -570,15 +575,30 @@ internal class VideoPlayerViewModel
             if (cinemaVideos != null || moreVideosJob?.isActive == true) return
             moreVideosJob =
                 viewModelScope.launch {
-                    if (queue == null) {
-                        cinemaVideos = videosOf(watched.author.did).ifEmpty { videosOf(authorDid = null) }
-                        showMoreVideos()
-                    } else {
-                        queue.loadUpTo(watched)
-                        cinemaVideos = queue.videos
-                        queue.readAhead()
+                    var retryDelayMs = FIRST_RETRY_DELAY_MS
+                    repeat(MAX_RETRIES) {
+                        if (loadFirstVideos(watched)) return@launch
+                        delay(retryDelayMs)
+                        retryDelayMs *= 4
                     }
+                    loadFirstVideos(watched)
                 }
+        }
+
+        /** False when they failed to load: there is nothing on screen yet that would ask for them again. */
+        private suspend fun loadFirstVideos(watched: PostUi): Boolean {
+            if (queue == null) {
+                val ofAuthor = videosOf(watched.author.did)
+                val videos = ofAuthor?.ifEmpty { null } ?: videosOf(authorDid = null)
+                if (videos.isNullOrEmpty() && (ofAuthor == null || videos == null)) return false
+                cinemaVideos = videos
+                showMoreVideos()
+            } else {
+                if (!queue.loadUpTo(watched)) return false
+                cinemaVideos = queue.videos
+                queue.readAhead()
+            }
+            return true
         }
 
         private fun loadMoreOfQueue() {
@@ -595,16 +615,15 @@ internal class VideoPlayerViewModel
             }
         }
 
-        private suspend fun videosOf(authorDid: String?): List<PostUi> {
-            // A feed can repeat a post, and the list is keyed by it.
-            val videos =
+        /** Null when they failed to load. */
+        private suspend fun videosOf(authorDid: String?): List<PostUi>? {
+            val page =
                 videoFeedSources
                     .create(authorDid)
                     .loadPage(cursor = null)
-                    .getOrNull()
-                    ?.items
-                    .orEmpty()
-                    .distinctBy { it.id }
+                    .getOrNull() ?: return null
+            // A feed can repeat a post, and the list is keyed by it.
+            val videos = page.items.distinctBy { it.id }
             return videos.filter { it.canBeOffered }.takeIf { it.any { video -> video.id != postUri } }.orEmpty()
         }
 
@@ -662,6 +681,10 @@ internal class VideoPlayerViewModel
 
             /** With fewer videos than this left in the queue, more are loaded. About as many as the pane shows. */
             const val MIN_VIDEOS_AHEAD: Int = 5
+
+            /** After 2, 8 and 32 seconds. */
+            const val MAX_RETRIES: Int = 3
+            const val FIRST_RETRY_DELAY_MS: Long = 2_000L
             const val NO_VIDEO_EMBED: String = "Post has no video embed"
         }
 

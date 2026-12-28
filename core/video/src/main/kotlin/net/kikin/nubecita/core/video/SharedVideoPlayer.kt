@@ -543,10 +543,13 @@ class SharedVideoPlayer
             // dimensions: the next clip's aspect ratio may differ, and
             // until the new first frame is rendered the consumer should
             // fall back to the lexicon hint rather than the prior clip's
-            // measured ratio.
+            // measured ratio. The position and the length are the prior
+            // clip's too until this one plays, and a skip counts from them.
             _playbackError.value = null
             _isEnded.value = false
             _videoAspectRatio.value = null
+            _positionMs.value = 0L
+            _durationMs.value = 0L
             p.setMediaItem(
                 androidx.media3.common.MediaItem
                     .fromUri(playlistUrl),
