@@ -18,6 +18,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
@@ -151,7 +153,8 @@ internal fun SidePanel(
         CompositionLocalProvider(LocalLifecycleOwner provides contentLifecycleOwner) {
             WorkspaceSideWindow(state, panel) { keys ->
                 Surface(
-                    modifier = Modifier.fillMaxSize().then(keys),
+                    // Set in MainActivity for its own window; this is another one.
+                    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.then(keys),
                     color = MaterialTheme.colorScheme.surface,
                     content = content,
                 )

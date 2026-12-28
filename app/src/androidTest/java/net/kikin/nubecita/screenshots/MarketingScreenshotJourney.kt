@@ -54,6 +54,8 @@ import tools.fastlane.screengrab.UiAutomatorScreenshotStrategy
 import tools.fastlane.screengrab.locale.LocaleTestRule
 import java.util.Locale
 import javax.inject.Inject
+import net.kikin.nubecita.feature.feed.impl.R as FeedR
+import net.kikin.nubecita.feature.mediaviewer.impl.R as MediaViewerR
 
 /**
  * fastlane screengrab journey: the Play Store captures, taken on the **bench
@@ -62,9 +64,10 @@ import javax.inject.Inject
  * opens one screen and emits one Screengrab frame; the capture lanes in
  * `fastlane/Fastfile` run the class and turn the frames into store images.
  *
- * The eight screens are the listing's storyboard, in order. A capture's name
- * is its place in it (`01_feed` ... `08_profile`): Play orders a listing by
- * file name, and the headline files key on these names.
+ * The first eight screens are the listing's storyboard, in order; 09 and 10
+ * are for XR only. A capture's name is its place (`01_feed` ...
+ * `08_profile`): Play orders a listing by file name, and the headline files
+ * key on these names.
  *
  * Each screen is captured in the theme the storyboard gives it, so the
  * carousel alternates. The theme is set two ways before the launch: the
@@ -117,12 +120,21 @@ class MarketingScreenshotJourney {
 
     /**
      * `xrFullSpace=true` (instrumentation argument, passed by the XR store set):
-     * each launch moves the app to Full Space, where the navigation is an
-     * Orbiter outside the panel, and tabs are opened through accessibility
-     * actions because injected taps never reach the Orbiter's window.
+     * each launch moves the app to Full Space. The list, the navigation and
+     * the video's side panes are windows of their own there, which injected
+     * taps never reach, so everything is pressed through accessibility
+     * actions ([press]).
      */
     private val xrFullSpace: Boolean =
         InstrumentationRegistry.getArguments().getString("xrFullSpace") == "true"
+
+    /**
+     * `xrEmulatorControl=<port>,<token>` (instrumentation argument, passed by
+     * the XR store set): lets a capture step back until the whole row of
+     * panels is in a 16:9 frame. See [XrEmulatorHead].
+     */
+    private val xrHead: XrEmulatorHead? =
+        InstrumentationRegistry.getArguments().getString("xrEmulatorControl")?.let(::XrEmulatorHead)
 
     /**
      * `expectWindowBounds=left,top,right,bottom` (instrumentation argument,
@@ -159,11 +171,15 @@ class MarketingScreenshotJourney {
         if (::network.isInitialized) network.reset()
     }
 
-    /** 01: the Following timeline, opening on a photo post and a quote post. */
+    /**
+     * 01: the Following timeline, opening on a photo post and a quote post. In
+     * XR the second panel is always there, so the quote post is open in it.
+     */
     @Test
     fun a01Feed() =
         capture("01_feed", dark = false) {
             awaitFollowingFeed()
+            if (xrFullSpace) openPost(QUOTE_POST_TEXT)
         }
 
     /**
@@ -171,19 +187,24 @@ class MarketingScreenshotJourney {
      * first translate chip, brings its post to the top of the list, and taps
      * every chip on screen; the bench build answers from its translation table
      * in the capture's own language (no language pack, no network).
+     *
+     * In XR the first of them is opened beside the timeline instead: its
+     * replies are in other languages too.
      */
     @Test
     fun a02Translate() =
         capture("02_translate", dark = true) {
             awaitFollowingFeed()
-            val chip = scrollFeedTo(TRANSLATE_CHIP)
-            dragToHeight(chip, fractionOfDisplay = TRANSLATED_POST_HEIGHT)
-            if (xrFullSpace) closeThreadOpenedByDrag()
+            if (xrFullSpace) {
+                openPost(TRANSLATED_POST_TEXT)
+            } else {
+                dragToHeight(scrollListTo(By.res(TRANSLATE_CHIP)), fractionOfDisplay = TRANSLATED_POST_HEIGHT)
+            }
             var taps = 0
             while (taps < MAX_TRANSLATE_TAPS) {
                 val before = device.findObjects(By.res(TRANSLATE_CHIP)).size
                 if (before == 0) break
-                device.findObject(By.res(TRANSLATE_CHIP))?.click() ?: break
+                device.findObject(By.res(TRANSLATE_CHIP))?.press() ?: break
                 // A translated post has no chip: wait for one fewer on screen.
                 val deadline = SystemClock.uptimeMillis() + WAIT_MS
                 while (device.findObjects(By.res(TRANSLATE_CHIP)).size >= before) {
@@ -204,27 +225,36 @@ class MarketingScreenshotJourney {
     /**
      * 03: the vertical video feed, mid-clip. Opened the way a reader opens it:
      * the Discover feed's trending-videos row. The capture waits for the clip
-     * to be playing, so the frame is from the video and not its poster.
+     * to be playing, so the frame is from the video and not its poster. In XR
+     * the same videos play in the cinema layout, where a wide one shows more.
      */
     @Test
     fun a03Video() =
         capture(
             "03_video",
             dark = true,
+            xrStepBack = CINEMA_STEP_BACK_M,
             // ActivityScenario.close() first waits for the main thread to go
             // idle, and it never does while a clip plays: the run sat here
             // for as long as the clip had left (40 s to 9 min). Leave the
             // player before the scenario closes.
             afterCapture = {
                 device.pressBack()
-                device.wait(Until.gone(By.res(VIDEO_FEED)), WAIT_MS)
+                device.wait(Until.gone(By.res(if (xrFullSpace) CINEMA_QUEUE else VIDEO_FEED)), WAIT_MS)
+                if (xrFullSpace) releaseClosedXrSurfaces()
             },
         ) {
             awaitTag(FEED_LIST)
             tap(By.pkg(BuildConfig.APPLICATION_ID).text(DISCOVER_FEED_NAME)) { "the Discover feed chip" }
-            tap(By.res(TRENDING_VIDEO_THUMB)) { "a trending video" }
-            awaitTag(VIDEO_FEED)
-            awaitTag(VIDEO_FEED_CAPTION)
+            if (xrFullSpace) {
+                awaitTag(TRENDING_VIDEO_THUMB)
+                device.findObjects(By.res(TRENDING_VIDEO_THUMB))[TRENDING_WIDE_VIDEO].press()
+                awaitTag(CINEMA_QUEUE)
+            } else {
+                tap(By.res(TRENDING_VIDEO_THUMB)) { "a trending video" }
+                awaitTag(VIDEO_FEED)
+                awaitTag(VIDEO_FEED_CAPTION)
+            }
             Thread.sleep(VIDEO_PLAYING_MS)
             if (device.hasObject(By.res(VIDEO_FEED_PAUSE_INDICATOR))) {
                 throw AssertionError("The video is paused; the capture would show the pause indicator")
@@ -286,7 +316,47 @@ class MarketingScreenshotJourney {
         capture("08_profile", dark = true) {
             openTab(R.string.main_shell_tab_you)
             awaitTag(PROFILE_LIST)
+            if (xrFullSpace) {
+                openPost(OWN_POST_TEXT, list = PROFILE_LIST)
+                // Back to the banner, which is what the screen is about.
+                scrollToTop(PROFILE_LIST)
+            }
         }
+
+    /** 09, XR only: a post's photos, floating by themselves with the next one behind. */
+    @Test
+    fun a09Photos() {
+        assumeTrue("Photos float by themselves in XR Full Space only", xrFullSpace)
+        capture(
+            "09_photos",
+            dark = true,
+            xrStepBack = PHOTOS_STEP_BACK_M,
+            afterCapture = {
+                device.pressBack()
+                device.wait(Until.hasObject(By.res(FEED_LIST)), WAIT_MS)
+                releaseClosedXrSurfaces()
+            },
+        ) {
+            awaitFollowingFeed()
+            scrollToTop(FEED_LIST)
+            tap(By.pkg(BuildConfig.APPLICATION_ID).descContains(GALLERY_PHOTO_ALT)) { "the first photo of the gallery post" }
+            device.wait(Until.findObject(appDesc(appString(MediaViewerR.string.mediaviewer_close_content_description))), WAIT_MS)
+                ?: throw AssertionError("The photo viewer did not open")
+        }
+    }
+
+    /** 10, XR only: writing a post beside the timeline, with the composer's tools floating below. */
+    @Test
+    fun a10Composer() {
+        assumeTrue("The composer opens beside the timeline in XR Full Space only", xrFullSpace)
+        capture("10_composer", dark = false) {
+            awaitFollowingFeed()
+            scrollToTop(FEED_LIST)
+            tap(appDesc(appString(FeedR.string.feed_compose_new_post))) { "the compose button" }
+            awaitTag(COMPOSER_TEXT_FIELD)
+            device.findObject(By.res(COMPOSER_TEXT_FIELD)).text = COMPOSED_POST_TEXT
+        }
+    }
 
     /**
      * Like [capture], but drives a screen via a VIEW deep-link [uri]. Launches
@@ -333,10 +403,7 @@ class MarketingScreenshotJourney {
             context.startActivity(intent)
             navigate()
             hideKeyboardIfShown()
-            device.waitForIdle()
-            Thread.sleep(SETTLE_MS)
-            assertWindowBounds(name)
-            Screengrab.screenshot(name)
+            shoot(name)
         } finally {
             finishActivities()
         }
@@ -419,6 +486,27 @@ class MarketingScreenshotJourney {
     }
 
     /**
+     * Settle, then take the frame. In XR from [xrStepBack] meters further back:
+     * a launch puts the panels where they are read from, which is too close
+     * for all of them to be in a 16:9 frame. The next launch puts them in
+     * front of the head again, so it returns.
+     */
+    private fun shoot(
+        name: String,
+        xrStepBack: Float = WORKSPACE_STEP_BACK_M,
+    ) {
+        device.waitForIdle()
+        xrHead?.stepBack(xrStepBack)
+        try {
+            Thread.sleep(SETTLE_MS)
+            assertWindowBounds(name)
+            Screengrab.screenshot(name)
+        } finally {
+            xrHead?.stepBack(-xrStepBack)
+        }
+    }
+
+    /**
      * Drag the list under [node] until [node] sits [fractionOfDisplay] of the
      * way down the display. A slow drag, not a fling: the list stops where the
      * finger does.
@@ -428,12 +516,7 @@ class MarketingScreenshotJourney {
         fractionOfDisplay: Float,
     ) {
         val from = node.visibleCenter
-        var to = (device.displayHeight * fractionOfDisplay).toInt()
-        // The finger has to stay on the list. An XR panel is a part of the
-        // display, and that height is above it: where the display's fraction
-        // is off the list, take the same fraction of the list.
-        val list = device.findObject(By.res(FEED_LIST))?.visibleBounds
-        if (list != null && to - DRAG_START_OFFSET_PX < list.top) to = list.top + (list.height() * fractionOfDisplay).toInt()
+        val to = (device.displayHeight * fractionOfDisplay).toInt()
         if (from.y <= to) return
         // Start beside the chip, on the post's text column: a drag that starts
         // on the chip can be taken as a tap on it. The end point is listed
@@ -448,22 +531,6 @@ class MarketingScreenshotJourney {
     }
 
     /**
-     * XR Full Space only. Lifting the finger of [dragToHeight] there opens the
-     * post under it in the second pane more often than not (4 runs of 5 on
-     * `Nubecita_Bench_XR`, with no tap made; `nubecita-j2uf`). The pane's
-     * replies carry translate chips of their own, so it is closed again: Back
-     * leaves the list where the drag put it.
-     */
-    private fun closeThreadOpenedByDrag() {
-        if (device.wait(Until.hasObject(By.res(POST_DETAIL_LIST)), XR_STRAY_OPEN_MS) != true) return
-        device.pressBack()
-        if (device.wait(Until.gone(By.res(POST_DETAIL_LIST)), WAIT_MS) != true) {
-            throw AssertionError("The thread opened by the drag is still open after Back")
-        }
-        device.waitForIdle()
-    }
-
-    /**
      * Launch a fresh activity, run [navigate], let images settle, then shoot
      * [name]. [afterCapture] runs once the shot is taken, for a screen that
      * has to be left before the activity can close.
@@ -471,6 +538,7 @@ class MarketingScreenshotJourney {
     private fun capture(
         name: String,
         dark: Boolean,
+        xrStepBack: Float = WORKSPACE_STEP_BACK_M,
         afterCapture: () -> Unit = {},
         navigate: () -> Unit,
     ) {
@@ -483,10 +551,7 @@ class MarketingScreenshotJourney {
             // raised on one screen persists at the window level into later captures.
             // Dismiss it before settling so the keyboard never bleeds into a frame.
             hideKeyboardIfShown()
-            device.waitForIdle()
-            Thread.sleep(SETTLE_MS)
-            assertWindowBounds(name)
-            Screengrab.screenshot(name)
+            shoot(name, xrStepBack)
             afterCapture()
         }
     }
@@ -565,52 +630,46 @@ class MarketingScreenshotJourney {
         @StringRes label: Int,
     ) {
         val desc = appString(label)
-        if (xrFullSpace) {
-            clickByAccessibility("'$desc' item") { it.contentDescription?.toString() == desc }
-        } else {
-            tap(appDesc(desc)) { "$desc navigation item" }
-        }
+        tap(appDesc(desc)) { "$desc navigation item" }
     }
 
     /**
-     * Click the app's first node that [matches] through an accessibility
-     * action, in whichever window holds it; [what] names it in the failure. In
-     * XR Full Space the navigation lives in an Orbiter, a separate window that
-     * injected touches never reach.
+     * The XR runtime lets go of the surface of a closed video or photo when it
+     * is garbage collected, and aborts the process, and the run with it, if
+     * the activity is destroyed before that (nubecita-l8ls.13).
      */
-    private fun clickByAccessibility(
-        what: String,
-        matches: (AccessibilityNodeInfo) -> Boolean,
+    private fun releaseClosedXrSurfaces() {
+        repeat(XR_SURFACE_GC_ROUNDS) {
+            Runtime.getRuntime().gc()
+            Runtime.getRuntime().runFinalization()
+            Thread.sleep(SETTLE_MS)
+        }
+    }
+
+    /** Open the post of [list] whose text contains [text] and wait for its thread. */
+    private fun openPost(
+        text: String,
+        list: String = FEED_LIST,
     ) {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val deadline = SystemClock.uptimeMillis() + WAIT_MS
-        while (SystemClock.uptimeMillis() < deadline) {
-            val target =
-                automation.windows
-                    .asSequence()
-                    .mapNotNull { it.root }
-                    .flatMap { descendants(it) }
-                    .firstOrNull { it.packageName == BuildConfig.APPLICATION_ID && matches(it) }
-            var node: AccessibilityNodeInfo? = target
-            while (node != null && !node.isClickable) node = node.parent
-            if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) {
-                device.waitForIdle()
-                return
-            }
-            Thread.sleep(POLL_MS)
-        }
-        throw AssertionError("Could not click the app's $what within ${WAIT_MS}ms")
+        scrollListTo(By.pkg(BuildConfig.APPLICATION_ID).textContains(text), list).press()
+        awaitTag(POST_DETAIL_LIST)
     }
 
     /**
-     * [root] and every node below it. (`findAccessibilityNodeInfosByText` does
-     * not match a Compose node's content description.)
+     * Click this node. In XR Full Space through an accessibility action: a
+     * node's bounds are those of its own window, and an injected touch goes to
+     * the main panel whatever window the node is in.
      */
-    private fun descendants(root: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> =
-        sequence {
-            yield(root)
-            for (i in 0 until root.childCount) root.getChild(i)?.let { yieldAll(descendants(it)) }
+    private fun UiObject2.press() {
+        if (!xrFullSpace) return click()
+        var node: AccessibilityNodeInfo? = accessibilityNodeInfo
+        while (node != null && !node.isClickable) node = node.parent
+        if (node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) {
+            throw AssertionError("Could not click '${text ?: contentDescription ?: resourceName}'")
         }
+    }
+
+    private fun UiObject2.perform(action: Int): Boolean = accessibilityNodeInfo.performAction(action)
 
     /**
      * With `xrFullSpace`, move the just-launched activity to Full Space (each
@@ -662,7 +721,7 @@ class MarketingScreenshotJourney {
                 ?: throw AssertionError("The '$FOLLOWING_FEED_NAME' feed chip is not on screen")
         if (!device.hasObject(selectedChip)) {
             Log.w(TAG, "The feed opened on another feed; going back to $FOLLOWING_FEED_NAME")
-            chipLabel.click()
+            chipLabel.press()
             if (!device.wait(Until.hasObject(selectedChip), WAIT_MS)) {
                 throw AssertionError("The '$FOLLOWING_FEED_NAME' feed did not open")
             }
@@ -679,22 +738,43 @@ class MarketingScreenshotJourney {
         val node =
             device.wait(Until.findObject(selector), WAIT_MS)
                 ?: throw AssertionError("Could not find ${describe()} within ${WAIT_MS}ms")
-        node.click()
+        node.press()
         device.waitForIdle()
     }
 
-    /** Find [resId] in the feed, scrolling down up to [SCROLL_TRIES] times if needed. */
-    private fun scrollFeedTo(resId: String): UiObject2 {
+    /** Find [selector] in the feed, or in another [list], scrolling down up to [SCROLL_TRIES] times if needed. */
+    private fun scrollListTo(
+        selector: BySelector,
+        list: String = FEED_LIST,
+    ): UiObject2 {
         repeat(SCROLL_TRIES) {
-            device.findObject(By.res(resId))?.let { return it }
-            device.findObject(By.res(FEED_LIST))?.scroll(Direction.DOWN, SCROLL_PERCENT)
+            device.findObject(selector)?.let { return it }
+            val scrollable = device.findObject(By.res(list))
+            if (xrFullSpace) {
+                scrollable?.perform(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                // It is animated, and a row found on the way may not stay.
+                Thread.sleep(SETTLE_MS)
+            } else {
+                scrollable?.scroll(Direction.DOWN, SCROLL_PERCENT)
+            }
             device.waitForIdle()
         }
         // Final attempt waits a full window: a tile that just scrolled into view
         // may not have composed its node yet, and a non-blocking findObject would
         // miss it and fail spuriously on slower devices.
-        return device.wait(Until.findObject(By.res(resId)), WAIT_MS)
-            ?: throw AssertionError("'$resId' not found after $SCROLL_TRIES feed scrolls")
+        return device.wait(Until.findObject(selector), WAIT_MS)
+            ?: throw AssertionError("$selector not found after $SCROLL_TRIES scrolls of $list")
+    }
+
+    /**
+     * Scroll [list] back to its top, in XR. The feed needs it too: it opens
+     * where the last capture left it.
+     */
+    private fun scrollToTop(list: String) {
+        repeat(SCROLL_TRIES) {
+            if (device.findObject(By.res(list))?.perform(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) != true) return
+            Thread.sleep(SETTLE_MS)
+        }
     }
 
     private companion object {
@@ -708,9 +788,14 @@ class MarketingScreenshotJourney {
         const val FEED_LIST = "feed_list"
         const val TRANSLATE_CHIP = "post_card_translate_chip"
         const val TRENDING_VIDEO_THUMB = "trending_video_thumb"
+
+        // The marketing scenario's third trending video is 16:9, the first is tall.
+        const val TRENDING_WIDE_VIDEO = 2
         const val VIDEO_FEED = "video_feed"
         const val VIDEO_FEED_CAPTION = "video_feed_caption"
         const val VIDEO_FEED_PAUSE_INDICATOR = "video_feed_pause_indicator"
+        const val CINEMA_QUEUE = "video_player_more_videos"
+        const val COMPOSER_TEXT_FIELD = "composer_text_field"
         const val CHAT_CONVO_ITEM = "chat_convo_item"
         const val CHAT_THREAD_LIST = "chat_thread_list"
         const val PROFILE_LIST = "profile_list"
@@ -750,10 +835,22 @@ class MarketingScreenshotJourney {
         const val TRANSLATED_POSTS = 2
         const val DRAG_STEPS = 120
 
-        // How long a thread opened by a drag's release has to show up. It was
-        // there within 0.1 s when it came at all.
-        const val XR_STRAY_OPEN_MS = 1_500L
         const val DRAG_START_OFFSET_PX = 60
+
+        // Text of the marketing fixtures' posts that the XR captures open.
+        const val QUOTE_POST_TEXT = "Jonas once told me"
+        const val TRANSLATED_POST_TEXT = "今朝の代々木公園"
+        const val OWN_POST_TEXT = "The poppies are out along"
+        const val GALLERY_PHOTO_ALT = "A wide valley under broken cloud"
+        const val COMPOSED_POST_TEXT = "Up on the ridge before the sun was. Worth every step of the climb."
+
+        // How far back an XR capture is taken from. Measured on
+        // Nubecita_Bench_XR, against the store crop in the Fastfile.
+        const val WORKSPACE_STEP_BACK_M = 0.35f
+        const val CINEMA_STEP_BACK_M = 0.35f
+        const val PHOTOS_STEP_BACK_M = 0.65f
+
+        const val XR_SURFACE_GC_ROUNDS = 3
 
         // Long enough for the first frames to decode and the clip to be a few
         // seconds in; the shortest bundled clip is nine seconds.
