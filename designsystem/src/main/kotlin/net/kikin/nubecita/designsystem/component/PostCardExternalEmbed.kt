@@ -86,8 +86,10 @@ fun PostCardExternalEmbed(
             PostCardPublication(
                 publication = standardSite.publication,
                 description = description,
+                thumbUrl = thumbUrl,
                 onTap = onTap,
                 modifier = modifier,
+                cover = cover,
                 onSubscribe = onSubscribe,
             )
         null ->
@@ -122,27 +124,7 @@ internal fun LinkCardContent(
     details: String? = null,
 ) {
     Column(modifier = modifier) {
-        if (thumbUrl != null) {
-            // The thumbnail is the only "media" on a link card; cover just it
-            // (a text-only external link carries no sensitive media). The
-            // title/description/domain text stays visible.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(THUMB_ASPECT)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-            ) {
-                NubecitaAsyncImage(
-                    model = if (cover != null) null else thumbUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-                if (cover != null) {
-                    MediaContentWarningCover(cover, Modifier.matchParentSize())
-                }
-            }
-        }
+        LinkCardPicture(thumbUrl, cover)
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -194,6 +176,34 @@ internal fun LinkCardContent(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The picture across the top of a link card, or nothing without a [thumbUrl]. It is the
+ * card's only media, so [cover] hides just the picture and the text below stays visible.
+ */
+@Composable
+internal fun LinkCardPicture(
+    thumbUrl: String?,
+    cover: MediaCover?,
+) {
+    if (thumbUrl == null) return
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(THUMB_ASPECT)
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+    ) {
+        NubecitaAsyncImage(
+            model = if (cover != null) null else thumbUrl,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        if (cover != null) {
+            MediaContentWarningCover(cover, Modifier.matchParentSize())
         }
     }
 }

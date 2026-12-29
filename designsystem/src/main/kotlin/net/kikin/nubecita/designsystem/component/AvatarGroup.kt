@@ -14,8 +14,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -51,7 +53,8 @@ fun avatarGroupSplit(
 /**
  * Overlapping facepile of [members] — up to [maxVisible] avatars, then a "+N"
  * pill. Each bubble is photo-or-(hue+initial) via [NubecitaAvatar], ringed in
- * `colorScheme.surface` so circles stay distinct, leftmost on top.
+ * [ringColor] so circles stay distinct, leftmost on top. Pass the colour of the
+ * surface the group sits on.
  *
  * [contentDescription] is caller-supplied (the design system doesn't own the
  * domain plural strings) and applied to the whole row via merged semantics.
@@ -63,9 +66,10 @@ fun AvatarGroup(
     modifier: Modifier = Modifier,
     maxVisible: Int = 4,
     avatarSize: Dp = DEFAULT_AVATAR_SIZE,
+    ringColor: Color = MaterialTheme.colorScheme.surface,
+    initialTextStyle: TextStyle = MaterialTheme.typography.titleSmall,
 ) {
     val split = avatarGroupSplit(total = members.size, maxVisible = maxVisible)
-    val ringColor = MaterialTheme.colorScheme.surface
     val overlap = avatarSize * OVERLAP_FRACTION
     val rowModifier =
         if (contentDescription != null) {
@@ -84,6 +88,7 @@ fun AvatarGroup(
                 contentDescription = null,
                 size = avatarSize,
                 fallback = avatarFallbackFor(member),
+                initialTextStyle = initialTextStyle,
                 // NubecitaAvatar self-clips to a circle; the border here paints the
                 // outer separation ring without re-clipping the avatar content.
                 modifier =

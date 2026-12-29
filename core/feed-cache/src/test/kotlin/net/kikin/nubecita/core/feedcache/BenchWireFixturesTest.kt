@@ -94,6 +94,9 @@ class BenchWireFixturesTest {
         assertEquals("Field Notes", (sites[0] as StandardSiteUi.Article).publication?.name)
         assertEquals(630L, (sites[1] as StandardSiteUi.Publication).publication.subscriberCount)
         assertEquals(2, sites.size)
+        // What the publication's own card shows beyond an article's: the platform and some faces.
+        assertEquals("Leaflet", sites[1].publication?.platform)
+        assertEquals(3, sites[1].publication?.subscribers?.size)
         // Known, so the bench cards have a Subscribe button; both posts are of one publication.
         assertEquals(listOf(false, false), sites.map { it.publication?.subscription?.isSubscribed })
         assertEquals(1, sites.map { it.publication?.subscription?.publicationUri }.toSet().size)

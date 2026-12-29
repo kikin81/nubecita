@@ -26,8 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.ContentWarningCategory
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.LinkCardTarget
+import net.kikin.nubecita.data.models.MediaContentWarning
 import net.kikin.nubecita.data.models.PostStatsUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.PublicationUi
@@ -115,6 +117,38 @@ class PostCardStandardSiteTest {
         setCard(ARTICLE)
 
         composeTestRule.onNode(hasClickLabel("open the publication")).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun publicationCard_isOneStop_andReadsNoInitials() {
+        val subscriber = AuthorUi(did = "did:plc:q", handle = "q.example", displayName = "Quill", avatarUrl = null)
+        setCard(ARTICLE.copy(standardSite = StandardSiteUi.Publication(PUBLICATION.copy(subscribers = persistentListOf(subscriber)))))
+
+        composeTestRule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        composeTestRule.onNodeWithText("630 subscribers", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Q", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun publicationCard_showsItsPlatform_besideTheAddress() {
+        setCard(ARTICLE.copy(standardSite = StandardSiteUi.Publication(PUBLICATION.copy(platform = "Leaflet"))), width = 400.dp)
+
+        composeTestRule.onNodeWithText(" · Leaflet", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun publicationCard_hidesASensitiveCover_untilItIsRevealed() {
+        var reveals = 0
+        val warning = MediaContentWarning(ContentWarningCategory.GRAPHIC_MEDIA, overridable = true)
+        setCard(
+            ARTICLE.copy(thumbUrl = "https://example.com/cover.jpg", standardSite = StandardSiteUi.Publication(PUBLICATION)),
+            cover = MediaCover(warning, onReveal = { reveals++ }),
+        )
+
+        composeTestRule.onNodeWithText("Show anyway").performClick()
+
+        assertEquals(1, reveals)
+        assertEquals(emptyList<String>(), opened)
     }
 
     @Test
@@ -266,6 +300,7 @@ class PostCardStandardSiteTest {
         embed: EmbedUi.External,
         width: Dp = 360.dp,
         fontScale: Float = 1f,
+        cover: MediaCover? = null,
         onSubscribe: (() -> Unit)? = null,
     ) {
         // From a real configuration, as Density(density, fontScale) scales every size alike and Android doesn't.
@@ -282,6 +317,7 @@ class PostCardStandardSiteTest {
                             description = embed.description,
                             thumbUrl = embed.thumbUrl,
                             onTap = { opened += it },
+                            cover = cover,
                             standardSite = embed.standardSite,
                             onSubscribe = onSubscribe,
                         )

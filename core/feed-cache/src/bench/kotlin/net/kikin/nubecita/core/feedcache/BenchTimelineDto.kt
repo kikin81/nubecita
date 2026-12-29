@@ -276,6 +276,9 @@ internal data class BenchPublicationDto(
     val iconUrl: String? = null,
     val subscriberCount: Long? = null,
     val subscription: BenchSubscriptionDto? = null,
+    val subscribers: List<BenchAuthorDto> = emptyList(),
+    /** The service's domain, as the server sends it. */
+    val platform: String? = null,
 )
 
 @Serializable

@@ -1,6 +1,8 @@
 package net.kikin.nubecita.data.models
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 import kotlin.time.Instant
 
 /**
@@ -35,6 +37,10 @@ public sealed interface StandardSiteUi {
  * - [uri] is the site's address and [domain] its host, shown to the reader.
  * - [name] is never blank: the mapper falls back to [domain].
  * - [subscriberCount] is null rather than zero.
+ * - [subscribers] are a few of them to show as pictures, people the reader follows first.
+ *   It can be empty when there is a count.
+ * - [platform] is the service it is published with, such as "Leaflet", or null when
+ *   that is unknown or is the site itself. The server guesses it: show it, don't rely on it.
  * - [subscription] is null when the app can't tell whether the reader subscribes, or
  *   what to subscribe to. No button is offered then: a write could add a second
  *   subscription beside one the account already has.
@@ -47,6 +53,8 @@ public data class PublicationUi(
     val iconUrl: String?,
     val subscriberCount: Long?,
     val subscription: SubscriptionUi? = null,
+    val subscribers: ImmutableList<AuthorUi> = persistentListOf(),
+    val platform: String? = null,
 ) {
     /** Whether [uri] can open in a browser. The record's author writes it, so it can be anything. */
     public val isWebLink: Boolean
