@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798530497403,
+  "lastUpdate": 1798530501665,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -2511,6 +2511,124 @@ window.BENCHMARK_DATA = {
             "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
             "value": 274.618,
             "range": "+/- 53.3%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "4257026322e55adc0ae86b9123620a136423b83e",
+          "message": "ci(release): 1.407.0\n\n## [1.407.0](https://github.com/kikin81/nubecita/compare/v1.406.0...v1.407.0) (2026-12-28)\n\n### Miscellaneous\n\n* **xr:** extract NubecitaOrbiter ([#1475](https://github.com/kikin81/nubecita/issues/1475)) ([25d54c0](https://github.com/kikin81/nubecita/commit/25d54c0d02a4b99b2a2150712bb06120615ac97e))\n* **xr:** store screenshots of the Full Space workspace ([#1486](https://github.com/kikin81/nubecita/issues/1486)) ([71cb3dd](https://github.com/kikin81/nubecita/commit/71cb3dd80f2780a368b820e276da825d98932523))\n\n### Documentation\n\n* **xr:** update spatial epic with headset results and video layout ([#1474](https://github.com/kikin81/nubecita/issues/1474)) ([19a5dc2](https://github.com/kikin81/nubecita/commit/19a5dc24642b8caaa4acc6c6390173dc1ab8665f))\n\n### Features\n\n* **a11y:** add post actions and screen headings for screen readers ([#1476](https://github.com/kikin81/nubecita/issues/1476)) ([b8766f4](https://github.com/kikin81/nubecita/commit/b8766f4b98825aee32f9b3990703482d63e43782))\n* **xr:** cinema layout for video ([#1482](https://github.com/kikin81/nubecita/issues/1482)) ([b53a55e](https://github.com/kikin81/nubecita/commit/b53a55ebaea9f1ead7f9a1c39c275191ef796462))\n* **xr:** composer and media chrome in Orbiters ([#1481](https://github.com/kikin81/nubecita/issues/1481)) ([5d8d85b](https://github.com/kikin81/nubecita/commit/5d8d85b8a4d7fc6242a35e52f48989b08ab3f4ba))\n* **xr:** curved two-panel workspace in Full Space ([#1478](https://github.com/kikin81/nubecita/issues/1478)) ([2310062](https://github.com/kikin81/nubecita/commit/23100629a0c02d37d284b317561f66cb1a208667))\n* **xr:** opt-in companion panel ([#1480](https://github.com/kikin81/nubecita/issues/1480)) ([d27526f](https://github.com/kikin81/nubecita/commit/d27526ff87c120b53f0d3a649af41b52f72c7f08))\n* **xr:** photos that float by themselves ([#1484](https://github.com/kikin81/nubecita/issues/1484)) ([716d0fe](https://github.com/kikin81/nubecita/commit/716d0fe988acbfba41740f97fbb574056cdc95ea))\n* **xr:** resizable panels and keyboard focus across panels ([#1479](https://github.com/kikin81/nubecita/issues/1479)) ([b1e47e4](https://github.com/kikin81/nubecita/commit/b1e47e4585e872cd8558452f7b390d96aae4dd52))\n* **xr:** strip of photos and a resizable photo viewer ([#1487](https://github.com/kikin81/nubecita/issues/1487)) ([49c9c2c](https://github.com/kikin81/nubecita/commit/49c9c2c00554c47c485074bbc81e16477dfdf7ed))\n* **xr:** vertical video feed in Full Space ([#1485](https://github.com/kikin81/nubecita/issues/1485)) ([d66fcb6](https://github.com/kikin81/nubecita/commit/d66fcb6b76c0ec26dca3499306a3ea91d9072c4e))\n\n### Bug Fixes\n\n* **xr:** keep videos and photos in step in full space ([#1488](https://github.com/kikin81/nubecita/issues/1488)) ([f481480](https://github.com/kikin81/nubecita/commit/f48148093a8c250010bc3522a60d044bf2026ee8))",
+          "timestamp": "2026-12-28T22:28:14Z",
+          "url": "https://github.com/kikin81/nubecita/commit/4257026322e55adc0ae86b9123620a136423b83e"
+        },
+        "date": 1798530500420,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitCount",
+            "value": 193,
+            "range": "+/- 0.2%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitSumMs",
+            "value": 14.245,
+            "range": "+/- 51.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationCount",
+            "value": 69,
+            "range": "+/- 21.3%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationSumMs",
+            "value": 206.971,
+            "range": "+/- 41.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitCount",
+            "value": 141,
+            "range": "+/- 0.8%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitSumMs",
+            "value": 14.427,
+            "range": "+/- 53%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationCount",
+            "value": 1,
+            "range": "+/- 60.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationSumMs",
+            "value": 0.811,
+            "range": "+/- 87.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitCount",
+            "value": 2,
+            "range": "+/- 79.1%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitSumMs",
+            "value": 0.147,
+            "range": "+/- 202%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationCount",
+            "value": 429,
+            "range": "+/- 123.2%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationSumMs",
+            "value": 875.953,
+            "range": "+/- 66.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitCount",
+            "value": 0,
+            "range": "+/- 136.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitSumMs",
+            "value": 0,
+            "range": "+/- 155.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationCount",
+            "value": 67,
+            "range": "+/- 54.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
+            "value": 359.958,
+            "range": "+/- 56.3%",
             "unit": "ms"
           }
         ]
