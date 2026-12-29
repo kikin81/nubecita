@@ -70,7 +70,7 @@ private fun ExternalViewArticlePublication.subscribersToShow(): ImmutableList<Au
         .map { it.toAuthorUi() }
         .toImmutableList()
 
-private fun ProfileViewBasic.isMutedOrBlocked(): Boolean = viewer?.let { it.muted == true || it.blocking != null || it.blockingByList != null || it.blockedBy == true } == true
+private fun ProfileViewBasic.isMutedOrBlocked(): Boolean = viewer?.let { it.muted == true || it.mutedByList != null || it.blocking != null || it.blockingByList != null || it.blockedBy == true } == true
 
 /**
  * Null without the publication's record, which is what a subscription points at. Also

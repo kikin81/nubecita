@@ -79,14 +79,17 @@ class StandardSiteMappingTest {
 
     @Test
     fun `muted and blocked subscribers are left out`() {
+        val list = """{"uri": "at://did:plc:me/app.bsky.graph.list/1", "cid": "$CID", "name": "List", "purpose": "app.bsky.graph.defs#modlist"}"""
         val hidden =
             listOf(
                 profile("a", """"muted": true"""),
                 profile("b", """"blockedBy": true"""),
                 profile("c", """"blocking": "at://did:plc:me/app.bsky.graph.block/1""""),
-                profile("d", """"muted": false, "blockedBy": false"""),
+                profile("d", """"mutedByList": $list"""),
+                profile("e", """"blockingByList": $list"""),
+                profile("f", """"muted": false, "blockedBy": false"""),
             )
-        assertEquals(listOf("d"), subscribersOf(""""subscribers": [${hidden.joinToString()}]"""))
+        assertEquals(listOf("f"), subscribersOf(""""subscribers": [${hidden.joinToString()}]"""))
     }
 
     @Test
