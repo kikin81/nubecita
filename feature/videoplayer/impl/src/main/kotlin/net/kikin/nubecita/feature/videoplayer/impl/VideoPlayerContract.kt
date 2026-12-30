@@ -49,6 +49,11 @@ internal data class VideoPlayerState(
      * letterboxed instead of stretched.
      */
     val aspectRatio: Float? = null,
+    /**
+     * This video has a picture on the surface. Until then the surface may still hold the last one of the
+     * video before, which has a shape of its own.
+     */
+    val hasPicture: Boolean = false,
     val isMuted: Boolean = false,
     val isPlaying: Boolean = false,
     /**

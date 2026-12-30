@@ -151,6 +151,10 @@ internal class VideoPlayerViewModel
                     if (ratio != null) setState { copy(aspectRatio = ratio) }
                 }.launchIn(viewModelScope)
 
+            sharedVideoPlayer.hasRenderedFrame
+                .onEach { hasPicture -> setState { copy(hasPicture = hasPicture) } }
+                .launchIn(viewModelScope)
+
             postInteractionsCache.state
                 .onEach { interactionMap ->
                     val post = resolvedPost ?: return@onEach
@@ -547,6 +551,8 @@ internal class VideoPlayerViewModel
                         sharedVideoPlayer.videoAspectRatio.value
                             ?: aspectRatio
                             ?: video.aspectRatio,
+                    // Together with the shape: the picture on the surface can be the last video's.
+                    hasPicture = sharedVideoPlayer.hasRenderedFrame.value,
                     // Social metadata from the resolved post —
                     // populated together on Ready (nubecita-6rdb.2).
                     author = post.author,

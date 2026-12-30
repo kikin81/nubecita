@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,6 +46,8 @@ import androidx.xr.scenecore.SurfaceEntity
  *   middle, to say so.
  * @param arePanesShown the panes and the controls come and go together; the video stays.
  * @param aspectRatio width / height of the video, `null` while it is not known.
+ * @param hasPicture the video has a picture on the surface. Until then the last video's is still there,
+ *   and the screen stays hidden if it would be stretched.
  * @param screenDescription what the video shows, for screen readers.
  * @param isCurved bends the screen around the wearer. Changing it does not touch the surface.
  * @param onSurfaceChange the surface to play the video on, `null` when it is gone.
@@ -57,6 +61,7 @@ fun SpatialCinema(
     hasVideo: Boolean,
     arePanesShown: Boolean,
     aspectRatio: Float?,
+    hasPicture: Boolean,
     screenDescription: String?,
     isCurved: Boolean,
     onSurfaceChange: (Surface?) -> Unit,
@@ -77,7 +82,7 @@ fun SpatialCinema(
                     SpatialMainPanel(if (hasVideo) SubspaceModifier.leftPane() else SubspaceModifier.placed(SpatialCinemaDefaults.Status))
                 }
                 if (phase == SpatialRoutePhase.Open && hasVideo) {
-                    CinemaScreen(session, aspectRatio, screenDescription, isCurved, onSurfaceChange, onScreenClick)
+                    CinemaScreen(session, aspectRatio, hasPicture, screenDescription, isCurved, onSurfaceChange, onScreenClick)
                     if (arePanesShown) {
                         if (sidePane != null) {
                             SidePanel(state, WorkspacePanel.Companion, contentLifecycleOwner, SubspaceModifier.rightPane(), sidePane)
@@ -96,6 +101,7 @@ fun SpatialCinema(
 private fun CinemaScreen(
     session: Session,
     aspectRatio: Float?,
+    hasPicture: Boolean,
     screenDescription: String?,
     isCurved: Boolean,
     onSurfaceChange: (Surface?) -> Unit,
@@ -111,6 +117,15 @@ private fun CinemaScreen(
     ClickEffect(session, screen, onClick)
 
     val size = cinemaScreenSize(aspectRatio)
+    var pictureSize by remember(screen) { mutableStateOf<DpSize?>(null) }
+    if (hasPicture) pictureSize = size
+    val isHidden = pictureSize?.let { isStretched(picture = it, screen = size) } ?: false
+    // Before the new shape is set. The runtime ignores a surface's alpha, so the screen is switched off.
+    // A flat one can't be selected then; the panes only stay away when the wearer closed them.
+    DisposableEffect(screen, isHidden) {
+        screen.setEnabled(!isHidden)
+        onDispose { }
+    }
     val dpPerMeter = session.dpPerMeter()
     DisposableEffect(screen, size, dpPerMeter, isCurved) {
         val width = size.width.value / dpPerMeter

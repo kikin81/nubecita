@@ -3,6 +3,7 @@ package net.kikin.nubecita.designsystem.spatial
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -59,6 +60,15 @@ internal fun fittedSize(
         DpSize(limit.height * aspectRatio, limit.height)
     }
 }
+
+/** Whether a picture made for a screen the size of [picture] is visibly out of shape on one the size of [screen]. */
+internal fun isStretched(
+    picture: DpSize,
+    screen: DpSize,
+): Boolean = abs((picture.width / picture.height) / (screen.width / screen.height) - 1f) > VISIBLE_STRETCH
+
+/** What a post gives as its video's shape can differ from the stream's by a rounded pixel. */
+private const val VISIBLE_STRETCH = 0.02f
 
 /** A screen's shape as triangles: x, y and z per vertex, u and v per vertex, three vertices per triangle. */
 internal class ArcMesh(

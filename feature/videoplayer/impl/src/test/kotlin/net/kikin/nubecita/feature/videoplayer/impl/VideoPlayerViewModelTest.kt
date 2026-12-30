@@ -79,6 +79,7 @@ internal class VideoPlayerViewModelTest {
     private lateinit var playbackErrorFlow: MutableStateFlow<PlaybackException?>
     private lateinit var boundPlaylistUrlFlow: MutableStateFlow<String?>
     private lateinit var videoAspectRatioFlow: MutableStateFlow<Float?>
+    private lateinit var hasRenderedFrameFlow: MutableStateFlow<Boolean>
     private lateinit var isEndedFlow: MutableStateFlow<Boolean>
     private lateinit var holder: SharedVideoPlayer
 
@@ -91,6 +92,7 @@ internal class VideoPlayerViewModelTest {
         playbackErrorFlow = MutableStateFlow<PlaybackException?>(null)
         boundPlaylistUrlFlow = MutableStateFlow<String?>(null)
         videoAspectRatioFlow = MutableStateFlow<Float?>(null)
+        hasRenderedFrameFlow = MutableStateFlow(false)
         isEndedFlow = MutableStateFlow(false)
 
         holder = mockk(relaxed = true)
@@ -100,6 +102,7 @@ internal class VideoPlayerViewModelTest {
         every { holder.playbackError } returns playbackErrorFlow.asStateFlow()
         every { holder.boundPlaylistUrl } returns boundPlaylistUrlFlow.asStateFlow()
         every { holder.videoAspectRatio } returns videoAspectRatioFlow.asStateFlow()
+        every { holder.hasRenderedFrame } returns hasRenderedFrameFlow.asStateFlow()
         every { holder.isEnded } returns isEndedFlow.asStateFlow()
     }
 
@@ -1130,6 +1133,37 @@ internal class VideoPlayerViewModelTest {
             assertEquals(4f / 3f, state.aspectRatio)
             assertEquals("Text of $OTHER_URI", state.text)
             assertEquals(listOf(AT_URI), state.moreVideos.map { it.id })
+        }
+
+    @Test
+    fun pickingAnotherVideo_neverPairsItsShapeWithTheOldPicture() =
+        runTest {
+            stubVideo()
+            videoAspectRatioFlow.value = 9f / 16f
+            hasRenderedFrameFlow.value = true
+            videoSources.byAuthor = listOf(videoPost(AT_URI), videoPost(OTHER_URI))
+            val vm = newVm()
+            vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
+            runCurrent()
+            assertTrue(vm.uiState.value.hasPicture)
+            every { holder.bind(any(), any()) } answers {
+                videoAspectRatioFlow.value = null
+                hasRenderedFrameFlow.value = false
+            }
+
+            // Not run on in between: this is what the screen draws next.
+            vm.handleEvent(
+                VideoPlayerEvent.MoreVideoClicked(
+                    vm.uiState.value.moreVideos
+                        .single(),
+                ),
+            )
+            assertEquals(4f / 3f, vm.uiState.value.aspectRatio)
+            assertEquals(false, vm.uiState.value.hasPicture)
+
+            hasRenderedFrameFlow.value = true
+            runCurrent()
+            assertTrue(vm.uiState.value.hasPicture)
         }
 
     @Test

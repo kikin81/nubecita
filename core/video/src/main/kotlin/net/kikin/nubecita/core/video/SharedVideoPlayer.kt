@@ -148,6 +148,14 @@ class SharedVideoPlayer
         private val _videoAspectRatio = MutableStateFlow<Float?>(null)
         val videoAspectRatio: StateFlow<Float?> = _videoAspectRatio.asStateFlow()
 
+        private val _hasRenderedFrame = MutableStateFlow(false)
+
+        /**
+         * True once the bound video has a picture on the surface. Until then the surface holds the last
+         * picture of the video before it, in that one's shape.
+         */
+        val hasRenderedFrame: StateFlow<Boolean> = _hasRenderedFrame.asStateFlow()
+
         // Not yet wired — all zak.1 mutations happen on the main thread
         // (single-threaded tests). Mutex enforcement + concurrency tests
         // land in zak.2 when the feed coordinator drives this holder
@@ -267,6 +275,10 @@ class SharedVideoPlayer
                             videoSize.height.toFloat()
                     _videoAspectRatio.value = ratio
                 }
+
+                override fun onRenderedFirstFrame() {
+                    _hasRenderedFrame.value = true
+                }
             }
 
         private fun startPositionPolling() {
@@ -346,6 +358,7 @@ class SharedVideoPlayer
                         _durationMs.value = 0L
                         _playbackError.value = null
                         _videoAspectRatio.value = null
+                        _hasRenderedFrame.value = false
                         _boundPlaylistUrl.value = null
                         _mode.value = PlaybackMode.FeedPreview
                     }
@@ -503,6 +516,7 @@ class SharedVideoPlayer
             _durationMs.value = 0L
             _playbackError.value = null
             _videoAspectRatio.value = null
+            _hasRenderedFrame.value = false
         }
 
         /**
@@ -548,6 +562,7 @@ class SharedVideoPlayer
             _playbackError.value = null
             _isEnded.value = false
             _videoAspectRatio.value = null
+            _hasRenderedFrame.value = false
             _positionMs.value = 0L
             _durationMs.value = 0L
             p.setMediaItem(

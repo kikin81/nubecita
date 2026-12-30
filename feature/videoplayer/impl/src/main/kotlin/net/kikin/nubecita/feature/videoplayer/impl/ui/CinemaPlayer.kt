@@ -94,6 +94,7 @@ internal fun CinemaPlayer(
             hasVideo = state.loadStatus == VideoPlayerLoadStatus.Ready,
             arePanesShown = state.chromeVisible,
             aspectRatio = state.aspectRatio,
+            hasPicture = state.hasPicture,
             screenDescription = state.altText,
             isCurved = state.isScreenCurved,
             onSurfaceChange = surface::set,

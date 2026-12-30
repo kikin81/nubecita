@@ -781,6 +781,28 @@ class SharedVideoPlayerTest {
         }
 
     @Test
+    fun hasRenderedFrame_isAboutTheBoundVideo_notTheOneBefore() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            val listenerSlot = slot<androidx.media3.common.Player.Listener>()
+            every { player.addListener(capture(listenerSlot)) } returns Unit
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            assertEquals(false, holder.hasRenderedFrame.value)
+            listenerSlot.captured.onRenderedFirstFrame()
+            assertEquals(true, holder.hasRenderedFrame.value)
+
+            holder.bind("https://video.cdn/hls/a.m3u8", null)
+            assertEquals(true, holder.hasRenderedFrame.value, "the same video keeps its picture")
+            holder.bind("https://video.cdn/hls/b.m3u8", null)
+            assertEquals(false, holder.hasRenderedFrame.value, "the surface still holds the last video's picture")
+
+            listenerSlot.captured.onRenderedFirstFrame()
+            holder.release()
+            assertEquals(false, holder.hasRenderedFrame.value)
+        }
+
+    @Test
     fun listener_onPlaybackStateReady_clearsPriorPlaybackError() =
         runTest {
             val (holder, player) = newHolder(testScope = this)
