@@ -32,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /** The strip after a move has to look like one that was opened on that photo. */
 @RunWith(AndroidJUnit4::class)
@@ -64,6 +65,54 @@ class PhotoStripFollowingTest {
             assertIsLaidOutFor(open, photoCount = 4)
             last = open
         }
+    }
+
+    @Test
+    fun swipingThePhoto_pastTheMiddle_movesTheStripOnce() = swipesThrough(List(25) { 0.024f })
+
+    @Test
+    fun flickingThePhoto_movesTheStripOnce() = swipesThrough(List(8) { 0.0375f })
+
+    /** The strip is there before the photo is let go, short of the middle. */
+    @Test
+    fun draggingThePhoto_andFlickingItAtTheEnd_movesTheStripOnce() = swipesThrough(List(40) { 0.0075f } + List(3) { 0.03f })
+
+    /** Forwards and back. Each swipe moves the photo by [steps], a frame each, in parts of its width. */
+    private fun swipesThrough(steps: List<Float>) {
+        show(photoCount = 4)
+        listOf(1, 2, 3, 2, 1, 0).forEach { page ->
+            val before = opened
+            val edges = swipePhoto(if (page > before) steps.map { -it } else steps, watched = page)
+            assertEquals("page after the swipe from $before", page, pagerState.currentPage)
+            val moves = edges.zipWithNext { a, b -> b - a }.filter { abs(it) > 0.5f }
+            assertTrue("the strip turned round between $before and $page: $edges", moves.all { it > 0 } || moves.all { it < 0 })
+            assertIsLaidOutFor(page, photoCount = 4)
+        }
+    }
+
+    /** Where the left edge of photo [watched] is in the strip, frame by frame until everything rests. */
+    private fun swipePhoto(
+        steps: List<Float>,
+        watched: Int,
+    ): List<Float> {
+        val photo = composeTestRule.onNodeWithTag(PHOTO)
+        val edges = mutableListOf(left(watched).value)
+
+        fun nextFrame() {
+            composeTestRule.mainClock.advanceTimeByFrame()
+            edges += left(watched).value
+        }
+        composeTestRule.mainClock.autoAdvance = false
+        photo.performTouchInput { down(center) }
+        steps.forEach { step ->
+            photo.performTouchInput { moveBy(Offset(width * step, 0f)) }
+            nextFrame()
+        }
+        photo.performTouchInput { up() }
+        repeat(FRAMES_TO_REST) { nextFrame() }
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+        return edges
     }
 
     private fun turnsThrough(
@@ -121,7 +170,7 @@ class PhotoStripFollowingTest {
             scope = rememberCoroutineScope()
             pagerState = rememberPagerState { photoCount }
             Column {
-                HorizontalPager(pagerState, Modifier.fillMaxWidth().height(100.dp)) { Box(Modifier) }
+                HorizontalPager(pagerState, Modifier.fillMaxWidth().height(100.dp).testTag(PHOTO)) { Box(Modifier) }
                 PhotoStrip(photos("moved", photoCount), pagerState, Modifier.testTag(MOVED_STRIP))
                 key(opened) {
                     PhotoStrip(
@@ -140,5 +189,7 @@ class PhotoStripFollowingTest {
 
     private companion object {
         const val MOVED_STRIP = "moved_strip"
+        const val PHOTO = "photo"
+        const val FRAMES_TO_REST = 90
     }
 }
