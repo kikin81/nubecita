@@ -1,6 +1,6 @@
 # Epic: Android XR Spatial Experience
 
-Status: built, except spatial audio (PR 8), and in review as one stack on 2026-12-28. The whole stack was tried on an XREAL Aura that day (§6.2); the design rests on the spikes and on measurements there (§6.1). This doc holds the design: no `xr-spatial-workspace` openspec change was written.
+Status: built, except spatial audio (PR 8), and released in 1.407.0. The whole stack was tried on an XREAL Aura on 2026-12-28 (§6.2), and its last fixes on 2026-12-30 (§6.3); the design rests on the spikes and on measurements there (§6.1). This doc holds the design: no `xr-spatial-workspace` openspec change was written.
 
 Targets: Android XR headsets (Galaxy XR, `Nubecita_Bench_XR` emulator) and optical see-through glasses (XREAL Aura: 1920×1200 per eye, 6DoF, hand tracking, trackpad puck, Bluetooth keyboard).
 
@@ -206,7 +206,7 @@ Run on 2026-12-23 on the `Nubecita_Bench_XR` emulator: bench debug build, `andro
 | S3 | **Renders; power not measured** | A real H.264 clip played on flat and curved surfaces between two side panels, with no dropped frames on the emulator. Both shapes also render on the Aura without a crash. A `SurfaceView` in a `SpatialPanel` was checked only with drawn frames |
 | S4 | **Works, with a lifetime problem** | `USAGE_MEDIA` is accepted. The provider is fixed when the player is built, but the anchor can move live. It needs an activity-tied XR `Session` (§4.2). By ear on the Aura, sound anchored to the right pane came from the right, but sound anchored to the left pane came from the middle |
 | S5 | **Yes: it crashes** | An `Orbiter` inside a plain Compose `Dialog` throws a `ClassCastException`. Inside `SpatialDialog` it attaches. Nothing we ship does this today |
-| S6 | **Measured, except the photos** | Sizes, text, tones and passthrough are listed under "S6 results" below. Photos through the lens are missing, and nothing was judged outdoors |
+| S6 | **Measured** | Sizes, text, tones and passthrough are listed under "S6 results" below. Photos through the lens were dropped (S6 deliverable 3), and nothing was judged outdoors |
 
 Layout notes from the same run:
 
@@ -228,7 +228,7 @@ Layout notes from the same run:
 - **YouTube's curve:** a "Curved screen" switch in the player settings. The radius is not reported by the system. Fitted from one capture, it is about 1.0× the video's width (plausible range 0.8–1.3×). The panes were further out in that session, but the video was also larger, so the cause is not known.
 - **Tilt:** Full Space content follows where the window was placed. The test app once opened tilted by 19°.
 - **Moving B to the left slot** and back, and leaving it out while the panes are hidden, kept its content's state on the emulator. Not checked on the Aura.
-- **Still open:** long-session comfort, outdoor backgrounds, spatial audio on the left, battery (flat against curved), and a Bluetooth keyboard. Bright indoor light, the third panel and the on-screen keyboard were tried with the finished stack (§6.2).
+- **Still open:** long-session comfort, outdoor backgrounds, spatial audio on the left, battery (flat against curved), and most of what a Bluetooth keyboard does (§6.3). Bright indoor light, the third panel and the on-screen keyboard were tried with the finished stack (§6.2).
 
 **S6 results (2026-12-27).** One wearer, seated indoors in daylight with a TV behind the panels. Build `UXP4.261122.001.O5` (17117622). The test app asked 18 questions inside the glasses. Angles come from `dumpsys spf_cpm`, with the scene 1.73 m away and scaled by 1.75.
 
@@ -263,7 +263,7 @@ Layout notes from the same run:
 
    Widths are before the text enlargement in §4.1. **Rule for panel C:** offer it only when all three panels fit in `maxRowWidth`, and keep it off by default.
 2. **Minimum surface tone in Full Space: done.** The darkest tone allowed is dark-scheme `surfaceContainer` (`#171A1D`, relative luminance 0.010). Today's canvas is `surface` (`#090B0E`, 0.003), which was not easy to read over the room. PR 3 raises the whole dark surface ladder in Full Space from one place, so that insets on `surfaceContainerLow` do not end up more see-through than their panel. `docs/design-system/surface-roles.md` records it as an XR exception in the same PR. Roots, Orbiters and dialogs that must look solid use `surfaceContainerHighest`. The light theme showed no problem indoors, in bright light either (§6.2).
-3. **Evidence: open.** Photos through the Aura's lens (light and dark theme, indoor and bright backgrounds) committed under `docs/adaptive-testing/`, with the device firmware and date. A screen capture can't replace them: the system draws it over a camera image, so dark tones look solid in it.
+3. **Evidence: won't do** (2026-12-30, `nubecita-l8ls.16`). The plan asked for photos through the Aura's lens, in light and dark theme. The dark tones have since been decided and shipped from hands-on tests on the Aura (deliverable 2 and §6.2), and the text here and in `docs/design-system/surface-roles.md` explains them, so the photos would only illustrate it. Don't use a screen capture to judge a dark tone: the system draws it over a camera image, so dark tones look solid in it.
 4. **Theater Mode on see-through glasses: done.** `preferredPassthroughOpacity = 0` does nothing visible. PR 7 adjusts Theater Mode's copy and behaviour on optical see-through devices.
 
 ### 6.2 The finished stack on the Aura (2026-12-28)
@@ -281,9 +281,27 @@ One wearer, indoors, build `UXP4.261122.001.O5`, with the offline bench build of
 | Third panel | All good: reading, comfort, opening a post from it, a feed in place of notifications |
 | Bright room, light theme, feed panel's handle, a profile's video | All good |
 
-**Not checked:** a Bluetooth keyboard, TalkBack and Gemini with the post actions, battery with a flat against a curved video, outdoors, and photos through the lens (S6 deliverable 3).
+**Not checked:** a Bluetooth keyboard (partly checked since, §6.3), TalkBack and Gemini with the post actions, battery with a flat against a curved video, and outdoors.
 
 **Follow-ups:** the seek bar (`nubecita-6wzj`), a way to move the row (§4.1), and the XR library's abort when the app is dismissed over an open video (`nubecita-l8ls.13`).
+
+### 6.3 The last fixes on the Aura (2026-12-30)
+
+The same wearer and build, with 1.407.0 installed from Play. The last PR of the stack fixed six things, checked here against screen recordings. No Nubecita crash.
+
+| Fix | Result |
+|---|---|
+| The strip follows the photo | Swiping there, back and there again always ends on the right photo. On the way the strip moves twice (`nubecita-l8ls.17`) |
+| Skip after Next | Good. Eight videos chosen in Up next, with skip pressed one or two seconds after each: every one skipped from its own position |
+| Shift+Tab in the photo viewer | Good, with a Bluetooth keyboard: the photo stays, and the focus moves between Close and Save. The white focus ring can't be seen over a white photo (`nubecita-zdjo`, not only in XR) |
+| A reply that is open while entering Full Space | Not reachable by hand on the Aura: the composer covers Nubecita's button, and the system's window bar offers only Follow and Minimize. Automated test only |
+| Up next's retry, and Retry followed by Next | Automated tests only |
+
+Also seen: when the cinema changes to a video of another shape, the old picture is stretched into the new shape for about a third of a second (`nubecita-l8ls.18`).
+
+**Not checked:** a skip before the new video has started, the arrow keys and Esc in the photo viewer with a Bluetooth keyboard, and choosing in or dragging the strip in this release (dragging was good on 2026-12-28).
+
+**For the next check with keys:** without a keyboard attached, the viewer's focus handling is off, so keys sent with `adb shell input` prove nothing. `am get-config` has to say `qwerty`, not `nokeys`.
 
 ---
 
@@ -342,5 +360,9 @@ Epic **`nubecita-l8ls`**, created 2026-12-04. All children are labelled `xr`.
 | `nubecita-l8ls.12` | PR 11: vertical video feed in Full Space |
 | `nubecita-l8ls.13` | Bug in the XR library: abort when the app is dismissed over an open video (waits for a newer SceneCore) |
 | `nubecita-l8ls.14` | PR 12: photo strip and resizing |
+| `nubecita-l8ls.15` | Fixes from the final review (§6.3) |
+| `nubecita-l8ls.16` | Photos through the Aura's lens: won't do (S6 deliverable 3) |
+| `nubecita-l8ls.17` | Bug: the photo strip moves twice when the photo is swiped |
+| `nubecita-l8ls.18` | Bug: the cinema stretches the old picture when the next video has another shape |
 
 Still to do before the stack starts: close `nubecita-h6kf` and archive `openspec/changes/android-xr-readiness`. Its open tasks 3.3, 4.4 and 5.4 are covered by this epic's journey and verification steps.
