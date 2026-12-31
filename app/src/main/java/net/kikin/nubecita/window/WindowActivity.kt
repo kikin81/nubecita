@@ -10,10 +10,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * An extra window of the app, beside `MainActivity`: the whole app, open on one post or profile.
+ * An extra window of the app, beside `MainActivity`: the whole app, open on one post, profile or
+ * photo, or on its own Home feed.
  *
  * Its manifest entry gives it a task affinity of its own, so the launcher, a notification and
- * the sign-in redirect never land in its task. Nothing outside the app can start it.
+ * the sign-in redirect never land in its task. Only the app itself can start it.
  */
 @AndroidEntryPoint
 class WindowActivity : AppWindowActivity() {
@@ -31,10 +32,10 @@ class WindowActivity : AppWindowActivity() {
     companion object {
         private const val SCHEME = "nubecita-window"
 
-        /** Opens a new window on [route], beside the current one where the system can. */
+        /** Opens a new window on [route] or on Home, beside the current one where the system can. */
         fun intent(
             context: Context,
-            route: NavKey,
+            route: NavKey? = null,
         ): Intent =
             Intent(context, WindowActivity::class.java)
                 .addFlags(
@@ -44,7 +45,7 @@ class WindowActivity : AppWindowActivity() {
                 )
                 // Data, not an extra: after an app update the system opens the window again from
                 // its intent, without the extras.
-                .setData(Uri.fromParts(SCHEME, WindowRoute.encode(route), null))
+                .setData(route?.let { Uri.fromParts(SCHEME, WindowRoute.encode(it), null) })
 
         private fun Intent.route(): NavKey? = data?.takeIf { it.scheme == SCHEME }?.schemeSpecificPart?.let(WindowRoute::decode)
     }

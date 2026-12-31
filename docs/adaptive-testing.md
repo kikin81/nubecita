@@ -499,9 +499,9 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
 | Back in the second window: its own Home feed, then it closes | `Nubecita_Bench_Fold` | pass |
 | Fold, half-open and unfold with two windows: one above the other on the outer display, side by side again, both on the same screens | `Nubecita_Bench_Fold` | pass |
 | In Home Space the second window is a freeform task of its own. The emulator puts it at the same place as the first, so it covers it until moved | `Nubecita_Bench_XR` | opens; where it lands on glasses not seen |
-| Process death and an app update (`install -r`): both windows come back on their screens | `Nubecita_Bench_Fold` | pass |
+| Process death and an app update (`install -r`): both windows come back on their screens | `Nubecita_Bench_Fold` (Android 37.0) | pass; on 37.2 an update closes both, see "Android 37.2" |
 | Feed videos play only in the window used last; a full-screen or floating video in one window holds the other's feed videos back; Play takes the player over at the same position | `Nubecita_Bench_Fold` | pass |
-| Picture-in-picture from the second window: the main window fills the screen, the video goes on | `Nubecita_Bench_Fold` | pass |
+| Picture-in-picture from the second window: the main window fills the screen, the video goes on | `Nubecita_Bench_Fold` (Android 37.0) | pass; on 37.2 the home screen shows instead, see "Android 37.2" |
 | Sign-in from the second window happens in the main one, and both are signed in; signing out empties both | `Nubecita_Bench_Fold` | pass |
 | A share, a notification's link and a bsky.app link go to the main window; an open composer in the second stays | `Nubecita_Bench_Fold` | pass |
 | A post, a profile and a photo each open in a freeform window of their own, three windows at once; they keep their screens when resized (353 to 1920dp wide) and maximized, and the X closes only its own | `Nubecita_Bench_Desktop` | pass |
@@ -509,6 +509,24 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
 | Feed video, two full-screen players and picture-in-picture across two windows: one plays at a time | `Nubecita_Bench_Desktop` | pass |
 | A bsky.app link with the main window minimized or closed: it comes back with the profile, and the other windows stay | `Nubecita_Bench_Desktop` | pass |
 | Sign out in the second window, then Like there with the main one minimized: sign-in opens in the main window, and both are signed in | `Nubecita_Bench_Desktop` | pass |
+
+#### Android 37.2
+
+The 4:3 foldable (`Nubecita_Bench_Fold_4x3`) runs Android 37.2, where the system does more with an app's windows than on 37.0. The cases for `Nubecita_Bench_Fold` above and below, without the share and the notification, were run there again on 2026-12-31 on 1.409.0, half-open too, and passed except for these:
+
+- **Two windows in Recents came back as one** (`nubecita-96l4.5`). The system restores a pair of one app only if its left activity declares `PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI`. Declared for the application since; the pair comes back with the main window on the left, on the right, and with two extra windows.
+- **Picture-in-picture from split screen** shows the home screen, not the other window. The same with Settings beside the app, so it is the system's.
+- **An app update** closes the app's windows ("killDueToPackageUpdate"), and it starts on Home.
+
+The declaration also gives windows on `Nubecita_Bench_Desktop` a "New Window" row in the menu at their title. It starts `MainActivity` again, which opens an extra window on Home:
+
+| "New Window" pressed | Result |
+|---|---|
+| In the main window, also maximized, and in an extra one | pass: a third window opens in front and the others stay where they were. The system moves the main window to start it; `MainActivity` puts it back |
+| In an extra window with the main one minimized | the new window opens in front, but the main one comes back too, behind it, at the extra window's place |
+| In an extra window with the main one closed | pass: the main window opens |
+
+Not checked: the menu of the app's icon in the taskbar, and XR.
 
 LeakCanary reported one closed profile's ViewModel still in memory in the main window. What holds it is Compose's accessibility delegate (`currentSemanticsNodes`), not the app. Five profiles opened and closed on the phone left none, so it doesn't happen every time; what sets it off is not known. On the Desktop AVD the same delegate held a closed photo viewer's ViewModel, and one of a signed-out feed through its cache of link spans. It keeps these only while an accessibility service, or a script, reads the screen.
 

@@ -22,6 +22,7 @@ paths:
 ## Several windows
 
 - `MainActivity` is the main window. It is `singleTask` and gets every incoming intent: sign-in redirect, notifications, shares, links. `WindowActivity` is an extra window, opened with `LocalAppWindowOpener.current`, which is null where a new window isn't offered.
+- The manifest's `PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI` lets Recents restore two windows of the app side by side. It asks the left activity, so it is on the application; on one activity the pair fails when the other is on the left. It also brings the desktop's "New Window" button, which starts `MainActivity` with `FLAG_ACTIVITY_MULTIPLE_TASK`: `onNewIntent` opens a `WindowActivity` and puts its own window back where it was.
 - Anything that belongs to one window is `@ActivityRetainedScoped` and reached through `WindowEntryPoint`: the outer `Navigator`, the link router, the visible screen. A `@Singleton` for it would move both windows at once.
 - What a window opens on is in its intent's data, not its extras: after an app update the system reopens the windows without extras. A route needs a name in `WindowRoute.screens`, which never changes afterwards.
 - The windows share one video player, and the last `PlayerSurface` to attach gets the picture: when it leaves, nobody gets the picture back. `WindowPlayback` decides which window may play, so a feed held back under a full-screen video must stay held back until that closes.

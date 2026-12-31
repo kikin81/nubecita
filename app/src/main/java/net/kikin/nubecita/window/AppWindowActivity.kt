@@ -66,7 +66,7 @@ enum class AppWindow {
      */
     Main,
 
-    /** `WindowActivity`: opened from the app with "Open in new window", any number of times. */
+    /** `WindowActivity`: opened with "Open in new window" or the system's button, any number of times. */
     Extra,
 }
 

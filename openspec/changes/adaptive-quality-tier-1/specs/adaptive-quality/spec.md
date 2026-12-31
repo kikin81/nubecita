@@ -40,6 +40,14 @@ Video SHALL enter and leave picture-in-picture folded and unfolded, in portrait 
 
 The user SHALL be able to open a post, profile or thread in a new window of the app, and incoming intents (sign-in redirect, notification tap, share) SHALL reach a defined window. (Play: Multi-Instance, Foldables_Multi-Instance.)
 
+#### Scenario: The system's New window button
+- **WHEN** the user clicks "New window" in the menu of a desktop window of the app
+- **THEN** another window opens on the Home feed and the other windows keep their place
+
+#### Scenario: Two windows come back from Recents
+- **WHEN** two windows of the app share the screen and the user opens that pair from Recents
+- **THEN** both windows come back side by side
+
 #### Scenario: Open a thread in a new window
 - **WHEN** the user chooses "Open in new window" on a post in a desktop window
 - **THEN** a second window of Nubecita SHALL open on that thread and the first SHALL keep its own state
