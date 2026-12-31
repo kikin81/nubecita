@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
@@ -46,6 +47,7 @@ import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
 import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.semanticColors
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The post's photos in a row, the open one large, for Android XR Full Space. The strip and the photo
@@ -81,7 +83,16 @@ private fun PhotoCarousel(
     LaunchedEffect(pagerState, strip) {
         // One move at a time: animateScrollToItem doesn't make up for the distance an interrupted one left.
         // In a coroutine of its own, because a hand on the strip cancels it.
-        snapshotFlow { pagerState.targetPage }.collect { page ->
+        var followed = -1
+        snapshotFlow { pagerState.targetPage }.collect { target ->
+            // When a finger lets go short of the middle, the target is the photo being left until the fling
+            // has begun. The strip would go back to that one and then come again.
+            // The wait makes the strip that much later when the photo does slide back. If the fling begins
+            // later still, the strip only makes the extra move.
+            if (target == pagerState.currentPage && target != followed) delay(FLING_START)
+            val page = pagerState.targetPage
+            if (page == followed) return@collect
+            followed = page
             isFollowing = true
             launch {
                 strip.animateScrollToItem(page)
@@ -209,3 +220,4 @@ private val STRIP_HEIGHT = 96.dp
 private val PHOTO_GAP = 4.dp
 private val STRIP_PADDING = 8.dp
 private val PhotoShape = RoundedCornerShape(20.dp)
+private val FLING_START = 50.milliseconds
