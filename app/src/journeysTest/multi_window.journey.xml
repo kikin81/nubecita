@@ -1,0 +1,41 @@
+<journey name="Several Windows - Open in New Window">
+  <description>
+    Verifies that the app runs in more than one window, that each window keeps its own place,
+    and that they share the account and the one video player (Play tests
+    T-Foldables_Multi-Instance and T-Multi-Instance).
+
+    Run on Nubecita_Bench_Fold with the bench build, unfolded, with Do Not Disturb on
+    (`adb shell cmd notification set_dnd on`): LeakCanary's notifications cover the top of the
+    screen. The main window is MainActivity and an extra one is WindowActivity;
+    `adb shell dumpsys activity activities | grep "Hist.*nubecita"` lists both. `adb emu
+    posture 1` folds the device and `adb emu posture 3` unfolds it. Folded, the outer display
+    is a second display id for `screencap`, and the device may need waking up.
+
+    The bench clip is 15 seconds long. To tell a playing video from a stopped one, compare two
+    screenshots taken a second apart.
+  </description>
+  <actions>
+    <action>Verify that the app is open on the Home feed</action>
+    <action>Tap the overflow button of a post and tap "Open in new window"</action>
+    <action>Verify that a second window of the app is beside the first and shows that post, and that the first window still shows the Home feed at the same place</action>
+    <action>Press Back in the second window and verify that it shows its own Home feed, then press Back again and verify that it closes and the first window fills the screen</action>
+    <action>Open a profile, tap its overflow button, tap "Open in new window", and verify that the profile opens in a second window</action>
+    <action>Fold the device and verify that both windows are on the outer display, each on the same screen as before</action>
+    <action>Unfold the device and verify that both windows are side by side again, each on the same screen as before</action>
+    <action>Open the Discover feed in both windows and scroll each to a video post</action>
+    <action>Tap an empty area of one window, then of the other, and verify that only the video in the window you used last plays</action>
+    <action>Tap the video in one window, and verify that the fullscreen player shows a moving picture and the other window's feed video stops</action>
+    <action>Tap the video in the other window, and verify that its fullscreen player shows a moving picture and the first window's player is paused with its picture</action>
+    <action>Tap Play in the first window, and verify that it goes on from where it was and the other window's player pauses</action>
+    <action>Close both players and verify that a feed video plays in one window only</action>
+    <action>Start picture-in-picture from the player in the second window, and verify that the main window fills the screen and the floating video goes on while you scroll</action>
+    <action>Close the floating video and open a profile in a second window again</action>
+    <action>Open https://bsky.app/profile/alice.bsky.social in the app with `adb shell am start -a android.intent.action.VIEW`, and verify that it opens in the main window and the second window keeps its place</action>
+    <action>Install the same build again with `adb install -r`, open the app from Recents, and verify that the second window still shows its profile</action>
+    <action>Sign out in the second window's Settings, and verify that both windows show the guest Discover feed</action>
+    <action>Open a profile in a second window, tap Like on one of its posts, and verify that the sign-in screen opens in the main window</action>
+    <action>Finish the sign-in with `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'`, and verify that both windows are signed in and the post is liked</action>
+    <action>On Nubecita_Bench_Phone, tap the overflow button of a post and verify that "Open in new window" is not there</action>
+    <action>On Nubecita_Bench_XR in Home Space, verify that "Open in new window" is there, and that it is gone in Full Space</action>
+  </actions>
+</journey>

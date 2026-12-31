@@ -12,13 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -56,7 +55,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -700,16 +698,9 @@ internal fun FeedScreenContent(
                 // state): leave room below the last item so its action row can be
                 // scrolled clear of it. Content padding, so it only shows at the end
                 // of the list; the pill and the refresh indicator keep the plain inset.
-                val layoutDirection = LocalLayoutDirection.current
+                // Added, not copied: Scaffold changes the values inside one object.
                 val listPadding =
-                    remember(effectivePadding, layoutDirection) {
-                        PaddingValues(
-                            start = effectivePadding.calculateStartPadding(layoutDirection),
-                            top = effectivePadding.calculateTopPadding(),
-                            end = effectivePadding.calculateEndPadding(layoutDirection),
-                            bottom = effectivePadding.calculateBottomPadding() + FloatingButtonBottomClearance,
-                        )
-                    }
+                    remember(effectivePadding) { effectivePadding + PaddingValues(bottom = FloatingButtonBottomClearance) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     PostFeedList(
                         onQuotedImageTap = onQuotedImageTap,

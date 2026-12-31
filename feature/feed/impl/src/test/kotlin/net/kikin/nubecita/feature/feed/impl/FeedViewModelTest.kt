@@ -136,6 +136,7 @@ internal class FeedViewModelTest {
             sessionStateProvider = session,
             postInteractionsCache = cache,
             sharedVideoPlayer = sharedVideoPlayer,
+            windowPlayback = mockk(relaxed = true),
             analytics = analytics,
             muteRepository = muteRepository,
             handler = handler,

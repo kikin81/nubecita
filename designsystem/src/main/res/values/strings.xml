@@ -128,6 +128,8 @@
     <string name="post_notice_unmute_thread_failed">Couldn\'t unmute thread</string>
     <string name="post_overflow_pin">Pin to your profile</string>
     <string name="post_overflow_edit">Edit post</string>
+    <!-- Overflow-menu row: opens the post in another window of the app, beside this one. Foldables, tablets and desktop only. -->
+    <string name="post_overflow_open_in_new_window">Open in new window</string>
     <string name="post_overflow_unpin">Unpin from profile</string>
     <string name="post_notice_post_pinned">Post pinned</string>
     <string name="post_notice_post_unpinned">Post unpinned</string>

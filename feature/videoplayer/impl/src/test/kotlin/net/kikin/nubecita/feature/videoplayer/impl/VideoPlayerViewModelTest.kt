@@ -1,12 +1,15 @@
 package net.kikin.nubecita.feature.videoplayer.impl
 
+import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.PlaybackException
 import app.cash.turbine.Event
 import app.cash.turbine.test
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -38,6 +41,8 @@ import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.preferences.CurvedScreenPreference
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.VideoWindows
+import net.kikin.nubecita.core.video.WindowPlayback
 import net.kikin.nubecita.core.videofeed.VideoFeedPage
 import net.kikin.nubecita.core.videofeed.VideoFeedSource
 import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
@@ -82,6 +87,9 @@ internal class VideoPlayerViewModelTest {
     private lateinit var hasRenderedFrameFlow: MutableStateFlow<Boolean>
     private lateinit var isEndedFlow: MutableStateFlow<Boolean>
     private lateinit var holder: SharedVideoPlayer
+    private val windows = VideoWindows()
+    private val thisWindow = WindowPlayback(windows)
+    private val otherWindow = WindowPlayback(windows)
 
     @BeforeEach
     fun setUp() {
@@ -143,6 +151,116 @@ internal class VideoPlayerViewModelTest {
             verify { holder.setMode(PlaybackMode.Fullscreen) }
             verify { holder.attachSurface() }
             verify { holder.play() }
+        }
+
+    // ---------- several app windows ----------
+
+    @Test
+    fun anotherWindowPlaysAVideo_thisOneStopsAtItsPlace() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            isPlayingFlow.value = true
+            positionMsFlow.value = 42_000L
+            runCurrent()
+
+            otherWindow.take(mockk(relaxed = true))
+            // The other window's video, from its start.
+            positionMsFlow.value = 0L
+            runCurrent()
+
+            val state = vm.uiState.value
+            assertEquals(false, state.hasPlayer)
+            assertEquals(false, state.isPlaying)
+            assertEquals(42_000L, state.positionMs)
+            assertTrue(state.chromeVisible)
+            verify(exactly = 1) { holder.detachSurface() }
+        }
+
+    @Test
+    fun play_afterAnotherWindowTookThePlayer_goesOnFromTheSamePlace() =
+        runTest {
+            stubVideo(playlistUrl = "https://video.cdn/hls/a.m3u8")
+            val vm = newVm()
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.MuteClicked)
+            positionMsFlow.value = 42_000L
+            runCurrent()
+            otherWindow.take(mockk(relaxed = true))
+            boundPlaylistUrlFlow.value = "https://video.cdn/hls/b.m3u8"
+            runCurrent()
+            clearMocks(holder, answers = false, recordedCalls = true)
+
+            vm.handleEvent(VideoPlayerEvent.PlayPauseClicked)
+            runCurrent()
+
+            verifyOrder {
+                holder.bind("https://video.cdn/hls/a.m3u8", any())
+                holder.setMode(PlaybackMode.Fullscreen)
+                holder.setMuted(true)
+                holder.attachSurface()
+                holder.play()
+                holder.seekTo(42_000L)
+            }
+            assertTrue(vm.uiState.value.hasPlayer)
+            assertTrue(thisWindow.hasPlayerNow)
+        }
+
+    @Test
+    fun controls_whileAnotherWindowHasThePlayer_leaveItsVideoAlone() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            durationMsFlow.value = 60_000L
+            positionMsFlow.value = 20_000L
+            runCurrent()
+            otherWindow.take(mockk(relaxed = true))
+            runCurrent()
+            clearMocks(holder, answers = false, recordedCalls = true)
+
+            vm.handleEvent(VideoPlayerEvent.SeekTo(30_000L))
+            vm.handleEvent(VideoPlayerEvent.MuteClicked)
+            vm.handleEvent(VideoPlayerEvent.MediaKey(MediaKeyAction.Pause))
+            runCurrent()
+
+            assertEquals(30_000L, vm.uiState.value.positionMs)
+            assertTrue(vm.uiState.value.isMuted)
+            verify(exactly = 0) { holder.seekTo(any()) }
+            verify(exactly = 0) { holder.toggleMute() }
+            verify(exactly = 0) { holder.pause() }
+        }
+
+    @Test
+    fun closing_afterAnotherWindowTookThePlayer_leavesItsVideoPlaying() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            otherWindow.take(mockk(relaxed = true))
+            runCurrent()
+            clearMocks(holder, answers = false, recordedCalls = true)
+
+            ViewModelStore().apply { put("vm", vm) }.clear()
+
+            verify(exactly = 0) { holder.setMode(any()) }
+            verify(exactly = 0) { holder.detachSurface() }
+            assertTrue(otherWindow.hasPlayerNow)
+        }
+
+    @Test
+    fun closing_givesThePlayerBackToTheFeeds() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+
+            ViewModelStore().apply { put("vm", vm) }.clear()
+
+            verify { holder.setMode(PlaybackMode.FeedPreview) }
+            verify(exactly = 1) { holder.detachSurface() }
+            assertEquals(false, thisWindow.hasPlayerNow)
         }
 
     @Test
@@ -955,6 +1073,7 @@ internal class VideoPlayerViewModelTest {
         VideoPlayerViewModel(
             route = VideoPlayerRoute(postUri = AT_URI, queue = queue),
             sharedVideoPlayer = holder,
+            windowPlayback = thisWindow,
             postRepository = postRepository,
             analytics = NoOpAnalyticsClient(),
             postInteractionsCache = postInteractionsCache,

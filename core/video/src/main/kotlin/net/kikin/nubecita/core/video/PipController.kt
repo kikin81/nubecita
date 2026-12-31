@@ -66,11 +66,21 @@ public class PipController
 
         private val _isInPip = MutableStateFlow(false)
 
-        /** Whether the Activity is currently in PiP mode. Source of truth for the background-pause seam. */
+        private val windowsInPip = mutableSetOf<Any>()
+
+        /** Whether a window of the app is in PiP mode. Source of truth for the background-pause seam. */
         public val isInPip: StateFlow<Boolean> = _isInPip.asStateFlow()
 
-        /** Set by the Activity PiP bridge on `onPictureInPictureModeChanged`. */
-        public fun setInPip(value: Boolean) {
-            _isInPip.value = value
+        /**
+         * Set by each window's PiP bridge on `onPictureInPictureModeChanged`. Kept by [window]
+         * because one window entering PiP closes another's, and the two report in either order.
+         * Main thread only.
+         */
+        public fun setInPip(
+            window: Any,
+            value: Boolean,
+        ) {
+            if (value) windowsInPip += window else windowsInPip -= window
+            _isInPip.value = windowsInPip.isNotEmpty()
         }
     }

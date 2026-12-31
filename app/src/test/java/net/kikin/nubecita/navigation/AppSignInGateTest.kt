@@ -47,7 +47,7 @@ internal class AppSignInGateTest {
     private val visibleScreen = VisibleScreen().apply { onShellTop(Feed) }
     private val gate = newGate()
 
-    private fun newGate(): AppSignInGate =
+    private fun newGate(signInInMainWindow: ((PendingAction, SignInTrigger) -> Unit)? = null): AppSignInGate =
         AppSignInGate(
             navigator = navigator,
             deepLinkRouter = router,
@@ -57,6 +57,7 @@ internal class AppSignInGateTest {
             analytics = analytics,
             attribution = attribution,
             visibleScreen = visibleScreen,
+            signInInMainWindow = signInInMainWindow,
             now = { clock },
         ).also(navigator::setPushGuard)
 
@@ -406,5 +407,33 @@ internal class AppSignInGateTest {
         override fun tryPublish(target: NavKey) {
             published += target
         }
+    }
+
+    @Test
+    fun `an extra window hands sign-in to the main one and stays where it is`() {
+        val handedOver = mutableListOf<Pair<PendingAction, SignInTrigger>>()
+        val extra = newGate(signInInMainWindow = { action, trigger -> handedOver += action to trigger })
+
+        navigator.goTo(reply)
+
+        assertEquals(
+            listOf(PendingAction.Open(route = reply, stack = TargetStack.Outer) to SignInTrigger.Reply),
+            handedOver,
+        )
+        assertFalse(Login in navigator.backStack)
+        extra.onSessionState(signedIn)
+        assertFalse(reply in navigator.backStack, "the main window opens it")
+        assertEquals(1, prompts().size)
+    }
+
+    @Test
+    fun `the main window finishes what an extra window asked for, without a second prompt`() {
+        gate.signInFor(PendingAction.Like(uri = "at://p", cid = "c"), SignInTrigger.Like)
+
+        assertEquals(Login, navigator.backStack.last())
+        assertTrue(prompts().isEmpty(), "the extra window logged it")
+
+        gate.onSessionState(signedIn)
+        assertEquals(listOf<PendingAction>(PendingAction.Like(uri = "at://p", cid = "c")), resumed)
     }
 }

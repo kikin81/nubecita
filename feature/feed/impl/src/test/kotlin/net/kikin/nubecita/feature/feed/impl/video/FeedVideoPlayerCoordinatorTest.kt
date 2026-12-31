@@ -25,8 +25,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import net.kikin.nubecita.core.video.OpenedVideo
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.VideoWindows
+import net.kikin.nubecita.core.video.WindowPlayback
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -436,10 +439,115 @@ internal class FeedVideoPlayerCoordinatorTest {
             verify(exactly = 2) { audioManager.requestAudioFocus(any<AudioFocusRequest>()) }
         }
 
+    // ---------- several app windows ----------
+
+    @Test
+    fun `the video follows the reader to the window used last`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+            thisWindow.onStart()
+            thisWindow.onActive()
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            advanceUntilIdle()
+            assertEquals("p1", coordinator.boundPostId.value)
+
+            otherWindow.onStart()
+            otherWindow.onActive()
+            advanceUntilIdle()
+            assertEquals(null, coordinator.boundPostId.value)
+            verify(exactly = 1) { mockPlayer.pause() }
+
+            thisWindow.onActive()
+            advanceUntilIdle()
+            assertEquals("p1", coordinator.boundPostId.value)
+            verify(exactly = 2) { holder.play() }
+
+            coordinator.release()
+        }
+
+    @Test
+    fun `a feed plays nothing while another visible window has a video open`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+            otherWindow.onStart()
+            otherWindow.take(mockk(relaxed = true))
+            thisWindow.onStart()
+            thisWindow.onActive()
+
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            advanceUntilIdle()
+
+            assertEquals(null, coordinator.boundPostId.value)
+            verify(exactly = 0) { holder.play() }
+
+            coordinator.release()
+        }
+
+    @Test
+    fun `a feed that was held back does not start under a video opened over it`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+            otherWindow.onStart()
+            otherWindow.take(mockk(relaxed = true))
+            thisWindow.onStart()
+            thisWindow.onActive()
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            advanceUntilIdle()
+
+            val opened = mockk<OpenedVideo>(relaxed = true)
+            thisWindow.take(opened)
+            advanceUntilIdle()
+            assertEquals(null, coordinator.boundPostId.value, "it would take the picture from the opened video")
+
+            thisWindow.release(opened)
+            advanceUntilIdle()
+            assertEquals("p1", coordinator.boundPostId.value)
+
+            coordinator.release()
+        }
+
+    @Test
+    fun `a feed that plays goes on while a video opens over it`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+            thisWindow.onStart()
+            thisWindow.onActive()
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            thisWindow.take(mockk(relaxed = true))
+            advanceUntilIdle()
+
+            assertEquals("p1", coordinator.boundPostId.value)
+            verify(exactly = 0) { mockPlayer.pause() }
+
+            coordinator.release()
+        }
+
+    @Test
+    fun `unbinding leaves another window's preview playing`() =
+        runTest(dispatcher) {
+            val coordinator = newCoordinator()
+            coordinator.bindMostVisibleVideo(VideoBindingTarget("p1", "u1"))
+            advanceUntilIdle()
+            otherWindow.startPreview(Any())
+
+            coordinator.bindMostVisibleVideo(null)
+            advanceUntilIdle()
+
+            verify(exactly = 0) { mockPlayer.pause() }
+            verify(exactly = 1) { holder.detachSurface() }
+
+            coordinator.release()
+        }
+
+    private val windows = VideoWindows()
+    private val thisWindow = WindowPlayback(windows)
+    private val otherWindow = WindowPlayback(windows)
+
     private fun newCoordinator(): FeedVideoPlayerCoordinator =
         FeedVideoPlayerCoordinator(
             context = context,
             audioManager = audioManager,
             sharedVideoPlayer = holder,
+            windowPlayback = thisWindow,
         )
 }

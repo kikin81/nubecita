@@ -413,6 +413,18 @@ class SharedVideoPlayerTest {
         }
 
     @Test
+    fun setMuted_setsTheFullscreenVolume_andLeavesThePreviewSilent() =
+        runTest {
+            val (holder, player) = newHolder(testScope = this)
+            holder.setMuted(false)
+            io.mockk.verify(exactly = 0) { player.volume = 1f }
+
+            holder.setMode(PlaybackMode.Fullscreen)
+            holder.setMuted(true)
+            io.mockk.verify(exactly = 1) { player.volume = 0f }
+        }
+
+    @Test
     fun release_callsPlayerRelease_andClearsBoundUrl() =
         runTest {
             val (holder, player) = newHolder(testScope = this)

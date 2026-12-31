@@ -3,14 +3,11 @@ package net.kikin.nubecita.navigation
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import net.kikin.nubecita.analytics.VisibleScreen
 import net.kikin.nubecita.core.analytics.AnalyticsClient
 import net.kikin.nubecita.core.auth.SessionStateProvider
-import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
 import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.NavKeyDeepLinkMatcher
-import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.common.navigation.OuterShell
 import net.kikin.nubecita.core.common.navigation.SignInAttribution
 import net.kikin.nubecita.core.feeds.PinnedFeedsRepository
@@ -41,8 +38,6 @@ import net.kikin.nubecita.feature.onboarding.impl.welcome.NewAccountOnboardingGa
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface NavigationEntryPoint {
-    fun navigator(): Navigator
-
     @OuterShell
     fun outerEntryProviderInstallers(): Set<@JvmSuppressWildcards EntryProviderInstaller>
 
@@ -62,7 +57,8 @@ interface NavigationEntryPoint {
      */
     fun deepLinkMatchers(): Set<@JvmSuppressWildcards NavKeyDeepLinkMatcher>
 
-    fun deepLinkRouter(): DeepLinkRouter
+    /** Sign-in asked for in an extra window, for the main one to run. */
+    fun mainWindowSignIn(): MainWindowSignIn
 
     /** Finishes what a guest tapped once they sign in. */
     fun resumedActionRunner(): ResumedActionRunner
@@ -117,12 +113,6 @@ interface NavigationEntryPoint {
      * `LocalMainShellNavState` / `LocalTabReTapSignal`). See nubecita-049f.2.
      */
     fun analyticsClient(): AnalyticsClient
-
-    /**
-     * The route on screen across both stacks, written next to each host's
-     * `TrackScreenViews` and read by the sign-in gate for its prompts.
-     */
-    fun visibleScreen(): VisibleScreen
 
     /** What asked for the latest sign-in; the gate writes it, the login screen reads it. */
     fun signInAttribution(): SignInAttribution

@@ -10,6 +10,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.android.components.ActivityComponent
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
@@ -27,7 +31,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import javax.inject.Inject
 
 /**
  * Reference instrumentation test for `nubecita-vrba.9`'s tap-through nav:
@@ -54,8 +57,11 @@ class SearchPostsScreenInstrumentationTest {
     @get:Rule(order = 1)
     val composeTestRule = createAndroidComposeRule<HiltTestActivity>()
 
-    @Inject
-    internal lateinit var submittedSearch: SubmittedSearchStore
+    @EntryPoint
+    @InstallIn(ActivityComponent::class)
+    internal interface WindowSearch {
+        fun submittedSearch(): SubmittedSearchStore
+    }
 
     private lateinit var navState: MainShellNavState
 
@@ -65,7 +71,10 @@ class SearchPostsScreenInstrumentationTest {
     fun setUp() {
         hiltRule.inject()
         // The Posts tab reads what to fetch from the submitted-search store.
-        submittedSearch.submit("alice", fromRecent = false)
+        EntryPointAccessors
+            .fromActivity(composeTestRule.activity, WindowSearch::class.java)
+            .submittedSearch()
+            .submit("alice", fromRecent = false)
         navState =
             MainShellNavState(
                 startRoute = Search,

@@ -58,4 +58,16 @@ internal class SessionEndNoticeTest {
 
         assertTrue(notice.pending.value)
     }
+
+    @Test
+    fun aSecondWindowReportingTheSameSignOutDoesNotRaiseTheNotice() {
+        val notice = SessionEndNotice()
+        notice.onSignedIn()
+        notice.onSignOutRequested()
+
+        notice.onSessionEnded()
+        notice.onSessionEnded()
+
+        assertFalse(notice.pending.value, "each window reports the ending; only the first counts")
+    }
 }

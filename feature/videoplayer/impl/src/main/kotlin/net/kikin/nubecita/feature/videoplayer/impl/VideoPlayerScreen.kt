@@ -91,7 +91,8 @@ internal fun VideoPlayerScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val commentsState by commentsViewModel.uiState.collectAsStateWithLifecycle()
-    val player by viewModel.sharedVideoPlayer.player.collectAsStateWithLifecycle()
+    val sharedPlayer by viewModel.sharedVideoPlayer.player.collectAsStateWithLifecycle()
+    val player = sharedPlayer.takeIf { state.hasPlayer }
 
     // This route runs in PlaybackMode.Fullscreen — the user is watching, not
     // scrolling past a muted preview, so the screen is held while playing.

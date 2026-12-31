@@ -1,11 +1,11 @@
 package net.kikin.nubecita.analytics
 
 import androidx.navigation3.runtime.NavKey
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
- * The route the reader is looking at, from the top of both stacks, and a
+ * The route the reader is looking at in one app window, from the top of both stacks, and a
  * count of screen visits. The sign-in gate reads it to say which screen a
  * sign-in prompt was on, and to log each prompt once per visit.
  *
@@ -13,7 +13,7 @@ import javax.inject.Singleton
  * the media viewer); otherwise, with `Main` on top, the shell's active route
  * is what shows. Written from the host composables, on the main thread.
  */
-@Singleton
+@ActivityRetainedScoped
 class VisibleScreen
     @Inject
     constructor() {

@@ -493,6 +493,15 @@ class SharedVideoPlayer
         }
 
         /**
+         * Sets the sound of the fullscreen player, whatever the screen that had it before left it at.
+         * No-op in [PlaybackMode.FeedPreview], as [toggleMute].
+         */
+        fun setMuted(muted: Boolean) {
+            if (_mode.value != PlaybackMode.Fullscreen) return
+            requirePlayer().volume = if (muted) 0f else 1f
+        }
+
+        /**
          * Force-release the underlying ExoPlayer immediately and clear
          * the bound URL. Used by the auth-state-cleared broadcaster on
          * logout so a stale player doesn't survive across users. Also

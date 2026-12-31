@@ -10,7 +10,9 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -31,9 +33,11 @@ import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.postinteractions.sharing.toShareIntent
 import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.preferences.CurvedScreenPreference
+import net.kikin.nubecita.core.video.OpenedVideo
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
 import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
+import net.kikin.nubecita.core.video.WindowPlayback
 import net.kikin.nubecita.core.videofeed.VideoFeedSourceFactory
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PostUi
@@ -87,6 +91,7 @@ internal class VideoPlayerViewModel
     constructor(
         @Assisted private val route: VideoPlayerRoute,
         val sharedVideoPlayer: SharedVideoPlayer,
+        private val windowPlayback: WindowPlayback,
         private val postRepository: PostRepository,
         private val analytics: AnalyticsClient,
         private val postInteractionsCache: PostInteractionsCache,
@@ -124,17 +129,32 @@ internal class VideoPlayerViewModel
         private val queue: VideoQueuePages? = route.queue?.let { VideoQueuePages(videoFeedSources.create(it.authorDid)) }
 
         // Tracks whether this VM has incremented the holder's refcount so
-        // a successful Retry doesn't double-attach. `onCleared` always
-        // calls `detachSurface`, which is refcount-zero-safe inside the
-        // holder, so a never-attached VM is harmless.
+        // a successful Retry doesn't double-attach, and so that only a VM that
+        // attached gives a surface back: the count is shared with other windows.
         private var surfaceAttached: Boolean = false
+
+        // What this screen plays, to play again after another window had the player.
+        private var shownVideo: EmbedUi.Video? = null
+
+        private val openedVideo =
+            object : OpenedVideo {
+                override fun pause() = sharedVideoPlayer.pause()
+
+                override fun resume() = play()
+            }
 
         init {
             // Restore FeedPreview mode when the VM is destroyed (back-nav,
-            // process death, screen leaves the back stack).
+            // process death, screen leaves the back stack), unless the player is
+            // another window's by now.
             addCloseable {
-                sharedVideoPlayer.setMode(PlaybackMode.FeedPreview)
+                if (windowPlayback.hasPlayerNow) sharedVideoPlayer.setMode(PlaybackMode.FeedPreview)
+                windowPlayback.release(openedVideo)
             }
+
+            windowPlayback.hasPlayer
+                .onEach { hasPlayer -> if (!hasPlayer && surfaceAttached) onPlayerLost() }
+                .launchIn(viewModelScope)
 
             // Begin resolution + bind + setMode(Fullscreen).
             resolveAndBind()
@@ -147,11 +167,13 @@ internal class VideoPlayerViewModel
             // of its real frame shape. Once the decoder produces the
             // first frame, VideoSize is authoritative.
             sharedVideoPlayer.videoAspectRatio
+                .whileOurs()
                 .onEach { ratio ->
                     if (ratio != null) setState { copy(aspectRatio = ratio) }
                 }.launchIn(viewModelScope)
 
             sharedVideoPlayer.hasRenderedFrame
+                .whileOurs()
                 .onEach { hasPicture -> setState { copy(hasPicture = hasPicture) } }
                 .launchIn(viewModelScope)
 
@@ -183,63 +205,64 @@ internal class VideoPlayerViewModel
                 sharedVideoPlayer.isEnded,
             ) { isPlaying, positionMs, durationMs, playbackError, isEnded ->
                 PlayerSnapshot(isPlaying, positionMs, durationMs, playbackError, isEnded)
-            }.onEach { (isPlaying, positionMs, durationMs, playbackError, isEnded) ->
-                // The clip just finished: bring the controls up and keep them
-                // there, so its Replay button is in reach over the cover
-                // (nubecita-96l4.2.7). They fade again once it plays.
-                val justEnded = isEnded && !uiState.value.hasEnded
-                if (justEnded) cancelChromeAutoHide()
-                if (playbackError != null) {
-                    val mapped = playbackError.toVideoPlayerError()
-                    // Read the code off the exception, not off `mapped`: only
-                    // the Unknown bucket carries errorCodeName, but Decode and
-                    // Network are the classified codes (ERROR_CODE_DECODING_-
-                    // FAILED, ERROR_CODE_IO_BAD_HTTP_STATUS, …) and are just as
-                    // diagnostic. `playbackError` is a Throwable, so a
-                    // non-Media3 cause legitimately has no code.
-                    val errorCodeName =
-                        (playbackError as? PlaybackException)
-                            ?.let { PlaybackException.getErrorCodeName(it.errorCode) }
-                            ?: "-"
-                    // WARN so CrashlyticsTree forwards it as a breadcrumb: the
-                    // three user-facing strings are deliberately vague, so
-                    // without this the only record of WHY playback failed is a
-                    // cable and a PID-filtered logcat (nubecita-o91i).
-                    Timber.w(
-                        "video playback failed: %s (code=%s) uri=%s",
-                        mapped.javaClass.simpleName,
-                        errorCodeName,
-                        postUri,
-                    )
-                    setState {
-                        copy(loadStatus = VideoPlayerLoadStatus.Error(error = mapped))
-                    }
-                } else {
-                    setState {
-                        copy(
-                            isPlaying = isPlaying,
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            hasEnded = isEnded,
-                            chromeVisible = chromeVisible || justEnded,
-                            // If we previously transitioned to Error because of a
-                            // playback failure that has since cleared (ExoPlayer
-                            // internally recovered → STATE_READY clears
-                            // `_playbackError`, or a Retry succeeded), bring the
-                            // screen back to Ready. Gated on `surfaceAttached` so
-                            // a resolver-failure Error (player never bound) can't
-                            // be silently recovered by an unrelated holder-flow
-                            // tick — those failures require an explicit Retry.
-                            loadStatus =
-                                if (loadStatus is VideoPlayerLoadStatus.Error && surfaceAttached) {
-                                    VideoPlayerLoadStatus.Ready
-                                } else {
-                                    loadStatus
-                                },
+            }.whileOurs()
+                .onEach { (isPlaying, positionMs, durationMs, playbackError, isEnded) ->
+                    // The clip just finished: bring the controls up and keep them
+                    // there, so its Replay button is in reach over the cover
+                    // (nubecita-96l4.2.7). They fade again once it plays.
+                    val justEnded = isEnded && !uiState.value.hasEnded
+                    if (justEnded) cancelChromeAutoHide()
+                    if (playbackError != null) {
+                        val mapped = playbackError.toVideoPlayerError()
+                        // Read the code off the exception, not off `mapped`: only
+                        // the Unknown bucket carries errorCodeName, but Decode and
+                        // Network are the classified codes (ERROR_CODE_DECODING_-
+                        // FAILED, ERROR_CODE_IO_BAD_HTTP_STATUS, …) and are just as
+                        // diagnostic. `playbackError` is a Throwable, so a
+                        // non-Media3 cause legitimately has no code.
+                        val errorCodeName =
+                            (playbackError as? PlaybackException)
+                                ?.let { PlaybackException.getErrorCodeName(it.errorCode) }
+                                ?: "-"
+                        // WARN so CrashlyticsTree forwards it as a breadcrumb: the
+                        // three user-facing strings are deliberately vague, so
+                        // without this the only record of WHY playback failed is a
+                        // cable and a PID-filtered logcat (nubecita-o91i).
+                        Timber.w(
+                            "video playback failed: %s (code=%s) uri=%s",
+                            mapped.javaClass.simpleName,
+                            errorCodeName,
+                            postUri,
                         )
+                        setState {
+                            copy(loadStatus = VideoPlayerLoadStatus.Error(error = mapped))
+                        }
+                    } else {
+                        setState {
+                            copy(
+                                isPlaying = isPlaying,
+                                positionMs = positionMs,
+                                durationMs = durationMs,
+                                hasEnded = isEnded,
+                                chromeVisible = chromeVisible || justEnded,
+                                // If we previously transitioned to Error because of a
+                                // playback failure that has since cleared (ExoPlayer
+                                // internally recovered → STATE_READY clears
+                                // `_playbackError`, or a Retry succeeded), bring the
+                                // screen back to Ready. Gated on `surfaceAttached` so
+                                // a resolver-failure Error (player never bound) can't
+                                // be silently recovered by an unrelated holder-flow
+                                // tick — those failures require an explicit Retry.
+                                loadStatus =
+                                    if (loadStatus is VideoPlayerLoadStatus.Error && surfaceAttached) {
+                                        VideoPlayerLoadStatus.Ready
+                                    } else {
+                                        loadStatus
+                                    },
+                            )
+                        }
                     }
-                }
-            }.launchIn(viewModelScope)
+                }.launchIn(viewModelScope)
         }
 
         /**
@@ -257,13 +280,13 @@ internal class VideoPlayerViewModel
                     if (uiState.value.isPlaying) {
                         sharedVideoPlayer.pause()
                     } else {
-                        sharedVideoPlayer.play()
+                        play()
                     }
                     scheduleChromeAutoHide()
                 }
                 VideoPlayerEvent.SkipBack -> {
                     val target = (uiState.value.positionMs - VIDEO_SKIP_INCREMENT_MS).coerceAtLeast(0L)
-                    sharedVideoPlayer.seekTo(target)
+                    seekTo(target)
                     scheduleChromeAutoHide()
                 }
                 VideoPlayerEvent.SkipForward -> {
@@ -273,16 +296,16 @@ internal class VideoPlayerViewModel
                     val duration = uiState.value.durationMs
                     val advanced = uiState.value.positionMs + VIDEO_SKIP_INCREMENT_MS
                     val target = if (duration > 0L) advanced.coerceAtMost(duration) else advanced
-                    sharedVideoPlayer.seekTo(target)
+                    seekTo(target)
                     scheduleChromeAutoHide()
                 }
                 VideoPlayerEvent.MuteClicked -> {
-                    sharedVideoPlayer.toggleMute()
+                    if (windowPlayback.hasPlayerNow) sharedVideoPlayer.toggleMute()
                     setState { copy(isMuted = !isMuted) }
                     scheduleChromeAutoHide()
                 }
                 is VideoPlayerEvent.SeekTo -> {
-                    sharedVideoPlayer.seekTo(event.positionMs)
+                    seekTo(event.positionMs)
                     scheduleChromeAutoHide()
                 }
                 is VideoPlayerEvent.MediaKey -> onMediaKey(event.action)
@@ -313,7 +336,7 @@ internal class VideoPlayerViewModel
                     // branch call prepareCurrent() even if the holder is
                     // already bound to the same URL (the typical retry
                     // case after a transient playback failure).
-                    sharedVideoPlayer.clearPlaybackError()
+                    if (windowPlayback.hasPlayerNow) sharedVideoPlayer.clearPlaybackError()
                     resolveAndBind(force = true)
                 }
                 VideoPlayerEvent.OpenComments -> {
@@ -397,16 +420,49 @@ internal class VideoPlayerViewModel
                 // set, so a guard on it would drop a Pause and let playback
                 // resume once buffering ends. Both calls are idempotent.
                 MediaKeyAction.Play -> {
-                    sharedVideoPlayer.play()
+                    play()
                     scheduleChromeAutoHide()
                 }
                 MediaKeyAction.Pause -> {
-                    sharedVideoPlayer.pause()
+                    if (windowPlayback.hasPlayerNow) sharedVideoPlayer.pause()
                     scheduleChromeAutoHide()
                 }
                 MediaKeyAction.SeekBack -> handleEvent(VideoPlayerEvent.SkipBack)
                 MediaKeyAction.SeekForward -> handleEvent(VideoPlayerEvent.SkipForward)
                 MediaKeyAction.ToggleMute -> handleEvent(VideoPlayerEvent.MuteClicked)
+            }
+        }
+
+        /** What the player reports, for as long as it plays this window's video. */
+        private fun <T> Flow<T>.whileOurs(): Flow<T> =
+            combine(windowPlayback.hasPlayer) { value, _ -> value }
+                // Asked now: the other window's first values can arrive before hasPlayer does.
+                .filter { windowPlayback.hasPlayerNow }
+
+        /** Another window plays a video: stay where this one was, with the controls up to play on. */
+        private fun onPlayerLost() {
+            surfaceAttached = false
+            sharedVideoPlayer.detachSurface()
+            cancelChromeAutoHide()
+            setState { copy(hasPlayer = false, isPlaying = false, hasPicture = false, chromeVisible = true) }
+        }
+
+        private fun play() {
+            if (windowPlayback.hasPlayerNow) {
+                sharedVideoPlayer.play()
+                return
+            }
+            val video = shownVideo ?: return
+            val position = with(uiState.value) { if (hasEnded) 0L else positionMs }
+            startPlaying(video)
+            sharedVideoPlayer.seekTo(position)
+        }
+
+        private fun seekTo(positionMs: Long) {
+            if (windowPlayback.hasPlayerNow) {
+                sharedVideoPlayer.seekTo(positionMs)
+            } else {
+                setState { copy(positionMs = positionMs, hasEnded = false) }
             }
         }
 
@@ -515,24 +571,7 @@ internal class VideoPlayerViewModel
             video: EmbedUi.Video,
             force: Boolean = false,
         ) {
-            val alreadyBound =
-                sharedVideoPlayer.boundPlaylistUrl.value == video.playlistUrl
-            if (!alreadyBound) {
-                sharedVideoPlayer.bind(
-                    playlistUrl = video.playlistUrl,
-                    posterUrl = video.posterUrl,
-                )
-            } else if (force) {
-                // Retry path with the same URL: ask ExoPlayer
-                // to re-prepare the existing media item.
-                sharedVideoPlayer.prepareCurrent()
-            }
-            sharedVideoPlayer.setMode(PlaybackMode.Fullscreen)
-            if (!surfaceAttached) {
-                sharedVideoPlayer.attachSurface()
-                surfaceAttached = true
-            }
-            sharedVideoPlayer.play()
+            startPlaying(video, force)
             // On instance-transfer the holder may already
             // have decoded the video and emitted a real
             // aspectRatio into state.aspectRatio via the
@@ -561,6 +600,37 @@ internal class VideoPlayerViewModel
                     text = post.text,
                 )
             }
+        }
+
+        /** Takes the player for [video]. */
+        private fun startPlaying(
+            video: EmbedUi.Video,
+            force: Boolean = false,
+        ) {
+            shownVideo = video
+            windowPlayback.take(openedVideo)
+            if (force) sharedVideoPlayer.clearPlaybackError()
+            val alreadyBound =
+                sharedVideoPlayer.boundPlaylistUrl.value == video.playlistUrl
+            if (!alreadyBound) {
+                sharedVideoPlayer.bind(
+                    playlistUrl = video.playlistUrl,
+                    posterUrl = video.posterUrl,
+                )
+            } else if (force) {
+                // Retry path with the same URL: ask ExoPlayer
+                // to re-prepare the existing media item.
+                sharedVideoPlayer.prepareCurrent()
+            }
+            sharedVideoPlayer.setMode(PlaybackMode.Fullscreen)
+            // Another window's fullscreen player may have left it at its own.
+            sharedVideoPlayer.setMuted(uiState.value.isMuted)
+            if (!surfaceAttached) {
+                sharedVideoPlayer.attachSurface()
+                surfaceAttached = true
+            }
+            sharedVideoPlayer.play()
+            setState { copy(hasPlayer = true) }
         }
 
         private fun onCinemaShown(isShown: Boolean) {
@@ -679,7 +749,7 @@ internal class VideoPlayerViewModel
 
         override fun onCleared() {
             super.onCleared()
-            sharedVideoPlayer.detachSurface()
+            if (surfaceAttached) sharedVideoPlayer.detachSurface()
         }
 
         private companion object {

@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.setMain
 import net.kikin.nubecita.core.database.dao.RecentSearchDao
 import net.kikin.nubecita.core.database.model.RecentSearchEntity
 import net.kikin.nubecita.feature.search.impl.data.RecentSearchRepository
+import net.kikin.nubecita.feature.search.impl.data.SearchSubmissions
 import net.kikin.nubecita.feature.search.impl.data.SubmittedSearchStore
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -46,7 +47,7 @@ class SearchViewModelTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private val dao = FakeRecentSearchDao()
     private val repo = RecentSearchRepository(dao)
-    private val store = SubmittedSearchStore()
+    private val store = SubmittedSearchStore(SearchSubmissions())
 
     @BeforeEach
     fun setUp() {

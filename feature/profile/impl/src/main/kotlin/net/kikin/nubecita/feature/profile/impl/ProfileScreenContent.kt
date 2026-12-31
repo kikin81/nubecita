@@ -105,6 +105,8 @@ internal fun ProfileScreenContent(
      * `@handle `). The host maps it to `ComposerRoute(mentionHandle = …)`.
      */
     onComposeClick: (mentionHandle: String?) -> Unit = {},
+    /** Opens this profile in another window of the app. Null where windows aren't offered. */
+    onOpenInNewWindow: (() -> Unit)? = null,
     // Whether the WINDOW is Compact (a phone), hoisted with a window-size
     // default so previews / screenshot tests can force the phone layout
     // without manipulating the global window environment. A Compact window
@@ -282,6 +284,7 @@ internal fun ProfileScreenContent(
                             onOverflowAction = { action -> onEvent(ProfileEvent.StubActionTapped(action)) },
                             modifier = Modifier.fillMaxWidth(),
                             actionsEnabled = !state.isShowingCachedHeader,
+                            onOpenInNewWindow = onOpenInNewWindow,
                         )
                         ProfilePillTabs(
                             tabs = pillTabs,

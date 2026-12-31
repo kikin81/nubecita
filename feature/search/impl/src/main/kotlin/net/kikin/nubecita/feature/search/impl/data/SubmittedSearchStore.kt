@@ -1,5 +1,6 @@
 package net.kikin.nubecita.feature.search.impl.data
 
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
@@ -25,25 +26,39 @@ internal data class SubmittedSearch(
 )
 
 /**
+ * Numbers the submitted searches of the whole process. Shared by every app window, because
+ * [SearchFirstPages] is: a number used twice would answer a new search with an old first page.
+ */
+@Singleton
+internal class SearchSubmissions
+    @Inject
+    constructor() {
+        private var last = 0
+
+        @Synchronized
+        fun next(): Int = ++last
+    }
+
+/**
  * The one place the submitted search lives. The Search screen writes it; the
  * result tabs read it to know what to fetch; anything outside the Search
- * screen (such as a second pane) can observe it too, which is why it is a
- * singleton `StateFlow` and not ViewModel state.
+ * screen (such as a second pane) can observe it too, which is why it is not
+ * ViewModel state. Each app window has its own, so two windows can search for
+ * different things.
  *
  * Every mutator is a no-op when nothing is submitted, so a late write from a
  * screen that is going away cannot resurrect a cleared search.
  */
-@Singleton
+@ActivityRetainedScoped
 internal class SubmittedSearchStore
     @Inject
-    constructor() {
+    constructor(
+        private val submissions: SearchSubmissions,
+    ) {
         private val _submitted = MutableStateFlow<SubmittedSearch?>(null)
 
         /** The current search, or null when nothing is submitted. */
         val submitted: StateFlow<SubmittedSearch?> = _submitted
-
-        /** Never reset, so a [SubmittedSearch.submission] is not reused within a process. */
-        private var lastSubmission = 0
 
         /**
          * Starts a new search for [query]. Filters and the selected tab of a
@@ -54,7 +69,6 @@ internal class SubmittedSearchStore
             query: String,
             fromRecent: Boolean,
         ) {
-            lastSubmission += 1
             val current = _submitted.value
             _submitted.value =
                 SubmittedSearch(
@@ -63,7 +77,7 @@ internal class SubmittedSearchStore
                     filters = current?.filters ?: PostSearchFilters(),
                     selectedTab = current?.selectedTab ?: SearchTab.POSTS,
                     isFilterSheetOpen = current?.isFilterSheetOpen ?: false,
-                    submission = lastSubmission,
+                    submission = submissions.next(),
                 )
         }
 

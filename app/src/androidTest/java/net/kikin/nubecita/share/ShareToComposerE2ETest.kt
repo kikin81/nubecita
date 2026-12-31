@@ -102,7 +102,7 @@ class ShareToComposerE2ETest {
                 val postLabel = context.getString(ComposerR.string.composer_post_action)
                 assertNotNull(
                     "composer never opened for the image share",
-                    device.wait(Until.findObject(By.text(postLabel)), WAIT_MS),
+                    device.wait(Until.findObject(By.desc(postLabel)), WAIT_MS),
                 )
                 // The image is copied + attached asynchronously; a post with an
                 // attachment (and no text) is submittable, so Post enables. An
@@ -110,7 +110,7 @@ class ShareToComposerE2ETest {
                 // attached — keeps Post disabled.
                 assertTrue(
                     "image share should attach and enable Post",
-                    device.wait(Until.hasObject(By.text(postLabel).enabled(true)), WAIT_MS),
+                    device.wait(Until.hasObject(By.desc(postLabel).enabled(true)), WAIT_MS),
                 )
             }
         } finally {

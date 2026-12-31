@@ -16,7 +16,7 @@ Each section is a bd epic that lands as its own `gh stack`, one PR per task. Bef
 - [x] 2.6 Tabletop: `adaptiveDialog()` and `adaptiveSheet()` cards off the hinge (`nubecita-96l4.2.6`)
 - [x] 2.2 Book posture: hinge as the pane boundary, reading text off the fold, new journey (`nubecita-96l4.2.2`; skills: `adaptive`, `navigation-3` list-detail)
 - [x] 2.3 Verify the full PiP matrix: folded, unfolded, portrait, landscape, multi-window, resize while in PiP, the controls in the PiP window (`nubecita-96l4.2.3`)
-- [ ] 2.4 Multi-instance windows: design the launch mode and intent routing, then "Open in new window" (`nubecita-96l4.2.4`; skills: `adaptive`, `navigation-3`)
+- [x] 2.4 Multi-instance windows: design the launch mode and intent routing, then "Open in new window" (`nubecita-96l4.2.4`; skills: `adaptive`, `navigation-3`)
 - [ ] 2.5 Links and attachments in an adjacent window (`nubecita-96l4.2.5`; after 2.4)
 
 ## 3. Tier 1 Desktop experience (`nubecita-96l4.3`)

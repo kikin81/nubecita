@@ -41,6 +41,12 @@ sealed interface PostOverflowAction {
     data object CopyPostText : PostOverflowAction
 
     /**
+     * Open the post in a new window of the app. Offered only where the host provides
+     * `LocalAppWindowOpener`: foldables, tablets, desktop windowing and Android XR.
+     */
+    data object OpenInNewWindow : PostOverflowAction
+
+    /**
      * Hand the post's text to an external translator.
      *
      * The menu omits this row on a post with no text (an image- or

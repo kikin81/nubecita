@@ -31,10 +31,12 @@ import androidx.savedstate.compose.serialization.serializers.MutableStateSeriali
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.nullable
 import net.kikin.nubecita.analytics.TrackScreenViews
 import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
 import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.core.common.navigation.LocalGalleryStateSync
 import net.kikin.nubecita.core.common.navigation.LocalSharedTransitionScope
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
@@ -46,29 +48,37 @@ import net.kikin.nubecita.feature.login.api.Login
 import net.kikin.nubecita.navigation.AppSignInGate
 import net.kikin.nubecita.navigation.NavigationEntryPoint
 import net.kikin.nubecita.navigation.PendingSignIn
+import net.kikin.nubecita.navigation.WindowEntryPoint
+import net.kikin.nubecita.navigation.rememberWindowEntryPoint
 import net.kikin.nubecita.shell.MainShell
 import net.kikin.nubecita.shell.adaptive.SignInOverlaySceneStrategy
+import net.kikin.nubecita.window.AppWindow
+import net.kikin.nubecita.window.rememberAppWindowOpener
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun MainNavigation(modifier: Modifier = Modifier) {
+fun MainNavigation(
+    modifier: Modifier = Modifier,
+    window: AppWindow = AppWindow.Main,
+) {
     val context = LocalContext.current
     val entryPoint =
         remember(context) {
             EntryPointAccessors.fromApplication(context.applicationContext, NavigationEntryPoint::class.java)
         }
-    val navigator = remember(entryPoint) { entryPoint.navigator() }
+    val windowEntryPoint = rememberWindowEntryPoint()
+    val navigator = remember(windowEntryPoint) { windowEntryPoint.navigator() }
     val outerInstallers = remember(entryPoint) { entryPoint.outerEntryProviderInstallers() }
     val analytics = remember(entryPoint) { entryPoint.analyticsClient() }
     val galleryStateSync = rememberGalleryStateSync()
-    val signInGate = rememberSignInGate(navigator, entryPoint)
+    val signInGate = rememberSignInGate(navigator, entryPoint, windowEntryPoint, window)
 
     // Manual screen_view for the outer NavDisplay (Splash → Login →
     // Onboarding → Main). Splash and Main map to null — Main delegates to
     // MainShell's inner display, which tracks the real tab / sub-route.
     val outerTop = navigator.backStack.lastOrNull()
     TrackScreenViews(topRoute = outerTop, analytics = analytics)
-    val visibleScreen = remember(entryPoint) { entryPoint.visibleScreen() }
+    val visibleScreen = remember(windowEntryPoint) { windowEntryPoint.visibleScreen() }
     // Applied with the composition, before any effect below it launches, so a
     // prompt that reports itself this frame already sees the new visit.
     SideEffect { visibleScreen.onOuterTop(outerTop) }
@@ -79,6 +89,7 @@ fun MainNavigation(modifier: Modifier = Modifier) {
             LocalSharedTransitionScope provides this,
             LocalGalleryStateSync provides galleryStateSync,
             LocalSignInLauncher provides signInGate,
+            LocalAppWindowOpener provides rememberAppWindowOpener(),
         ) {
             // A Box, so the sign-in overlay NavDisplay composes after its scenes
             // is drawn above them rather than laid out beside them.
@@ -162,6 +173,7 @@ fun MainNavigation(modifier: Modifier = Modifier) {
                                     MainShell(
                                         modifier = Modifier.coveredUnless(isCurrent),
                                         isCurrent = isCurrent,
+                                        window = window,
                                         pushGuard = signInGate,
                                     )
                                 }
@@ -189,16 +201,20 @@ fun MainNavigation(modifier: Modifier = Modifier) {
 private fun rememberSignInGate(
     navigator: Navigator,
     entryPoint: NavigationEntryPoint,
+    windowEntryPoint: WindowEntryPoint,
+    window: AppWindow,
 ): AppSignInGate {
+    val context = LocalContext.current
     val sessionStateProvider = remember(entryPoint) { entryPoint.sessionStateProvider() }
-    val deepLinkRouter = remember(entryPoint) { entryPoint.deepLinkRouter() }
+    val deepLinkRouter = remember(windowEntryPoint) { windowEntryPoint.deepLinkRouter() }
+    val mainWindowSignIn = remember(entryPoint) { entryPoint.mainWindowSignIn() }
     val resumedActionRunner = remember(entryPoint) { entryPoint.resumedActionRunner() }
     val pending =
         rememberSerializable(serializer = MutableStateSerializer(PendingSignIn.serializer().nullable)) {
             mutableStateOf(null)
         }
     val gate =
-        remember(navigator, sessionStateProvider, deepLinkRouter, resumedActionRunner, pending) {
+        remember(navigator, sessionStateProvider, deepLinkRouter, resumedActionRunner, pending, window) {
             AppSignInGate(
                 navigator = navigator,
                 deepLinkRouter = deepLinkRouter,
@@ -207,7 +223,16 @@ private fun rememberSignInGate(
                 resume = resumedActionRunner::resume,
                 analytics = entryPoint.analyticsClient(),
                 attribution = entryPoint.signInAttribution(),
-                visibleScreen = entryPoint.visibleScreen(),
+                visibleScreen = windowEntryPoint.visibleScreen(),
+                signInInMainWindow =
+                    if (window == AppWindow.Main) {
+                        null
+                    } else {
+                        { action, trigger ->
+                            mainWindowSignIn.ask(action, trigger)
+                            context.startActivity(MainActivity.bringToFront(context))
+                        }
+                    },
             )
         }
     DisposableEffect(navigator, gate) {
@@ -216,6 +241,14 @@ private fun rememberSignInGate(
     }
     LaunchedEffect(gate, sessionStateProvider) {
         sessionStateProvider.state.collect(gate::onSessionState)
+    }
+    if (window == AppWindow.Main) {
+        LaunchedEffect(gate, navigator, mainWindowSignIn) {
+            // An extra window may have just started this one: SessionRouter puts the shell
+            // on the stack first, and Login goes above it.
+            snapshotFlow { navigator.backStack.any { it is Main } }.first { it }
+            mainWindowSignIn.requests.collect { gate.signInFor(it.action, it.trigger) }
+        }
     }
     LaunchedEffect(gate, navigator) {
         snapshotFlow { Login in navigator.backStack }

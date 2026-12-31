@@ -108,6 +108,7 @@ import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.search.api.Search
 import net.kikin.nubecita.navigation.NavigationEntryPoint
+import net.kikin.nubecita.navigation.rememberWindowEntryPoint
 import net.kikin.nubecita.shell.adaptive.ActiveTabScopedSceneStrategy
 import net.kikin.nubecita.shell.adaptive.NavHostWidthProvider
 import net.kikin.nubecita.shell.adaptive.SpatialWorkspaceSceneStrategy
@@ -115,6 +116,7 @@ import net.kikin.nubecita.shell.adaptive.rememberAdaptiveDialogSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveSheetSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorator
 import net.kikin.nubecita.shell.adaptive.rememberOnePageNavEntryDecorator
+import net.kikin.nubecita.window.AppWindow
 
 /**
  * Top-level adaptive navigation shell hosted by the `Main` `NavEntry`.
@@ -164,6 +166,8 @@ import net.kikin.nubecita.shell.adaptive.rememberOnePageNavEntryDecorator
  *   up its keyboard shortcuts and focus anchor: two anchored shells each pull
  *   focus back when they lose it, and hand it to each other without end, and
  *   a shell under the overlay would pull focus out of the login screen.
+ * @param window which app window this shell is in. The new-account welcome and
+ *   the outcome of a finished sign-in action are shown in the main one only.
  * @param pushGuard asked before every push onto a tab's stack; the sign-in
  *   gate turns a guest's push of a private route into sign-in.
  */
@@ -172,6 +176,7 @@ import net.kikin.nubecita.shell.adaptive.rememberOnePageNavEntryDecorator
 fun MainShell(
     modifier: Modifier = Modifier,
     isCurrent: Boolean = true,
+    window: AppWindow = AppWindow.Main,
     pushGuard: PushGuard = PushGuard.AllowAll,
 ) {
     val context = LocalContext.current
@@ -189,7 +194,8 @@ fun MainShell(
         remember(installers) {
             entryProvider<NavKey> { installers.forEach { installer -> installer() } }
         }
-    val deepLinkRouter = remember(entryPoint) { entryPoint.deepLinkRouter() }
+    val windowEntryPoint = rememberWindowEntryPoint()
+    val deepLinkRouter = remember(windowEntryPoint) { windowEntryPoint.deepLinkRouter() }
     val analytics = remember(entryPoint) { entryPoint.analyticsClient() }
     val notificationsUnreadCountStore =
         remember(entryPoint) { entryPoint.notificationsUnreadCountStore() }
@@ -243,7 +249,7 @@ fun MainShell(
         )
 
     // Drain deep-link targets resolved by `MainActivity.handleIntent` onto
-    // the inner back stack. The router is a Hilt singleton with a buffered
+    // the inner back stack. The router is this window's own, with a buffered
     // Channel, so a cold-start intent published before MainShell entered
     // composition is held until this collector subscribes — same shape as
     // `OAuthRedirectBroker` for the login path. ViewModels cannot reach
@@ -261,9 +267,9 @@ fun MainShell(
     // the shell pushes, skipping when the route is already on the stack so a
     // re-collected signal can never stack a second copy.
     val newAccountOnboardingGate = remember(entryPoint) { entryPoint.newAccountOnboardingGate() }
-    LaunchedEffect(newAccountOnboardingGate, mainShellNavState, isSignedIn) {
+    LaunchedEffect(newAccountOnboardingGate, mainShellNavState, isSignedIn, window) {
         // A guest has no account to welcome.
-        if (!isSignedIn) return@LaunchedEffect
+        if (!isSignedIn || window != AppWindow.Main) return@LaunchedEffect
         newAccountOnboardingGate.pushRequests.collect { route ->
             if (route !in mainShellNavState.backStack) mainShellNavState.add(route)
         }
@@ -340,7 +346,9 @@ fun MainShell(
     // so: nothing on screen would show it.
     val resumedActionRunner = remember(entryPoint) { entryPoint.resumedActionRunner() }
     val resumeFailedMessage by rememberUpdatedState(stringResource(R.string.main_shell_resume_failed))
-    LaunchedEffect(resumedActionRunner, shellSnackbarHostState) {
+    LaunchedEffect(resumedActionRunner, shellSnackbarHostState, window) {
+        // The window that signed the reader in; each failure reaches one collector.
+        if (window != AppWindow.Main) return@LaunchedEffect
         resumedActionRunner.failures.collect {
             launch { shellSnackbarHostState.showSnackbar(message = resumeFailedMessage) }
         }
@@ -431,7 +439,7 @@ fun MainShell(
     // stack's top is the visible destination (tab home or pushed sub-route);
     // TrackScreenViews maps it to a stable AnalyticsScreen and de-dupes.
     TrackScreenViews(topRoute = activeKey, analytics = analytics)
-    val visibleScreen = remember(entryPoint) { entryPoint.visibleScreen() }
+    val visibleScreen = remember(entryPoint) { windowEntryPoint.visibleScreen() }
     // Applied with the composition, before any effect below it launches, so a
     // prompt that reports itself this frame already sees the new visit.
     SideEffect { visibleScreen.onShellTop(activeKey) }

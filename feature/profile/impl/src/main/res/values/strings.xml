@@ -18,6 +18,8 @@
     <string name="profile_action_mute">Mute</string>
     <string name="profile_action_unmute">Unmute</string>
     <string name="profile_action_report">Report</string>
+    <!-- Overflow-menu row: opens the profile in another window of the app, beside this one. Foldables, tablets and desktop only. -->
+    <string name="profile_action_open_in_new_window">Open in new window</string>
 
     <!-- Snackbar copy for stubbed actions (ShowComingSoon). Report
          graduated out of this list in oftc.3; Mute graduated in oftc.5;

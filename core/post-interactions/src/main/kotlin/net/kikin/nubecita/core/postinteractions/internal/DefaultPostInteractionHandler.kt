@@ -364,6 +364,9 @@ internal class DefaultPostInteractionHandler
                 PostOverflowAction.TranslatePost ->
                     emit(InteractionEffect.OpenTranslation(googleTranslateUrl(post.text)))
 
+                PostOverflowAction.OpenInNewWindow ->
+                    emit(InteractionEffect.OpenInNewWindow(post.id))
+
                 PostOverflowAction.MuteThread,
                 PostOverflowAction.UnmuteThread,
                 -> {
@@ -504,6 +507,7 @@ internal val PostOverflowAction.needsAccount: Boolean
         when (this) {
             PostOverflowAction.CopyPostText,
             PostOverflowAction.TranslatePost,
+            PostOverflowAction.OpenInNewWindow,
             -> false
             PostOverflowAction.ReportPost,
             PostOverflowAction.ReportAuthor,
@@ -536,4 +540,5 @@ internal fun PostOverflowAction.toMenuAction(): PostMenuAction =
         PostOverflowAction.PinPost -> PostMenuAction.PinPost
         PostOverflowAction.UnpinPost -> PostMenuAction.UnpinPost
         PostOverflowAction.EditPost -> PostMenuAction.EditPost
+        PostOverflowAction.OpenInNewWindow -> PostMenuAction.OpenInNewWindow
     }

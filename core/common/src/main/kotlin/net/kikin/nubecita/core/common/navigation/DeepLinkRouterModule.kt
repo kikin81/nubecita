@@ -3,14 +3,14 @@ package net.kikin.nubecita.core.common.navigation
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
+import dagger.hilt.android.components.ActivityRetainedComponent
+import dagger.hilt.android.scopes.ActivityRetainedScoped
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.Multibinds
-import javax.inject.Singleton
 
 /**
- * Hilt bindings for the [DeepLinkRouter] singleton and the (possibly
- * empty) `Set<NavKeyDeepLinkMatcher>` multibinding that feature `:impl`
- * modules contribute to.
+ * The (possibly empty) `Set<NavKeyDeepLinkMatcher>` multibinding that
+ * feature `:impl` modules contribute to.
  *
  * The `@Multibinds` declaration is required so Hilt can resolve an
  * empty set on builds where no `@IntoSet` providers exist yet — the
@@ -21,16 +21,21 @@ import javax.inject.Singleton
  *
  * Publicly addressable (not `internal`) so downstream feature modules'
  * instrumentation tests can swap the binding via
- * `@TestInstallIn(replaces = [DeepLinkRouterModule::class])` — same
+ * `@TestInstallIn(replaces = [DeepLinkMatchersModule::class])` — same
  * convention as `AuthBindingsModule`.
  */
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class DeepLinkRouterModule {
-    @Binds
-    @Singleton
-    internal abstract fun bindDeepLinkRouter(impl: DefaultDeepLinkRouter): DeepLinkRouter
-
+abstract class DeepLinkMatchersModule {
     @Multibinds
     internal abstract fun deepLinkMatchers(): Set<NavKeyDeepLinkMatcher>
+}
+
+/** Each app window has its own [DeepLinkRouter], so a link opens in the window it was sent to. */
+@Module
+@InstallIn(ActivityRetainedComponent::class)
+internal abstract class DeepLinkRouterModule {
+    @Binds
+    @ActivityRetainedScoped
+    internal abstract fun bindDeepLinkRouter(impl: DefaultDeepLinkRouter): DeepLinkRouter
 }

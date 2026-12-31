@@ -314,6 +314,7 @@ internal fun rememberFeedInteractions(
                     context = appContext,
                     audioManager = audioManager,
                     sharedVideoPlayer = viewModel.sharedVideoPlayer,
+                    windowPlayback = viewModel.windowPlayback,
                 )
             }
         }

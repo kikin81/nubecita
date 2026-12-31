@@ -26,6 +26,8 @@ import net.kikin.nubecita.core.posts.PostRepository
 import net.kikin.nubecita.core.testing.MainDispatcherExtension
 import net.kikin.nubecita.core.video.SharedVideoPlayer
 import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
+import net.kikin.nubecita.core.video.VideoWindows
+import net.kikin.nubecita.core.video.WindowPlayback
 import net.kikin.nubecita.core.video.playback.DataSaverStatus
 import net.kikin.nubecita.core.video.playback.VerticalVideoPlaylistPlayer
 import net.kikin.nubecita.core.videofeed.VideoFeedPage
@@ -56,6 +58,9 @@ class VideoFeedViewModelTest {
     private val sourceFactory = mockk<VideoFeedSourceFactory> { every { create(any()) } returns source }
     private val pool = mockk<VerticalVideoPlaylistPlayer>(relaxed = true)
     private val shared = mockk<SharedVideoPlayer>(relaxed = true)
+    private val windows = VideoWindows()
+    private val thisWindow = WindowPlayback(windows)
+    private val otherWindow = WindowPlayback(windows)
     private val dataSaver = mockk<DataSaverStatus>(relaxed = true) // isActive() = false by default → prewarm on
     private val handler = mockk<PostInteractionHandler>(relaxed = true)
     private val cacheState = MutableStateFlow<PersistentMap<String, PostInteractionState>>(persistentMapOf())
@@ -90,12 +95,67 @@ class VideoFeedViewModelTest {
         postRepository,
         pool,
         shared,
+        thisWindow,
         dataSaver,
         handler,
         interactionsCache,
         analytics,
         sessions,
     )
+
+    @Test
+    fun opening_takesThePlayer_beforeItIsReleased() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            var hadPlayer = false
+            every { shared.release() } answers { hadPlayer = thisWindow.hasPlayerNow }
+
+            vm()
+            advanceUntilIdle()
+
+            assertTrue(hadPlayer)
+        }
+
+    @Test
+    fun anotherWindowPlaysAVideo_thisFeedPauses_untilPlayTakesItBack() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            otherWindow.take(mockk(relaxed = true))
+            advanceUntilIdle()
+            viewModel.onStart()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isPaused)
+            coVerify(exactly = 1) { pool.onStop() }
+            coVerify(exactly = 0) { pool.onStart() }
+
+            viewModel.handleEvent(VideoFeedEvent.TogglePlayPause)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isPaused)
+            assertTrue(thisWindow.hasPlayerNow)
+            coVerify(exactly = 1) { pool.onStart() }
+        }
+
+    @Test
+    fun swiping_afterAnotherWindowTookThePlayer_playsHere() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns
+                Result.success(VideoFeedPage(listOf(videoPost("a"), videoPost("b")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+            otherWindow.take(mockk(relaxed = true))
+            advanceUntilIdle()
+
+            viewModel.handleEvent(VideoFeedEvent.ActiveIndexChanged(1))
+            advanceUntilIdle()
+
+            assertTrue(thisWindow.hasPlayerNow)
+            assertFalse(viewModel.uiState.value.isPaused)
+        }
 
     @Test
     fun aGuestOnTheTrendingFeed_isSignInRequired_andAsksForNothing() =

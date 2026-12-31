@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.analytics.ReviewTrigger
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
@@ -43,6 +44,7 @@ import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.livenow.api.LiveNow
 import net.kikin.nubecita.feature.moderation.api.Block
 import net.kikin.nubecita.feature.moderation.api.Report
+import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.designsystem.R as DesignSystemR
 
 /**
@@ -130,6 +132,7 @@ data class PostInteractions(
  *   per-action copy from [strings].
  * - [InteractionEffect.RequireSignIn] → hand the action to
  *   `LocalSignInLauncher`, which signs the guest in and finishes it.
+ * - [InteractionEffect.OpenInNewWindow] → open the post with [LocalAppWindowOpener].
  * - [InteractionEffect.NavigateToComposer] → push [ComposerRoute] onto
  *   [LocalMainShellNavState].
  * - [InteractionEffect.NavigateToReport] → push [Report.forPost] onto
@@ -225,6 +228,7 @@ fun rememberPostInteractions(
     // rationale as currentStrings above (currentOnNavigate and currentContext are
     // declared with it).
     val currentSignInLauncher by rememberUpdatedState(LocalSignInLauncher.current)
+    val currentWindowOpener by rememberUpdatedState(LocalAppWindowOpener.current)
 
     // Sharing is the strongest positive signal we have. Ask on the way back
     // from the share sheet, a natural pause, never while it is open.
@@ -299,6 +303,10 @@ fun rememberPostInteractions(
                     }
                 }
 
+                // Null only if the device changed under the open menu; the row isn't offered then.
+                is InteractionEffect.OpenInNewWindow ->
+                    currentWindowOpener?.open(PostDetailRoute(effect.postUri))
+
                 is InteractionEffect.ShowComingSoon -> {
                     val message =
                         when (effect.action) {
@@ -323,10 +331,11 @@ fun rememberPostInteractions(
                             // Pin / unpin report through ShowNotice, never as a
                             // coming-soon; present only to keep this when exhaustive.
                             // Pin / unpin report through ShowNotice and Edit opens the
-                            // composer; none is a coming-soon.
+                            // composer, or another window; none is a coming-soon.
                             PostOverflowAction.PinPost,
                             PostOverflowAction.UnpinPost,
                             PostOverflowAction.EditPost,
+                            PostOverflowAction.OpenInNewWindow,
                             -> currentStrings.errorUnknown
                         }
                     snackbarHostState.currentSnackbarData?.dismiss()

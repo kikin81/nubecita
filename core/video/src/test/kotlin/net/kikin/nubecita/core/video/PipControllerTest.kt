@@ -127,7 +127,19 @@ internal class PipControllerTest {
             assertFalse(pip.isEnabled.value)
         }
 
-    // isInPip is the Activity-driven flag (set by the PiP bridge in a later task).
+    @Test
+    fun `a window leaving PiP because another entered it keeps isInPip`() =
+        runTest {
+            val (pip, _) = controller(deviceSupportsPip = true, scope = backgroundScope)
+            pip.setInPip("first", true)
+            pip.setInPip("second", true)
+
+            pip.setInPip("first", false)
+
+            assertTrue(pip.isInPip.value)
+        }
+
+    // isInPip is the Activity-driven flag (set by each window's PiP bridge).
 
     @Test
     fun `isInPip defaults to false and reflects setInPip`() =
@@ -135,10 +147,10 @@ internal class PipControllerTest {
             val (pip, _) = controller(deviceSupportsPip = true, scope = backgroundScope)
             assertFalse(pip.isInPip.value)
 
-            pip.setInPip(true)
+            pip.setInPip("window", true)
             assertTrue(pip.isInPip.value)
 
-            pip.setInPip(false)
+            pip.setInPip("window", false)
             assertFalse(pip.isInPip.value)
         }
 }

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "app/src/main/**/{shell,navigation}/**"
+  - "app/src/main/**/{shell,navigation,window}/**"
   - "app/src/main/**/Navigation.kt"
   - "core/common/src/main/**/navigation/**"
   - "feature/*/api/src/**"
@@ -18,6 +18,13 @@ paths:
 - The **inner** one, in `MainShell`, hosts the five tabs (`TopLevelDestinations`: Feed, Search, Chats, Notifications, You) and their sub-routes.
 - Every `@Provides @IntoSet EntryProviderInstaller` carries exactly one of `@OuterShell` or `@MainShell`; an unqualified one is silently dropped by both. A route reachable from both (`PaywallRoute`) has one provider per shell.
 - A route on the outer stack can't reach `LocalMainShellNavState`; push with `LocalAppNavigator`.
+
+## Several windows
+
+- `MainActivity` is the main window. It is `singleTask` and gets every incoming intent: sign-in redirect, notifications, shares, links. `WindowActivity` is an extra window, opened with `LocalAppWindowOpener.current`, which is null where a new window isn't offered.
+- Anything that belongs to one window is `@ActivityRetainedScoped` and reached through `WindowEntryPoint`: the outer `Navigator`, the link router, the visible screen. A `@Singleton` for it would move both windows at once.
+- What a window opens on is in its intent's data, not its extras: after an app update the system reopens the windows without extras. A route needs a name in `WindowRoute.screens`, which never changes afterwards.
+- The windows share one video player, and the last `PlayerSurface` to attach gets the picture: when it leaves, nobody gets the picture back. `WindowPlayback` decides which window may play, so a feed held back under a full-screen video must stay held back until that closes.
 
 ## Guests
 

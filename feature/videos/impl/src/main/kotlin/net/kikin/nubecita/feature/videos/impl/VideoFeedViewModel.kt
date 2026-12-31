@@ -28,8 +28,10 @@ import net.kikin.nubecita.core.postinteractions.PostInteractionState
 import net.kikin.nubecita.core.postinteractions.PostInteractionsCache
 import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posts.PostRepository
+import net.kikin.nubecita.core.video.OpenedVideo
 import net.kikin.nubecita.core.video.SharedVideoPlayer
 import net.kikin.nubecita.core.video.VIDEO_SKIP_INCREMENT_MS
+import net.kikin.nubecita.core.video.WindowPlayback
 import net.kikin.nubecita.core.video.playback.DataSaverStatus
 import net.kikin.nubecita.core.video.playback.PlaylistPlaybackState
 import net.kikin.nubecita.core.video.playback.VerticalVideoPlaylistPlayer
@@ -62,6 +64,7 @@ class VideoFeedViewModel
         private val postRepository: PostRepository,
         private val pool: VerticalVideoPlaylistPlayer,
         private val sharedVideoPlayer: SharedVideoPlayer,
+        private val windowPlayback: WindowPlayback,
         private val dataSaver: DataSaverStatus,
         private val handler: PostInteractionHandler,
         private val postInteractionsCache: PostInteractionsCache,
@@ -87,6 +90,16 @@ class VideoFeedViewModel
         private var loadingMore = false
         private var loadJob: Job? = null
         private var loadMoreJob: Job? = null
+
+        private val openedVideo =
+            object : OpenedVideo {
+                // The screen stops the pool with its window, and starts it again.
+                override fun pause() = Unit
+
+                override fun resume() {
+                    if (uiState.value.isPaused) togglePlayPause()
+                }
+            }
 
         init {
             handler.bind(PostSurface.Videos, viewModelScope)
@@ -121,6 +134,11 @@ class VideoFeedViewModel
                     }
                 }
             }
+            // First, so that another window's fullscreen player keeps its place.
+            windowPlayback.take(openedVideo)
+            windowPlayback.hasPlayer
+                .onEach { hasPlayer -> if (!hasPlayer) onPlayerLost() }
+                .launchIn(viewModelScope)
             // Free the feed player's decoder for the pool's budget (rebuilds lazily on return).
             sharedVideoPlayer.release()
             // Under Data Saver, don't prefetch the next clip (the active one still plays).
@@ -270,6 +288,7 @@ class VideoFeedViewModel
                                 ?: 0
                         setState { copy(status = VideoFeedStatus.Content(merged), activeIndex = initialIndex) }
                         pool.bind(merged.map { it.source }, startIndex = initialIndex)
+                        if (!windowPlayback.hasPlayerNow) onPlayerLost()
                         // Seeded from `loaded`: seed() treats deletion as outranking wire data,
                         // so re-seeding a deleted post cannot resurrect it.
                         postInteractionsCache.seed(loaded.map { it.post })
@@ -332,6 +351,7 @@ class VideoFeedViewModel
             if (index == uiState.value.activeIndex) return
             // The pool's settle() resumes playback on promotion, so clear the flag with
             // it or the glyph would linger over a playing clip.
+            windowPlayback.take(openedVideo)
             setState { copy(activeIndex = index, isPaused = false) }
             viewModelScope.launch { pool.onActiveIndexChanged(index) }
             maybeLoadMore(index)
@@ -419,6 +439,17 @@ class VideoFeedViewModel
             val paused = !uiState.value.isPaused
             setState { copy(isPaused = paused) }
             pool.setPaused(paused)
+            if (!paused && !windowPlayback.hasPlayerNow) {
+                windowPlayback.take(openedVideo)
+                viewModelScope.launch { pool.onStart() }
+            }
+        }
+
+        /** Another window plays a video: pause, and leave it the decoders. Play or a swipe goes on. */
+        private fun onPlayerLost() {
+            setState { copy(isPaused = true) }
+            pool.setPaused(true)
+            viewModelScope.launch { pool.onStop() }
         }
 
         private fun toggleMute() {
@@ -429,7 +460,7 @@ class VideoFeedViewModel
 
         /** Surface returned to the foreground — re-prepare playback. */
         fun onStart() {
-            viewModelScope.launch { pool.onStart() }
+            if (windowPlayback.hasPlayerNow) viewModelScope.launch { pool.onStart() }
         }
 
         /** Surface backgrounded — release the pool's decoders. */
@@ -438,6 +469,7 @@ class VideoFeedViewModel
         }
 
         override fun onCleared() {
+            windowPlayback.release(openedVideo)
             pool.release()
             super.onCleared()
         }

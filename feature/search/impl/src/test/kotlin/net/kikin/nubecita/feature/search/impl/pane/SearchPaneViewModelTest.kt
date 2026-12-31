@@ -41,6 +41,7 @@ import net.kikin.nubecita.feature.search.impl.data.SearchFirstPages
 import net.kikin.nubecita.feature.search.impl.data.SearchPostsPage
 import net.kikin.nubecita.feature.search.impl.data.SearchPostsSort
 import net.kikin.nubecita.feature.search.impl.data.SearchStarterPacksPage
+import net.kikin.nubecita.feature.search.impl.data.SearchSubmissions
 import net.kikin.nubecita.feature.search.impl.data.SearchTab
 import net.kikin.nubecita.feature.search.impl.data.SubmittedSearchStore
 import net.kikin.nubecita.feature.search.impl.data.actorFixture
@@ -63,7 +64,7 @@ internal class SearchPaneViewModelTest {
     @RegisterExtension
     val mainDispatcher = MainDispatcherExtension()
 
-    private val store = SubmittedSearchStore()
+    private val store = SubmittedSearchStore(SearchSubmissions())
     private val posts = FakeSearchPostsRepository()
     private val actors = FakeSearchActorsRepository()
     private val feeds = FakeSearchFeedsRepository()
