@@ -149,6 +149,12 @@ image. The notes at the end of the audit section say how.
 
 ## Desktop windowing
 
+After a cold boot `Nubecita_Bench_Desktop` waits at its profile picker, and
+`am start` then runs the app full screen as the system user, with split screen
+in place of windows. Check `adb shell am get-current-user`: at `0`, unlock the
+screen and click "User", which has no password. From then on `am` and `pm`
+need `--user 10`.
+
 On `Nubecita_Bench_Desktop` the app opens in a freeform window with a caption
 bar (app menu, minimize, maximize, close) above a taskbar. Its windowing mode
 and bounds come from the task list:
@@ -484,7 +490,7 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
 
 ### Several windows
 
-`nubecita-96l4.2.4`, 2026-12-30, bench build. Covers `T-Foldables_Multi-Instance`; `T-Multi-Instance` still has to run on the Desktop AVD. "Open in new window" is in the overflow menu of posts and profiles. A video "plays" when two screenshots a second apart differ.
+`nubecita-96l4.2.4`, 2026-12-30, bench build. Covers `T-Foldables_Multi-Instance` and, on the Desktop AVD, `T-Multi-Instance`. "Open in new window" is in the overflow menu of posts and profiles. A video "plays" when two screenshots a second apart differ.
 
 | Case | Device | Result |
 |---|---|---|
@@ -498,12 +504,17 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
 | Picture-in-picture from the second window: the main window fills the screen, the video goes on | `Nubecita_Bench_Fold` | pass |
 | Sign-in from the second window happens in the main one, and both are signed in; signing out empties both | `Nubecita_Bench_Fold` | pass |
 | A share, a notification's link and a bsky.app link go to the main window; an open composer in the second stays | `Nubecita_Bench_Fold` | pass |
+| A post, a profile and a photo each open in a freeform window of their own, three windows at once; they keep their screens when resized (353 to 1920dp wide) and maximized, and the X closes only its own | `Nubecita_Bench_Desktop` | pass |
+| Back at a window's Home feed | `Nubecita_Bench_Desktop` | nothing happens, in the main window too and in Google Photos: the desktop leaves closing to the X |
+| Feed video, two full-screen players and picture-in-picture across two windows: one plays at a time | `Nubecita_Bench_Desktop` | pass |
+| A bsky.app link with the main window minimized or closed: it comes back with the profile, and the other windows stay | `Nubecita_Bench_Desktop` | pass |
+| Sign out in the second window, then Like there with the main one minimized: sign-in opens in the main window, and both are signed in | `Nubecita_Bench_Desktop` | pass |
 
-LeakCanary reported one closed profile's ViewModel still in memory in the main window. What holds it is Compose's accessibility delegate (`currentSemanticsNodes`), not the app. Five profiles opened and closed on the phone left none, so it doesn't happen every time; what sets it off is not known.
+LeakCanary reported one closed profile's ViewModel still in memory in the main window. What holds it is Compose's accessibility delegate (`currentSemanticsNodes`), not the app. Five profiles opened and closed on the phone left none, so it doesn't happen every time; what sets it off is not known. On the Desktop AVD the same delegate held a closed photo viewer's ViewModel, and one of a signed-out feed through its cache of link spans. It keeps these only while an accessibility service, or a script, reads the screen.
 
 ### Links and attachments in a window
 
-`nubecita-96l4.2.5`, 2026-12-30, bench build. Covers `T-Foldables_Attachments`; `T-Multitasking_Split-Screen` and `T-Multitasking_Attachments` still have to run on the Desktop AVD. The conversation with Alice Chen in the bench build has a message with a link and a shared post with photos.
+`nubecita-96l4.2.5`, 2026-12-30, bench build. Covers `T-Foldables_Attachments` and, on the Desktop AVD, `T-Multitasking_Attachments`. `T-Multitasking_Split-Screen` still has to run there with two windows snapped side by side. The conversation with Alice Chen in the bench build has a message with a link and a shared post with photos.
 
 | Case | Device | Result |
 |---|---|---|
@@ -516,6 +527,8 @@ LeakCanary reported one closed profile's ViewModel still in memory in the main w
 | Neither the menu row nor the viewer's button on a phone | `Nubecita_Bench_Phone` | pass |
 | Link in Home Space: a window of its own, which the emulator puts at the same place as the app | `Nubecita_Bench_XR` | opens; where it lands on glasses not seen |
 | Link in Full Space: stays in the app's space, Back returns to the panels | `Nubecita_Bench_XR` | pass, after a fix: a window of its own had taken the wearer out of Full Space |
+| Link in a message: the browser opens in a window of its own and the conversation stays | `Nubecita_Bench_Desktop` | pass; the page itself not seen, Chrome stops at its first-run screen |
+| Shared post from the message menu, then its photo, each in a window of its own | `Nubecita_Bench_Desktop` | pass |
 
 ## Journeys
 
@@ -540,7 +553,7 @@ serial. AVD names drop the `Nubecita_Bench_` prefix.
 | `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
 | `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |
 | `foldable_postures`, 2026-12-30 | Fold_4x3 (book), Fold (tabletop) | pass, checked step by step while building it (`nubecita-96l4.2.6`, `nubecita-96l4.2.2`) | Panes split at the fold; dialogs, sheets, pickers, menus and the sign-in card stay on one side. A sheet with a text field may cross the fold in tabletop, because the keyboard covers the flat half. Not seen: onboarding and the paywall. |
-| `multi_window`, 2026-12-30 | Fold, Phone, XR | pass, checked step by step while building it (`nubecita-96l4.2.4`, `nubecita-96l4.2.5`) | See "Several windows" and "Links and attachments in a window". |
+| `multi_window`, 2026-12-30 | Fold, Phone, XR, Desktop | pass, checked step by step while building it (`nubecita-96l4.2.4`, `nubecita-96l4.2.5`) | See "Several windows" and "Links and attachments in a window". |
 
 Open reports from `config_combinations` on Fold_4x3:
 
