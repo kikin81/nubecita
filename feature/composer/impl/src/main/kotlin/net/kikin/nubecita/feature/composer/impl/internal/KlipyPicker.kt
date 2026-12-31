@@ -1,21 +1,13 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -28,7 +20,7 @@ import net.kikin.nubecita.feature.composer.impl.state.KlipyPickerEvent
 
 /**
  * Adaptive KLIPY picker. Full-screen → [NubecitaModalBottomSheet]; [inContainer] (see
- * [composerInContainer]) → [Popup] over an M3 [Surface] card — the same branch as
+ * [composerInContainer]) → [ComposerPickerPopup] over an M3 `Surface` card — the same branch as
  * [AudiencePicker] / [LanguagePicker], avoiding the double-scrim when the
  * composer is itself a Compose `Dialog`.
  *
@@ -91,21 +83,12 @@ internal fun KlipyPicker(
             content()
         }
     } else {
-        Popup(
-            alignment = Alignment.Center,
-            onDismissRequest = onDismiss,
+        ComposerPickerPopup(
+            onDismiss = onDismiss,
             properties = textEntryPopupProperties(),
+            modifier = modifier,
         ) {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Surface(
-                    modifier = Modifier.widthIn(max = 480.dp),
-                    shape = AlertDialogDefaults.shape,
-                    color = AlertDialogDefaults.containerColor,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
-                ) {
-                    content()
-                }
-            }
+            content()
         }
     }
 

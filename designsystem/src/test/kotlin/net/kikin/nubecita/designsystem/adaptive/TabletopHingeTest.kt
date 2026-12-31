@@ -1,6 +1,7 @@
 package net.kikin.nubecita.designsystem.adaptive
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -59,4 +60,25 @@ class TabletopHingeTest {
             )
         assertEquals(IntOffset(200, 305), position)
     }
+
+    @Test
+    fun `a dialog card gets the half above a horizontal hinge`() {
+        val insets = insetsOffHinge(hingeBounds = Rect(0f, 910f, 1000f, 930f), windowHeight = 1840)
+        assertEquals(930, insets.getBottom(density))
+        assertEquals(0, insets.getTop(density))
+    }
+
+    @Test
+    fun `a dialog card keeps the whole window without a hinge`() {
+        assertEquals(0, insetsOffHinge(hingeBounds = null, windowHeight = 1840).getBottom(density))
+    }
+
+    @Test
+    fun `a hinge outside the window takes nothing from the card`() {
+        // Split screen: the window lies wholly above or below the fold.
+        assertEquals(0, insetsOffHinge(hingeBounds = Rect(0f, 910f, 1000f, 910f), windowHeight = 900).getBottom(density))
+        assertEquals(0, insetsOffHinge(hingeBounds = Rect(0f, -10f, 1000f, 0f), windowHeight = 900).getBottom(density))
+    }
+
+    private val density = Density(1f)
 }

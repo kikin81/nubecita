@@ -122,7 +122,8 @@ internal fun KlipyPickerContent(
             items = items,
             onItemClick = onItemClick,
             onItemLongPress = onItemLongPress,
-            modifier = Modifier.fillMaxWidth().height(320.dp),
+            // `weight` lets the grid shrink in a short window (half a folded screen).
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).height(320.dp),
         )
 
         Text(

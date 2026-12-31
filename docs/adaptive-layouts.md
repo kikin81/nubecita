@@ -337,6 +337,16 @@ without a second layout composable.
    alone. Flat posture deliberately keeps the old chain so phones are untouched;
    its crop in wide windows is tracked as `nubecita-b8ke`.
 
+4. **Controls get their own stacked config.** A half-height panel is too short
+   for edge-pinned bands that share one cell, so `VideoPlayerChrome` is a nested
+   grid: one cell when overlaid, three rows when `stacked`.
+5. **Pin what would auto-hide.** Controls that fade out over content have
+   nothing to uncover when they own half the screen.
+
+**Known limit:** the split assumes the fold is the window's horizontal midline.
+That holds for a fullscreen or side-by-side window, not for a freeform window
+that the fold crosses off-center (`nubecita-275s`).
+
 ### Keeping other screens off the hinge
 
 Screens that are not built for tabletop still must not put text, fields,
@@ -355,23 +365,22 @@ from material3-adaptive (`currentWindowAdaptiveInfoV2().windowPosture`), not
   `ComposerDiscardDialog`).
 - **`OffHingePopupPositionProvider(tabletopHingeBounds())`** for a `Popup`
   that would otherwise use `alignment = Alignment.Center`. It keeps the
-  horizontal centre and moves the popup clear of the hinge.
+  horizontal centre and moves the popup clear of the hinge. A popup that fills
+  the window and centres a card in it pads with `insetsOffHinge()` instead
+  (`ComposerPickerPopup`), and the card's content has to scroll: half an unfolded
+  Pixel Fold is about 400dp tall.
 - **`Modifier.aboveHinge(tabletopHingeBounds())`** for a form or other short
   screen body: its content is capped at the space above the hinge, so a
   centred column centres in the upper half. Login uses it on the box under its
   `Scaffold`.
 
-The `adaptiveDialog()` card at 840dp and wider is not covered: on an unfolded
-Pixel Fold in tabletop the Settings or composer card still spans the fold.
-4. **Controls get their own stacked config.** A half-height panel is too short
-   for edge-pinned bands that share one cell, so `VideoPlayerChrome` is a nested
-   grid: one cell when overlaid, three rows when `stacked`.
-5. **Pin what would auto-hide.** Controls that fade out over content have
-   nothing to uncover when they own half the screen.
-
-**Known limit:** the split assumes the fold is the window's horizontal midline.
-That holds for a fullscreen or side-by-side window, not for a freeform window
-that the fold crosses off-center (`nubecita-275s`).
+The `adaptiveDialog()` and `adaptiveSheet()` cards do this themselves from
+840dp: their scenes pad the dialog window with `insetsOffHinge()`, so in tabletop
+the card is the upright half, and it takes the whole height again when the device
+is flattened. The insets are consumed, so a keyboard that lies on the flat half
+doesn't shrink the card a second time. Read `insetsOffHinge()` outside the
+`Dialog`: the dialog's own window knows nothing about the hinge. Below 840dp these
+routes are ordinary full screens.
 
 Journey: `app/src/journeysTest/video_player_tabletop.journey.xml`, driven on a
 foldable emulator by `scripts/tabletop-video-journey.sh` (posture via

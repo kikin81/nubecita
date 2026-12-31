@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.designsystem.adaptive.OffHingePopupPositionProvider
+import net.kikin.nubecita.designsystem.adaptive.tabletopHingeBounds
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.chats.impl.R
@@ -43,8 +46,10 @@ internal fun ReactionMenu(
     // nothing is worse than no Copy at all.
     onCopy: (() -> Unit)? = null,
 ) {
+    // Centred in the thread, but never on the fold of a half-folded device.
+    val hingeBounds = tabletopHingeBounds()
     Popup(
-        alignment = Alignment.Center,
+        popupPositionProvider = remember(hingeBounds) { OffHingePopupPositionProvider(hingeBounds) },
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {

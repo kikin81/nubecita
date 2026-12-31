@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
 import android.view.Window
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.separatingHorizontalHingeBounds
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -50,6 +52,31 @@ fun tabletopHingeBounds(): Rect? {
     val posture = currentWindowAdaptiveInfoV2().windowPosture
     if (!posture.isTabletop) return null
     return posture.separatingHorizontalHingeBounds.firstOrNull()
+}
+
+/**
+ * What a card that fills its window must leave free in tabletop posture: the
+ * part of the window from the hinge down, as insets. Apply them with
+ * `Modifier.windowInsetsPadding`, which also marks them consumed, so content
+ * that pads for the keyboard is not pushed up by a keyboard that lies entirely
+ * on the flat half. Zero in every other posture (nubecita-96l4.2.6).
+ *
+ * Read it in the composable that opens the dialog, since the dialog's own
+ * window knows nothing about the activity's hinge. It fits a dialog window that
+ * covers the app window, as the `adaptiveDialog()` and `adaptiveSheet()` scenes'
+ * do; a smaller dialog uses [dialogOffHinge].
+ */
+@Composable
+fun insetsOffHinge(): WindowInsets = insetsOffHinge(tabletopHingeBounds(), LocalWindowInfo.current.containerSize.height)
+
+/** [hingeBounds] and [windowHeight] are in the same window's pixels. */
+internal fun insetsOffHinge(
+    hingeBounds: Rect?,
+    windowHeight: Int,
+): WindowInsets {
+    // A window that lies wholly on one side of the fold has nothing to avoid.
+    if (hingeBounds == null || hingeBounds.top <= 0f || hingeBounds.top >= windowHeight) return WindowInsets(0)
+    return WindowInsets(bottom = windowHeight - hingeBounds.top.toInt())
 }
 
 /**

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -78,90 +80,94 @@ internal fun AudiencePickerContent(
             }
         }
 
-        SectionLabel(text = stringResource(R.string.composer_audience_reply_section))
-        // "Who can reply" — one grouped card; six rows so the index/count drive
-        // the position-aware corner shaping (first top-rounded, last bottom).
-        val reply = audience.reply
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            AudienceSegmentRow(
-                index = 0,
-                count = 6,
-                icon = NubecitaIconName.Public,
-                label = stringResource(R.string.composer_audience_anyone),
-                control = RowControl.RADIO,
-                selected = reply.isAnyone,
-                onToggle = { onAudienceChange(audience.copy(reply = ReplyAudience.Everyone)) },
-            )
-            AudienceSegmentRow(
-                index = 1,
-                count = 6,
-                icon = NubecitaIconName.LockPerson,
-                label = stringResource(R.string.composer_audience_nobody),
-                control = RowControl.RADIO,
-                selected = reply.isNobody,
-                onToggle = { onAudienceChange(audience.copy(reply = ReplyAudience.Nobody)) },
-            )
-            AudienceSegmentRow(
-                index = 2,
-                count = 6,
-                icon = NubecitaIconName.Person,
-                label = stringResource(R.string.composer_audience_followers),
-                control = RowControl.CHECKBOX,
-                selected = reply.isChecked(ReplyGroup.FOLLOWERS),
-                onToggle = { onAudienceChange(audience.copy(reply = reply.toggle(ReplyGroup.FOLLOWERS))) },
-            )
-            AudienceSegmentRow(
-                index = 3,
-                count = 6,
-                icon = NubecitaIconName.PersonAdd,
-                label = stringResource(R.string.composer_audience_following),
-                control = RowControl.CHECKBOX,
-                selected = reply.isChecked(ReplyGroup.FOLLOWING),
-                onToggle = { onAudienceChange(audience.copy(reply = reply.toggle(ReplyGroup.FOLLOWING))) },
-            )
-            AudienceSegmentRow(
-                index = 4,
-                count = 6,
-                icon = NubecitaIconName.AlternateEmail,
-                label = stringResource(R.string.composer_audience_mentioned),
-                control = RowControl.CHECKBOX,
-                selected = reply.isChecked(ReplyGroup.MENTIONED),
-                onToggle = { onAudienceChange(audience.copy(reply = reply.toggle(ReplyGroup.MENTIONED))) },
-            )
-            // Deferred (nubecita-33bw.6): list-scoped replies aren't supported yet.
-            AudienceSegmentRow(
-                index = 5,
-                count = 6,
-                icon = NubecitaIconName.Article,
-                label = stringResource(R.string.composer_audience_lists),
-                control = RowControl.CHECKBOX,
-                selected = false,
-                enabled = false,
-                onToggle = {},
-            )
-        }
+        // The cards scroll between the header and the footer: half a folded screen is
+        // shorter than they are.
+        Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            SectionLabel(text = stringResource(R.string.composer_audience_reply_section))
+            // "Who can reply" — one grouped card; six rows so the index/count drive
+            // the position-aware corner shaping (first top-rounded, last bottom).
+            val reply = audience.reply
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                AudienceSegmentRow(
+                    index = 0,
+                    count = 6,
+                    icon = NubecitaIconName.Public,
+                    label = stringResource(R.string.composer_audience_anyone),
+                    control = RowControl.RADIO,
+                    selected = reply.isAnyone,
+                    onToggle = { onAudienceChange(audience.copy(reply = ReplyAudience.Everyone)) },
+                )
+                AudienceSegmentRow(
+                    index = 1,
+                    count = 6,
+                    icon = NubecitaIconName.LockPerson,
+                    label = stringResource(R.string.composer_audience_nobody),
+                    control = RowControl.RADIO,
+                    selected = reply.isNobody,
+                    onToggle = { onAudienceChange(audience.copy(reply = ReplyAudience.Nobody)) },
+                )
+                AudienceSegmentRow(
+                    index = 2,
+                    count = 6,
+                    icon = NubecitaIconName.Person,
+                    label = stringResource(R.string.composer_audience_followers),
+                    control = RowControl.CHECKBOX,
+                    selected = reply.isChecked(ReplyGroup.FOLLOWERS),
+                    onToggle = { onAudienceChange(audience.copy(reply = reply.toggle(ReplyGroup.FOLLOWERS))) },
+                )
+                AudienceSegmentRow(
+                    index = 3,
+                    count = 6,
+                    icon = NubecitaIconName.PersonAdd,
+                    label = stringResource(R.string.composer_audience_following),
+                    control = RowControl.CHECKBOX,
+                    selected = reply.isChecked(ReplyGroup.FOLLOWING),
+                    onToggle = { onAudienceChange(audience.copy(reply = reply.toggle(ReplyGroup.FOLLOWING))) },
+                )
+                AudienceSegmentRow(
+                    index = 4,
+                    count = 6,
+                    icon = NubecitaIconName.AlternateEmail,
+                    label = stringResource(R.string.composer_audience_mentioned),
+                    control = RowControl.CHECKBOX,
+                    selected = reply.isChecked(ReplyGroup.MENTIONED),
+                    onToggle = { onAudienceChange(audience.copy(reply = reply.toggle(ReplyGroup.MENTIONED))) },
+                )
+                // Deferred (nubecita-33bw.6): list-scoped replies aren't supported yet.
+                AudienceSegmentRow(
+                    index = 5,
+                    count = 6,
+                    icon = NubecitaIconName.Article,
+                    label = stringResource(R.string.composer_audience_lists),
+                    control = RowControl.CHECKBOX,
+                    selected = false,
+                    enabled = false,
+                    onToggle = {},
+                )
+            }
 
-        Spacer(Modifier.height(16.dp))
-        // Interaction settings — quotes + save-as-default in their own card.
-        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-            AudienceSegmentRow(
-                index = 0,
-                count = 2,
-                icon = NubecitaIconName.FormatQuote,
-                label = stringResource(R.string.composer_audience_allow_quotes),
-                control = RowControl.SWITCH,
-                selected = audience.allowQuotes,
-                onToggle = { onAudienceChange(audience.copy(allowQuotes = !audience.allowQuotes)) },
-            )
-            AudienceSegmentRow(
-                index = 1,
-                count = 2,
-                icon = NubecitaIconName.Bookmark,
-                label = stringResource(R.string.composer_audience_save_default),
-                control = RowControl.CHECKBOX,
-                selected = saveAsDefault,
-                onToggle = { onSaveAsDefaultChange(!saveAsDefault) },
-            )
+            Spacer(Modifier.height(16.dp))
+            // Interaction settings — quotes + save-as-default in their own card.
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                AudienceSegmentRow(
+                    index = 0,
+                    count = 2,
+                    icon = NubecitaIconName.FormatQuote,
+                    label = stringResource(R.string.composer_audience_allow_quotes),
+                    control = RowControl.SWITCH,
+                    selected = audience.allowQuotes,
+                    onToggle = { onAudienceChange(audience.copy(allowQuotes = !audience.allowQuotes)) },
+                )
+                AudienceSegmentRow(
+                    index = 1,
+                    count = 2,
+                    icon = NubecitaIconName.Bookmark,
+                    label = stringResource(R.string.composer_audience_save_default),
+                    control = RowControl.CHECKBOX,
+                    selected = saveAsDefault,
+                    onToggle = { onSaveAsDefaultChange(!saveAsDefault) },
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
