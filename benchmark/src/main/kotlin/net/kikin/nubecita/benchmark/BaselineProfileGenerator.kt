@@ -115,9 +115,21 @@ class BaselineProfileGenerator {
             awaitSignedInFeed(device)
         }
 
-    /** Hot post-startup journeys — land in `baseline-prof.txt` only. */
+    /**
+     * Hot post-startup journeys — land in `baseline-prof.txt` only.
+     *
+     * The profile accumulates over the iterations, so a step has to run in at
+     * least one of them, not in every one. The trending feed can answer with an
+     * empty list for minutes at a time, and one such answer in the last
+     * iteration used to throw away all the ones before it (nubecita-qyg5). A
+     * step that never ran still fails the run, and no profile is produced.
+     */
     @Test
-    fun generateJourneyProfile() =
+    fun generateJourneyProfile() {
+        // Step name → why it was skipped last, for the steps no iteration has run yet.
+        val neverRan = linkedMapOf<String, String>()
+        val ran = mutableSetOf<String>()
+
         baselineProfileRule.collect(
             packageName = TARGET_PACKAGE,
             maxIterations = MAX_JOURNEY_ITERATIONS,
@@ -294,14 +306,23 @@ class BaselineProfileGenerator {
                 "baseline journey coverage: " +
                     coverage.entries.joinToString { "${it.key}=${if (it.value == null) "ok" else "SKIPPED"}" },
             )
-            val skipped = coverage.filterValues { it != null }
-            check(skipped.isEmpty()) {
-                "Baseline journey steps skipped in iteration $iteration: " +
-                    skipped.entries.joinToString { "${it.key} (${it.value})" } +
-                    ". A profile from this run would lack them, so none is produced. " +
-                    "Each attempt is in logcat under the '$TAG' tag."
+            coverage.forEach { (name, whySkipped) ->
+                if (whySkipped == null) {
+                    ran += name
+                    neverRan -= name
+                } else if (name !in ran) {
+                    neverRan[name] = whySkipped
+                }
             }
         }
+
+        check(neverRan.isEmpty()) {
+            "Baseline journey steps that ran in no iteration: " +
+                neverRan.entries.joinToString { "${it.key} (${it.value})" } +
+                ". A profile from this run would lack them, so none is produced. " +
+                "Each attempt is in logcat under the '$TAG' tag."
+        }
+    }
 }
 
 private const val TAG: String = "BaselineJourney"
