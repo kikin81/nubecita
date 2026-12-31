@@ -299,7 +299,7 @@ The same wearer and build, with 1.407.0 installed from Play. The last PR of the 
 
 Also seen: when the cinema changes to a video of another shape, the old picture is stretched into the new shape for about a third of a second (`nubecita-l8ls.18`).
 
-**Not checked:** a skip before the new video has started, the arrow keys and Esc in the photo viewer with a Bluetooth keyboard, and choosing in or dragging the strip in this release (dragging was good on 2026-12-28).
+**Not checked:** a skip before the new video has started, the arrow keys and Esc in the photo viewer with a Bluetooth keyboard, and selecting a photo in the strip or dragging the strip in this release (dragging was good on 2026-12-28).
 
 **For the next check with keys:** without a keyboard attached, the viewer's focus handling is off, so keys sent with `adb shell input` prove nothing. `am get-config` has to say `qwerty`, not `nokeys`.
 
