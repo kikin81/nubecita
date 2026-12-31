@@ -17,6 +17,7 @@ import net.kikin.nubecita.core.common.navigation.EntryProviderInstaller
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.MainShell
 import net.kikin.nubecita.core.common.navigation.adaptiveDialog
+import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.feature.moderation.api.Block
 import net.kikin.nubecita.feature.moderation.api.BlockedAccounts
@@ -105,6 +106,7 @@ internal object ModerationNavigationModule {
                 NubecitaModalBottomSheet(
                     onDismissRequest = dismiss,
                     sheetState = sheetState,
+                    hingeInsets = sheetInsetsOffHinge(hasTextField = true),
                 ) {
                     ReportDialogScreen(
                         viewModel = viewModel,

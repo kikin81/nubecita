@@ -2,6 +2,7 @@ package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
+import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 
 /**
  * The app's modal bottom sheet: Material 3's [ModalBottomSheet] with the same
@@ -27,6 +29,11 @@ import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
  * the sheet window's back dispatcher, so Esc runs the sheet's own back handling,
  * one level per press. Nothing else changes: look, gestures and touch dismissal
  * are Material's.
+ *
+ * On a half-folded device the sheet stays on one side of the fold: the flat half, or
+ * the right page of a device held like a book. Its content has to scroll. A sheet with
+ * a text field passes `sheetInsetsOffHinge(hasTextField = true)` as [hingeInsets],
+ * because the keyboard covers the flat half.
  *
  * Use this instead of [ModalBottomSheet] everywhere; `scripts/check_modal_bottom_sheets.sh`
  * (a pre-commit hook) rejects a raw call outside this file.
@@ -47,11 +54,12 @@ fun NubecitaModalBottomSheet(
     dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
+    hingeInsets: WindowInsets = sheetInsetsOffHinge(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = modifier,
+        modifier = Modifier.windowInsetsPadding(hingeInsets).then(modifier),
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         sheetGesturesEnabled = sheetGesturesEnabled,

@@ -1,4 +1,4 @@
-<journey name="Foldable Postures - Dialog Cards">
+<journey name="Foldable Postures - Tabletop and Book">
   <description>
     Verifies that the screens without a layout of their own for a half-folded device keep
     their text, fields and buttons off the fold (Play test T-Foldables_Postures).
@@ -6,7 +6,8 @@
     Run on Nubecita_Bench_Fold with the bench build. Its inner display is 852dp wide, so the
     composer opens as a dialog card; the 4:3 bench foldable is 768dp wide in tabletop and
     shows it full screen. `adb emu posture 2` half-folds the device and `adb emu posture 3`
-    flattens it.
+    flattens it. The second part, from "fold is vertical" on, runs on Nubecita_Bench_Fold_4x3
+    too, which has the wider pages.
   </description>
   <actions>
     <action>Rotate the device so that the fold is horizontal, and fold it halfway into tabletop posture</action>
@@ -20,5 +21,14 @@
     <action>Fold the device halfway again and verify that the card is back on the upper half and still says "hinge"</action>
     <action>Press Back twice and verify that the "Save this post as a draft?" dialog is wholly on the upper half</action>
     <action>Tap Discard and verify that the Home feed is visible</action>
+    <action>Unfold the device flat and rotate it so that the fold is vertical</action>
+    <action>Drag the handle between the panes so that the list is wider than the detail pane</action>
+    <action>Fold the device halfway, like a book, and verify that the list ends at the fold, the detail pane starts after it, and the handle is gone</action>
+    <action>Tap the text of a post and verify that the thread is wholly to the right of the fold</action>
+    <action>Tap the overflow button of a post in the list, verify that the sheet is wholly to the right of the fold, and press Back</action>
+    <action>Tap the Compose button and verify that the composer card is wholly to the right of the fold, then press Back</action>
+    <action>Open the You tab, tap Bookmarks and verify that the title and the text are wholly to the left of the fold, then press Back</action>
+    <action>Open the Chats tab, open a conversation, long-press a message, verify that the menu is wholly to the right of the fold, and press Back</action>
+    <action>Unfold the device flat and verify that the handle is back and the list is as wide as you dragged it</action>
   </actions>
 </journey>

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaLanguagePicker
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.designsystem.input.textEntryPopupProperties
@@ -54,6 +55,7 @@ internal fun LanguagePicker(
         NubecitaModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
+            hingeInsets = sheetInsetsOffHinge(hasTextField = true),
             modifier = modifier,
         ) {
             NubecitaLanguagePicker(

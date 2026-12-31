@@ -16,11 +16,13 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDragHandle
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.Posture
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
 import androidx.compose.material3.adaptive.layout.PaneExpansionState
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldScope
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
@@ -28,6 +30,7 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.adaptive.separatingVerticalHingeBounds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +55,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -110,6 +114,7 @@ import net.kikin.nubecita.shell.adaptive.SpatialWorkspaceSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveDialogSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberAdaptiveSheetSceneStrategy
 import net.kikin.nubecita.shell.adaptive.rememberDetailPaneFocusNavEntryDecorator
+import net.kikin.nubecita.shell.adaptive.rememberOnePageNavEntryDecorator
 
 /**
  * Top-level adaptive navigation shell hosted by the `Main` `NavEntry`.
@@ -372,7 +377,9 @@ fun MainShell(
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
-    val paneExpansionState = rememberListDetailPaneExpansionState(windowWidth)
+    // A device held like a book has its divider: the fold.
+    val splitsAtHinge = panesSplitAtHinge(adaptiveInfo.windowPosture, windowWidth, LocalDensity.current)
+    val paneExpansionState = rememberListDetailPaneExpansionState(windowWidth, splitsAtHinge)
     // Adaptive dialog overlay: any entry tagged with `adaptiveDialog()` metadata
     // (e.g. EditProfile) renders as a centered Dialog at Medium / Expanded and
     // full-screen at Compact. Listed BEFORE the list-detail strategy below —
@@ -402,18 +409,7 @@ fun MainShell(
             // `VerticalDragHandle` with `paneExpansionDraggable` wiring the
             // touch target to the expansion state.
             paneExpansionState = paneExpansionState,
-            paneExpansionDragHandle = { state ->
-                val interactionSource = remember { MutableInteractionSource() }
-                VerticalDragHandle(
-                    modifier =
-                        Modifier.paneExpansionDraggable(
-                            state = state,
-                            minTouchTargetSize = LocalMinimumInteractiveComponentSize.current,
-                            interactionSource = interactionSource,
-                        ),
-                    interactionSource = interactionSource,
-                )
-            },
+            paneExpansionDragHandle = if (splitsAtHinge) null else ListDetailDragHandle,
         )
 
     // Default `calculateFromAdaptiveInfo` returns:
@@ -622,6 +618,7 @@ fun MainShell(
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
                                 rememberDetailPaneFocusNavEntryDecorator(),
+                                rememberOnePageNavEntryDecorator(),
                             )
                         },
                         contentGate = guestEntryGate,
@@ -943,6 +940,37 @@ internal fun calculateListDetailDirective(adaptiveInfo: WindowAdaptiveInfo): Pan
     )
 }
 
+/** The divider the user drags, between the list and detail panes. */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+private val ListDetailDragHandle: @Composable ThreePaneScaffoldScope.(PaneExpansionState) -> Unit = { state ->
+    val interactionSource = remember { MutableInteractionSource() }
+    VerticalDragHandle(
+        modifier =
+            Modifier.paneExpansionDraggable(
+                state = state,
+                minTouchTargetSize = LocalMinimumInteractiveComponentSize.current,
+                interactionSource = interactionSource,
+            ),
+        interactionSource = interactionSource,
+    )
+}
+
+/**
+ * Whether the list and detail panes meet at the fold, as the two pages of a device held
+ * like a book, instead of at the user's divider (nubecita-96l4.2.2).
+ *
+ * Not when the fold is so near an edge of the window that a pane would be squeezed: a
+ * freeform window can lie anywhere, and in split screen the fold is the window's edge.
+ */
+internal fun panesSplitAtHinge(
+    posture: Posture,
+    windowWidth: Dp,
+    density: Density,
+): Boolean {
+    val hinge = posture.separatingVerticalHingeBounds.singleOrNull() ?: return false
+    return with(density) { hinge.left.toDp() >= MIN_PAGE_WIDTH && windowWidth - hinge.right.toDp() >= MIN_PAGE_WIDTH }
+}
+
 /** The list/detail divider's resting positions and the one it starts at. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal data class ListDetailPaneExpansion(
@@ -1002,10 +1030,18 @@ internal fun calculateListDetailPaneExpansion(windowWidth: Dp): ListDetailPaneEx
  * anchor, this waits for the swap and animates to the new anchor. When the anchor is
  * still in the new list it leaves the state alone: the state re-places the divider
  * itself when it measures the new width.
+ *
+ * With [splitsAtHinge] it is another state, one without a position. The scaffold obeys the
+ * expansion state before the directive's `excludedBounds`, so only a state that says
+ * nothing lets it put the panes on either side of the fold. The user's own divider position
+ * waits in the first state until the device is flattened.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-internal fun rememberListDetailPaneExpansionState(windowWidth: Dp): PaneExpansionState {
+internal fun rememberListDetailPaneExpansionState(
+    windowWidth: Dp,
+    splitsAtHinge: Boolean = false,
+): PaneExpansionState {
     val paneExpansion = remember(windowWidth) { calculateListDetailPaneExpansion(windowWidth) }
     val state =
         rememberPaneExpansionState(
@@ -1024,7 +1060,8 @@ internal fun rememberListDetailPaneExpansionState(windowWidth: Dp): PaneExpansio
                 .first()
         state.animateTo(anchor)
     }
-    return state
+    val unspecified = rememberPaneExpansionState()
+    return if (splitsAtHinge) unspecified else state
 }
 
 /**
@@ -1044,6 +1081,9 @@ internal fun anchorToSettleOn(
     if (anchorBeforeChange == null || anchorBeforeChange in anchors) return null
     return currentAnchor?.takeIf { it in anchors }
 }
+
+/** Narrowest side of a fold worth a pane of its own. The left one also holds the navigation rail. */
+private val MIN_PAGE_WIDTH = 300.dp
 
 /** Narrowest either pane may be dragged to; the M3 default pane width. */
 private val MIN_PANE_WIDTH = 360.dp
