@@ -22,6 +22,7 @@ import net.kikin.nubecita.R
 import net.kikin.nubecita.core.common.navigation.PipBridge
 import net.kikin.nubecita.core.video.PipController
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.WindowPlayback
 import net.kikin.nubecita.core.video.clampPipAspectRatio
 import net.kikin.nubecita.core.video.supportsPip
 import timber.log.Timber
@@ -30,8 +31,13 @@ import kotlin.math.roundToInt
 /**
  * Activity-scoped implementation of [PipBridge] — the concrete bridge to the
  * platform Picture-in-Picture APIs (design D5). Owned and lifecycle-managed by
- * `MainActivity`; the Compose layer reaches it through a `CompositionLocal` in a
- * later task and calls [updateParams].
+ * `AppWindowActivity`; the Compose layer reaches it through `LocalPipController`
+ * and calls [updateParams].
+ *
+ * Each window has its own bridge while the player is shared, so a bridge touches
+ * playback only while its own window is in PiP: otherwise one press of the play
+ * button would toggle once per window, and closing a window would stop another
+ * window's PiP video.
  *
  * Responsibilities:
  * - Build & apply [PictureInPictureParams] (aspect ratio, play/pause action,
@@ -52,12 +58,16 @@ class ActivityPipBridge(
     private val activity: ComponentActivity,
     private val pipController: PipController,
     private val sharedVideoPlayer: SharedVideoPlayer,
+    private val windowPlayback: WindowPlayback,
 ) : PipBridge {
     // Delegate the entitlement state to the single choke-point so the Compose
     // layer can key its params-publishing LaunchedEffect on it (design D4).
     override val isEnabled: StateFlow<Boolean> get() = pipController.isEnabled
 
     private var registered = false
+
+    /** This window's own PiP state; [PipController.isInPip] covers every window. */
+    private var isInPip = false
 
     // Feature-detected once. The bridge self-detects (rather than reading a
     // PipController field) so PipController stays the single isEnabled choke-point
@@ -74,7 +84,8 @@ class ActivityPipBridge(
 
     private val pipModeListener =
         Consumer<PictureInPictureModeChangedInfo> { info ->
-            pipController.setInPip(info.isInPictureInPictureMode)
+            isInPip = info.isInPictureInPictureMode
+            pipController.setInPip(activity, isInPip)
         }
 
     private val activityLifecycleObserver =
@@ -83,12 +94,16 @@ class ActivityPipBridge(
                 // When an activity in PiP is dismissed by the user (swiped away or closed via 'X'),
                 // Android stops the activity without firing onPictureInPictureModeChanged(false).
                 // Reset the PiP state and pause playback so audio does not leak in the background.
-                if (pipController.isInPip.value) {
-                    pipController.setInPip(false)
-                    sharedVideoPlayer.pause()
-                }
+                endPip()
             }
         }
+
+    private fun endPip() {
+        if (!isInPip) return
+        isInPip = false
+        pipController.setInPip(activity, false)
+        if (windowPlayback.hasPlayerNow) sharedVideoPlayer.pause()
+    }
 
     private val toggleReceiver =
         object : BroadcastReceiver() {
@@ -96,7 +111,12 @@ class ActivityPipBridge(
                 context: Context?,
                 intent: Intent?,
             ) {
-                if (intent?.action != ACTION_TOGGLE) return
+                if (intent?.action != ACTION_TOGGLE || !isInPip) return
+                if (!windowPlayback.hasPlayerNow) {
+                    // Another window has the player. The screen takes it back and publishes its state.
+                    windowPlayback.resume()
+                    return
+                }
                 // Read the live state and flip it. isPlaying updates asynchronously
                 // via the ExoPlayer listener, so refresh the action using the target
                 // state for an immediate icon swap.
@@ -128,10 +148,7 @@ class ActivityPipBridge(
         activity.removeOnPictureInPictureModeChangedListener(pipModeListener)
         runCatching { activity.unregisterReceiver(toggleReceiver) }
             .onFailure { Timber.tag(TAG).w(it, "PiP receiver already unregistered") }
-        if (pipController.isInPip.value) {
-            pipController.setInPip(false)
-            sharedVideoPlayer.pause()
-        }
+        endPip()
     }
 
     override fun enterPip() {
@@ -215,10 +232,10 @@ class ActivityPipBridge(
         return RemoteAction(Icon.createWithResource(activity, iconRes), label, label, pendingIntent)
     }
 
-    private companion object {
-        const val TAG = "ActivityPipBridge"
+    internal companion object {
+        private const val TAG = "ActivityPipBridge"
         const val ACTION_TOGGLE = "net.kikin.nubecita.pip.ACTION_TOGGLE"
-        const val REQUEST_TOGGLE = 0x9117
-        const val RATIONAL_DENOMINATOR = 1000
+        private const val REQUEST_TOGGLE = 0x9117
+        private const val RATIONAL_DENOMINATOR = 1000
     }
 }

@@ -59,6 +59,8 @@ internal fun ProfileVerbsRow(
     modifier: Modifier = Modifier,
     /** False while the header is only from cache: Edit / Follow can't act on stale data. */
     actionsEnabled: Boolean = true,
+    /** Opens this profile in another window of the app. Null where windows aren't offered. */
+    onOpenInNewWindow: (() -> Unit)? = null,
 ) {
     Row(
         modifier =
@@ -96,6 +98,7 @@ internal fun ProfileVerbsRow(
                 onReport = onReport,
                 onMute = onMute,
                 onOverflowAction = onOverflowAction,
+                onOpenInNewWindow = onOpenInNewWindow,
             )
         }
     }
@@ -135,6 +138,7 @@ private fun ProfileOverflowMenuButton(
     onReport: () -> Unit,
     onMute: () -> Unit,
     onOverflowAction: (StubbedAction) -> Unit,
+    onOpenInNewWindow: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -148,6 +152,15 @@ private fun ProfileOverflowMenuButton(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            if (onOpenInNewWindow != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.profile_action_open_in_new_window)) },
+                    onClick = {
+                        expanded = false
+                        onOpenInNewWindow()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.profile_action_block)) },
                 onClick = {

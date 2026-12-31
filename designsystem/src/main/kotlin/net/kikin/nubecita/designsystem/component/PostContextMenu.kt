@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.round
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 
@@ -45,7 +46,8 @@ internal fun PostContextMenu(
 ) {
     val pointer = menu.contextMenuAt ?: return
     var toPointer by remember(pointer) { mutableStateOf<IntOffset?>(null) }
-    val groups = remember(post) { postOverflowGroups(post) }
+    val canOpenInNewWindow = LocalAppWindowOpener.current != null
+    val groups = remember(post, canOpenInNewWindow) { postOverflowGroups(post, canOpenInNewWindow = canOpenInNewWindow) }
     Box(
         Modifier.onPlaced { coordinates ->
             if (toPointer == null) toPointer = (pointer - coordinates.positionInWindow()).round()

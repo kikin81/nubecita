@@ -54,6 +54,7 @@ import net.kikin.nubecita.core.postinteractions.mergeInteractionState
 import net.kikin.nubecita.core.posttranslation.PostTranslations
 import net.kikin.nubecita.core.preferences.AutoplayPolicy
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.WindowPlayback
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.FeedItemUi
 import net.kikin.nubecita.data.models.FeedKind
@@ -75,6 +76,7 @@ class FeedViewModel
         private val sessionStateProvider: SessionStateProvider,
         private val postInteractionsCache: PostInteractionsCache,
         val sharedVideoPlayer: SharedVideoPlayer,
+        val windowPlayback: WindowPlayback,
         private val analytics: AnalyticsClient,
         private val muteRepository: MuteRepository,
         private val handler: PostInteractionHandler,

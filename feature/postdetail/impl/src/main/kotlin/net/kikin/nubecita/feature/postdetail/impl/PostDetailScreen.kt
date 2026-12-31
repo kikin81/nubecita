@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -600,22 +598,10 @@ private fun LoadedThread(
     // (~80–100dp combined): 56dp standard FAB + 16dp Material edge spacing
     // + 16dp safety margin = 88dp.
     //
-    // Preserves Scaffold's start/end insets (landscape system bars,
-    // adaptive split-pane horizontal safe-area padding) instead of
-    // hardcoding them to 0.dp — without this the thread content would
-    // render under those insets on layouts that supply non-zero
-    // horizontal padding. Resolution requires the LayoutDirection so RTL
-    // locales pick up the right side of the inset pair.
-    val layoutDirection = LocalLayoutDirection.current
-    val mergedContentPadding =
-        remember(contentPadding, layoutDirection) {
-            PaddingValues(
-                top = contentPadding.calculateTopPadding(),
-                bottom = contentPadding.calculateBottomPadding() + FAB_BOTTOM_CLEARANCE,
-                start = contentPadding.calculateStartPadding(layoutDirection),
-                end = contentPadding.calculateEndPadding(layoutDirection),
-            )
-        }
+    // Added to Scaffold's padding, not copied out of it: Scaffold hands over one
+    // object for good and changes the values inside, so a remembered copy keeps
+    // the insets of the first frame, which a new window may draw without any.
+    val mergedContentPadding = remember(contentPadding) { contentPadding + FAB_CLEARANCE_PADDING }
     // Each outgoing reply renders directly under its parent row.
     val outgoingByParent = remember(outgoingReplies) { outgoingReplies.groupBy { it.replyToUri } }
     // Where the thread line runs between rows. Computed from the rows as
@@ -1006,7 +992,7 @@ internal const val POST_DETAIL_LIST_TEST_TAG: String = "post_detail_list"
  * same 88dp the Home feed and the You tab leave under their Compose button.
  * Captured by the screenshot fixture at end-of-thread scroll position.
  */
-private val FAB_BOTTOM_CLEARANCE = FloatingButtonBottomClearance
+private val FAB_CLEARANCE_PADDING = PaddingValues(bottom = FloatingButtonBottomClearance)
 
 private val PREVIEW_NOW = Instant.parse("2026-04-26T12:00:00Z")
 private val PREVIEW_CREATED_AT = Instant.parse("2026-04-26T10:00:00Z")

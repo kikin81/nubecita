@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -72,6 +73,10 @@ class ModerationNavigationE2ETest {
             // selectors don't break under a non-English device locale.
             tap(By.desc(context.getString(R.string.main_shell_tab_you)), "You tab")
             tap(By.desc(context.getString(ProfileR.string.profile_action_settings)), "Settings gear")
+            // The row is below the first screenful of Settings.
+            device
+                .wait(Until.findObject(By.scrollable(true)), WAIT_MS)
+                ?.scrollUntil(Direction.DOWN, Until.findObject(By.text(context.getString(SettingsR.string.settings_moderation_label))))
             tap(By.text(context.getString(SettingsR.string.settings_moderation_label)), "Moderation row")
             tap(By.text(context.getString(SettingsR.string.settings_blocked_accounts_label)), "Blocked accounts row")
             // If the push had crashed (the regression), the app would be on the

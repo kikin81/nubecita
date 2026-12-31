@@ -10,7 +10,7 @@ import androidx.navigation3.runtime.NavKey
  * `@HiltViewModel` or a `LaunchedEffect`) can mutate it via [goTo],
  * [goBack], or [replaceTo].
  *
- * Bound `@Singleton` in Hilt's `SingletonComponent`. The default
+ * One for each app window: bound `@ActivityRetainedScoped`. The default
  * implementation is initialized with the start destination injected from
  * `:app` via [StartDestination].
  */

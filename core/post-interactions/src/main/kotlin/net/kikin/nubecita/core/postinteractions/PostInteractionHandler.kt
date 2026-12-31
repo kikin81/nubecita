@@ -111,6 +111,11 @@ sealed interface InteractionEffect {
         val url: String,
     ) : InteractionEffect
 
+    /** Open the post [postUri] in another window of the app (`LocalAppWindowOpener`). */
+    data class OpenInNewWindow(
+        val postUri: String,
+    ) : InteractionEffect
+
     /**
      * Open the composer pre-filled for a reply (when [replyToUri] is
      * non-null), a quote-post (when [quoteUri] is non-null), or an edit of

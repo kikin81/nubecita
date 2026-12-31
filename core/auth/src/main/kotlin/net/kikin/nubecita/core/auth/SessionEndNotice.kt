@@ -30,6 +30,9 @@ class SessionEndNotice
 
         @Volatile private var signOutRequested = false
 
+        /** Every window reports the same ending; only the first report since a session started counts. */
+        @Volatile private var endingReported = false
+
         /** The person asked to sign out; the session ending next is expected. */
         fun onSignOutRequested() {
             signOutRequested = true
@@ -42,6 +45,8 @@ class SessionEndNotice
 
         /** The session went from signed in to signed out. */
         fun onSessionEnded() {
+            if (endingReported) return
+            endingReported = true
             _pending.value = !signOutRequested
             signOutRequested = false
         }
@@ -50,6 +55,7 @@ class SessionEndNotice
         fun onSignedIn() {
             _pending.value = false
             signOutRequested = false
+            endingReported = false
         }
 
         /** The reader saw the notice. */

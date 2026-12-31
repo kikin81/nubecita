@@ -54,6 +54,11 @@ internal data class VideoPlayerState(
      * video before, which has a shape of its own.
      */
     val hasPicture: Boolean = false,
+    /**
+     * False once another window of the app plays a video: the app has one player. The screen
+     * shows the cover, and Play takes the player back.
+     */
+    val hasPlayer: Boolean = true,
     val isMuted: Boolean = false,
     val isPlaying: Boolean = false,
     /**

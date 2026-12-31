@@ -482,6 +482,25 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
   `adb -s "$serial" shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS`.
   LeakCanary notifications appear during long runs and take focus.
 
+### Several windows
+
+`nubecita-96l4.2.4`, 2026-12-30, bench build. Covers `T-Foldables_Multi-Instance`; `T-Multi-Instance` still has to run on the Desktop AVD. "Open in new window" is in the overflow menu of posts and profiles. A video "plays" when two screenshots a second apart differ.
+
+| Case | Device | Result |
+|---|---|---|
+| Menu row: there unfolded and in XR Home Space, not on a phone, not in Full Space | `Nubecita_Bench_Fold`, `_Phone`, `_XR` | pass |
+| A post and a profile open in a second window beside the first, which keeps its place | `Nubecita_Bench_Fold` | pass |
+| Back in the second window: its own Home feed, then it closes | `Nubecita_Bench_Fold` | pass |
+| Fold, half-open and unfold with two windows: one above the other on the outer display, side by side again, both on the same screens | `Nubecita_Bench_Fold` | pass |
+| In Home Space the second window is a freeform task of its own. The emulator puts it at the same place as the first, so it covers it until moved | `Nubecita_Bench_XR` | opens; where it lands on glasses not seen |
+| Process death and an app update (`install -r`): both windows come back on their screens | `Nubecita_Bench_Fold` | pass |
+| Feed videos play only in the window used last; a full-screen or floating video in one window holds the other's feed videos back; Play takes the player over at the same position | `Nubecita_Bench_Fold` | pass |
+| Picture-in-picture from the second window: the main window fills the screen, the video goes on | `Nubecita_Bench_Fold` | pass |
+| Sign-in from the second window happens in the main one, and both are signed in; signing out empties both | `Nubecita_Bench_Fold` | pass |
+| A share, a notification's link and a bsky.app link go to the main window; an open composer in the second stays | `Nubecita_Bench_Fold` | pass |
+
+LeakCanary reported one closed profile's ViewModel still in memory in the main window. What holds it is Compose's accessibility delegate (`currentSemanticsNodes`), not the app. Five profiles opened and closed on the phone left none, so it doesn't happen every time; what sets it off is not known.
+
 ## Journeys
 
 The journeys are plain-language test scripts in `app/src/journeysTest/`, one
@@ -505,6 +524,7 @@ serial. AVD names drop the `Nubecita_Bench_` prefix.
 | `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
 | `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |
 | `foldable_postures`, 2026-12-30 | Fold_4x3 (book), Fold (tabletop) | pass, checked step by step while building it (`nubecita-96l4.2.6`, `nubecita-96l4.2.2`) | Panes split at the fold; dialogs, sheets, pickers, menus and the sign-in card stay on one side. A sheet with a text field may cross the fold in tabletop, because the keyboard covers the flat half. Not seen: onboarding and the paywall. |
+| `multi_window`, 2026-12-30 | Fold, Phone, XR | pass, checked step by step while building it (`nubecita-96l4.2.4`) | See "Several windows". |
 
 Open reports from `config_combinations` on Fold_4x3:
 

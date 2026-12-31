@@ -343,6 +343,8 @@ internal class DefaultPostInteractionHandlerTest {
                 assertEquals(InteractionEffect.CopyPostText(post.text), awaitItem())
                 handler.onOverflowAction(post, PostOverflowAction.TranslatePost)
                 assertTrue(awaitItem() is InteractionEffect.OpenTranslation)
+                handler.onOverflowAction(post, PostOverflowAction.OpenInNewWindow)
+                assertEquals(InteractionEffect.OpenInNewWindow(post.id), awaitItem())
             }
         }
 
@@ -609,6 +611,8 @@ internal class DefaultPostInteractionHandlerTest {
                 PostOverflowAction.DeletePost,
                 PostOverflowAction.PinPost,
                 PostOverflowAction.UnpinPost,
+                PostOverflowAction.EditPost,
+                PostOverflowAction.OpenInNewWindow,
             )
         assertEquals(all.size, all.map { it.toMenuAction() }.toSet().size)
     }

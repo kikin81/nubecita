@@ -24,12 +24,14 @@ data class PostOverflowGroup(
  *   Report / Mute / Block aimed at yourself are omitted.
  * - Others' post: utility → thread → moderation (Mute, Block, Report last).
  *
+ * Open in new window leads the utilities where the host can open one ([canOpenInNewWindow]).
  * Translate is omitted on a post with no text. Each toggle pair renders exactly
  * one row, keyed on its viewer flag. Empty groups are dropped.
  */
 fun postOverflowGroups(
     post: PostUi,
     now: Instant = Clock.System.now(),
+    canOpenInNewWindow: Boolean = false,
 ): ImmutableList<PostOverflowGroup> {
     val viewer = post.viewer
     // Own posts lead with Edit (while the edit window is open) and Pin /
@@ -48,6 +50,7 @@ fun postOverflowGroups(
         }
     val utility =
         buildList {
+            if (canOpenInNewWindow) add(PostOverflowAction.OpenInNewWindow)
             if (post.text.isNotBlank()) add(PostOverflowAction.TranslatePost)
             add(PostOverflowAction.CopyPostText)
         }

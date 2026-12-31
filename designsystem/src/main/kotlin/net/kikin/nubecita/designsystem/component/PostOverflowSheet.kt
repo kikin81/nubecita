@@ -23,6 +23,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.designsystem.R
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -54,7 +55,8 @@ fun PostOverflowSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val groups = remember(post) { postOverflowGroups(post) }
+    val canOpenInNewWindow = LocalAppWindowOpener.current != null
+    val groups = remember(post, canOpenInNewWindow) { postOverflowGroups(post, canOpenInNewWindow = canOpenInNewWindow) }
     // One selection per open sheet: rows stay tappable during the hide
     // animation, and a second tap must not dispatch a second action.
     var selected by remember { mutableStateOf(false) }
@@ -144,6 +146,7 @@ fun postOverflowLabel(
         PostOverflowAction.TranslatePost -> stringResource(R.string.moderation_action_translate_post)
         PostOverflowAction.DeletePost -> stringResource(R.string.postcard_action_delete_post)
         PostOverflowAction.EditPost -> stringResource(R.string.post_overflow_edit)
+        PostOverflowAction.OpenInNewWindow -> stringResource(R.string.post_overflow_open_in_new_window)
         PostOverflowAction.PinPost -> stringResource(R.string.post_overflow_pin)
         PostOverflowAction.UnpinPost -> stringResource(R.string.post_overflow_unpin)
     }
@@ -161,5 +164,6 @@ fun PostOverflowAction.iconName(): NubecitaIconName =
         PostOverflowAction.ReportPost, PostOverflowAction.ReportAuthor -> NubecitaIconName.Flag
         PostOverflowAction.DeletePost -> NubecitaIconName.Delete
         PostOverflowAction.EditPost -> NubecitaIconName.Edit
+        PostOverflowAction.OpenInNewWindow -> NubecitaIconName.OpenInNew
         PostOverflowAction.PinPost, PostOverflowAction.UnpinPost -> NubecitaIconName.Keep
     }

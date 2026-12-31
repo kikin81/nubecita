@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.kikin.nubecita.core.video.PlaybackMode
 import net.kikin.nubecita.core.video.SharedVideoPlayer
+import net.kikin.nubecita.core.video.WindowPlayback
 
 /**
  * Owns one `ExoPlayer` instance and binds it to the most-visible video
@@ -63,11 +64,13 @@ import net.kikin.nubecita.core.video.SharedVideoPlayer
  *   tests can supply a mock.
  * @param sharedVideoPlayer the process-scoped video player holder that
  *   owns the underlying ExoPlayer lifecycle.
+ * @param windowPlayback whether this window may play previews now.
  */
 class FeedVideoPlayerCoordinator(
     context: Context,
     private val audioManager: AudioManager,
     private val sharedVideoPlayer: SharedVideoPlayer,
+    private val windowPlayback: WindowPlayback,
 ) {
     /**
      * Reactive accessor for the underlying ExoPlayer, proxied from
@@ -149,6 +152,19 @@ class FeedVideoPlayerCoordinator(
             }
         }
 
+    /** The card at rest in the list, kept while this window may not play it. */
+    private var restingTarget: VideoBindingTarget? = null
+    private var mayPreview = false
+
+    // Declared after everything bindInternal touches, for the reason above.
+    private val mayPreviewJob: Job =
+        scope.launch {
+            windowPlayback.mayPreview.collect { may ->
+                mayPreview = may
+                bindInternal(restingTarget.takeIf { may })
+            }
+        }
+
     private val systemAudioAttributes: AudioAttributes =
         AudioAttributes
             .Builder()
@@ -214,9 +230,15 @@ class FeedVideoPlayerCoordinator(
      * change of bound post id is treated as "rebind": auto-mute (if
      * the prior card was unmuted), reset the bitrate floor timer,
      * issue a fresh `setMediaItem`, and play muted.
+     *
+     * While another window of the app is the one to play, [target] waits here and
+     * is bound when this window's turn comes.
      */
     fun bindMostVisibleVideo(target: VideoBindingTarget?) {
-        scope.launch { bindInternal(target) }
+        scope.launch {
+            restingTarget = target
+            bindInternal(target.takeIf { mayPreview })
+        }
     }
 
     /**
@@ -263,6 +285,7 @@ class FeedVideoPlayerCoordinator(
         released = true
         bitrateUnlockJob?.cancel()
         playerListenerAttachJob.cancel()
+        mayPreviewJob.cancel()
         // Cancel coordinator's scope BEFORE the synchronous teardown
         // below so no queued bindInternal / toggleMuteInternal can race
         // with abandon / unregister.
@@ -283,6 +306,7 @@ class FeedVideoPlayerCoordinator(
         // Only a coordinator with a bound card attached a surface; detaching
         // for one that never did would release another page's.
         if (_boundPostId.value != null) sharedVideoPlayer.detachSurface()
+        windowPlayback.stopPreview(this)
         _boundPostId.value = null
         _isUnmuted.value = false
         _playbackHint.value = PlaybackHint.None
@@ -309,8 +333,10 @@ class FeedVideoPlayerCoordinator(
             //
             // The fullscreen player may have taken the player over by now: in
             // Android XR's Full Space the feed's panel empties once the video
-            // is open. It plays on, with its sound.
-            val isPlayerOurs = sharedVideoPlayer.mode.value == PlaybackMode.FeedPreview
+            // is open. It plays on, with its sound. Or another feed, here or in
+            // another window, has started its own preview.
+            val isPreviewOurs = target != null || windowPlayback.stopPreview(this)
+            val isPlayerOurs = isPreviewOurs && sharedVideoPlayer.mode.value == PlaybackMode.FeedPreview
             if (_isUnmuted.value) {
                 releaseFocusAndUnregisterNoisy()
                 if (isPlayerOurs) sharedVideoPlayer.player.value?.volume = 0f
@@ -336,6 +362,7 @@ class FeedVideoPlayerCoordinator(
             // coordinator may later flip volume=1 for unmute via
             // direct player.volume mutation, leaving the holder's
             // mode at FeedPreview — see toggleMuteInternal).
+            windowPlayback.startPreview(this)
             sharedVideoPlayer.setMode(PlaybackMode.FeedPreview)
             sharedVideoPlayer.bind(playlistUrl = target.playlistUrl, posterUrl = null)
             sharedVideoPlayer.attachSurface()
@@ -496,9 +523,11 @@ fun createFeedVideoPlayerCoordinator(
     context: Context,
     audioManager: AudioManager,
     sharedVideoPlayer: SharedVideoPlayer,
+    windowPlayback: WindowPlayback,
 ): FeedVideoPlayerCoordinator =
     FeedVideoPlayerCoordinator(
         context = context,
         audioManager = audioManager,
         sharedVideoPlayer = sharedVideoPlayer,
+        windowPlayback = windowPlayback,
     )

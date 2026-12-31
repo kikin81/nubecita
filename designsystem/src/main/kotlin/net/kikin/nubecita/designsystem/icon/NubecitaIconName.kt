@@ -78,6 +78,7 @@ enum class NubecitaIconName(
 
     // Android XR: enter Full Space (nubecita-wexz). Its exit glyph is CloseFullscreen.
     OpenInFull("\uF1CE"),
+    OpenInNew("\uE89E"),
     Palette("\uE3B7"),
 
     // Video player on Android XR: the "Curved screen" button (nubecita-l8ls.8).

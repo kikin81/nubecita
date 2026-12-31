@@ -26,6 +26,7 @@ import net.kikin.nubecita.feature.search.impl.data.FakeSearchPostsRepository
 import net.kikin.nubecita.feature.search.impl.data.PostSearchFilters
 import net.kikin.nubecita.feature.search.impl.data.SearchPostsPage
 import net.kikin.nubecita.feature.search.impl.data.SearchPostsSort
+import net.kikin.nubecita.feature.search.impl.data.SearchSubmissions
 import net.kikin.nubecita.feature.search.impl.data.SearchTab
 import net.kikin.nubecita.feature.search.impl.data.SubmittedSearchStore
 import net.kikin.nubecita.feature.search.impl.data.searchPostFixture
@@ -70,7 +71,7 @@ class SearchPostsViewModelTest {
     private val firstPages = testSearchFirstPages(CoroutineScope(SupervisorJob() + testDispatcher), posts = repo, session = session)
     private val cache = FakePostInteractionsCache()
     private val handler = FakePostInteractionHandler(cache)
-    private val store = SubmittedSearchStore()
+    private val store = SubmittedSearchStore(SearchSubmissions())
 
     /** Stands in for the Search screen: submits [query], or ends the search when blank. */
     private fun search(

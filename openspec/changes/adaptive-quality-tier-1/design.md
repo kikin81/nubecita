@@ -64,7 +64,7 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 | Foldables_Camera | T-Foldables_Camera | Camera preview folded, unfolded, both screens | n/a: no camera | — |
 | Foldables_Multitasking_Scenarios | T-Foldables_PiP, T-Foldables_Attachments | PiP and attachments folded and unfolded | PiP pass (`96l4.2.3`: folded and unfolded, both orientations, fold while in PiP, split screen, resize); attachments never open in their own window (**gap**) | `96l4.2.3`, `96l4.2.5` |
 | Foldables_PiP | T-Foldables_PiP | Interactive PiP with working custom controls | pass (`96l4.2.3`: play and pause work in every posture; the pop-out button in folded landscape and Play on a finished clip were fixed) | `96l4.2.3` |
-| Foldables_Multi-Instance | T-Foldables_Multi-Instance | Several windows of the app, folded and unfolded | **gap**: `singleTask` allows one | `96l4.2.4` |
+| Foldables_Multi-Instance | T-Foldables_Multi-Instance | Several windows of the app, folded and unfolded | pass 2026-12-30: "Open in new window", see "Several windows" | `96l4.2.4` |
 
 ### Tier 1: Desktop experience ([page](https://developer.android.com/docs/quality-guidelines/adaptive-app-quality/experiences/desktop))
 
@@ -81,7 +81,7 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 | Triple_Click | T-Triple_Click | Triple click selects a line or paragraph | **gap**: post text is not selectable | `96l4.3.7` |
 | Multitasking_Scenarios | T-Multitasking_PiP, _Split-Screen, _Attachments | PiP, open another app beside, attachments in a window | PiP pass (`96l4.2.3`, including from split screen and a desktop window); split-screen launch and attachments **gap** | `96l4.2.3`, `96l4.2.5` |
 | Multitasking_PiP | T-Multitasking_PiP | Interactive PiP | pass (`96l4.2.3`) | `96l4.2.3` |
-| Multi-Instance | T-Multi-Instance | Several windows of the app | **gap** | `96l4.2.4` |
+| Multi-Instance | T-Multi-Instance | Several windows of the app | foldables pass; to run on the Desktop AVD with the audit | `96l4.2.4` |
 | Drag_Drop_Support | T-Drag_Drop_Support, T-Drag_Drop_Batch | Drag and drop within and between apps, several items at once | **gap**: none | `96l4.3.9` |
 | Printing_Support | T-Printing_Support | Print or export to PDF | check applicability | `96l4.3.10` |
 | File_Management_Basics | T-File_Management_Basics | Visible names and save locations | check applicability | `96l4.3.10` |
@@ -101,8 +101,24 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 
 ## Decisions to make
 
-**Multi-instance vs `singleTask`** (`96l4.2.4`). `singleTask` keeps OAuth redirects, notification taps and share intents landing in the one existing window. Multiple windows need a launch mode that allows them, explicit "Open in new window" entry points, and a rule for which window an incoming intent targets. Settle the design before code.
+**Multi-instance vs `singleTask`** (`96l4.2.4`): settled 2026-12-30, see "Several windows" below.
 2. **Experiences to claim** (open question above).
+
+## Several windows (`96l4.2.4`)
+
+**Decision (2026-12-30):** one main window plus extra windows. `MainActivity` stays `singleTask` and keeps every incoming intent: the sign-in redirect, notification taps, shares, app links, the widgets. "Open in new window" starts `WindowActivity`, which isn't exported, has a task affinity of its own and can be started any number of times.
+
+Considered and not taken:
+- **Equal windows** (`singleInstancePerTask`): brings the system's "New window" button, but changes how the OAuth redirect comes back, and Android 11 and older don't have the mode. The work below is the same for both, so it stays possible.
+- **An extra window with only the post**, without tabs: a second shell to keep in step with the first.
+
+How it behaves:
+- **Offered** in the menu of posts and of profiles, on foldables, tablets, desktop windows and in XR Home Space. Not on a phone that isn't in split screen, and not in XR Full Space, which shows one app.
+- **Opens** the whole app on that post or profile, beside the current window when the system can. Back from the start closes the window. The first window doesn't change.
+- **Each window has its own** outer stack, tabs, link router, visible screen and picture-in-picture bridge. They are `ActivityRetainedScoped`, reached through `WindowEntryPoint`. Data, session and caches stay shared.
+- **Signing in** from an extra window happens in the main one, which also finishes what the guest tapped: the redirect goes there. Signing out empties every window.
+- **Only the main window** asks for notifications, updates the app and welcomes a new account.
+- **Video:** one plays at a time. Feed previews play in the window used last, and in none while another visible window has a full-screen or picture-in-picture video. A full-screen player that loses the shared player to another window pauses, and Play takes it back at the same position. A window that is no longer visible pauses its video.
 
 ## How the work is done
 

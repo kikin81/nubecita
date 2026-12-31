@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.Flow
  * delivery. Mirrors the shape used by `OAuthRedirectBroker` for the
  * cold-start OAuth redirect path.
  *
- * Bound `@Singleton` in Hilt's `SingletonComponent` via
+ * One for each app window: bound `@ActivityRetainedScoped` via
  * [DeepLinkRouterModule].
  */
 interface DeepLinkRouter {

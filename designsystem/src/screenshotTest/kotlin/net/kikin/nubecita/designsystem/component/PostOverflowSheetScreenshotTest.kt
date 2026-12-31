@@ -38,8 +38,11 @@ private fun sheetPost(
     )
 
 @Composable
-private fun SheetBody(post: PostUi) {
-    PostOverflowGroupsContent(groups = postOverflowGroups(post), handle = post.author.handle, onAction = {})
+private fun SheetBody(
+    post: PostUi,
+    canOpenInNewWindow: Boolean = false,
+) {
+    PostOverflowGroupsContent(groups = postOverflowGroups(post, canOpenInNewWindow = canOpenInNewWindow), handle = post.author.handle, onAction = {})
 }
 
 @PreviewTest
@@ -94,4 +97,13 @@ private fun PostOverflowSheetMediaOnlyScreenshot() {
 @Composable
 private fun PostOverflowSheetOwnPostPinnedScreenshot() {
     SheetBody(sheetPost(ViewerStateUi(isOwnPost = true, isPinned = true)))
+}
+
+@PreviewTest
+@Preview(name = "others-post-new-window-light", showBackground = true)
+@Preview(name = "others-post-new-window-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@PreviewWrapper(NubecitaComponentPreview::class)
+@Composable
+private fun PostOverflowSheetNewWindowScreenshot() {
+    SheetBody(sheetPost(ViewerStateUi()), canOpenInNewWindow = true)
 }

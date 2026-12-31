@@ -355,6 +355,25 @@
             </intent-filter>
         </activity>
         <!--
+            An extra window ("Open in new window"). Everything from outside goes to
+            MainActivity, so this one isn't exported and has a task affinity of its own:
+            a notification or the launcher must not open MainActivity in its task.
+            supportsPictureInPicture and configChanges as on MainActivity.
+        -->
+        <activity
+            android:name=".window.WindowActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.window"
+            android:autoRemoveFromRecents="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation">
+            <property
+                android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
+                android:value="XR_ACTIVITY_START_MODE_HOME_SPACE" />
+        </activity>
+        <!--
             FCM messaging service is registered from `:core:push`'s own
             AndroidManifest.xml so the manifest entry stays co-located with
             the implementation class and `:core:push`'s lint sees it (the

@@ -39,6 +39,7 @@ Pick the token by depth role. Full contract, including accent pairing: `docs/des
 - An input pinned to the bottom goes in the `Scaffold`'s `bottomBar`, with `Modifier.navigationBarsPadding().imePadding()`. The bar is the only layer that handles the IME.
 - That `Scaffold` uses `contentWindowInsets = WindowInsets.safeDrawing.exclude(WindowInsets.ime)`. Not `systemBars`, which drops the display cutout.
 - The body applies `.padding(innerPadding).consumeWindowInsets(innerPadding)`.
+- `Scaffold` hands its content one `PaddingValues` object and changes the values in it, so `remember(innerPadding) { … }` keeps the first frame's insets forever. Add to it with `innerPadding + PaddingValues(…)`, which reads the values when they are used.
 - Don't add per-element IME corrections such as `min(ime, navBar)` padding; they compensated for the IME being applied at the wrong layer.
 - Outer-shell screens (Login, Onboarding) have no navigation suite and use `WindowInsets.safeDrawing` or `safeDrawingPadding()`.
 - `applyMinimumTopInset()` already gives windows without a status bar a 12dp top inset. Use the standard top insets and never add your own floor.

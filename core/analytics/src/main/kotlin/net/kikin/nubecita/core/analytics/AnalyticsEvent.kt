@@ -1296,6 +1296,7 @@ enum class PostMenuAction(
     PinPost("pin_post"),
     UnpinPost("unpin_post"),
     EditPost("edit_post"),
+    OpenInNewWindow("open_in_new_window"),
 
     /** The user confirmed the delete dialog — the post is actually being deleted. */
     DeleteConfirmed("delete_confirmed"),

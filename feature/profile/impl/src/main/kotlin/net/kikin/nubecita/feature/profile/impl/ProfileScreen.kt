@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
@@ -25,6 +26,7 @@ import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
 import net.kikin.nubecita.core.review.requestReviewIfEligible
 import net.kikin.nubecita.data.models.FacetTarget
+import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.profile.impl.ui.openBioLinkInCustomTab
 import net.kikin.nubecita.designsystem.R as DesignSystemR
 
@@ -305,6 +307,14 @@ internal fun ProfileScreen(
             null
         }
 
+    val windowOpener = LocalAppWindowOpener.current
+    // The DID once it is known: a handle can change while the window is open.
+    val windowActor = state.header?.did ?: state.handle
+    val onOpenInNewWindow: (() -> Unit)? =
+        remember(windowOpener, windowActor) {
+            if (windowOpener == null || windowActor == null) null else ({ windowOpener.open(Profile(handle = windowActor)) })
+        }
+
     ProfileScreenContent(
         state = state,
         listState = listState,
@@ -315,5 +325,6 @@ internal fun ProfileScreen(
         onBack = onBack,
         modifier = modifier,
         onComposeClick = onComposeClick,
+        onOpenInNewWindow = onOpenInNewWindow,
     )
 }

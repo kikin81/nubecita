@@ -45,6 +45,8 @@ internal data class PendingSignIn(
  *   once, unless it is older than [MaxAge]: it opens a pending route itself
  *   and hands every action but [PendingAction.None] to [resume], which keeps
  *   the new-account welcome away and writes a like, repost, bookmark or follow.
+ * - An extra window hands all of this to the main one ([signInInMainWindow]),
+ *   whose gate takes it up with [signInFor]; nothing is pending in the extra one.
  * - [onLoginClosed] drops it when the login screen is closed while still
  *   signed out.
  *
@@ -60,6 +62,8 @@ internal class AppSignInGate(
     private val analytics: AnalyticsClient,
     private val attribution: SignInAttribution,
     private val visibleScreen: VisibleScreen,
+    /** Set in an extra window: the browser returns to the main one, so sign-in runs there. */
+    private val signInInMainWindow: ((PendingAction, SignInTrigger) -> Unit)? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) : SignInLauncher,
     PushGuard {
@@ -93,10 +97,20 @@ internal class AppSignInGate(
 
     override fun signIn(trigger: SignInTrigger) = open(PendingAction.None, trigger)
 
+    /** Signs in for a guest who tapped [action] in another window, which has logged the prompt. */
+    fun signInFor(
+        action: PendingAction,
+        trigger: SignInTrigger,
+    ) = open(action, trigger)
+
     private fun open(
         action: PendingAction,
         trigger: SignInTrigger,
     ) {
+        if (signInInMainWindow != null) {
+            signInInMainWindow(action, trigger)
+            return
+        }
         pending.value = PendingSignIn(action = action, trigger = trigger, requestedAtMillis = now())
         attribution.trigger = trigger
         // A double tap must not stack a second login screen.

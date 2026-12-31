@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class SubmittedSearchStoreTest {
-    private val store = SubmittedSearchStore()
+    private val store = SubmittedSearchStore(SearchSubmissions())
 
     @Test
     fun `submit publishes query with default filters`() {
@@ -79,5 +79,19 @@ class SubmittedSearchStoreTest {
         store.setFilterSheetOpen(true)
 
         assertNull(store.submitted.value)
+    }
+
+    @Test
+    fun `two windows search apart and never reuse a submission`() {
+        val submissions = SearchSubmissions()
+        val first = SubmittedSearchStore(submissions)
+        val second = SubmittedSearchStore(submissions)
+
+        first.submit("kotlin", fromRecent = false)
+        second.submit("compose", fromRecent = false)
+
+        assertEquals("kotlin", first.submitted.value?.query)
+        assertEquals("compose", second.submitted.value?.query)
+        assertEquals(listOf(1, 2), listOf(first, second).map { it.submitted.value?.submission })
     }
 }

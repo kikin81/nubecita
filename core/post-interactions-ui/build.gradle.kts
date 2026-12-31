@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":feature:feed:api"))
     implementation(project(":feature:livenow:api"))
     implementation(project(":feature:moderation:api"))
+    implementation(project(":feature:postdetail:api"))
     implementation(project(":feature:starterpack:api"))
     implementation(libs.androidx.browser)
     implementation(libs.androidx.compose.material3)

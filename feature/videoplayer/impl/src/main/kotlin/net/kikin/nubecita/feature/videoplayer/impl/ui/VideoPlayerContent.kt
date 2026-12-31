@@ -118,31 +118,28 @@ internal fun VideoPlayerContent(
     // Flat: both areas share one cell, so both take the full padding and the
     // result is the same as padding the parent. Tabletop: each area keeps only
     // the edges that touch the window. The edge on the fold gets none.
+    // Not remembered: Scaffold changes the values inside one contentPadding object.
     val playerPadding =
-        remember(contentPadding, layoutDirection, isTabletop) {
-            if (isTabletop) {
-                PaddingValues(
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    top = contentPadding.calculateTopPadding(),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                    bottom = 0.dp,
-                )
-            } else {
-                contentPadding
-            }
+        if (isTabletop) {
+            PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection),
+                top = contentPadding.calculateTopPadding(),
+                end = contentPadding.calculateEndPadding(layoutDirection),
+                bottom = 0.dp,
+            )
+        } else {
+            contentPadding
         }
     val controllerPadding =
-        remember(contentPadding, layoutDirection, isTabletop) {
-            if (isTabletop) {
-                PaddingValues(
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    top = 0.dp,
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                    bottom = contentPadding.calculateBottomPadding(),
-                )
-            } else {
-                contentPadding
-            }
+        if (isTabletop) {
+            PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection),
+                top = 0.dp,
+                end = contentPadding.calculateEndPadding(layoutDirection),
+                bottom = contentPadding.calculateBottomPadding(),
+            )
+        } else {
+            contentPadding
         }
 
     // Hardware keyboard only (keyboardFocusRequester != null): see rememberPlayerKeyboard.

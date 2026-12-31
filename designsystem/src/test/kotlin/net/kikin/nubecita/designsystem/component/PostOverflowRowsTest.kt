@@ -12,6 +12,7 @@ import net.kikin.nubecita.designsystem.component.PostOverflowAction.DeletePost
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.EditPost
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.MuteAuthor
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.MuteThread
+import net.kikin.nubecita.designsystem.component.PostOverflowAction.OpenInNewWindow
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.PinPost
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.ReportAuthor
 import net.kikin.nubecita.designsystem.component.PostOverflowAction.ReportPost
@@ -32,6 +33,17 @@ import kotlin.time.Instant
  * shared by PostCard and the vertical video page.
  */
 class PostOverflowRowsTest {
+    @Test
+    fun `opening in a new window comes first among the utilities, where windows are offered`() {
+        val post = post(ViewerStateUi())
+
+        assertEquals(
+            listOf(OpenInNewWindow, TranslatePost, CopyPostText),
+            postOverflowGroups(post, canOpenInNewWindow = true).asLists().first(),
+        )
+        assertTrue(postOverflowGroups(post).asLists().none { OpenInNewWindow in it })
+    }
+
     @Test
     fun `own post groups are pin, utility, thread, delete`() {
         assertEquals(
