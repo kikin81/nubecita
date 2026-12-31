@@ -109,10 +109,11 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 **Decision (2026-12-30):** one main window plus extra windows. `MainActivity` stays `singleTask` and keeps every incoming intent: the sign-in redirect, notification taps, shares, app links, the widgets. "Open in new window" starts `WindowActivity`, which isn't exported, has a task affinity of its own and can be started any number of times.
 
 Considered and not taken:
-- **Equal windows** (`singleInstancePerTask`): brings the system's "New window" button, but changes how the OAuth redirect comes back, and Android 11 and older don't have the mode. The work below is the same for both, so it stays possible.
+- **Equal windows** (`singleInstancePerTask`): brings the system's "New window" button, but changes how the OAuth redirect comes back, and Android 11 and older don't have the mode. The work below is the same for both, so it stays possible. The button came on 2026-12-31 without it (`nubecita-96l4.5`), next point.
 - **An extra window with only the post**, without tabs: a second shell to keep in step with the first.
 
 How it behaves:
+- **The system's "New window" button** (desktop) opens an extra window on Home. It comes with the declaration that Recents on Android 37.2 needs to restore two windows of one app. The system can only start `MainActivity` for it, which opens the `WindowActivity`.
 - **Offered** in the menu of posts and of profiles, on foldables, tablets, desktop windows and in XR Home Space. Not on a phone that isn't in split screen, and not in XR Full Space, which shows one app.
 - **Opens** the whole app on that post or profile, beside the current window when the system can. Back from the start closes the window. The first window doesn't change.
 - **Each window has its own** outer stack, tabs, link router, visible screen and picture-in-picture bridge. They are `ActivityRetainedScoped`, reached through `WindowEntryPoint`. Data, session and caches stay shared.

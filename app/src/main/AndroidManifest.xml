@@ -33,6 +33,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Nubecita">
         <!--
+            Android 37.2 brings two windows of the app back side by side from Recents only
+            with this. It asks the activity on the left, which can be either one, so this
+            covers both. It also gives desktop windows a "New window" button, which starts
+            MainActivity again; MainActivity.openNewWindow answers it.
+        -->
+        <property
+            android:name="android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI"
+            android:value="true" />
+        <!--
             Disable Firebase Messaging auto-init at process load. We re-enable
             it explicitly from NubecitaApplication.onCreate so that:
 

@@ -1,6 +1,7 @@
 package net.kikin.nubecita
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -45,6 +46,7 @@ import net.kikin.nubecita.feature.postdetail.api.toPostDetailRoute
 import net.kikin.nubecita.update.InAppUpdateHost
 import net.kikin.nubecita.window.AppWindow
 import net.kikin.nubecita.window.AppWindowActivity
+import net.kikin.nubecita.window.WindowActivity
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -178,10 +180,26 @@ class MainActivity : AppWindowActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.asksForNewWindow()) {
+            openNewWindow()
+            return
+        }
         // Warm-start case: launchMode="singleTask" + the intent filter route the redirect
         // back to this existing instance instead of spawning a new task.
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    /**
+     * To start this activity again the system also moves its window: a little, or over the
+     * extra window whose button was pressed. The metrics still have the old place here.
+     */
+    private fun openNewWindow() {
+        if (isInMultiWindowMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val place = ActivityOptions.makeBasic().setLaunchBounds(windowManager.currentWindowMetrics.bounds)
+            startActivity(bringToFront(this), place.toBundle())
+        }
+        startActivity(WindowActivity.intent(this))
     }
 
     /**
@@ -514,6 +532,15 @@ class MainActivity : AppWindowActivity() {
         private const val SHARE_TEXT_MAX_LENGTH = 10_000
     }
 }
+
+/**
+ * The system's "New window" button, which the manifest's `MULTI_INSTANCE` property brings: the
+ * launcher's intent, but for a task of its own. This activity can't have a second one.
+ */
+private fun Intent.asksForNewWindow(): Boolean =
+    action == Intent.ACTION_MAIN &&
+        hasCategory(Intent.CATEGORY_LAUNCHER) &&
+        flags and Intent.FLAG_ACTIVITY_MULTIPLE_TASK != 0
 
 private fun android.net.Uri.redactForLog(): String {
     val scheme = scheme.orEmpty()
