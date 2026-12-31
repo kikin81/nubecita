@@ -58,6 +58,7 @@ import net.kikin.nubecita.core.common.text.rememberCompactCount
 import net.kikin.nubecita.designsystem.component.FixtureFocus
 import net.kikin.nubecita.designsystem.component.NubecitaOverlayIconButton
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
+import net.kikin.nubecita.designsystem.component.OverMediaFocusRingOutset
 import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -732,7 +733,7 @@ private fun VideoPlayerActionItem(
                 .minimumInteractiveComponentSize()
                 // The ripple's focus layer is a faint fill on the dark scrim. Inside the
                 // item, not outset: the pill clips its children to its own shape.
-                .keyboardFocusRing(CircleShape, contentColor, fixtureTarget = fixtureFocus)
+                .keyboardFocusRing(CircleShape, contentColor, outset = OverMediaFocusRingOutset, fixtureTarget = fixtureFocus)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = accessibilityLabel,

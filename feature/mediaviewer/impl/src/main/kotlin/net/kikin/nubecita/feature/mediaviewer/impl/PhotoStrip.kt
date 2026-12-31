@@ -45,6 +45,7 @@ import net.kikin.nubecita.data.models.ImageUi
 import net.kikin.nubecita.data.models.thumbOrFullsize
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
+import net.kikin.nubecita.designsystem.component.OverMediaFocusRingOutset
 import net.kikin.nubecita.designsystem.component.keyboardFocusRing
 import net.kikin.nubecita.designsystem.semanticColors
 import kotlin.time.Duration.Companion.milliseconds
@@ -189,7 +190,9 @@ private fun StripPhoto(
         modifier =
             modifier
                 .fillMaxHeight()
-                .keyboardFocusRing(PhotoShape, MaterialTheme.semanticColors.onVideoOverlay)
+                // Inside the open photo's border, with a dark line of its own: the photo can be white.
+                .keyboardFocusRing(PhotoShape, MaterialTheme.semanticColors.onVideoOverlay, outset = OverMediaFocusRingOutset)
+                .keyboardFocusRing(PhotoShape, MaterialTheme.semanticColors.videoOverlayScrim, outset = OverMediaFocusRingOutset * 2)
                 .semantics { selected = isOpen }
                 .clickable(role = Role.Button) { scope.launch { pagerState.animateScrollToPage(page) } },
         contentAlignment = Alignment.Center,

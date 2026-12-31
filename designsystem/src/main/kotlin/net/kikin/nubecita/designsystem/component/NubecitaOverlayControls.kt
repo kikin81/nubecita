@@ -31,10 +31,7 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -273,6 +270,8 @@ fun NubecitaOverlayStatButton(
                 toggleable = toggleable,
                 shape = StatShape,
                 focusRingColor = contentColor,
+                // A count below the icon is in the capsule's curve, which leaves it less room.
+                focusRingOutset = if (inline || count == null) OverMediaFocusRingOutset else STACKED_FOCUS_RING_OUTSET,
                 onClickLabel = accessibilityLabel,
             ).then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     val tint by animateColorAsState(
@@ -380,12 +379,13 @@ private fun Modifier.overlayInteraction(
     toggleable: Boolean,
     shape: Shape,
     focusRingColor: Color,
+    focusRingOutset: Dp = OverMediaFocusRingOutset,
     onClickLabel: String? = null,
     enabled: Boolean = true,
 ): Modifier =
     // The ring goes before the click handler so it hears that handler's focus.
     this
-        .then(OverlayFocusRingElement(shape, focusRingColor))
+        .then(OverlayFocusRingElement(shape, focusRingColor, focusRingOutset))
         .overlayClick(onClick, active, toggleable, onClickLabel, enabled)
 
 private fun Modifier.overlayClick(
@@ -421,7 +421,8 @@ private fun Modifier.overlayClick(
 internal val LocalOverlayFocusRingShown = staticCompositionLocalOf { false }
 
 /**
- * A ring drawn inside the control's [shape] while it holds keyboard focus.
+ * A ring drawn inside the control's [shape] while it holds keyboard focus, with the scrim on
+ * both sides of it: [outset] is negative, see [OverMediaFocusRingOutset].
  * The default indication's focus overlay is a faint tint that disappears on
  * the dark scrim, so a keyboard user could not see which control is focused.
  * Draw-only: focus changes invalidate the draw, nothing recomposes, and a
@@ -430,12 +431,14 @@ internal val LocalOverlayFocusRingShown = staticCompositionLocalOf { false }
 private data class OverlayFocusRingElement(
     val shape: Shape,
     val color: Color,
+    val outset: Dp,
 ) : ModifierNodeElement<OverlayFocusRingNode>() {
-    override fun create() = OverlayFocusRingNode(shape, color)
+    override fun create() = OverlayFocusRingNode(shape, color, outset)
 
     override fun update(node: OverlayFocusRingNode) {
         node.shape = shape
         node.color = color
+        node.outset = outset
         // No invalidateDraw() here: the node auto-invalidates (draw included) after update.
     }
 
@@ -447,6 +450,7 @@ private data class OverlayFocusRingElement(
 private class OverlayFocusRingNode(
     var shape: Shape,
     var color: Color,
+    var outset: Dp,
 ) : Modifier.Node(),
     FocusEventModifierNode,
     DrawModifierNode,
@@ -477,16 +481,10 @@ private class OverlayFocusRingNode(
     override fun ContentDrawScope.draw() {
         drawContent()
         if (isFocused || currentValueOf(LocalOverlayFocusRingShown)) {
-            val stroke = FOCUS_RING_WIDTH.toPx()
-            // Inset by half the stroke so the whole ring sits inside the clip.
-            inset(stroke / 2) {
-                drawOutline(shape.createOutline(size, layoutDirection, this), color, style = Stroke(stroke))
-            }
+            drawFocusRing(shape, color, outset)
         }
     }
 }
-
-private val FOCUS_RING_WIDTH = 2.dp
 
 /**
  * A hairline edge so the control's shape stays readable against media that is
@@ -507,6 +505,8 @@ private val FOCUS_RING_WIDTH = 2.dp
 @Composable
 @ReadOnlyComposable
 private fun hairlineColor(): Color = MaterialTheme.semanticColors.onVideoOverlay.copy(alpha = HAIRLINE_ALPHA)
+
+private val STACKED_FOCUS_RING_OUTSET = (-1).dp
 
 private val HAIRLINE_WIDTH = 1.dp
 private const val HAIRLINE_ALPHA = 0.16f
