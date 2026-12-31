@@ -2,9 +2,11 @@ package net.kikin.nubecita.designsystem.component
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -17,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
 
 private val MAX_CARD_WIDTH = 640.dp
 
@@ -35,6 +38,10 @@ private const val BACK_SCALE = 0.1f
  *   the window's full height, over a scrim. Tapping the scrim calls
  *   [onDismiss].
  *
+ * On a half-folded device the card stays off the fold ([hingeInsets]). The insets
+ * are consumed, so a screen that also pads for the fold does so only where it
+ * fills the window.
+ *
  * [appear] (0 to 1) fades the frame in; [backProgress] (0 to 1) shrinks it and
  * fades the scrim while a back gesture is in progress. Both are read only in
  * the draw and layer phases, so animating them never recomposes the frame. The
@@ -47,6 +54,7 @@ fun SignInOverlayFrame(
     modifier: Modifier = Modifier,
     appear: () -> Float = { 1f },
     backProgress: () -> Float = { 0f },
+    hingeInsets: WindowInsets = insetsOffHinge(),
     content: @Composable () -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -59,6 +67,7 @@ fun SignInOverlayFrame(
                         Modifier
                             .drawBehind { drawRect(Color.Black.copy(alpha = SCRIM_ALPHA * appear() * (1f - backProgress()))) }
                             .pointerInput(Unit) { detectTapGestures { currentOnDismiss() } }
+                            .windowInsetsPadding(hingeInsets)
                     } else {
                         Modifier
                     },

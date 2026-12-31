@@ -60,7 +60,7 @@ Status: **pass** (verified, with where), **gap** (work owed), **n/a** (does not 
 
 | Guideline | Test | Summary | Status | Owner |
 |---|---|---|---|---|
-| Foldables_Postures | T-Foldables_Postures | Use tabletop (video, calls) and book (long reading) postures; controls move to the right half | **gap**: video player passes on hardware; Login and dialogs straddle the hinge; nothing for book posture | `96l4.2.1`, `96l4.2.2` |
+| Foldables_Postures | T-Foldables_Postures | Use tabletop (video, calls) and book (long reading) postures; controls move to the right half | covered: video player in tabletop; forms, dialogs, sheets and pickers off the hinge in both postures; panes split at the fold in book posture | `96l4.2.1`, `96l4.2.6`, `96l4.2.2` |
 | Foldables_Camera | T-Foldables_Camera | Camera preview folded, unfolded, both screens | n/a: no camera | — |
 | Foldables_Multitasking_Scenarios | T-Foldables_PiP, T-Foldables_Attachments | PiP and attachments folded and unfolded | PiP pass (`96l4.2.3`: folded and unfolded, both orientations, fold while in PiP, split screen, resize); attachments never open in their own window (**gap**) | `96l4.2.3`, `96l4.2.5` |
 | Foldables_PiP | T-Foldables_PiP | Interactive PiP with working custom controls | pass (`96l4.2.3`: play and pause work in every posture; the pop-out button in folded landscape and Play on a finished clip were fixed) | `96l4.2.3` |

@@ -12,6 +12,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import net.kikin.nubecita.data.models.KlipyMediaUi
+import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.designsystem.input.textEntryPopupProperties
 import net.kikin.nubecita.feature.composer.impl.KlipyPickerViewModel
@@ -79,7 +80,12 @@ internal fun KlipyPicker(
     if (!inContainer) {
         val sheetState =
             rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-        NubecitaModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
+        NubecitaModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            modifier = modifier,
+            hingeInsets = sheetInsetsOffHinge(hasTextField = true),
+        ) {
             content()
         }
     } else {

@@ -43,6 +43,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.data.models.DownloadedLanguage
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.dialogHingeGeometry
+import net.kikin.nubecita.designsystem.adaptive.dialogOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaLanguagePicker
 import net.kikin.nubecita.designsystem.component.NubecitaListGroup
 import net.kikin.nubecita.designsystem.component.NubecitaListItem
@@ -287,8 +289,13 @@ private fun LanguageSelectionDialog(
     // changes, so that is the only time it needs rebuilding.
     var draft by remember(initialSelection) { mutableStateOf(initialSelection) }
     val deviceLocaleTag = LocalLocale.current.platformLocale.toLanguageTag()
+    val hingeGeometry = dialogHingeGeometry()
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+        Surface(
+            modifier = Modifier.dialogOffHinge(hingeGeometry, contentScrolls = true),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
             Column(modifier = Modifier.padding(top = 16.dp)) {
                 Text(
                     text = title,

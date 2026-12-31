@@ -504,6 +504,7 @@ serial. AVD names drop the `Nubecita_Bench_` prefix.
 | `config_combinations`, 2026-12-22 | Fold_1x1, Fold_4x3 | **fail** at action 22 on both (21 of 57) | The selected feed switches to Following on entering split (`nubecita-96l4.1.4`). |
 | `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
 | `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |
+| `foldable_postures`, 2026-12-30 | Fold_4x3 (book), Fold (tabletop) | pass, checked step by step while building it (`nubecita-96l4.2.6`, `nubecita-96l4.2.2`) | Panes split at the fold; dialogs, sheets, pickers, menus and the sign-in card stay on one side. A sheet with a text field may cross the fold in tabletop, because the keyboard covers the flat half. Not seen: onboarding and the paywall. |
 
 Open reports from `config_combinations` on Fold_4x3:
 

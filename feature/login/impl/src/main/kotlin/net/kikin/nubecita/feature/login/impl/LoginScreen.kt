@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -53,8 +54,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.designsystem.NubecitaTheme
-import net.kikin.nubecita.designsystem.adaptive.aboveHinge
-import net.kikin.nubecita.designsystem.adaptive.tabletopHingeBounds
+import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaActorRow
 import net.kikin.nubecita.designsystem.component.NubecitaActorRowDensity
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
@@ -113,7 +113,6 @@ internal fun LoginScreen(
 
     val hasHardwareKeyboard = rememberHasHardwareKeyboard()
     val handleFocus = remember { FocusRequester() }
-    val hingeBounds = tabletopHingeBounds()
 
     // Scaffold + WindowInsets.safeDrawing (which includes IME) is the canonical
     // edge-to-edge pattern for a screen with a TextField — keeps the handle
@@ -123,7 +122,10 @@ internal fun LoginScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        // On a half-folded device the form centres in the half above the hinge, or to
+        // the right of a vertical one, so the handle field, its error and Sign in never
+        // sit on the fold (nubecita-96l4.2.1).
+        contentWindowInsets = WindowInsets.safeDrawing.union(insetsOffHinge()),
     ) { innerPadding ->
         // Cap the form column to a comfortable single-column width on
         // tablets / unfolded foldables — without this, the OutlinedTextField
@@ -135,11 +137,7 @@ internal fun LoginScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
-                    // Tabletop posture: the form centres in the half above the
-                    // hinge, so the handle field, its error and Sign in never
-                    // sit on the fold (nubecita-96l4.2.1).
-                    .aboveHinge(hingeBounds),
+                    .consumeWindowInsets(innerPadding),
         ) {
             // The form scrolls. It previously filled the viewport exactly and
             // handed the suggestion list whatever height was left over

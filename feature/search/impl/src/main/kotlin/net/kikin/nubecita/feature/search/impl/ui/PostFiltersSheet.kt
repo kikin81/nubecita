@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -41,6 +42,8 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.text.rememberCompactCount
+import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
+import net.kikin.nubecita.designsystem.adaptive.separatingHingeBounds
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -318,13 +321,16 @@ internal fun CustomRangeDialog(
             onConfirm(DateFilter.Custom(from = start.toUtcDate(), to = end.toUtcDate()))
         }
     }
-    if (fullScreen) {
+    // The picker needs a whole page: on a half-folded device it fills one side of the fold.
+    // Read out here, since the dialog's own window knows nothing about the hinge.
+    val hingeInsets = insetsOffHinge()
+    if (fullScreen || separatingHingeBounds() != null) {
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Surface(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(hingeInsets),
                 color = MaterialTheme.colorScheme.surface,
             ) {
                 RangePickerFullScreenContent(

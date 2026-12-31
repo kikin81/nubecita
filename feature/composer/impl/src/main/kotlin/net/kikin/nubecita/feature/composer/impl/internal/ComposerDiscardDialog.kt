@@ -27,7 +27,7 @@ import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.designsystem.adaptive.OffHingePopupPositionProvider
 import net.kikin.nubecita.designsystem.adaptive.dialogHingeGeometry
 import net.kikin.nubecita.designsystem.adaptive.dialogOffHinge
-import net.kikin.nubecita.designsystem.adaptive.tabletopHingeBounds
+import net.kikin.nubecita.designsystem.adaptive.separatingHingeBounds
 import net.kikin.nubecita.feature.composer.impl.R
 
 /**
@@ -76,7 +76,7 @@ internal fun ComposerDiscardDialog(
     // `modifier` argument size two different surfaces — a footgun for
     // anyone wiring `widthIn` / `padding` etc. through the public
     // signature.
-    // In tabletop posture both branches keep the card off the hinge
+    // On a half-folded device both branches keep the card off the hinge
     // (nubecita-96l4.2.1): the dialog window moves, the popup is placed.
     if (!inContainer) {
         val hingeGeometry = dialogHingeGeometry()
@@ -89,7 +89,7 @@ internal fun ComposerDiscardDialog(
             )
         }
     } else {
-        val hingeBounds = tabletopHingeBounds()
+        val hingeBounds = separatingHingeBounds()
         Popup(
             popupPositionProvider = remember(hingeBounds) { OffHingePopupPositionProvider(hingeBounds) },
             onDismissRequest = onDismiss,

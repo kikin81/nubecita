@@ -1,14 +1,18 @@
 package net.kikin.nubecita.shell
 
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.HingeInfo
 import androidx.compose.material3.adaptive.Posture
 import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -134,4 +138,41 @@ class MainSceneStrategyTest {
         assertNull(anchorToSettleOn(even, even, calculateListDetailPaneExpansion(1380.dp).anchors))
         assertNull(anchorToSettleOn(null, null, calculateListDetailPaneExpansion(1380.dp).anchors))
     }
+
+    @Test
+    fun `panes split at the fold of a device held like a book`() {
+        assertTrue(panesSplitAtHinge(posture(foldAt = 512f), windowWidth = 1024.dp, density = Density(1f)))
+        // 704dp, the narrowest unfolded foldable seen (nubecita-2awr).
+        assertTrue(panesSplitAtHinge(posture(foldAt = 352f), windowWidth = 704.dp, density = Density(1f)))
+    }
+
+    @Test
+    fun `a flat or tabletop device keeps the user's divider`() {
+        assertFalse(panesSplitAtHinge(Posture(), windowWidth = 1024.dp, density = Density(1f)))
+        assertFalse(panesSplitAtHinge(posture(foldAt = 512f, isSeparating = false), windowWidth = 1024.dp, density = Density(1f)))
+    }
+
+    @Test
+    fun `a fold near the edge of a window does not squeeze a pane`() {
+        assertFalse(panesSplitAtHinge(posture(foldAt = 120f), windowWidth = 900.dp, density = Density(1f)))
+        assertFalse(panesSplitAtHinge(posture(foldAt = 800f), windowWidth = 900.dp, density = Density(1f)))
+        // Split screen in book posture: the fold is the window's own edge.
+        assertFalse(panesSplitAtHinge(posture(foldAt = 512f), windowWidth = 512.dp, density = Density(1f)))
+    }
+
+    private fun posture(
+        foldAt: Float,
+        isSeparating: Boolean = true,
+    ) = Posture(
+        hingeList =
+            listOf(
+                HingeInfo(
+                    bounds = Rect(foldAt, 0f, foldAt, 768f),
+                    isFlat = false,
+                    isVertical = true,
+                    isSeparating = isSeparating,
+                    isOccluding = false,
+                ),
+            ),
+    )
 }

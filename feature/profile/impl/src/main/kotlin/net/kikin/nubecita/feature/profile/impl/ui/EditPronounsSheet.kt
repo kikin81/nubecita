@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
+import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -45,6 +46,7 @@ internal fun EditPronounsSheet(
     NubecitaModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        hingeInsets = sheetInsetsOffHinge(hasTextField = true),
         modifier = modifier,
     ) {
         EditPronounsSheetContent(

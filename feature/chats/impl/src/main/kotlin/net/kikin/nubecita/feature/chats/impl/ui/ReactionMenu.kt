@@ -27,7 +27,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.designsystem.adaptive.OffHingePopupPositionProvider
-import net.kikin.nubecita.designsystem.adaptive.tabletopHingeBounds
+import net.kikin.nubecita.designsystem.adaptive.separatingHingeBounds
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.chats.impl.R
@@ -47,7 +47,7 @@ internal fun ReactionMenu(
     onCopy: (() -> Unit)? = null,
 ) {
     // Centred in the thread, but never on the fold of a half-folded device.
-    val hingeBounds = tabletopHingeBounds()
+    val hingeBounds = separatingHingeBounds()
     Popup(
         popupPositionProvider = remember(hingeBounds) { OffHingePopupPositionProvider(hingeBounds) },
         onDismissRequest = onDismiss,

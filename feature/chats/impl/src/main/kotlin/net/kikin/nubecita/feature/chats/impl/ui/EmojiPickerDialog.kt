@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.emoji2.emojipicker.EmojiPickerView
+import net.kikin.nubecita.designsystem.adaptive.dialogHingeGeometry
+import net.kikin.nubecita.designsystem.adaptive.dialogOffHinge
 import net.kikin.nubecita.feature.chats.impl.R
 
 /**
@@ -34,8 +36,10 @@ internal fun EmojiPickerDialog(
     onEmojiPicked: (emoji: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val hingeGeometry = dialogHingeGeometry()
     Dialog(onDismissRequest = onDismiss) {
         Surface(
+            modifier = Modifier.dialogOffHinge(hingeGeometry, contentScrolls = true),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
         ) {

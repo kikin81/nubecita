@@ -49,6 +49,7 @@ import kotlinx.coroutines.ensureActive
 import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.core.common.navigation.AdaptiveSheetKey
 import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
+import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 
 /** The widest an `adaptiveSheet()` entry is drawn when it is a dialog. */
@@ -184,6 +185,8 @@ private fun SheetPresentation(
     NubecitaModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
+        // The route may hold a text field, as the live status does.
+        hingeInsets = sheetInsetsOffHinge(hasTextField = true),
     ) {
         CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
