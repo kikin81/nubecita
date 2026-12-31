@@ -162,8 +162,17 @@ private fun OverlayControlsOverMidTonePreview() {
 @PreviewTest
 @Preview(name = "overlay controls — focused, over black")
 @Composable
-private fun OverlayControlsFocusedOverBlackPreview() {
-    OverBackdrop(Color.Black) {
+private fun OverlayControlsFocusedOverBlackPreview() = FocusedOverBackdrop(Color.Black)
+
+/** The scrim is on both sides of the ring, or it can't be told from the picture (nubecita-zdjo). */
+@PreviewTest
+@Preview(name = "overlay controls — focused, over white")
+@Composable
+private fun OverlayControlsFocusedOverWhitePreview() = FocusedOverBackdrop(Color.White)
+
+@Composable
+private fun FocusedOverBackdrop(backdrop: Color) {
+    OverBackdrop(backdrop) {
         CompositionLocalProvider(LocalOverlayFocusRingShown provides true) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconButtonRow()

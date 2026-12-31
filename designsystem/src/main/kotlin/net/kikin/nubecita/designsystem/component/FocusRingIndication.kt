@@ -81,7 +81,7 @@ private class FocusRingNode(
     override fun ContentDrawScope.draw() {
         drawContent()
         if (focusCount == 0) return
-        drawFocusRing(shape, color, width, outset = 0.dp)
+        drawFocusRing(shape, color, outset = 0.dp, width = width)
     }
 }
 
@@ -89,13 +89,14 @@ private class FocusRingNode(
  * Draws a focus ring of [width] around this component in [shape]. With no [outset] the ring
  * is built at the inset size and drawn shifted by half the stroke, so the whole ring stays
  * inside the component: a clipped parent (the pill's CircleShape) would otherwise cut its
- * outer half off. An [outset] moves the ring's outer edge that far past the component.
+ * outer half off. An [outset] moves the ring's outer edge that far past the component, a
+ * negative one that far in.
  */
-private fun ContentDrawScope.drawFocusRing(
+internal fun ContentDrawScope.drawFocusRing(
     shape: Shape,
     color: Color,
-    width: Dp,
     outset: Dp,
+    width: Dp = FOCUS_RING_WIDTH,
 ) {
     val strokePx = width.toPx()
     val inset = strokePx / 2f - outset.toPx()
@@ -206,7 +207,7 @@ private class KeyboardFocusRingNode(
     override fun ContentDrawScope.draw() {
         drawContent()
         if (isFocused || (fixtureTarget != null && currentValueOf(LocalFocusShownInFixture) == fixtureTarget)) {
-            drawFocusRing(shape, color, FOCUS_RING_WIDTH, outset)
+            drawFocusRing(shape, color, outset)
         }
     }
 }
@@ -272,3 +273,10 @@ val LocalFocusShownInFixture = staticCompositionLocalOf<FixtureFocus?> { null }
  * buttons on a surface.
  */
 val OutsideFocusRingOutset = 4.dp
+
+/**
+ * The outset for a ring inside a control that has a dark backing over a photo or a video: in
+ * by the ring's own width, so the backing is on both sides of it. Along the control's edge a
+ * white ring touches the picture, and can't be told from a white one.
+ */
+val OverMediaFocusRingOutset = (-2).dp
