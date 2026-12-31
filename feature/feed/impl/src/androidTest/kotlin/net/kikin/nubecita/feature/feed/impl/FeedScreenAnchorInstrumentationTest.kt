@@ -240,24 +240,10 @@ class FeedScreenAnchorInstrumentationTest {
             composeTestRule.onNodeWithContentDescription(NEW_POSTS_LABEL).assertDoesNotExist()
         }
 
-    @Test
-    fun refreshLandingWhileTheReaderIsAtTheTop_showsTheNewestPost() {
-        // LazyListState follows the old first row's key, which parks a post
-        // arriving above it out of sight (nubecita-mj5w).
-        val posts = FakeFeedRepository.posts(FIXTURE_SIZE)
-        fake.rows = stored(posts.drop(1), from = 0)
-        setFeedContent()
-        awaitPost(1)
-        val topOfTheList = topOf(1)
-
-        fake.rows = stored(posts, from = 0)
-        awaitPost(0)
-
-        // Geometry, not "is displayed": the list draws behind the top bar, so a
-        // post parked above the viewport can still have a sliver on screen.
-        assertEquals(topOfTheList, topOf(0))
-        composeTestRule.onNodeWithContentDescription(NEW_POSTS_LABEL).assertDoesNotExist()
-    }
+    // A refresh landing while the reader is at the top is in
+    // FeedScreenRefreshAtTopInstrumentationTest: its outcome depends on
+    // composition running before layout, which this rule's clock does not
+    // guarantee.
 
     @Test
     fun catchUpLandingWhileTheReaderIsAtTheTop_leavesThemThere() {
