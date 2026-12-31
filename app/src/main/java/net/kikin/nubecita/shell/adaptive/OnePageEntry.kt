@@ -34,11 +34,10 @@ internal fun rememberOnePageNavEntryDecorator(): NavEntryDecorator<NavKey> =
                 currentWindowAdaptiveInfoV2()
                     .windowSizeClass
                     .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-            if (fillsTheWindow(entry.metadata, isExpanded)) {
-                Box(Modifier.windowInsetsPadding(rightPageInsets()), propagateMinConstraints = true) { entry.Content() }
-            } else {
-                entry.Content()
-            }
+            // One call of Content() for both cases: unfolding turns a full screen into a card,
+            // and a second call would start without what the user had in the first.
+            val insets = if (fillsTheWindow(entry.metadata, isExpanded)) rightPageInsets() else WindowInsets(0)
+            Box(Modifier.windowInsetsPadding(insets), propagateMinConstraints = true) { entry.Content() }
         }
     }
 
