@@ -29,7 +29,7 @@ Journeys in `app/src/journeysTest/` are plain-language steps run on a device or 
 | Dialog cards, sheets, panes or full-width routes on a half-folded device | `foldable_postures` |
 | Keyboard, mouse, window resizing | `desktop_keyboard_mouse` on `Nubecita_Bench_Desktop` |
 | Fold, unfold, rotation, split screen | `config_combinations` on `Nubecita_Bench_Fold_1x1` and `_4x3` |
-| `WindowActivity`, `AppWindowOpener`, anything in `WindowEntryPoint`, which window plays video | `multi_window` on `Nubecita_Bench_Fold` |
+| `WindowActivity`, `AppWindowOpener`, `openBesideApp`, anything in `WindowEntryPoint`, which window plays video | `multi_window` on `Nubecita_Bench_Fold` |
 | Android XR | `xr_spatial_shell` |
 
 ## Bench scenarios

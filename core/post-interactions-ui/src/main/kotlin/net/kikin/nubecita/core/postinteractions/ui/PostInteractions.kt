@@ -29,6 +29,7 @@ import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.postinteractions.InteractionEffect
 import net.kikin.nubecita.core.postinteractions.InteractionError
 import net.kikin.nubecita.core.postinteractions.InteractionNotice
@@ -288,7 +289,11 @@ fun rememberPostInteractions(
 
                 is InteractionEffect.OpenTranslation -> {
                     try {
-                        CustomTabsIntent.Builder().build().launchUrl(currentContext, effect.url.toUri())
+                        CustomTabsIntent
+                            .Builder()
+                            .build()
+                            .apply { intent.openBesideApp(currentContext) }
+                            .launchUrl(currentContext, effect.url.toUri())
                     } catch (notFound: ActivityNotFoundException) {
                         // No browser / Custom Tabs provider on the device.
                         snackbarHostState.currentSnackbarData?.dismiss()

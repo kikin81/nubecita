@@ -124,6 +124,23 @@
           "senderDid": "did:plc:alice000000000000000000",
           "text": "Hey! Did you check out the new design token mappings?",
           "sentAt": "2026-05-27T16:50:00Z"
+        },
+        {
+          "id": "msg_alice_0",
+          "senderDid": "did:plc:alice000000000000000000",
+          "text": "The coast looks lovely. The route is on https://example.com/coast-walk",
+          "sentAt": "2026-05-27T16:45:00Z",
+          "sharedPost": {
+            "uri": "at://did:plc:galelena00000000000000000/app.bsky.feed.post/3kgallery05",
+            "author": {
+              "did": "did:plc:galelena00000000000000000",
+              "handle": "elena.draws",
+              "displayName": "Elena Volkova",
+              "avatarUrl": "file:///android_asset/img/avatars/elena.jpg"
+            },
+            "text": "photo dump: five from the coast trip",
+            "createdAt": "2026-05-26T19:35:00Z"
+          }
         }
       ]
     },

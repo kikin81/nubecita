@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.EmbedUi.RecordCard.Kind
 import net.kikin.nubecita.feature.feed.api.FeedView
@@ -75,6 +76,7 @@ private fun Context.launchTab(
     url: String,
 ) {
     try {
+        tab.intent.openBesideApp(this)
         tab.launchUrl(this, url.toUri())
     } catch (notFound: ActivityNotFoundException) {
         Timber.tag(TAG).w(notFound, "no browser for a card")

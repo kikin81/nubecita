@@ -1,7 +1,11 @@
 package net.kikin.nubecita.feature.chats.impl.data
 
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.EmbedUi
+import net.kikin.nubecita.data.models.QuotedEmbedUi
+import net.kikin.nubecita.data.models.QuotedPostUi
 import net.kikin.nubecita.feature.chats.impl.ConvoRowUi
 import net.kikin.nubecita.feature.chats.impl.MessageSendStatus
 import net.kikin.nubecita.feature.chats.impl.MessageUi
@@ -44,6 +48,17 @@ internal object BenchChatsMapper {
             avatarUrl = avatarUrl,
         )
 
+    private fun BenchSharedPostDto.toQuotedPost(): QuotedPostUi =
+        QuotedPostUi(
+            uri = uri,
+            cid = "",
+            author = author.toAuthorUi(),
+            createdAt = parseInstantOrNow(createdAt),
+            text = text,
+            facets = persistentListOf(),
+            embed = QuotedEmbedUi.Empty,
+        )
+
     fun toMessage(
         dto: BenchMessageDto,
         viewerDid: String,
@@ -55,7 +70,7 @@ internal object BenchChatsMapper {
             text = dto.text,
             isDeleted = dto.isDeleted,
             sentAt = parseInstantOrNow(dto.sentAt),
-            embed = null,
+            embed = dto.sharedPost?.let { EmbedUi.Record(it.toQuotedPost()) },
             sendStatus = MessageSendStatus.Sent,
             reactions =
                 dto.reactions

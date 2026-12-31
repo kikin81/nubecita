@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.core.net.toUri
 import io.github.kikin81.atproto.app.bsky.richtext.Facet
 import kotlinx.collections.immutable.ImmutableList
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.common.text.LinkPatterns
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.designsystem.component.linkFocusedStyle
@@ -152,6 +153,7 @@ internal fun openMessageLinkInCustomTab(
             .Builder()
             .setShowTitle(true)
             .build()
+            .apply { intent.openBesideApp(context) }
             .launchUrl(context, url.toUri())
     } catch (_: ActivityNotFoundException) {
         // No browser available — silent no-op.

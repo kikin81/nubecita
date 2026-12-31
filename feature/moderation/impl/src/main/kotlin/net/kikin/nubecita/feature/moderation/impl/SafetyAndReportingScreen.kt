@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaListGroup
 import net.kikin.nubecita.designsystem.component.NubecitaListItem
@@ -79,6 +80,7 @@ internal fun SafetyAndReportingScreen(
                 .Builder()
                 .setShowTitle(true)
                 .build()
+                .apply { intent.openBesideApp(context) }
                 .launchUrl(context, Uri.parse(url))
         } catch (_: ActivityNotFoundException) {
             // Browser not installed or unavailable

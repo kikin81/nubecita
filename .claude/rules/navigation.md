@@ -25,6 +25,8 @@ paths:
 - Anything that belongs to one window is `@ActivityRetainedScoped` and reached through `WindowEntryPoint`: the outer `Navigator`, the link router, the visible screen. A `@Singleton` for it would move both windows at once.
 - What a window opens on is in its intent's data, not its extras: after an app update the system reopens the windows without extras. A route needs a name in `WindowRoute.screens`, which never changes afterwards.
 - The windows share one video player, and the last `PlayerSurface` to attach gets the picture: when it leaves, nobody gets the picture back. `WindowPlayback` decides which window may play, so a feed held back under a full-screen video must stay held back until that closes.
+- A link that leaves the app is launched with `intent.openBesideApp(context)` (`:core:common`), which opens it on the other side when the app shares the screen. The sign-in browser is the exception: it has to come back to its own window. In XR Full Space the system says multi-window too, but there a task of its own closes the app's panels.
+- `MediaViewerRoute` is the one window route of the outer shell: `MainShell` hands it to the outer `Navigator`. Another outer route needs the same.
 
 ## Guests
 

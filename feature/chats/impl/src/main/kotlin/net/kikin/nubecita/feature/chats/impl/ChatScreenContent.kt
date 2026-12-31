@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FacetTarget
 import net.kikin.nubecita.designsystem.component.AvatarGroup
@@ -81,6 +82,7 @@ import net.kikin.nubecita.feature.chats.impl.ui.MessageBubble
 import net.kikin.nubecita.feature.chats.impl.ui.ReactionMenu
 import net.kikin.nubecita.feature.chats.impl.ui.copyActionOrNull
 import net.kikin.nubecita.feature.chats.impl.ui.copyMessageText
+import net.kikin.nubecita.feature.chats.impl.ui.newWindowActionOrNull
 import net.kikin.nubecita.feature.chats.impl.ui.openMessageLinkInCustomTab
 
 /**
@@ -627,6 +629,7 @@ private fun LoadedBody(
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val copyScope = rememberCoroutineScope()
+    val windowOpener = LocalAppWindowOpener.current
     // Tracks which message (by id) currently shows the full emoji picker dialog.
     var pickerFor by remember { mutableStateOf<String?>(null) }
     LazyColumn(
@@ -740,6 +743,13 @@ private fun LoadedBody(
                                                 copyScope.launch { copyMessageText(context, clipboard, it) }
                                                 reactionMenuFor = null
                                             },
+                                        onOpenInNewWindow =
+                                            message.newWindowActionOrNull(windowOpener)?.let { open ->
+                                                {
+                                                    open()
+                                                    reactionMenuFor = null
+                                                }
+                                            },
                                         onDismiss = { reactionMenuFor = null },
                                     )
                                 }
@@ -803,6 +813,13 @@ private fun LoadedBody(
                                         message.copyActionOrNull {
                                             copyScope.launch { copyMessageText(context, clipboard, it) }
                                             reactionMenuFor = null
+                                        },
+                                    onOpenInNewWindow =
+                                        message.newWindowActionOrNull(windowOpener)?.let { open ->
+                                            {
+                                                open()
+                                                reactionMenuFor = null
+                                            }
                                         },
                                     onDismiss = { reactionMenuFor = null },
                                 )

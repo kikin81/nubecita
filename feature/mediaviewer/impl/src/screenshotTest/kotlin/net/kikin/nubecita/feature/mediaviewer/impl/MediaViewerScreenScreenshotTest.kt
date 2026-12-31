@@ -429,6 +429,31 @@ private fun MediaViewerFloatingErrorScreenshot() {
     FloatingStatusPreview(MediaViewerLoadStatus.Error(MediaViewerError.Network))
 }
 
+/** The narrowest window: all the controls at the end, and the page indicator beside them, or below them in a large font. */
+@PreviewTest
+@Preview(name = "controls-new-window-narrow", widthDp = 320, heightDp = 64)
+@Preview(name = "controls-new-window-large-font", fontScale = 2f, widthDp = 320, heightDp = 120)
+@Preview(name = "controls-new-window-wide", widthDp = 840, heightDp = 64)
+@Composable
+private fun MediaViewerControlsNewWindowScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        Box(Modifier.background(Color.Black)) {
+            OverlayChrome(
+                currentIndex = 1,
+                totalImages = 10,
+                hasAltText = true,
+                canSave = true,
+                isSaving = false,
+                onClose = {},
+                onAltBadgeClick = {},
+                onSaveClick = {},
+                closeFocusRequester = remember { FocusRequester() },
+                onOpenInNewWindowClick = {},
+            )
+        }
+    }
+}
+
 @Composable
 private fun FloatingPhotoPreview(aspectRatio: Float) {
     NubecitaCanvasPreviewTheme {

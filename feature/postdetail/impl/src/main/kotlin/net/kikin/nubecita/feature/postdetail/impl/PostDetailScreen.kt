@@ -52,6 +52,7 @@ import net.kikin.nubecita.core.common.haptic.rememberPostHaptics
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.ReportSignInPrompt
 import net.kikin.nubecita.core.common.navigation.SignInTrigger
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
@@ -225,6 +226,7 @@ internal fun PostDetailScreen(
                         .Builder()
                         .setShowTitle(true)
                         .build()
+                        .apply { intent.openBesideApp(context) }
                         .launchUrl(context, AndroidUri.parse(uri))
                 } catch (_: ActivityNotFoundException) {
                     // No browser available — silent no-op.

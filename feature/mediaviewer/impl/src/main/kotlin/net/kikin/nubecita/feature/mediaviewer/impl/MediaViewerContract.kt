@@ -8,6 +8,7 @@ import net.kikin.nubecita.core.common.mvi.UiEvent
 import net.kikin.nubecita.core.common.mvi.UiState
 import net.kikin.nubecita.data.models.ImageUi
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
 
 /**
  * One frame's worth of UI state for the fullscreen image viewer.
@@ -176,6 +177,9 @@ internal sealed interface MediaViewerEvent : UiEvent {
         val route: NavKey,
     ) : MediaViewerEvent
 
+    /** The photo moves to a window of its own, and the viewer in this one closes. */
+    data object OnOpenInNewWindowClick : MediaViewerEvent
+
     /** Tap on the author in the post details overlay. */
     data object OnAuthorClick : MediaViewerEvent
 
@@ -221,6 +225,12 @@ internal sealed interface MediaViewerEffect : UiEffect {
     @Immutable
     data class OpenInMainShell(
         val route: NavKey,
+    ) : MediaViewerEffect
+
+    /** Open [route] in a new window and close the viewer in this one. */
+    @Immutable
+    data class MoveToNewWindow(
+        val route: MediaViewerRoute,
     ) : MediaViewerEffect
 
     /**

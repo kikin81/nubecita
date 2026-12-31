@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import net.kikin.nubecita.core.common.haptic.PostHaptics
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
 import net.kikin.nubecita.data.models.FacetTarget
@@ -198,6 +199,7 @@ internal fun rememberFeedInteractions(
                         .Builder()
                         .setShowTitle(true)
                         .build()
+                        .apply { intent.openBesideApp(context) }
                         .launchUrl(context, AndroidUri.parse(uri))
                 } catch (_: ActivityNotFoundException) {
                     // No browser available — silent no-op.

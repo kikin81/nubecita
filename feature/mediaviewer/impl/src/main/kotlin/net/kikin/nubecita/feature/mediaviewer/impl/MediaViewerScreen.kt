@@ -72,12 +72,15 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -95,6 +98,7 @@ import net.kikin.nubecita.core.analytics.ReviewTrigger
 import net.kikin.nubecita.core.common.input.isChromeActivityKey
 import net.kikin.nubecita.core.common.input.tabFocusDirection
 import net.kikin.nubecita.core.common.navigation.LocalAnimatedVisibilityScope
+import net.kikin.nubecita.core.common.navigation.LocalAppWindowOpener
 import net.kikin.nubecita.core.common.navigation.LocalGalleryStateSync
 import net.kikin.nubecita.core.common.navigation.LocalSignInLauncher
 import net.kikin.nubecita.core.common.navigation.SharedImageCorners
@@ -146,6 +150,8 @@ internal fun MediaViewerScreen(
     val isCommentsOpen = (state.loadStatus as? MediaViewerLoadStatus.Loaded)?.isCommentsOpen == true
     val currentOnNavigate by rememberUpdatedState(onNavigate)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val windowOpener = LocalAppWindowOpener.current
+    val currentWindowOpener by rememberUpdatedState(windowOpener)
     val currentOnOpenInMainShell by rememberUpdatedState(onOpenInMainShell)
     val reviewActivity = LocalActivity.current
 
@@ -157,6 +163,7 @@ internal fun MediaViewerScreen(
     val onAltSheetDismiss = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnAltSheetDismiss) } }
     val onChromeAutoFadeTimeout = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnChromeAutoFadeTimeout) } }
     val onSaveClick = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnSaveClick) } }
+    val onOpenInNewWindowClick = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnOpenInNewWindowClick) } }
     val onAuthorClick = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnAuthorClick) } }
     val onCaptionClick = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnCaptionClick) } }
     val onCommentsClick = remember(viewModel) { { viewModel.handleEvent(MediaViewerEvent.OnCommentsClick) } }
@@ -179,6 +186,10 @@ internal fun MediaViewerScreen(
             when (effect) {
                 MediaViewerEffect.Dismiss -> currentOnDismiss()
                 is MediaViewerEffect.OpenInMainShell -> currentOnOpenInMainShell(effect.route)
+                is MediaViewerEffect.MoveToNewWindow -> {
+                    currentWindowOpener?.open(effect.route)
+                    currentOnDismiss()
+                }
                 is MediaViewerEffect.ShowSaveOutcome ->
                     launch {
                         snackbarHostState.showSnackbar(
@@ -294,6 +305,7 @@ internal fun MediaViewerScreen(
                 onAltSheetDismiss = onAltSheetDismiss,
                 onChromeAutoFadeTimeout = onChromeAutoFadeTimeout,
                 onSaveClick = onSaveClick,
+                onOpenInNewWindowClick = if (windowOpener == null) null else onOpenInNewWindowClick,
                 postUri = viewModel.postUri,
                 contextKey = viewModel.contextKey,
                 snackbarHostState = snackbarHostState,
@@ -335,6 +347,8 @@ internal fun MediaViewerScreenContent(
     onRepostDismiss: () -> Unit = {},
     onInteraction: () -> Unit = {},
     onKeyboardActivity: () -> Unit = {},
+    // Null where a new window isn't offered.
+    onOpenInNewWindowClick: (() -> Unit)? = null,
     // Android XR Full Space, where the photo floats by itself and the post details below it.
     floating: FloatingPhotoState? = null,
 ) {
@@ -367,6 +381,7 @@ internal fun MediaViewerScreenContent(
                         onChromeAutoFadeTimeout = onChromeAutoFadeTimeout,
                         onDismissRequest = onDismissRequest,
                         onSaveClick = onSaveClick,
+                        onOpenInNewWindowClick = onOpenInNewWindowClick,
                         postCallbacks = postCallbacks,
                         onAuthorClick = onAuthorClick,
                         onCaptionClick = onCaptionClick,
@@ -442,6 +457,7 @@ private fun LoadedState(
     onChromeAutoFadeTimeout: () -> Unit,
     onDismissRequest: () -> Unit,
     onSaveClick: () -> Unit,
+    onOpenInNewWindowClick: (() -> Unit)?,
     postCallbacks: PostCallbacks,
     onAuthorClick: () -> Unit,
     onCaptionClick: () -> Unit,
@@ -631,6 +647,7 @@ private fun LoadedState(
                 onClose = onDismissRequest,
                 onAltBadgeClick = onAltBadgeClick,
                 onSaveClick = onSaveClick,
+                onOpenInNewWindowClick = onOpenInNewWindowClick,
                 closeFocusRequester = keyboardFocus.close,
             )
         }
@@ -959,29 +976,29 @@ internal fun OverlayChrome(
     onSaveClick: () -> Unit,
     closeFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    // Null where a new window isn't offered.
+    onOpenInNewWindowClick: (() -> Unit)? = null,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(MaterialTheme.spacing.s2),
-    ) {
+    val gap = MaterialTheme.spacing.s2
+    val close: @Composable () -> Unit = {
         NubecitaOverlayIconButton(
             icon = NubecitaIconName.Close,
             accessibilityLabel = stringResource(R.string.mediaviewer_close_content_description),
             onClick = onClose,
-            modifier = Modifier.align(Alignment.TopStart).focusRequester(closeFocusRequester),
+            modifier = Modifier.focusRequester(closeFocusRequester),
         )
+    }
+    val pageIndicator: @Composable () -> Unit = {
         if (totalImages > 1) {
             NubecitaOverlayPill(
                 text = stringResource(R.string.mediaviewer_page_indicator, currentIndex + 1, totalImages),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = MaterialTheme.spacing.s2),
+                modifier = Modifier.padding(top = gap),
             )
         }
+    }
+    val controls: @Composable () -> Unit = {
         Row(
-            modifier = Modifier.align(Alignment.TopEnd),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.s2),
+            horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (hasAltText) {
@@ -989,6 +1006,13 @@ internal fun OverlayChrome(
                     text = stringResource(R.string.mediaviewer_alt_badge_label),
                     onClick = onAltBadgeClick,
                     accessibilityLabel = stringResource(R.string.mediaviewer_alt_badge_content_description),
+                )
+            }
+            if (onOpenInNewWindowClick != null) {
+                NubecitaOverlayIconButton(
+                    icon = NubecitaIconName.OpenInNew,
+                    accessibilityLabel = stringResource(R.string.mediaviewer_open_in_new_window),
+                    onClick = onOpenInNewWindowClick,
                 )
             }
             if (canSave) {
@@ -999,6 +1023,32 @@ internal fun OverlayChrome(
                     busy = isSaving,
                 )
             }
+        }
+    }
+    Layout(
+        contents = listOf(close, pageIndicator, controls),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(gap),
+    ) { (closeMeasurables, indicatorMeasurables, controlsMeasurables), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val closeButton = closeMeasurables.map { it.measure(loose) }
+        val indicator = indicatorMeasurables.map { it.measure(loose) }
+        val atEnd = controlsMeasurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val buttonsHeight = (closeButton + atEnd).maxOf { it.height }
+        val indicatorPlace =
+            indicator.firstOrNull()?.let {
+                val x = pageIndicatorX(width, closeButton.maxOf { it.width }, it.width, atEnd.maxOf { it.width }, gap.roundToPx())
+                if (x == null) IntOffset((width - it.width) / 2, buttonsHeight) else IntOffset(x, 0)
+            } ?: IntOffset.Zero
+        val height = maxOf(buttonsHeight, indicatorPlace.y + (indicator.firstOrNull()?.height ?: 0))
+        layout(width, constraints.constrainHeight(height)) {
+            closeButton.forEach { it.placeRelative(0, 0) }
+            indicator.forEach { it.placeRelative(indicatorPlace) }
+            atEnd.forEach { it.placeRelative(width - it.width, 0) }
         }
     }
 }
@@ -1012,6 +1062,19 @@ private fun MediaViewerError.localizedMessage(): String =
         MediaViewerError.NoImages -> stringResource(R.string.mediaviewer_error_no_images)
         is MediaViewerError.Unknown -> stringResource(R.string.mediaviewer_error_unknown)
     }
+
+/**
+ * The left edge of the page indicator in the row of buttons: the middle, or as far left of it as
+ * the controls at the end need. Null when it doesn't fit there, as with a large font in a narrow
+ * window.
+ */
+internal fun pageIndicatorX(
+    width: Int,
+    close: Int,
+    indicator: Int,
+    end: Int,
+    gap: Int,
+): Int? = minOf((width - indicator + 1) / 2, width - end - gap - indicator).takeIf { it >= close + gap }
 
 /**
  * Whether the viewer's enter/exit transition is in progress: anything but

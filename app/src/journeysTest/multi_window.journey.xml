@@ -31,11 +31,20 @@
     <action>Start picture-in-picture from the player in the second window, and verify that the main window fills the screen and the floating video goes on while you scroll</action>
     <action>Close the floating video and open a profile in a second window again</action>
     <action>Open https://bsky.app/profile/alice.bsky.social in the app with `adb shell am start -a android.intent.action.VIEW`, and verify that it opens in the main window and the second window keeps its place</action>
+    <action>Close the second window, open Chats and the conversation with Alice Chen, long-press her first message and tap "Open post in new window", and verify that the post is beside the conversation</action>
+    <action>Tap the link in that message, and verify that the page opens beside the conversation, then press Back and verify that the post is there again</action>
+    <action>Fold the device, tap the link again, and verify that the page is above or below the conversation, then press Back and unfold</action>
+    <action>Close the second window, tap the link, and verify that the page covers the app, then press Back</action>
+    <action>Open the shared post, open its second photo, tap "Open in new window", and verify that the second photo is in a window of its own and the first window shows the post</action>
+    <action>Rotate the device and back, and verify that the photo window still shows the second photo</action>
+    <action>Press Back in the photo window twice, and verify that it shows its own Home feed and then closes, then open a profile in a second window again</action>
     <action>Install the same build again with `adb install -r`, open the app from Recents, and verify that the second window still shows its profile</action>
     <action>Sign out in the second window's Settings, and verify that both windows show the guest Discover feed</action>
     <action>Open a profile in a second window, tap Like on one of its posts, and verify that the sign-in screen opens in the main window</action>
     <action>Finish the sign-in with `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'`, and verify that both windows are signed in and the post is liked</action>
-    <action>On Nubecita_Bench_Phone, tap the overflow button of a post and verify that "Open in new window" is not there</action>
-    <action>On Nubecita_Bench_XR in Home Space, verify that "Open in new window" is there, and that it is gone in Full Space</action>
+    <action>On Nubecita_Bench_Phone, tap the overflow button of a post and verify that "Open in new window" is not there, nor in the photo viewer</action>
+    <action>On Nubecita_Bench_Desktop, open a post, a profile and a photo in new windows, and verify that each has a window of its own that keeps its screen when resized, and that its X closes only that window. Back at a window's Home feed does nothing there</action>
+    <action>On Nubecita_Bench_Desktop, minimize the main window, open a bsky.app link as above, and verify that the main window comes back with the profile</action>
+    <action>On Nubecita_Bench_XR in Home Space, verify that "Open in new window" is there, and that it is gone in Full Space, where a link opens in the app's own space and Back returns to the panels</action>
   </actions>
 </journey>

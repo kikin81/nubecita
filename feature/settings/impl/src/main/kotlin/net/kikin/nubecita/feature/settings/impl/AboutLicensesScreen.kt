@@ -33,6 +33,7 @@ import com.mikepenz.aboutlibraries.util.withJson
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -99,6 +100,7 @@ internal fun AboutLicensesScreen(
                     .Builder()
                     .setShowTitle(true)
                     .build()
+                    .apply { intent.openBesideApp(context) }
                     .launchUrl(context, Uri.parse(url))
             } catch (_: ActivityNotFoundException) {
                 // No browser available — silent no-op.

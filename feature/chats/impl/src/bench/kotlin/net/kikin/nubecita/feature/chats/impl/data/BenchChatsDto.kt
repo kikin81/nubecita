@@ -68,6 +68,16 @@ internal data class BenchMessageDto(
     val sentAt: String,
     val reactions: List<BenchReactionDto> = emptyList(),
     val replyTo: BenchRepliedDto? = null,
+    val sharedPost: BenchSharedPostDto? = null,
+)
+
+/** The post a [BenchMessageDto] shares, one that the bench feed also has, so opening it works. */
+@Serializable
+internal data class BenchSharedPostDto(
+    val uri: String,
+    val author: BenchMemberDto,
+    val text: String,
+    val createdAt: String,
 )
 
 /** The message a [BenchMessageDto] replies to, inlined for the bench reply-preview fixture. */
