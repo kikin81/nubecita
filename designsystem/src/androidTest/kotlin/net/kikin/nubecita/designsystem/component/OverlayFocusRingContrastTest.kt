@@ -64,13 +64,14 @@ class OverlayFocusRingContrastTest {
         halfHeight: Int,
     ) {
         val pixels = composeTestRule.onNodeWithTag(tag).captureToImage().toPixelMap()
-        val luminances = pixels.towardsTheMiddle(from = halfHeight + 6, to = halfHeight - 6)
+        val luminances = pixels.towardsTheMiddle(from = halfHeight + 6, to = halfHeight - 8)
         val end = luminances.indexOfLast { it > LIGHT }
         val start = (end downTo 0).firstOrNull { luminances[it] <= LIGHT }
         assertTrue("$tag: no ring next to a darker line on its outside: $luminances", start != null)
         // One pixel of antialiasing on either side of the ring.
         val outside = luminances[(start!! - 1).coerceAtLeast(0)]
-        val inside = luminances[(end + 2).coerceAtMost(luminances.lastIndex)]
+        assertTrue("$tag: nothing was measured inside the ring: $luminances", end + 2 <= luminances.lastIndex)
+        val inside = luminances[end + 2]
         assertTrue("$tag: contrast outside the ring is ${contrastWithWhite(outside)}: $luminances", contrastWithWhite(outside) >= 3f)
         assertTrue("$tag: contrast inside the ring is ${contrastWithWhite(inside)}: $luminances", contrastWithWhite(inside) >= 3f)
     }
