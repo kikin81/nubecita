@@ -15,9 +15,19 @@ class NotificationsPromptDeciderTest {
             val store = FakeStore()
             val decider = NotificationsPromptDecider(store, sdkInt = Build.VERSION_CODES.TIRAMISU)
 
-            assertTrue(decider.claimPrompt())
-            assertFalse(decider.claimPrompt(), "a declined prompt must not come back on the next sign-in")
+            assertTrue(decider.claimPrompt(alreadyDeclined = false))
+            assertFalse(decider.claimPrompt(alreadyDeclined = false), "a declined prompt must not come back on the next sign-in")
             assertEquals(1, store.markShownCalls)
+        }
+
+    @Test
+    fun `someone who already declined is not asked, now or later`() =
+        runTest {
+            val store = FakeStore()
+            val decider = NotificationsPromptDecider(store, sdkInt = Build.VERSION_CODES.TIRAMISU)
+
+            assertFalse(decider.claimPrompt(alreadyDeclined = true))
+            assertFalse(decider.claimPrompt(alreadyDeclined = false))
         }
 
     @Test
@@ -25,7 +35,7 @@ class NotificationsPromptDeciderTest {
         runTest {
             val store = FakeStore()
 
-            assertFalse(NotificationsPromptDecider(store, sdkInt = Build.VERSION_CODES.S_V2).claimPrompt())
+            assertFalse(NotificationsPromptDecider(store, sdkInt = Build.VERSION_CODES.S_V2).claimPrompt(alreadyDeclined = false))
             assertFalse(store.shown)
         }
 
@@ -34,7 +44,7 @@ class NotificationsPromptDeciderTest {
         runTest {
             val store = FakeStore(failOnMarkShown = true)
 
-            assertFalse(NotificationsPromptDecider(store, sdkInt = Build.VERSION_CODES.TIRAMISU).claimPrompt())
+            assertFalse(NotificationsPromptDecider(store, sdkInt = Build.VERSION_CODES.TIRAMISU).claimPrompt(alreadyDeclined = false))
             assertFalse(store.shown, "the next sign-in must get another chance")
         }
 

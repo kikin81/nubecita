@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,10 @@ import org.junit.runner.RunWith
 class VideoFeedScrollBenchmark {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
+
+    /** Spends the first launch, whose notification prompt would cover the feed. */
+    @Before
+    fun primeFirst() = primeSession()
 
     @Test
     fun scrollVideoFeed() =

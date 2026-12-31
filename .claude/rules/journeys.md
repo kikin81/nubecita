@@ -32,7 +32,7 @@ Journeys in `app/src/journeysTest/` are plain-language steps run on a device or 
 
 ## Bench scenarios
 
-The bench build is offline and signed in to a fake account. Run `pm clear` first, then `adb shell am start -n net.kikin.nubecita/.MainActivity --es scenario <name>`:
+The bench build is offline and signed in to a fake account. Run `pm clear` first, then `adb shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS` (Android 13+; otherwise the permission prompt covers the first signed-in screen), then `adb shell am start -n net.kikin.nubecita/.MainActivity --es scenario <name>`:
 
 - `new_account`: an account that follows nobody, for onboarding. Follows made there raise its `followsCount` (`BenchAccountGraph` in `:core:profile`).
 - `guest`: signed out, on public responses from `core/auth/src/bench/assets/xrpc-guest/`. `adb shell am start -d 'app.nubecita:/oauth-redirect?code=bench'` completes a sign-in started in the app.

@@ -387,7 +387,8 @@ install it creates a session and saves it through the production
 encrypted store, so later launches decrypt it as a signed-in user's do.
 The profile generator and the cold `StartupBenchmark` cells make that
 first launch themselves, before anything is profiled or measured
-(`primeSession`).
+(`primeSession`). The other benchmarks prime too, because that launch also shows
+the notification-permission prompt on Android 13+.
 
 ## Running benches and comparing results
 

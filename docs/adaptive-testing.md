@@ -477,8 +477,10 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
 - **Video.** Player controls hide after about 3 seconds and the bench clips
   are 15 seconds long. Judge playback by comparing two screenshots taken
   1.5 seconds apart, with the key press and both captures in one script.
-- **System prompts.** A notification-permission prompt and LeakCanary
-  notifications appear during long runs and take focus.
+- **System prompts.** The notification-permission prompt covers the first
+  signed-in start after an install or a `pm clear` on Android 13+. Avoid it with
+  `adb -s "$serial" shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS`.
+  LeakCanary notifications appear during long runs and take focus.
 
 ## Journeys
 

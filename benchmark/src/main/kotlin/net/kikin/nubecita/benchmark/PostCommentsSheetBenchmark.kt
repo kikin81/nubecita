@@ -8,6 +8,7 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +34,10 @@ import org.junit.runner.RunWith
 class PostCommentsSheetBenchmark {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
+
+    /** Spends the first launch, whose notification prompt would cover the feed. */
+    @Before
+    fun primeFirst() = primeSession()
 
     @Test
     fun dragAndScrollCommentsSheetOverVideoPlayback() {

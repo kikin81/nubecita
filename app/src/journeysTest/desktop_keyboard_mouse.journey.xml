@@ -23,9 +23,11 @@
     The last section signs out to check the sign-in screen as a guest. When an action says to
     start the app signed out, run (with the AVD's serial):
       adb -s SERIAL shell pm clear net.kikin.nubecita
+      adb -s SERIAL shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS
       adb -s SERIAL shell am start -n net.kikin.nubecita/.MainActivity --es scenario guest
     and when it says to start the app signed in again:
       adb -s SERIAL shell pm clear net.kikin.nubecita
+      adb -s SERIAL shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS
       adb -s SERIAL shell am start -n net.kikin.nubecita/.MainActivity
 
     Start with the app open on the Home feed at the default window size. The journey ends on

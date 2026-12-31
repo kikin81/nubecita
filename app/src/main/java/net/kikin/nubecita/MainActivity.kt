@@ -141,8 +141,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateLauncher: ActivityResultLauncher<IntentSenderRequest>
 
     /**
-     * Asks for POST_NOTIFICATIONS after a sign-in. It belongs to the Activity and
-     * not to the login screen because that screen closes as soon as the session
+     * Asks for POST_NOTIFICATIONS once someone is signed in. It belongs to the Activity
+     * and not to the login screen because that screen closes as soon as the session
      * starts. The answer is ignored: the push service checks the permission itself.
      */
     private val notificationsPermissionLauncher =
@@ -347,7 +347,7 @@ class MainActivity : ComponentActivity() {
                                     Timber.w(error, "Failed to persist hasSeenOnboarding=true for signed-in user")
                                 }
                             }
-                            if (change == SessionChange.SignedIn) promptForNotifications()
+                            promptForNotifications()
                         }
                         SessionChange.None -> Unit
                     }
@@ -359,7 +359,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Once per install, on the first sign-in. Launched apart so routing never waits for it.
+     * Once per install, on the first sign-in, or on the next start for a user whose sign-in
+     * missed it. Launched apart so routing never waits for it.
      *
      * The user can leave the app before the sign-in finishes, so this waits until the activity
      * is visible before it spends the only prompt.
@@ -367,7 +368,8 @@ class MainActivity : ComponentActivity() {
     private fun promptForNotifications() {
         lifecycleScope.launch {
             lifecycle.withStarted { }
-            if (notificationsPromptDecider.claimPrompt()) {
+            val alreadyDeclined = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            if (notificationsPromptDecider.claimPrompt(alreadyDeclined)) {
                 notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }

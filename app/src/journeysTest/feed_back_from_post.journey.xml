@@ -7,6 +7,7 @@
 
     Runs offline on the bench build. Start from a clean install:
       adb shell pm clear net.kikin.nubecita
+      adb shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS
       adb shell am start -n net.kikin.nubecita/.MainActivity
     The bench timeline is four pages: the 49 posts of the first page, then three pages of 25 posts
     whose text starts "Timeline post #50." through "Timeline post #124.", in that order (generated
