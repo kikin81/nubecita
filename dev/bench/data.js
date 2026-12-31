@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798703435549,
+  "lastUpdate": 1798703440028,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -2887,6 +2887,124 @@ window.BENCHMARK_DATA = {
             "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
             "value": 398.266,
             "range": "+/- 51.1%",
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "71740a274fa6db4850c6cf8c206f99579f661d94",
+          "message": "ci(release): 1.409.0\n\n## [1.409.0](https://github.com/kikin81/nubecita/compare/v1.408.1...v1.409.0) (2026-12-31)\n\n### Continuous Integration\n\n* cache the test runner's classpath for the nightly instrumented legs ([#1496](https://github.com/kikin81/nubecita/issues/1496)) ([95d19a2](https://github.com/kikin81/nubecita/commit/95d19a262c2e59b5bf98918238865b61bdad59e1))\n\n### Features\n\n* **app:** keep dialog cards off the fold in tabletop posture ([#1498](https://github.com/kikin81/nubecita/issues/1498)) ([7808769](https://github.com/kikin81/nubecita/commit/7808769b82b473c08be1a653698456d081102c90))\n* **app:** open links and attachments beside the app ([#1501](https://github.com/kikin81/nubecita/issues/1501)) ([e45b818](https://github.com/kikin81/nubecita/commit/e45b818ce528b069265f1cf44df13ff27fa808e7))\n* **app:** open posts and profiles in a new window ([#1500](https://github.com/kikin81/nubecita/issues/1500)) ([4f95336](https://github.com/kikin81/nubecita/commit/4f953366f9cfb2167fd7397239762386334117f5))\n* **app:** split the panes at the fold in book posture ([#1499](https://github.com/kikin81/nubecita/issues/1499)) ([85123fc](https://github.com/kikin81/nubecita/commit/85123fcc16b5dfd0f68aa0ed7c8f33f2ac6258f4))\n\n### Tests\n\n* **feed:** run the refresh-at-top test on the real frame clock ([#1497](https://github.com/kikin81/nubecita/issues/1497)) ([c14ea01](https://github.com/kikin81/nubecita/commit/c14ea014242bb0ab617fc3dc0d323ea1f9634a3f))",
+          "timestamp": "2026-12-31T07:22:04Z",
+          "url": "https://github.com/kikin81/nubecita/commit/71740a274fa6db4850c6cf8c206f99579f661d94"
+        },
+        "date": 1798703438831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitCount",
+            "value": 193,
+            "range": "+/- 0.2%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / ClassInitSumMs",
+            "value": 9.031,
+            "range": "+/- 54%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationCount",
+            "value": 69,
+            "range": "+/- 17.5%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / JIT compilationSumMs",
+            "value": 255.817,
+            "range": "+/- 35.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitCount",
+            "value": 141,
+            "range": "+/- 0.6%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / ClassInitSumMs",
+            "value": 20.283,
+            "range": "+/- 38.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationCount",
+            "value": 1,
+            "range": "+/- 63.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / JIT compilationSumMs",
+            "value": 0.587,
+            "range": "+/- 122.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitCount",
+            "value": 3,
+            "range": "+/- 74.7%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / ClassInitSumMs",
+            "value": 0.102,
+            "range": "+/- 73.7%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationCount",
+            "value": 442,
+            "range": "+/- 120.1%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / JIT compilationSumMs",
+            "value": 934.088,
+            "range": "+/- 56.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitCount",
+            "value": 0,
+            "range": "+/- 136.9%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / ClassInitSumMs",
+            "value": 0,
+            "range": "+/- 161.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationCount",
+            "value": 78,
+            "range": "+/- 56.4%",
+            "unit": ""
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / JIT compilationSumMs",
+            "value": 309.984,
+            "range": "+/- 88.4%",
             "unit": "ms"
           }
         ]
