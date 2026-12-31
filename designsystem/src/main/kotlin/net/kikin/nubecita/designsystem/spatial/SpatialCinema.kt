@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -96,6 +94,11 @@ fun SpatialCinema(
     Box(modifier = modifier.fillMaxSize()) { mainPane() }
 }
 
+/** The screen's size when it last had a picture. Not a state: only the composition that sets it reads it. */
+private class LastPicture {
+    var size: DpSize? = null
+}
+
 @Composable
 @SubspaceComposable
 private fun CinemaScreen(
@@ -117,9 +120,9 @@ private fun CinemaScreen(
     ClickEffect(session, screen, onClick)
 
     val size = cinemaScreenSize(aspectRatio)
-    var pictureSize by remember(screen) { mutableStateOf<DpSize?>(null) }
-    if (hasPicture) pictureSize = size
-    val isHidden = pictureSize?.let { isStretched(picture = it, screen = size) } ?: false
+    val lastPicture = remember(screen) { LastPicture() }
+    if (hasPicture) lastPicture.size = size
+    val isHidden = lastPicture.size?.let { isStretched(picture = it, screen = size) } ?: false
     // Before the new shape is set. The runtime ignores a surface's alpha, so the screen is switched off.
     // A flat one can't be selected then; the panes only stay away when the wearer closed them.
     DisposableEffect(screen, isHidden) {
