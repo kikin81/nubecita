@@ -75,7 +75,7 @@ class PhotoStripFollowingTest {
 
     /** The strip is there before the photo is let go, short of the middle. */
     @Test
-    fun draggingThePhoto_andFlickingItAtTheEnd_movesTheStripOnce() = swipesThrough(List(40) { 0.0075f } + List(3) { 0.03f })
+    fun draggingThePhoto_andFlickingItAtTheEnd_movesTheStripOnce() = swipesThrough(List(40) { 0.0075f } + List(3) { 0.05f })
 
     /** Forwards and back. Each swipe moves the photo by [steps], a frame each, in parts of its width. */
     private fun swipesThrough(steps: List<Float>) {
