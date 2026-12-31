@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798617076886,
+  "lastUpdate": 1798703435549,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -1399,6 +1399,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 662,
             "range": "+/- 1.9%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "71740a274fa6db4850c6cf8c206f99579f661d94",
+          "message": "ci(release): 1.409.0\n\n## [1.409.0](https://github.com/kikin81/nubecita/compare/v1.408.1...v1.409.0) (2026-12-31)\n\n### Continuous Integration\n\n* cache the test runner's classpath for the nightly instrumented legs ([#1496](https://github.com/kikin81/nubecita/issues/1496)) ([95d19a2](https://github.com/kikin81/nubecita/commit/95d19a262c2e59b5bf98918238865b61bdad59e1))\n\n### Features\n\n* **app:** keep dialog cards off the fold in tabletop posture ([#1498](https://github.com/kikin81/nubecita/issues/1498)) ([7808769](https://github.com/kikin81/nubecita/commit/7808769b82b473c08be1a653698456d081102c90))\n* **app:** open links and attachments beside the app ([#1501](https://github.com/kikin81/nubecita/issues/1501)) ([e45b818](https://github.com/kikin81/nubecita/commit/e45b818ce528b069265f1cf44df13ff27fa808e7))\n* **app:** open posts and profiles in a new window ([#1500](https://github.com/kikin81/nubecita/issues/1500)) ([4f95336](https://github.com/kikin81/nubecita/commit/4f953366f9cfb2167fd7397239762386334117f5))\n* **app:** split the panes at the fold in book posture ([#1499](https://github.com/kikin81/nubecita/issues/1499)) ([85123fc](https://github.com/kikin81/nubecita/commit/85123fcc16b5dfd0f68aa0ed7c8f33f2ac6258f4))\n\n### Tests\n\n* **feed:** run the refresh-at-top test on the real frame clock ([#1497](https://github.com/kikin81/nubecita/issues/1497)) ([c14ea01](https://github.com/kikin81/nubecita/commit/c14ea014242bb0ab617fc3dc0d323ea1f9634a3f))",
+          "timestamp": "2026-12-31T07:22:04Z",
+          "url": "https://github.com/kikin81/nubecita/commit/71740a274fa6db4850c6cf8c206f99579f661d94"
+        },
+        "date": 1798703433241,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 62,
+            "range": "+/- 2.4%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 364,
+            "range": "+/- 2.3%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 54,
+            "range": "+/- 52.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1266.392,
+            "range": "+/- 7.9%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1089.56,
+            "range": "+/- 7.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1100.545,
+            "range": "+/- 25.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1087.557,
+            "range": "+/- 16.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 679,
+            "range": "+/- 1.6%",
             "unit": "frames"
           }
         ]
