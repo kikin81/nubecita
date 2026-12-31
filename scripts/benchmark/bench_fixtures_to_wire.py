@@ -315,6 +315,8 @@ def standard_site_view(embed):
                 "description": publication.get("description") or "",
                 "logo": publication.get("iconUrl"),
                 "subscriptionCount": publication.get("subscriberCount"),
+                "subscribers": [author_view(subscriber) for subscriber in publication.get("subscribers", [])] or None,
+                "providerId": publication.get("platform"),
                 "associatedRefs": [{"uri": subscription["publicationUri"], "cid": "bafyreibenchpublication"}] if subscription else None,
                 "viewer": drop_none({"subscription": subscription.get("recordUri")}) if subscription else None,
             }

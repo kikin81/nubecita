@@ -63,6 +63,52 @@ class StandardSiteMappingTest {
     }
 
     @Test
+    fun `a publication's own picture is used only when the post has none`() {
+        val data = publicationWith(""""image": "https://cdn.example/publication.jpg"""")
+        assertEquals("https://cdn.example/post.jpg", external(data).thumbUrl)
+        assertEquals("https://cdn.example/publication.jpg", external(data, thumb = null).thumbUrl)
+    }
+
+    @Test
+    fun `subscribers the reader follows come first, three at most and nobody twice`() {
+        val subscribers = """"subscribers": [${profile("a")}, ${profile("b")}, ${profile("c")}]"""
+        val known = """"viewer": {"knownSubscribers": [${profile("c")}, ${profile("d")}]}"""
+        assertEquals(listOf("a", "b", "c"), subscribersOf(subscribers))
+        assertEquals(listOf("c", "d", "a"), subscribersOf(subscribers, known))
+    }
+
+    @Test
+    fun `muted and blocked subscribers are left out`() {
+        val list = """{"uri": "at://did:plc:me/app.bsky.graph.list/1", "cid": "$CID", "name": "List", "purpose": "app.bsky.graph.defs#modlist"}"""
+        val hidden =
+            listOf(
+                profile("a", """"muted": true"""),
+                profile("b", """"blockedBy": true"""),
+                profile("c", """"blocking": "at://did:plc:me/app.bsky.graph.block/1""""),
+                profile("d", """"mutedByList": $list"""),
+                profile("e", """"blockingByList": $list"""),
+                profile("f", """"muted": false, "blockedBy": false"""),
+            )
+        assertEquals(listOf("f"), subscribersOf(""""subscribers": [${hidden.joinToString()}]"""))
+    }
+
+    @Test
+    fun `the platform goes by its own name, or by its domain`() {
+        fun platformOf(id: String) = publicationOf(publicationWith(""""providerId": "$id"""")).platform
+        assertEquals("Leaflet", platformOf("leaflet.pub"))
+        assertEquals("Offprint", platformOf("offprint.app"))
+        assertEquals("pckt", platformOf("PCKT.blog"))
+        assertEquals("press.example", platformOf("press.example"))
+    }
+
+    @Test
+    fun `a site that is its own platform has none`() {
+        listOf("fieldnotes.example", " ").forEach { id ->
+            assertNull(publicationOf(publicationWith(""""providerId": "$id"""")).platform)
+        }
+    }
+
+    @Test
     fun `a blank publication name falls back to its address`() {
         assertEquals("fieldnotes.example", publicationOf(PUBLICATION.replace("Field Notes", " ")).name)
     }
@@ -161,6 +207,13 @@ class StandardSiteMappingTest {
     }
 
     private fun publicationWith(vararg fields: String) = PUBLICATION.dropLast(1) + fields.joinToString("") { ", $it" } + "}"
+
+    private fun subscribersOf(vararg fields: String) = publicationOf(publicationWith(*fields)).subscribers.map { it.handle.substringBefore('.') }
+
+    private fun profile(
+        name: String,
+        viewer: String = "",
+    ) = """{"did": "did:plc:$name", "handle": "$name.example", "viewer": {$viewer}}"""
 
     private fun publicationOf(data: String) = (external(data).standardSite as StandardSiteUi.Publication).publication
 

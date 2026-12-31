@@ -332,3 +332,12 @@ The addition of the `SelfThreadChain` variant SHALL NOT change the dependency gr
 
 - **WHEN** a `PublicationUi` has the address `at://did:plc:example/site.standard.publication/1`
 - **THEN** it reports that it is not a web link
+
+### Requirement: A publication carries its platform and a few subscribers
+
+`PublicationUi` MUST carry `subscribers`, a list of `AuthorUi` that is empty by default, and `platform`, the name of the service it is published with, null by default.
+
+#### Scenario: Neither is known
+
+- **WHEN** code constructs `PublicationUi` without them
+- **THEN** it compiles, `subscribers` is empty and `platform` is null

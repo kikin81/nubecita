@@ -286,6 +286,8 @@ internal object BenchTimelineMapper {
             iconUrl = iconUrl,
             subscriberCount = subscriberCount,
             subscription = subscription?.let { SubscriptionUi(it.publicationUri, it.isSubscribed, it.recordUri) },
+            subscribers = subscribers.map { it.toAuthorUi() }.toImmutableList(),
+            platform = platform,
         )
 
     private fun BenchImageDto.toImageUi(): ImageUi =

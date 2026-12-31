@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.data.models.AuthorUi
+import net.kikin.nubecita.data.models.ContentWarningCategory
+import net.kikin.nubecita.data.models.MediaContentWarning
 import net.kikin.nubecita.data.models.PublicationUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.QuotedPostUi
@@ -24,7 +26,8 @@ import kotlin.time.Instant
  * Screenshot baselines for the standard.site cards in [PostCardExternalEmbed]: an
  * article with everything and with almost nothing, one on another host than its
  * publication, a publication on its own, text longer than its lines, a line too
- * narrow for the subscriber count, the Subscribe button, and an article in a quoted post.
+ * narrow for the subscriber count, the Subscribe button, a publication with everything
+ * and with its cover hidden, and an article in a quoted post.
  *
  * Every date is in 2024. The year shows only when it is not the current one, so a
  * date in the year of the run would change these images on New Year's Day.
@@ -43,6 +46,13 @@ private val PUBLICATION =
 
 private val ARTICLE = StandardSiteUi.Article(PUBLISHED, readingMinutes = 5, publication = PUBLICATION)
 
+private val SUBSCRIBERS =
+    persistentListOf(
+        AuthorUi(did = "did:plc:wren", handle = "wren.example", displayName = "Wren Okafor", avatarUrl = null),
+        AuthorUi(did = "did:plc:ilse", handle = "ilse.example", displayName = "Ilse Marin", avatarUrl = null),
+        AuthorUi(did = "did:plc:tomas", handle = "tomas.example", displayName = "Tomas Reyes", avatarUrl = null),
+    )
+
 private const val SUMMARY = "What a year of doing less taught me about soil, patience and leaving the leaves where they fall, mostly."
 
 @Composable
@@ -52,6 +62,7 @@ private fun Card(
     description: String = "",
     domain: String = PUBLICATION.domain,
     thumbUrl: String? = null,
+    cover: MediaCover? = null,
     onSubscribe: (() -> Unit)? = null,
 ) {
     PostCardExternalEmbed(
@@ -61,6 +72,7 @@ private fun Card(
         description = description,
         thumbUrl = thumbUrl,
         onTap = {},
+        cover = cover,
         standardSite = standardSite,
         onSubscribe = onSubscribe,
     )
@@ -140,6 +152,45 @@ private fun StandardSiteSubscribeScreenshot() {
         Card(ARTICLE.copy(publication = subscribed), onSubscribe = {})
         Card(StandardSiteUi.Publication(offered), description = SUMMARY, onSubscribe = {})
         Card(StandardSiteUi.Publication(subscribed), onSubscribe = {})
+    }
+}
+
+/** A publication with everything: its cover, the platform and some subscribers' pictures. */
+@PreviewTest
+@Preview(name = "publication-light", showBackground = true)
+@Preview(name = "publication-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "publication-narrow", showBackground = true, widthDp = 260)
+@Preview(name = "publication-large-font", showBackground = true, heightDp = 800, fontScale = 2f)
+@Preview(name = "publication-es", showBackground = true, locale = "b+es+419")
+@Composable
+private fun StandardSitePublicationScreenshot() {
+    val publication =
+        PUBLICATION.copy(
+            subscription = SubscriptionUi("at://did:plc:fixed/site.standard.publication/1", isSubscribed = false),
+            subscribers = SUBSCRIBERS,
+            platform = "Leaflet",
+        )
+    Cards {
+        Card(StandardSiteUi.Publication(publication), description = SUMMARY, thumbUrl = "https://example.com/cover.jpg", onSubscribe = {})
+        Card(
+            StandardSiteUi.Publication(publication.copy(name = "Field Notes From a Small Plot at the Edge of a Large Town", subscription = null)),
+            description = SUMMARY,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "publication-covered-light", showBackground = true)
+@Preview(name = "publication-covered-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun StandardSitePublicationCoveredScreenshot() {
+    Cards {
+        Card(
+            StandardSiteUi.Publication(PUBLICATION.copy(subscribers = SUBSCRIBERS)),
+            description = SUMMARY,
+            thumbUrl = "https://example.com/cover.jpg",
+            cover = MediaCover(MediaContentWarning(ContentWarningCategory.GRAPHIC_MEDIA, overridable = true), onReveal = {}, onOpenSettings = {}),
+        )
     }
 }
 
