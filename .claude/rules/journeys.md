@@ -26,6 +26,7 @@ Journeys in `app/src/journeysTest/` are plain-language steps run on a device or 
 | `:core:feed-cache`, the feed list | `feed_back_from_post`, a phone first |
 | Guest browsing, sign-in | `guest_browse`, `guest_sign_in_return` |
 | Fullscreen player layout | `video_player_tabletop` (`scripts/tabletop-video-journey.sh`) |
+| Dialog cards or panes on a half-folded device | `foldable_postures` |
 | Keyboard, mouse, window resizing | `desktop_keyboard_mouse` on `Nubecita_Bench_Desktop` |
 | Fold, unfold, rotation, split screen | `config_combinations` on `Nubecita_Bench_Fold_1x1` and `_4x3` |
 | Android XR | `xr_spatial_shell` |

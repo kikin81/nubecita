@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -46,6 +48,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.core.common.navigation.AdaptiveSheetKey
+import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 
 /** The widest an `adaptiveSheet()` entry is drawn when it is a dialog. */
@@ -105,6 +108,7 @@ internal class AdaptiveSheetScene<T : Any>(
     override val overlaidEntries: List<NavEntry<T>>,
     internal val asDialog: () -> Boolean,
     private val onBack: () -> Unit,
+    private val hingeInsets: @Composable () -> WindowInsets = { insetsOffHinge() },
 ) : OverlayScene<T> {
     override val entries: List<NavEntry<T>> = listOf(entry)
 
@@ -149,7 +153,7 @@ internal class AdaptiveSheetScene<T : Any>(
 
     override val content: @Composable () -> Unit = {
         if (asDialog()) {
-            DialogPresentation(onDismissRequest = ::dismiss) { entry.Content() }
+            DialogPresentation(onDismissRequest = ::dismiss, hingeInsets = hingeInsets()) { entry.Content() }
         } else {
             SheetPresentation(
                 onDismissRequest = ::dismiss,
@@ -193,6 +197,7 @@ private fun SheetPresentation(
 @Composable
 private fun DialogPresentation(
     onDismissRequest: () -> Unit,
+    hingeInsets: WindowInsets,
     content: @Composable () -> Unit,
 ) {
     val lifecycleOwner = rememberLifecycleOwner()
@@ -219,6 +224,9 @@ private fun DialogPresentation(
                         // dim, so the scrim and its tap-to-close are drawn here.
                         .background(BottomSheetDefaults.ScrimColor)
                         .pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }
+                        // Before the safe area, so a keyboard on the flat half of a
+                        // foldable in tabletop posture does not shrink the card too.
+                        .windowInsetsPadding(hingeInsets)
                         .safeDrawingPadding()
                         .padding(DialogMargin),
                 contentAlignment = Alignment.Center,

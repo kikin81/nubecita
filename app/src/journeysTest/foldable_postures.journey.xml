@@ -1,0 +1,22 @@
+<journey name="Foldable Postures - Dialog Cards">
+  <description>
+    Verifies that the screens without a layout of their own for a half-folded device keep
+    their text, fields and buttons off the fold (Play test T-Foldables_Postures).
+
+    Run on Nubecita_Bench_Fold with the bench build. Its inner display is 852dp wide, so the
+    composer opens as a dialog card; the 4:3 bench foldable is 768dp wide in tabletop and
+    shows it full screen. `adb emu posture 2` half-folds the device and `adb emu posture 3`
+    flattens it.
+  </description>
+  <actions>
+    <action>Rotate the device so that the fold is horizontal, and fold it halfway into tabletop posture</action>
+    <action>Verify that the app is open on the Home feed</action>
+    <action>Tap the Compose button</action>
+    <action>Verify that the composer is a card on the upper half of the screen that ends at the fold, with its toolbar and Post button above the fold</action>
+    <action>Type "hinge" and verify that the keyboard is on the lower half and the card has not become shorter</action>
+    <action>Unfold the device flat and verify that the card reaches down to the keyboard and still says "hinge"</action>
+    <action>Fold the device halfway again and verify that the card is back on the upper half and still says "hinge"</action>
+    <action>Press Back twice and verify that the "Save this post as a draft?" dialog is wholly on the upper half</action>
+    <action>Tap Discard and verify that the Home feed is visible</action>
+  </actions>
+</journey>

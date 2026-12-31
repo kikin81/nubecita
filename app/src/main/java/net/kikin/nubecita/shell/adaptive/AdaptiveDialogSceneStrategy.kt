@@ -5,9 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -39,6 +41,7 @@ import androidx.navigation3.scene.SceneStrategyScope
 import androidx.window.core.layout.WindowSizeClass
 import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.core.common.navigation.AdaptiveDialogKey
+import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
 
 private val MAX_CARD_WIDTH = 640.dp
 
@@ -75,6 +78,7 @@ internal class AdaptiveDialogScene<T : Any>(
     override val previousEntries: List<NavEntry<T>>,
     override val overlaidEntries: List<NavEntry<T>>,
     private val onBack: () -> Unit,
+    private val hingeInsets: @Composable () -> WindowInsets = { insetsOffHinge() },
 ) : OverlayScene<T> {
     // The scene owns the whole consecutive dialog run so it can swap the visible
     // entry via AnimatedContent; only the top entry is shown at any time.
@@ -109,6 +113,8 @@ internal class AdaptiveDialogScene<T : Any>(
 
     override val content: @Composable () -> Unit = {
         val lifecycleOwner = rememberLifecycleOwner()
+        // Read out here: the dialog's own window knows nothing about the hinge.
+        val hingeInsets = hingeInsets()
         Dialog(
             onDismissRequest = onBack,
             // Own the width ourselves (the platform default is too narrow for a
@@ -134,7 +140,10 @@ internal class AdaptiveDialogScene<T : Any>(
                             // MATCH_PARENT window the platform dim layer is
                             // suppressed, so we paint our own.
                             .background(Color.Black.copy(alpha = 0.5f))
-                            .pointerInput(onBack) { detectTapGestures { onBack() } },
+                            .pointerInput(onBack) { detectTapGestures { onBack() } }
+                            // In tabletop posture the card is the upright half; the
+                            // flat half stays free for the keyboard.
+                            .windowInsetsPadding(hingeInsets),
                     contentAlignment = Alignment.Center,
                 ) {
                     val cardWidth = if (maxWidth < MAX_CARD_WIDTH) maxWidth else MAX_CARD_WIDTH

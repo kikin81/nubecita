@@ -12,9 +12,9 @@ Summaries in the tables are ours. The wording that counts is Google's, at the li
 
 Nubecita targets **Desktop** and **Foldables**. Both match how people use the app (reading and writing in a window, video and threads on a foldable) and both build on work already shipped (keyboard and mouse support, tabletop video, list-detail panes).
 
-### Open question: how many experiences does the badge need?
+### How many experiences does the badge need?
 
-The Tier 1 page says to choose "the experiences that are right for your application" and does not say whether one is enough. The badge form (linked from the overview page) is where this is decided. Plan for Desktop and Foldables in full; record anything judged not applicable with a reason (`nubecita-96l4.3.10`).
+One. The Tier 1 page only says to choose "the experiences that are right for your application", but the badge form asks for every Tier 3 and Tier 2 test plus at least one Tier 1 differentiated feature (form read 2026-12-30). Desktop and Foldables stay planned in full, because the features are worth having; record anything judged not applicable with a reason (`nubecita-96l4.3.10`).
 
 ## Requirements index
 

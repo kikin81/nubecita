@@ -13,6 +13,7 @@ Each section is a bd epic that lands as its own `gh stack`, one PR per task. Bef
 ## 2. Tier 1 Foldables experience (`nubecita-96l4.2`)
 
 - [x] 2.1 Tabletop: Login form and dialogs off the hinge; shared posture helper and tabletop-aware dialog host (`nubecita-96l4.2.1`; skills: `adaptive`, `navigation-3` for dialog scenes)
+- [x] 2.6 Tabletop: `adaptiveDialog()` and `adaptiveSheet()` cards off the hinge (`nubecita-96l4.2.6`)
 - [ ] 2.2 Book posture: hinge as the pane boundary, reading text off the fold, new journey (`nubecita-96l4.2.2`; skills: `adaptive`, `navigation-3` list-detail)
 - [x] 2.3 Verify the full PiP matrix: folded, unfolded, portrait, landscape, multi-window, resize while in PiP, the controls in the PiP window (`nubecita-96l4.2.3`)
 - [ ] 2.4 Multi-instance windows: design the launch mode and intent routing, then "Open in new window" (`nubecita-96l4.2.4`; skills: `adaptive`, `navigation-3`)

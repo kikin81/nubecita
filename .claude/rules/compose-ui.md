@@ -46,7 +46,7 @@ Pick the token by depth role. Full contract, including accent pairing: `docs/des
 
 ## Foldables
 
-- Text, fields, buttons and dialogs stay off the hinge in tabletop posture: `NubecitaAlertDialog`; `Modifier.dialogOffHinge(…)` on the card in a `BasicAlertDialog`; `OffHingePopupPositionProvider` for popups; `Modifier.aboveHinge(…)` for forms.
+- Text, fields, buttons and dialogs stay off the hinge in tabletop posture: `NubecitaAlertDialog`; `Modifier.dialogOffHinge(…)` on the card in a `BasicAlertDialog`; `OffHingePopupPositionProvider` for popups; `Modifier.aboveHinge(…)` for forms. The `adaptiveDialog()` and `adaptiveSheet()` cards already do it, with `insetsOffHinge()`.
 - A screen with a real tabletop layout uses one `Grid` whose config changes, never `if (tabletop) A() else B()`, which recreates the `PlayerSurface`. Read posture with `isTabletopPosture()` in the stateful screen and pass a `Boolean` down. Calling `mediaQuery` directly throws unless its flag was set at startup, and `HiltTestApplication` doesn't set it.
 - Reference: `ui/VideoPlayerGrid.kt` in `:feature:videoplayer:impl`. Details: `docs/adaptive-layouts.md`.
 
