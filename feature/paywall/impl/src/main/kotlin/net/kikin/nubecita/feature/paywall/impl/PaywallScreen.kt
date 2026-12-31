@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.data.models.SubscriptionPlanId
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
@@ -132,6 +133,7 @@ internal fun PaywallScreen(
                             .Builder()
                             .setShowTitle(true)
                             .build()
+                            .apply { intent.openBesideApp(context) }
                             .launchUrl(context, Uri.parse(effect.uri))
                     } catch (_: ActivityNotFoundException) {
                         // No browser available — silent no-op.

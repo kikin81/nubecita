@@ -12,6 +12,7 @@
     <string name="mediaviewer_error_unknown">No se pudo cargar la imagen. Reintentar.</string>
     <string name="mediaviewer_retry">Reintentar</string>
 
+    <string name="mediaviewer_open_in_new_window">Abrir en una ventana nueva</string>
     <string name="mediaviewer_save_content_description">Guardar imagen en tus fotos</string>
     <string name="mediaviewer_save_success">Se guardó en tus fotos</string>
     <string name="mediaviewer_save_failed_retrieval">No se pudo descargar la imagen. Revisa tu conexión e inténtalo de nuevo.</string>

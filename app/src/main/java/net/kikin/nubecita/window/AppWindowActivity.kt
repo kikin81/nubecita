@@ -39,6 +39,7 @@ import net.kikin.nubecita.core.auth.SessionState
 import net.kikin.nubecita.core.auth.SessionStateProvider
 import net.kikin.nubecita.core.common.input.EscapeKeyGoesBack
 import net.kikin.nubecita.core.common.navigation.DeepLinkRouter
+import net.kikin.nubecita.core.common.navigation.FullSpaceWindow
 import net.kikin.nubecita.core.common.navigation.LocalPipController
 import net.kikin.nubecita.core.common.navigation.Navigator
 import net.kikin.nubecita.core.review.ReviewManager
@@ -73,7 +74,9 @@ enum class AppWindow {
  * What every window of the app does: the theme, the two shells, keyboard shortcuts,
  * picture-in-picture, and keeping its own back stack in step with the shared session.
  */
-abstract class AppWindowActivity : ComponentActivity() {
+abstract class AppWindowActivity :
+    ComponentActivity(),
+    FullSpaceWindow {
     @Inject
     lateinit var sessionStateProvider: SessionStateProvider
 
@@ -113,7 +116,8 @@ abstract class AppWindowActivity : ComponentActivity() {
      */
     private lateinit var pipBridge: ActivityPipBridge
 
-    private var isFullSpace = false
+    final override var isFullSpace = false
+        private set
 
     // Lists the hardware keyboard shortcuts in the system Keyboard Shortcut Helper.
     override fun onProvideKeyboardShortcuts(

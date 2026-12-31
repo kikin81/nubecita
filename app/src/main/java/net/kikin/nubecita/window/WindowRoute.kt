@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
 import net.kikin.nubecita.feature.postdetail.api.PostDetailRoute
 import net.kikin.nubecita.feature.profile.api.Profile
 import kotlin.reflect.KClass
@@ -31,6 +32,7 @@ internal object WindowRoute {
         listOf(
             Screen("post", PostDetailRoute::class, PostDetailRoute.serializer()),
             Screen("profile", Profile::class, Profile.serializer()),
+            Screen("photo", MediaViewerRoute::class, MediaViewerRoute.serializer()),
         )
 
     /** Throws for a route that isn't in [screens]: add it there before offering it a window. */

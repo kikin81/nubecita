@@ -9,6 +9,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.common.text.LinkPatterns
 
 // Bluesky's app.bsky.actor.getProfile returns the bio/description as plain text
@@ -73,6 +74,7 @@ internal fun openBioLinkInCustomTab(
             .Builder()
             .setShowTitle(true)
             .build()
+            .apply { intent.openBesideApp(context) }
             .launchUrl(context, Uri.parse(url))
     } catch (_: ActivityNotFoundException) {
         // No browser available — silent no-op.

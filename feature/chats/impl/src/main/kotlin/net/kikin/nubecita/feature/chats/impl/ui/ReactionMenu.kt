@@ -45,6 +45,8 @@ internal fun ReactionMenu(
     // content is a quoted-post embed. An always-present Copy that silently does
     // nothing is worse than no Copy at all.
     onCopy: (() -> Unit)? = null,
+    // Null without a post in the message, or where a new window isn't offered.
+    onOpenInNewWindow: (() -> Unit)? = null,
 ) {
     // Centred in the thread, but never on the fold of a half-folded device.
     val hingeBounds = separatingHingeBounds()
@@ -53,62 +55,91 @@ internal fun ReactionMenu(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-        ) {
-            // Constrain to the reaction row's intrinsic width so the reply Row's
-            // fillMaxWidth() fills the menu — not the whole screen (Popup content is
-            // measured with unbounded width).
-            Column(modifier = Modifier.width(IntrinsicSize.Max)) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    QUICK_REACTIONS.forEach { emoji ->
-                        Text(
-                            text = emoji,
-                            style = MaterialTheme.typography.headlineSmall,
-                            // minimumInteractiveComponentSize first so the clickable area is the
-                            // enlarged ≥48dp box (Material/WCAG min touch target) — Modifier.clickable
-                            // doesn't apply it automatically the way material buttons do.
-                            modifier =
-                                Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .clickable { onPick(emoji) }
-                                    .padding(6.dp),
-                        )
-                    }
-                    IconButton(onClick = onMore) {
-                        NubecitaIcon(
-                            name = NubecitaIconName.Add,
-                            contentDescription = stringResource(R.string.chat_react_more),
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                // Copy lives HERE rather than on a long-press of its own: the
-                // bubble's long-press already opens this menu, so a second
-                // long-press gesture would have to fight it (nubecita-io24.3).
-                // The bottom rounding belongs to whichever row is last.
-                MenuActionRow(
-                    icon = NubecitaIconName.Reply,
-                    label = stringResource(R.string.chat_reply_action),
-                    isLast = onCopy == null,
-                    onClick = onReply,
-                )
-                if (onCopy != null) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    MenuActionRow(
-                        icon = NubecitaIconName.ContentCopy,
-                        label = stringResource(R.string.chat_copy_action),
-                        isLast = true,
-                        onClick = onCopy,
+        ReactionMenuContent(
+            onPick = onPick,
+            onMore = onMore,
+            onReply = onReply,
+            onCopy = onCopy,
+            onOpenInNewWindow = onOpenInNewWindow,
+        )
+    }
+}
+
+/** The menu without its popup, which a screenshot test can't draw. */
+@Composable
+internal fun ReactionMenuContent(
+    onPick: (emoji: String) -> Unit,
+    onMore: () -> Unit,
+    onReply: () -> Unit,
+    onCopy: (() -> Unit)?,
+    onOpenInNewWindow: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+    ) {
+        // Constrain to the reaction row's intrinsic width so the reply Row's
+        // fillMaxWidth() fills the menu — not the whole screen (Popup content is
+        // measured with unbounded width).
+        Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QUICK_REACTIONS.forEach { emoji ->
+                    Text(
+                        text = emoji,
+                        style = MaterialTheme.typography.headlineSmall,
+                        // minimumInteractiveComponentSize first so the clickable area is the
+                        // enlarged ≥48dp box (Material/WCAG min touch target) — Modifier.clickable
+                        // doesn't apply it automatically the way material buttons do.
+                        modifier =
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onPick(emoji) }
+                                .padding(6.dp),
                     )
                 }
+                IconButton(onClick = onMore) {
+                    NubecitaIcon(
+                        name = NubecitaIconName.Add,
+                        contentDescription = stringResource(R.string.chat_react_more),
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Copy lives HERE rather than on a long-press of its own: the
+            // bubble's long-press already opens this menu, so a second
+            // long-press gesture would have to fight it (nubecita-io24.3).
+            // The bottom rounding belongs to whichever row is last.
+            MenuActionRow(
+                icon = NubecitaIconName.Reply,
+                label = stringResource(R.string.chat_reply_action),
+                isLast = onCopy == null && onOpenInNewWindow == null,
+                onClick = onReply,
+            )
+            if (onCopy != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                MenuActionRow(
+                    icon = NubecitaIconName.ContentCopy,
+                    label = stringResource(R.string.chat_copy_action),
+                    isLast = onOpenInNewWindow == null,
+                    onClick = onCopy,
+                )
+            }
+            if (onOpenInNewWindow != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                MenuActionRow(
+                    icon = NubecitaIconName.OpenInNew,
+                    label = stringResource(R.string.chat_open_post_in_new_window_action),
+                    isLast = true,
+                    onClick = onOpenInNewWindow,
+                )
             }
         }
     }

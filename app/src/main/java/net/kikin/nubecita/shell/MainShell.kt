@@ -76,6 +76,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.kikin.nubecita.R
 import net.kikin.nubecita.analytics.TrackScreenViews
 import net.kikin.nubecita.core.auth.SessionState
+import net.kikin.nubecita.core.common.navigation.LocalAppNavigator
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
 import net.kikin.nubecita.core.common.navigation.LocalTabReTapSignal
 import net.kikin.nubecita.core.common.navigation.PushGuard
@@ -104,6 +105,7 @@ import net.kikin.nubecita.designsystem.spatial.workspacePanelKeys
 import net.kikin.nubecita.feature.chats.api.Chats
 import net.kikin.nubecita.feature.composer.api.ComposerRoute
 import net.kikin.nubecita.feature.feed.api.Feed
+import net.kikin.nubecita.feature.mediaviewer.api.MediaViewerRoute
 import net.kikin.nubecita.feature.notifications.api.NotificationsTab
 import net.kikin.nubecita.feature.profile.api.Profile
 import net.kikin.nubecita.feature.search.api.Search
@@ -257,9 +259,11 @@ fun MainShell(
     // Activity-to-shell handoff goes through this router rather than a
     // direct `add(...)` call from `MainActivity`. See nubecita-kf6k.4 for
     // the design decision.
-    LaunchedEffect(deepLinkRouter, mainShellNavState) {
+    val appNavigator = LocalAppNavigator.current
+    LaunchedEffect(deepLinkRouter, mainShellNavState, appNavigator) {
         deepLinkRouter.pendingDeepLinks.collect { target ->
-            mainShellNavState.add(target)
+            // A window opened on a photo: the viewer goes over the shell, not into it.
+            if (target is MediaViewerRoute) appNavigator.goTo(target) else mainShellNavState.add(target)
         }
     }
 

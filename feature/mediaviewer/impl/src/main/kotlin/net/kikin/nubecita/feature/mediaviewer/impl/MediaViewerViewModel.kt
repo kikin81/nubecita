@@ -109,6 +109,7 @@ internal class MediaViewerViewModel
                 MediaViewerEvent.OnKeyboardActivity ->
                     updateLoaded { copy(isChromeVisible = true, chromeInteractions = chromeInteractions + 1) }
                 is MediaViewerEvent.OnOpenInMainShell -> openInMainShell(event.route)
+                MediaViewerEvent.OnOpenInNewWindowClick -> onOpenInNewWindowClick()
                 MediaViewerEvent.OnAuthorClick -> onAuthorClick()
                 MediaViewerEvent.OnCaptionClick -> onCaptionClick()
             }
@@ -148,6 +149,13 @@ internal class MediaViewerViewModel
         private fun openInMainShell(route: NavKey) {
             updateLoaded { copy(isLeavingForRoute = true) }
             sendEffect(MediaViewerEffect.OpenInMainShell(route))
+        }
+
+        private fun onOpenInNewWindowClick() {
+            val status = uiState.value.loadStatus
+            if (status !is MediaViewerLoadStatus.Loaded) return
+            updateLoaded { copy(isLeavingForRoute = true) }
+            sendEffect(MediaViewerEffect.MoveToNewWindow(MediaViewerRoute(postUri = postUri, imageIndex = status.currentIndex)))
         }
 
         private fun onAuthorClick() {

@@ -244,6 +244,25 @@ internal class MediaViewerViewModelTest {
         }
 
     @Test
+    fun `a photo moves to a new window on the image shown last`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = newVm(FakeRepo(Result.success(samplePostWithImages(3))), postUri = "at://focus")
+            vm.handleEvent(MediaViewerEvent.Load)
+            advanceUntilIdle()
+            vm.handleEvent(MediaViewerEvent.OnPageChanged(2))
+
+            vm.effects.test {
+                vm.handleEvent(MediaViewerEvent.OnOpenInNewWindowClick)
+                assertEquals(
+                    MediaViewerEffect.MoveToNewWindow(MediaViewerRoute(postUri = "at://focus", imageIndex = 2)),
+                    awaitItem(),
+                )
+            }
+            // Neither the image flying back nor a review prompt: the reader isn't done with it.
+            assertTrue(vm.status.isLeavingForRoute)
+        }
+
+    @Test
     fun `the controls don't auto-fade under the repost sheet`() =
         runTest(mainDispatcher.dispatcher) {
             val vm = loaded()

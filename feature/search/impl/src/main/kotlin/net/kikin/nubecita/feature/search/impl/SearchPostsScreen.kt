@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.kikin.nubecita.core.common.navigation.LocalMainShellNavState
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.postinteractions.ui.InteractionStrings
 import net.kikin.nubecita.core.postinteractions.ui.rememberPostInteractions
 import net.kikin.nubecita.core.posttranslation.ui.AutoTranslateOffer
@@ -140,6 +141,7 @@ internal fun SearchPostsScreen(
                                     .Builder()
                                     .setShowTitle(true)
                                     .build()
+                                    .apply { intent.openBesideApp(context) }
                                     .launchUrl(context, AndroidUri.parse(target.uri))
                             } catch (_: ActivityNotFoundException) {
                                 // No browser available — silent no-op.

@@ -41,6 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.core.review.PlayStoreLauncher
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaAvatar
@@ -84,6 +85,7 @@ internal fun AboutScreen(
                             .Builder()
                             .setShowTitle(true)
                             .build()
+                            .apply { intent.openBesideApp(context) }
                             .launchUrl(context, Uri.parse(effect.uri))
                     } catch (_: ActivityNotFoundException) {
                         // No browser available — silent no-op.

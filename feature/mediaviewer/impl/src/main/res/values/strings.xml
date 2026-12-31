@@ -12,6 +12,7 @@
     <string name="mediaviewer_error_unknown">Couldn\'t load image. Try again.</string>
     <string name="mediaviewer_retry">Retry</string>
 
+    <string name="mediaviewer_open_in_new_window">Open in new window</string>
     <string name="mediaviewer_save_content_description">Save image to your photos</string>
     <string name="mediaviewer_save_success">Saved to your photos</string>
     <string name="mediaviewer_save_failed_retrieval">Couldn\'t download the image. Check your connection and try again.</string>

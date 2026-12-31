@@ -51,6 +51,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.data.models.BillingPeriod
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
@@ -146,6 +147,7 @@ internal fun SettingsScreen(
                             .Builder()
                             .setShowTitle(true)
                             .build()
+                            .apply { intent.openBesideApp(context) }
                             .launchUrl(context, Uri.parse(effect.uri))
                     } catch (_: ActivityNotFoundException) {
                         // No browser available — silent no-op.
@@ -216,6 +218,7 @@ internal fun SettingsScreen(
                             .Builder()
                             .setShowTitle(true)
                             .build()
+                            .apply { intent.openBesideApp(context) }
                             .launchUrl(context, Uri.parse(manageSubscriptionUrl(effect.sku, context.packageName)))
                     } catch (_: ActivityNotFoundException) {
                         // No browser available — silent no-op.

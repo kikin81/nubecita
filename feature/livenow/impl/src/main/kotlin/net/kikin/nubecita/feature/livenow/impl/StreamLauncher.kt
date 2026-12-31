@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
+import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.data.models.LiveLinkPolicy
 
 /** The two places a stream can open. Each returns whether something opened. */
@@ -67,7 +68,8 @@ internal class ContextStreamOpener(
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, link.toUri())
                     .addCategory(Intent.CATEGORY_BROWSABLE)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                    .openBesideApp(context),
             )
         }
 
@@ -77,6 +79,7 @@ internal class ContextStreamOpener(
                 .Builder()
                 .setShowTitle(true)
                 .build()
+                .apply { intent.openBesideApp(context) }
                 .launchUrl(context, link.toUri())
         }
 

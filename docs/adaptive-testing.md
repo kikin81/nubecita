@@ -501,6 +501,22 @@ The end of a clip (`nubecita-96l4.2.7`): once a fullscreen clip has ended, ExoPl
 
 LeakCanary reported one closed profile's ViewModel still in memory in the main window. What holds it is Compose's accessibility delegate (`currentSemanticsNodes`), not the app. Five profiles opened and closed on the phone left none, so it doesn't happen every time; what sets it off is not known.
 
+### Links and attachments in a window
+
+`nubecita-96l4.2.5`, 2026-12-30, bench build. Covers `T-Foldables_Attachments`; `T-Multitasking_Split-Screen` and `T-Multitasking_Attachments` still have to run on the Desktop AVD. The conversation with Alice Chen in the bench build has a message with a link and a shared post with photos.
+
+| Case | Device | Result |
+|---|---|---|
+| Link with the app on the whole screen: a browser tab over the app, Back returns | `Nubecita_Bench_Fold` folded and unfolded, `_Phone` | pass |
+| Link in split screen: the page opens on the other side and the conversation stays; Back brings back what was there | `Nubecita_Bench_Fold` unfolded in portrait; folded in portrait and landscape | pass |
+| Shared post from the message menu, in a window beside the conversation | `Nubecita_Bench_Fold` folded and unfolded | pass |
+| Photo from the viewer to a window of its own: opens on the same photo, and the first window goes back to the post | `Nubecita_Bench_Fold`, `_XR` in Home Space | pass |
+| The photo window after rotating the device and after an app update (`install -r`) | `Nubecita_Bench_Fold` | pass, still on the second photo |
+| Back in the photo window: its own Home feed, then it closes | `Nubecita_Bench_Fold` | pass |
+| Neither the menu row nor the viewer's button on a phone | `Nubecita_Bench_Phone` | pass |
+| Link in Home Space: a window of its own, which the emulator puts at the same place as the app | `Nubecita_Bench_XR` | opens; where it lands on glasses not seen |
+| Link in Full Space: stays in the app's space, Back returns to the panels | `Nubecita_Bench_XR` | pass, after a fix: a window of its own had taken the wearer out of Full Space |
+
 ## Journeys
 
 The journeys are plain-language test scripts in `app/src/journeysTest/`, one
@@ -524,7 +540,7 @@ serial. AVD names drop the `Nubecita_Bench_` prefix.
 | `config_combinations` | Fold_1x1 | pass, except one check | A playing feed video froze when the app entered split screen and stayed frozen until the first touch (`nubecita-m9eu`; the same happens on `main` when the app returns from the background, so it predates this work). |
 | `config_combinations` | Fold_4x3 | pass for the composer text, the thread, and Settings; two reports open | See below. |
 | `foldable_postures`, 2026-12-30 | Fold_4x3 (book), Fold (tabletop) | pass, checked step by step while building it (`nubecita-96l4.2.6`, `nubecita-96l4.2.2`) | Panes split at the fold; dialogs, sheets, pickers, menus and the sign-in card stay on one side. A sheet with a text field may cross the fold in tabletop, because the keyboard covers the flat half. Not seen: onboarding and the paywall. |
-| `multi_window`, 2026-12-30 | Fold, Phone, XR | pass, checked step by step while building it (`nubecita-96l4.2.4`) | See "Several windows". |
+| `multi_window`, 2026-12-30 | Fold, Phone, XR | pass, checked step by step while building it (`nubecita-96l4.2.4`, `nubecita-96l4.2.5`) | See "Several windows" and "Links and attachments in a window". |
 
 Open reports from `config_combinations` on Fold_4x3:
 
