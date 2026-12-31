@@ -1,22 +1,14 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.designsystem.component.NubecitaLanguagePicker
@@ -27,7 +19,7 @@ import net.kikin.nubecita.feature.composer.impl.ComposerViewModel
 /**
  * Adaptive wrapper around [NubecitaLanguagePicker]. Full-screen it
  * uses [NubecitaModalBottomSheet]; [inContainer] (see [composerInContainer]) it
- * uses [Popup] over an M3 [Surface] card — same branching pattern as
+ * uses [ComposerPickerPopup] over an M3 `Surface` card — same branching pattern as
  * [ComposerDiscardDialog], sidestepping the double-scrim issue when
  * the composer is itself a Compose `Dialog`.
  *
@@ -75,32 +67,20 @@ internal fun LanguagePicker(
             )
         }
     } else {
-        Popup(
-            alignment = Alignment.Center,
-            onDismissRequest = onDismiss,
+        ComposerPickerPopup(
+            onDismiss = onDismiss,
             properties = textEntryPopupProperties(),
+            modifier = modifier,
         ) {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    modifier = Modifier.widthIn(max = 480.dp),
-                    shape = AlertDialogDefaults.shape,
-                    color = AlertDialogDefaults.containerColor,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
-                ) {
-                    NubecitaLanguagePicker(
-                        allTags = allTags,
-                        draftSelection = draft.toImmutableList(),
-                        deviceLocaleTag = deviceLocaleTag,
-                        onToggle = toggle,
-                        onConfirm = onConfirm,
-                        onDismiss = onDismiss,
-                        maxSelection = ComposerViewModel.MAX_LANGS,
-                    )
-                }
-            }
+            NubecitaLanguagePicker(
+                allTags = allTags,
+                draftSelection = draft.toImmutableList(),
+                deviceLocaleTag = deviceLocaleTag,
+                onToggle = toggle,
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                maxSelection = ComposerViewModel.MAX_LANGS,
+            )
         }
     }
 }

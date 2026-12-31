@@ -365,7 +365,10 @@ from material3-adaptive (`currentWindowAdaptiveInfoV2().windowPosture`), not
   `ComposerDiscardDialog`).
 - **`OffHingePopupPositionProvider(tabletopHingeBounds())`** for a `Popup`
   that would otherwise use `alignment = Alignment.Center`. It keeps the
-  horizontal centre and moves the popup clear of the hinge.
+  horizontal centre and moves the popup clear of the hinge. A popup that fills
+  the window and centres a card in it pads with `insetsOffHinge()` instead
+  (`ComposerPickerPopup`), and the card's content has to scroll: half an unfolded
+  Pixel Fold is about 400dp tall.
 - **`Modifier.aboveHinge(tabletopHingeBounds())`** for a form or other short
   screen body: its content is capped at the space above the hinge, so a
   centred column centres in the upper half. Login uses it on the box under its

@@ -1,12 +1,7 @@
 package net.kikin.nubecita.feature.composer.impl.internal
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,10 +10,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import net.kikin.nubecita.core.posting.PostAudience
 import net.kikin.nubecita.core.posting.ReplyAudience
@@ -26,8 +18,8 @@ import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
 
 /**
  * Adaptive wrapper around [AudiencePickerContent]. Full-screen it uses
- * [NubecitaModalBottomSheet]; [inContainer] (see [composerInContainer]) it uses [Popup]
- * over an M3 [Surface] card — the same branching as [LanguagePicker] / [ComposerDiscardDialog],
+ * [NubecitaModalBottomSheet]; [inContainer] (see [composerInContainer]) it uses [ComposerPickerPopup]
+ * over an M3 `Surface` card — the same branching as [LanguagePicker] / [ComposerDiscardDialog],
  * sidestepping the double-scrim when the composer is itself a Compose `Dialog`.
  *
  * Owns the picker's local draft ([draft] audience + [saveAsDefault]); selection
@@ -79,40 +71,28 @@ internal fun AudiencePicker(
             )
         }
     } else {
-        Popup(
-            alignment = Alignment.Center,
-            onDismissRequest = onDismiss,
+        ComposerPickerPopup(
+            onDismiss = onDismiss,
             properties =
                 PopupProperties(
                     focusable = true,
                     dismissOnBackPress = true,
                     dismissOnClickOutside = true,
                 ),
+            modifier = modifier,
         ) {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    modifier = Modifier.widthIn(max = 480.dp),
-                    shape = AlertDialogDefaults.shape,
-                    color = AlertDialogDefaults.containerColor,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
-                ) {
-                    AudiencePickerContent(
-                        audience = draft,
-                        saveAsDefault = saveAsDefault,
-                        onAudienceChange = { draft = it },
-                        onSaveAsDefaultChange = { saveAsDefault = it },
-                        onReset = {
-                            draft = PostAudience.DEFAULT
-                            saveAsDefault = false
-                        },
-                        onConfirm = { onConfirm(draft, saveAsDefault) },
-                        onDismiss = onDismiss,
-                    )
-                }
-            }
+            AudiencePickerContent(
+                audience = draft,
+                saveAsDefault = saveAsDefault,
+                onAudienceChange = { draft = it },
+                onSaveAsDefaultChange = { saveAsDefault = it },
+                onReset = {
+                    draft = PostAudience.DEFAULT
+                    saveAsDefault = false
+                },
+                onConfirm = { onConfirm(draft, saveAsDefault) },
+                onDismiss = onDismiss,
+            )
         }
     }
 }
