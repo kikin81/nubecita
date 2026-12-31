@@ -126,7 +126,7 @@ class PostCardStandardSiteTest {
 
         composeTestRule.onAllNodes(hasClickAction()).assertCountEquals(1)
         composeTestRule.onNodeWithText("630 subscribers", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Q", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Q").assertDoesNotExist()
     }
 
     @Test
