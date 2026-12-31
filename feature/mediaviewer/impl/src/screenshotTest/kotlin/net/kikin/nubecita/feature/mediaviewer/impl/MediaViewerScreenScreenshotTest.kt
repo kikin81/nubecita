@@ -429,9 +429,10 @@ private fun MediaViewerFloatingErrorScreenshot() {
     FloatingStatusPreview(MediaViewerLoadStatus.Error(MediaViewerError.Network))
 }
 
-/** The narrowest window: all the controls at the end, and the page indicator beside them. */
+/** The narrowest window: all the controls at the end, and the page indicator beside them, or below them in a large font. */
 @PreviewTest
 @Preview(name = "controls-new-window-narrow", widthDp = 320, heightDp = 64)
+@Preview(name = "controls-new-window-large-font", fontScale = 2f, widthDp = 320, heightDp = 120)
 @Preview(name = "controls-new-window-wide", widthDp = 840, heightDp = 64)
 @Composable
 private fun MediaViewerControlsNewWindowScreenshot() {

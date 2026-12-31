@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -1036,12 +1037,18 @@ internal fun OverlayChrome(
         val closeButton = closeMeasurables.map { it.measure(loose) }
         val indicator = indicatorMeasurables.map { it.measure(loose) }
         val atEnd = controlsMeasurables.map { it.measure(loose) }
-        val controlsWidth = atEnd.maxOf { it.width }
-        val height = constraints.constrainHeight((closeButton + indicator + atEnd).maxOf { it.height })
-        layout(constraints.maxWidth, height) {
+        val width = constraints.maxWidth
+        val buttonsHeight = (closeButton + atEnd).maxOf { it.height }
+        val indicatorPlace =
+            indicator.firstOrNull()?.let {
+                val x = pageIndicatorX(width, closeButton.maxOf { it.width }, it.width, atEnd.maxOf { it.width }, gap.roundToPx())
+                if (x == null) IntOffset((width - it.width) / 2, buttonsHeight) else IntOffset(x, 0)
+            } ?: IntOffset.Zero
+        val height = maxOf(buttonsHeight, indicatorPlace.y + (indicator.firstOrNull()?.height ?: 0))
+        layout(width, constraints.constrainHeight(height)) {
             closeButton.forEach { it.placeRelative(0, 0) }
-            indicator.forEach { it.placeRelative(pageIndicatorX(constraints.maxWidth, it.width, controlsWidth, gap.roundToPx()), 0) }
-            atEnd.forEach { it.placeRelative(constraints.maxWidth - it.width, 0) }
+            indicator.forEach { it.placeRelative(indicatorPlace) }
+            atEnd.forEach { it.placeRelative(width - it.width, 0) }
         }
     }
 }
@@ -1056,13 +1063,18 @@ private fun MediaViewerError.localizedMessage(): String =
         is MediaViewerError.Unknown -> stringResource(R.string.mediaviewer_error_unknown)
     }
 
-/** The left edge of the page indicator: the middle, or as far left of it as the controls at the end need. */
+/**
+ * The left edge of the page indicator in the row of buttons: the middle, or as far left of it as
+ * the controls at the end need. Null when it doesn't fit there, as with a large font in a narrow
+ * window.
+ */
 internal fun pageIndicatorX(
     width: Int,
+    close: Int,
     indicator: Int,
     end: Int,
     gap: Int,
-): Int = minOf((width - indicator + 1) / 2, width - end - gap - indicator)
+): Int? = minOf((width - indicator + 1) / 2, width - end - gap - indicator).takeIf { it >= close + gap }
 
 /**
  * Whether the viewer's enter/exit transition is in progress: anything but
