@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.PI
@@ -93,6 +94,23 @@ internal class SpatialCinemaMetricsTest {
             assertEquals(x < -1e-6f, mesh.texCoords[vertex * 2] < 0.5f - 1e-6f)
             assertEquals(if (y > 0) 1f else 0f, mesh.texCoords[vertex * 2 + 1])
         }
+    }
+
+    @Test
+    fun `a picture is stretched on a screen of another shape`() {
+        val wide = cinemaScreenSize(16f / 9f)
+        val tall = cinemaScreenSize(9f / 16f)
+
+        assertTrue(isStretched(picture = wide, screen = tall))
+        assertTrue(isStretched(picture = tall, screen = wide))
+        assertTrue(isStretched(picture = wide, screen = cinemaScreenSize(4f / 3f)))
+    }
+
+    @Test
+    fun `a picture is not stretched on a screen of its own shape`() {
+        assertFalse(isStretched(picture = cinemaScreenSize(9f / 16f), screen = cinemaScreenSize(9f / 16f)))
+        // A post gives 1080 x 1920, and the stream turns out to be 360 x 638.
+        assertFalse(isStretched(picture = cinemaScreenSize(360f / 638f), screen = cinemaScreenSize(1080f / 1920f)))
     }
 
     private fun metersOf(
