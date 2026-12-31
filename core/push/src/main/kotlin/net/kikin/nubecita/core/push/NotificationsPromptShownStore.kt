@@ -32,6 +32,8 @@ internal class DataStoreNotificationsPromptShownStore(
     }
 
     private companion object {
-        val KEY_SHOWN = booleanPreferencesKey("notifications_prompt_shown")
+        // "notifications_prompt_shown", the first name, is not read: 1.398.0 to 1.403.4 set it
+        // before showing the prompt and could then lose the prompt, so it doesn't say who was asked.
+        val KEY_SHOWN = booleanPreferencesKey("notifications_prompt_shown_v2")
     }
 }

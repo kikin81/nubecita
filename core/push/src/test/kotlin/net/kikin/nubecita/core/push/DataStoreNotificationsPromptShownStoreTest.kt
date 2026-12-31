@@ -3,6 +3,8 @@ package net.kikin.nubecita.core.push
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -46,15 +48,20 @@ class DataStoreNotificationsPromptShownStoreTest {
             assertTrue(store.read())
         }
 
-    private fun newStore(
-        scope: TestScope,
-        fileName: String = "test.preferences_pb",
-    ): NotificationsPromptShownStore {
-        val dataStore: DataStore<Preferences> =
-            PreferenceDataStoreFactory.create(
-                scope = CoroutineScope(scope.coroutineContext),
-                produceFile = { File(tempDir, fileName) },
-            )
-        return DataStoreNotificationsPromptShownStore(dataStore)
-    }
+    @Test
+    fun `the flag from builds that could set it without showing the prompt does not count`() =
+        runTest {
+            val dataStore = newDataStore(this)
+            dataStore.edit { it[booleanPreferencesKey("notifications_prompt_shown")] = true }
+
+            assertFalse(DataStoreNotificationsPromptShownStore(dataStore).read())
+        }
+
+    private fun newStore(scope: TestScope): NotificationsPromptShownStore = DataStoreNotificationsPromptShownStore(newDataStore(scope))
+
+    private fun newDataStore(scope: TestScope): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(scope.coroutineContext),
+            produceFile = { File(tempDir, "test.preferences_pb") },
+        )
 }

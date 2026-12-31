@@ -1,11 +1,13 @@
 package net.kikin.nubecita.pip
 
+import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import net.kikin.nubecita.MainActivity
@@ -36,6 +38,11 @@ import java.util.concurrent.atomic.AtomicReference
 class PipNoRecreateTest {
     @get:Rule
     val hiltRule = HiltAndroidRule(this)
+
+    // The bench build starts signed in, so a fresh install asks for this over the Activity.
+    @get:Rule
+    val grantNotifications: GrantPermissionRule =
+        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
 
     @Before
     fun setUp() {

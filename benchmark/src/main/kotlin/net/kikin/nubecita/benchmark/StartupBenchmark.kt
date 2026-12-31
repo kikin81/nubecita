@@ -4,6 +4,7 @@ import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,6 +56,12 @@ class StartupBenchmark(
 ) {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
+
+    /** Cold runs prime in their setup block; without this the notification prompt covers the others. */
+    @Before
+    fun primeWarmAndHotRuns() {
+        if (startupMode != StartupMode.COLD) primeSession()
+    }
 
     @Test
     fun startup() =

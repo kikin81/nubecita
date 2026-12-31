@@ -14,6 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +42,10 @@ import org.junit.runner.RunWith
 class SearchScrollBenchmark {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
+
+    /** Spends the first launch, whose notification prompt would cover the feed. */
+    @Before
+    fun primeFirst() = primeSession()
 
     @Test
     fun scrollSearchResults() = measureListScroll(listResId = SEARCH_POSTS_LIST_RES_ID, submitQuery = true, required = true)

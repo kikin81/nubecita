@@ -7,6 +7,7 @@
     Nubecita_Bench_Fold_4x3 or Nubecita_Bench_Desktop); run it on a phone first. Start from a clean
     install:
       adb shell pm clear net.kikin.nubecita
+      adb shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS
       adb shell am start -n net.kikin.nubecita/.MainActivity
     The bench build sends every post without a network: it keeps the thread in the app's outgoing
     posts, so the thread shows on screen until the app is closed, and the first post is shown in the

@@ -8,6 +8,7 @@
 
     Runs offline on the bench build. Start from a clean install:
       adb shell pm clear net.kikin.nubecita
+      adb shell pm grant net.kikin.nubecita android.permission.POST_NOTIFICATIONS
       adb shell am start -n net.kikin.nubecita/.MainActivity
     The bench accounts with a status (LIVE_STATUSES in scripts/benchmark/bench_fixtures_to_wire.py,
     pinned by BenchLiveStatusFixturesTest):

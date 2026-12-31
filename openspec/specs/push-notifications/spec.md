@@ -70,13 +70,19 @@ The application SHALL invoke push registration in exactly three lifecycle moment
 
 ### Requirement: `POST_NOTIFICATIONS` runtime permission is requested at first login
 
-The application SHALL declare the `android.permission.POST_NOTIFICATIONS` permission in the manifest. On Android 13+ (API 33+), the application SHALL request the runtime permission once, immediately after the first successful login, with a brief in-app rationale. The application SHALL NOT re-prompt the user automatically after the initial response.
+The application SHALL declare the `android.permission.POST_NOTIFICATIONS` permission in the manifest. On Android 13+ (API 33+), the application SHALL request the runtime permission once, immediately after the first successful login, with a brief in-app rationale. A signed-in user who was never asked SHALL be asked on the next app start instead. The application SHALL NOT re-prompt the user automatically after the initial response.
 
 #### Scenario: First login on Android 13+ prompts the permission
 - **GIVEN** the device runs API 33 or higher
 - **AND** the user has never been prompted for `POST_NOTIFICATIONS` from this app installation
 - **WHEN** the user completes a successful login
 - **THEN** the runtime permission prompt is shown after a one-shot rationale
+
+#### Scenario: A signed-in user who was never asked
+- **GIVEN** the device runs API 33 or higher
+- **AND** the user signed in without the prompt being shown
+- **WHEN** the application starts with the stored session
+- **THEN** the runtime permission prompt is shown once
 
 #### Scenario: Subsequent logins do not re-prompt
 - **GIVEN** the user has previously responded to the `POST_NOTIFICATIONS` prompt (accepted or denied)

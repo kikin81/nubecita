@@ -154,9 +154,14 @@ Once `completeLogin` has started, `LoginViewModel` SHALL finish it and log the o
 - **WHEN** the first sign-in completes while `MainActivity` is not visible
 - **THEN** `MainActivity` SHALL request `POST_NOTIFICATIONS` when it is next visible, not before
 
-#### Scenario: A restored session does not ask
+#### Scenario: A restored session asks a user who was never asked
 
-- **WHEN** the app starts with a stored session
+- **WHEN** the app starts with a stored session on Android 13 or later, and this install has not asked before
+- **THEN** `MainActivity` SHALL request `POST_NOTIFICATIONS` once
+
+#### Scenario: A user who declined is not asked again
+
+- **WHEN** a session starts or is restored, and the system reports that the user declined `POST_NOTIFICATIONS`
 - **THEN** `MainActivity` SHALL NOT request `POST_NOTIFICATIONS`
 
 ### Requirement: `LoginScreen` opens the authorization page in a Custom Tab
