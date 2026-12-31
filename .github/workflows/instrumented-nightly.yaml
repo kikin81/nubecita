@@ -120,16 +120,43 @@ jobs:
       # Same command as ci.yaml's "Compile instrumented (androidTest) sources": it
       # resolves and compiles every module's androidTest sources without dexing or
       # an emulator. It does not cover what a leg resolves only when it packages and
-      # runs (runtime-only dependencies, the test platform), so a leg may still
-      # download a few artifacts. `continue-on-error`: a failure here (a rate-limited
-      # download, a compile error the legs will report anyway) must not skip the
-      # whole sweep, which `needs` this job.
+      # runs (runtime-only dependencies), so a leg may still download a few
+      # artifacts; the next step covers the test runner's own classpath.
+      # `continue-on-error`: a failure here (a rate-limited download, a compile
+      # error the legs will report anyway) must not skip the whole sweep, which
+      # `needs` this job.
       - name: Warm the Gradle cache for the matrix legs
         continue-on-error: true
         run: >-
           ./gradlew
           compileProductionDebugAndroidTestSources compileDebugAndroidTestSources
           hiltJavaCompileProductionDebugAndroidTest hiltJavaCompileDebugAndroidTest
+
+      # The connected tasks carry AGP's test-runner classpath (configuration
+      # `unified-test-platform-gradle-work-action`): kotlin-stdlib and
+      # junit-platform at versions nothing else in the build uses, so compiling
+      # never puts them in the cache. Storing the configuration cache resolves
+      # them, which is why a `--dry-run` is enough here, and why every leg's
+      # "Resolve connected task" step used to fetch them from Maven Central.
+      # Maven Central answered one or two legs with 429 on 6 of 17 nights
+      # (2026-12-14 to 2026-12-30, nubecita-vz37), always for these jars.
+      #
+      # One job asking once replaces 20 legs asking every night. A 429 lasts
+      # longer than the legs' own retries (three tries in two minutes all
+      # failed), so this one waits longer; Gradle keeps what an earlier attempt
+      # downloaded. `continue-on-error` for the same reason as above: the legs
+      # still resolve for themselves if this step gives up.
+      - name: Warm the test-runner classpath for the matrix legs
+        continue-on-error: true
+        run: |
+          for ATTEMPT in 1 2 3; do
+            if ./gradlew connectedProductionDebugAndroidTest connectedDebugAndroidTest --dry-run -q >/dev/null; then
+              exit 0
+            fi
+            echo "::warning::Attempt ${ATTEMPT} to resolve the connected tasks failed"
+            if [ "${ATTEMPT}" -lt 3 ]; then sleep $((ATTEMPT * 120)); fi
+          done
+          exit 1
 
   instrumented-nightly:
     name: androidTest — ${{ matrix.module }}
