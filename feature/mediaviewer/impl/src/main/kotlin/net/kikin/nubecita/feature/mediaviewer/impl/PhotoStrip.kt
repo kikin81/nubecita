@@ -87,6 +87,8 @@ private fun PhotoCarousel(
         snapshotFlow { pagerState.targetPage }.collect { target ->
             // When a finger lets go short of the middle, the target is the photo being left until the fling
             // has begun. The strip would go back to that one and then come again.
+            // The wait makes the strip that much later when the photo does slide back. If the fling begins
+            // later still, the strip only makes the extra move.
             if (target == pagerState.currentPage && target != followed) delay(FLING_START)
             val page = pagerState.targetPage
             if (page == followed) return@collect
