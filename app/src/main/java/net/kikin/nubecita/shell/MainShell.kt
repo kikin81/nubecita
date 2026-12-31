@@ -439,7 +439,7 @@ fun MainShell(
     // stack's top is the visible destination (tab home or pushed sub-route);
     // TrackScreenViews maps it to a stable AnalyticsScreen and de-dupes.
     TrackScreenViews(topRoute = activeKey, analytics = analytics)
-    val visibleScreen = remember(entryPoint) { windowEntryPoint.visibleScreen() }
+    val visibleScreen = remember(windowEntryPoint) { windowEntryPoint.visibleScreen() }
     // Applied with the composition, before any effect below it launches, so a
     // prompt that reports itself this frame already sees the new visit.
     SideEffect { visibleScreen.onShellTop(activeKey) }
