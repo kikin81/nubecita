@@ -3,9 +3,11 @@ package net.kikin.nubecita.feature.search.impl.ui
 import android.content.res.Configuration
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.core.posttranslation.ui.previewPostTranslations
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
@@ -19,6 +21,7 @@ import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.feature.search.impl.SearchPostsError
 import net.kikin.nubecita.feature.search.impl.SearchPostsLoadStatus
 import net.kikin.nubecita.feature.search.impl.SearchPostsState
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 @PreviewTest
@@ -26,7 +29,7 @@ import kotlin.time.Instant
 @Preview(name = "posts-tab-initial-loading-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentInitialLoadingScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -45,7 +48,7 @@ private fun PostsTabContentInitialLoadingScreenshot() {
 @Preview(name = "posts-tab-empty-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentEmptyScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -68,7 +71,7 @@ private fun PostsTabContentEmptyScreenshot() {
 @Preview(name = "posts-tab-sign-in-required-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentSignInRequiredScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -87,7 +90,7 @@ private fun PostsTabContentSignInRequiredScreenshot() {
 @Preview(name = "posts-tab-loaded-highlight-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentLoadedScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -134,7 +137,7 @@ private fun PostsTabContentLoadedScreenshot() {
 @Preview(name = "posts-tab-translated-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentTranslatedScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -174,7 +177,7 @@ private fun PostsTabContentTranslatedScreenshot() {
 @Preview(name = "posts-tab-loaded-appending-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentLoadedAppendingScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -216,7 +219,7 @@ private fun PostsTabContentLoadedAppendingScreenshot() {
 @Preview(name = "posts-tab-initial-error-network-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentInitialErrorNetworkScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -236,7 +239,7 @@ private fun PostsTabContentInitialErrorNetworkScreenshot() {
 @Preview(name = "posts-tab-initial-error-rate-limited-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostsTabContentInitialErrorRateLimitedScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         Surface {
             PostsTabContent(
                 state =
@@ -276,3 +279,16 @@ private fun screenshotHit(
                 repostedBy = null,
             ),
     )
+
+/** A fixed "now" in the fixtures' own year, so their dates never gain a year as time passes. */
+private val FIXED_CLOCK: Clock =
+    object : Clock {
+        override fun now(): Instant = Instant.parse("2026-12-15T12:00:00Z")
+    }
+
+@Composable
+private fun FixtureTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalClock provides FIXED_CLOCK) {
+        NubecitaTheme(dynamicColor = false, content = content)
+    }
+}
