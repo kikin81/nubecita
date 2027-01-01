@@ -2,9 +2,11 @@ package net.kikin.nubecita.feature.search.impl.ui
 
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.FeedItemUi
@@ -17,6 +19,7 @@ import net.kikin.nubecita.feature.search.impl.HashtagTabState
 import net.kikin.nubecita.feature.search.impl.SearchPostsError
 import net.kikin.nubecita.feature.search.impl.SearchPostsLoadStatus
 import net.kikin.nubecita.feature.search.impl.data.SearchPostsSort
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -103,7 +106,7 @@ private fun HashtagSignInRequiredScreenshot() {
 
 @Composable
 private fun HashtagFixture(state: HashtagState) {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         HashtagContent(state = state, onEvent = {}, onBack = {})
     }
 }
@@ -140,3 +143,16 @@ private fun hit(
                 repostedBy = null,
             ),
     )
+
+/** A fixed "now" in the fixtures' own year, so their dates never gain a year as time passes. */
+private val FIXED_CLOCK: Clock =
+    object : Clock {
+        override fun now(): Instant = Instant.parse("2026-12-15T12:00:00Z")
+    }
+
+@Composable
+private fun FixtureTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalClock provides FIXED_CLOCK) {
+        NubecitaTheme(dynamicColor = false, content = content)
+    }
+}
