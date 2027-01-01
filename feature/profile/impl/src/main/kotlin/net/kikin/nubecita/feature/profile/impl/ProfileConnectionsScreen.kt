@@ -56,6 +56,7 @@ import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.icon.mirror
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.designsystem.tabs.PillTab
 import net.kikin.nubecita.designsystem.tabs.ProfilePillTabs
 import net.kikin.nubecita.feature.profile.api.ProfileConnectionsTab
@@ -146,7 +147,7 @@ private fun ProfileConnectionsContent(
                     .consumeWindowInsets(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(modifier = Modifier.fillMaxSize().widthIn(max = 600.dp)) {
+            Column(modifier = Modifier.fillMaxSize().widthIn(max = MaterialTheme.sizing.readableWidth)) {
                 ConnectionTabs(
                     selectedTab = state.selectedTab,
                     followersCount = state.followersCount,

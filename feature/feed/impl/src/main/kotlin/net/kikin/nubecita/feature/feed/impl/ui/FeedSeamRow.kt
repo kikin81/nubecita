@@ -26,6 +26,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.feed.impl.R
 
 /**
@@ -97,7 +99,10 @@ internal fun FeedSeamRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(SEAM_GAP),
-                modifier = Modifier.padding(horizontal = SEAM_PADDING_HORIZONTAL, vertical = SEAM_PADDING_VERTICAL),
+                modifier =
+                    Modifier
+                        .readableWidth(MaterialTheme.sizing.readableWidth)
+                        .padding(horizontal = SEAM_PADDING_HORIZONTAL, vertical = SEAM_PADDING_VERTICAL),
             ) {
                 when {
                     exhausted -> {

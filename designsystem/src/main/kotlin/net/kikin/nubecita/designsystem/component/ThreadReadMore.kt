@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +19,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewWrapper
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
 import net.kikin.nubecita.designsystem.preview.NubecitaComponentPreview
+import net.kikin.nubecita.designsystem.sizing
 
 private val GutterX = 40.dp
 private val RowHorizontalPadding = 20.dp
@@ -55,8 +56,8 @@ fun ThreadReadMore(
     Row(
         modifier =
             modifier
-                .fillMaxWidth()
                 .clickable(enabled = !isLoading, role = Role.Button, onClick = onClick)
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .drawBehind {
                     if (!connectAbove && !connectBelow) return@drawBehind
                     val x = GutterX.toPx()

@@ -31,10 +31,12 @@ import net.kikin.nubecita.data.models.NotificationItemUi
 import net.kikin.nubecita.data.models.NotificationItemUiFixtures
 import net.kikin.nubecita.data.models.NotificationReason
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
 import net.kikin.nubecita.designsystem.component.AvatarGroup
 import net.kikin.nubecita.designsystem.icon.NotificationReasonIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.notifications.impl.R
 
 /**
@@ -83,6 +85,7 @@ internal fun NotificationRow(
                 .fillMaxWidth()
                 .background(backgroundColor)
                 .clickable(onClick = onClick)
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

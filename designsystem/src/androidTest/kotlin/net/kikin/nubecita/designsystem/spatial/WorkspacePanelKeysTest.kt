@@ -69,7 +69,11 @@ class WorkspacePanelKeysTest {
 
     @Before
     fun setUp() {
+        // The request to leave touch mode is ignored until the window has focus.
+        val window = composeTestRule.activity.window.decorView
+        composeTestRule.waitUntil(5_000) { window.hasWindowFocus() }
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        composeTestRule.waitUntil(5_000) { !window.isInTouchMode }
         val anchors = KeyboardFocusAnchors()
         composeTestRule.setContent {
             Column(

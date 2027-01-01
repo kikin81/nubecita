@@ -134,7 +134,7 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 
 ### Requirement: Extended tokens are reachable via MaterialTheme extension properties
 
-:designsystem` MUST expose `@Composable @ReadOnlyComposable` extensions on `MaterialTheme`: `spacing` (`s0..s24`), `elevation` (`e1..e5`), `semanticColors` (success/warning), `motion`, `motionDurations`, `extendedShape` (36dp, pill, sheet), and `extendedTypography` (`mono`). These are provided via `LocalNubecitaTokens` at the `NubecitaTheme` root.
+:designsystem` MUST expose `@Composable @ReadOnlyComposable` extensions on `MaterialTheme`: `spacing` (`s0..s24`), `sizing` (`readableWidth`), `elevation` (`e1..e5`), `semanticColors` (success/warning), `motion`, `motionDurations`, `extendedShape` (36dp, pill, sheet), and `extendedTypography` (`mono`). These are provided via `LocalNubecitaTokens` at the `NubecitaTheme` root.
 
 #### Scenario: Spacing is read ergonomically
 
@@ -155,6 +155,34 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 
 - **WHEN** a composable reads `MaterialTheme.spacing` outside a `NubecitaTheme` scope
 - **THEN** it throws a descriptive `IllegalStateException` naming `NubecitaTheme` as the missing ancestor.
+
+### Requirement: Text is held to a readable width
+
+Posts, the rows drawn in line with them, and notification rows MUST lay their content out in a centred column no wider than `MaterialTheme.sizing.readableWidth`, through `Modifier.readableWidth(…)`. The token is 600.dp, padding included, which averages about 65 characters of body text a line. The list MUST keep the full width of its pane.
+
+#### Scenario: A wide pane centres the post
+
+- **WHEN** a `PostCard` or `FocusPostCard` is laid out in a pane 900.dp wide
+- **THEN** its content is 600.dp wide with 150.dp free on each side, and its text, media and action row all stay inside that column.
+
+#### Scenario: A press fills the pane
+
+- **WHEN** a `PostCard` in a pane 900.dp wide is pressed, hovered or focused from the keyboard
+- **THEN** its click target is 900.dp wide, so the press, hover and focus states fill the pane, and a tap in the free space on either side opens the post.
+
+#### Scenario: A narrow pane is unchanged
+
+- **WHEN** the pane is 600.dp wide or narrower
+- **THEN** the post fills it, as it did before the cap.
+
+### Requirement: Screens cap their content with the shared token
+
+A screen that caps the width of a form or a list at the readable width MUST read `MaterialTheme.sizing.readableWidth` and MUST NOT repeat the value as a literal.
+
+#### Scenario: A form on a tablet
+
+- **WHEN** the new group screen is shown in a window 1280.dp wide
+- **THEN** its fields are at most `MaterialTheme.sizing.readableWidth` wide, and no `600.dp` literal sets that cap.
 
 ### Requirement: Font delivery uses hybrid bundle + downloadable strategy
 

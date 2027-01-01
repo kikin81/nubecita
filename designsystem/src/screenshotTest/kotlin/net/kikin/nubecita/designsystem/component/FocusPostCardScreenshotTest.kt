@@ -29,6 +29,11 @@ import kotlin.time.Instant
  */
 private val NOON_UTC = Instant.parse("2026-11-21T12:00:00Z")
 
+private const val LONG_TEXT =
+    "Spent the morning walking along the coast before the fog lifted. There is something about that hour when nobody " +
+        "else is out, the water is flat, and you can hear the buoys from a mile away. I keep telling myself I will bring " +
+        "the good camera next time, and then I never do."
+
 private fun focusPost(
     displayName: String = "Christian Alder",
     handle: String = "hejchristian.com",
@@ -103,6 +108,22 @@ private fun FocusPostCardLongNameNarrowScreenshot() {
             followState = FocusFollowState.NotFollowing,
             zoneId = ZoneOffset.UTC,
             modifier = Modifier.width(320.dp),
+        )
+    }
+}
+
+// A detail pane wider than the readable width: the post stays in a centred 600dp column.
+@PreviewTest
+@Preview(name = "focus-wide-pane-light", showBackground = true, widthDp = 1000)
+@Preview(name = "focus-wide-pane-dark", showBackground = true, widthDp = 1000, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun FocusPostCardWidePaneScreenshot() {
+    NubecitaCanvasPreviewTheme {
+        FocusPostCard(
+            post = focusPost().copy(text = LONG_TEXT),
+            followState = FocusFollowState.NotFollowing,
+            connectAbove = true,
+            zoneId = ZoneOffset.UTC,
         )
     }
 }

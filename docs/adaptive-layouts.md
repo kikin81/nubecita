@@ -259,6 +259,20 @@ Where the list-detail pieces live:
 | `topLevelKey` (the active tab the wrapper key-matches on) | `:core:common` | `core/common/.../navigation/MainShellNavState.kt` |
 | `profilePaneMetadata` (instance-dependent list/detail role) | `:feature:profile:impl` | `.../feature/profile/impl/di/ProfileNavigationModule.kt` |
 
+## Readable width in a wide pane
+
+A detail pane takes whatever the list leaves, which on a desktop window is more than
+1,300dp. Text that wide is hard to follow, so posts stay in a centred column of
+`MaterialTheme.sizing.readableWidth` (600dp, about 65 characters of body text).
+
+- `PostCard`, `FocusPostCard` and the rows drawn beside them already do it. A list of them
+  needs nothing.
+- A new row that lines up with posts puts `Modifier.readableWidth(MaterialTheme.sizing.readableWidth)`
+  after its click target and before its padding and thread line. What comes before the
+  modifier (a background, a click target with its press, hover and focus fill) spans the pane.
+- Don't cap the list: the empty sides must scroll too, for a mouse wheel over them.
+- A form or a whole screen uses `Modifier.widthIn(max = MaterialTheme.sizing.readableWidth)`.
+
 ## Entry state retention
 
 Every entry on the inner `NavDisplay` keeps its ViewModels and `rememberSaveable`
