@@ -14,16 +14,20 @@ sealed interface UserProperty {
     val value: String
 }
 
-/** Resolved theme the user is viewing. */
+/** The theme the user chose on the Appearance screen. */
 enum class ThemePreference(
     val wire: String,
 ) {
     Light("light"),
     Dark("dark"),
     System("system"),
+    NubecitaBlue("nubecita_blue"),
+    Storm("storm"),
+    Sunbeam("sunbeam"),
+    Dusk("dusk"),
 }
 
-/** `theme_preference` — light / dark / system. */
+/** `theme_preference` — light / dark / system, or the color theme's name. */
 data class Theme(
     val preference: ThemePreference,
 ) : UserProperty {

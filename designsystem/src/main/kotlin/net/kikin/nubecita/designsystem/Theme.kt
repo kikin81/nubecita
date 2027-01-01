@@ -28,8 +28,8 @@ import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 /**
  * Applies the brand theme for a user-selected [AppTheme].
  *
- * This is the overload the composition root uses; it resolves [appTheme] to the
- * `darkTheme` / `dynamicColor` pair and delegates, so the contrast and
+ * This is the overload the composition root uses; it resolves [appTheme] to its
+ * brightness, color source and palette and delegates, so the contrast and
  * reduce-motion handling below has exactly one implementation.
  *
  * The two-argument overload is deliberately left intact for `@Preview` and
@@ -44,6 +44,21 @@ fun NubecitaTheme(
     NubecitaTheme(
         darkTheme = appTheme.resolvesToDark(),
         dynamicColor = appTheme.usesDynamicColor,
+        palette = appTheme.palette,
+        content = content,
+    )
+}
+
+@Composable
+fun NubecitaTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    NubecitaTheme(
+        darkTheme = darkTheme,
+        dynamicColor = dynamicColor,
+        palette = ThemePalette.NubecitaBlue,
         content = content,
     )
 }
@@ -51,13 +66,14 @@ fun NubecitaTheme(
 // SuppressLint: the Build.VERSION.SDK_INT >= S guard directly wraps the dynamic*
 // calls, but AGP 9.2.0 lint's NewApi detector doesn't trace the guard through the
 // nested-if structure. The runtime check is provably correct; the baseline
-// fallback (brandScheme) renders on pre-12 and when dynamicColor is off.
+// fallback (paletteScheme) renders on pre-12 and when dynamicColor is off.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @SuppressLint("NewApi")
 @Composable
-fun NubecitaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+private fun NubecitaTheme(
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+    palette: ThemePalette,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -69,10 +85,10 @@ fun NubecitaTheme(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             } else {
-                brandScheme(darkTheme, contrastLevel)
+                paletteScheme(palette, darkTheme, contrastLevel)
             }
         } else {
-            brandScheme(darkTheme, contrastLevel)
+            paletteScheme(palette, darkTheme, contrastLevel)
         }
 
     // Full Space may be drawn over the room, where near-black is transparent.
@@ -103,17 +119,18 @@ fun NubecitaTheme(
     }
 }
 
-private fun brandScheme(
+private fun paletteScheme(
+    palette: ThemePalette,
     darkTheme: Boolean,
     contrastLevel: ContrastLevel,
 ): ColorScheme =
     when {
-        darkTheme && contrastLevel == ContrastLevel.High -> nubecitaDarkHighContrastColorScheme()
-        darkTheme && contrastLevel == ContrastLevel.Medium -> nubecitaDarkMediumContrastColorScheme()
-        darkTheme -> nubecitaDarkColorScheme()
-        contrastLevel == ContrastLevel.High -> nubecitaLightHighContrastColorScheme()
-        contrastLevel == ContrastLevel.Medium -> nubecitaLightMediumContrastColorScheme()
-        else -> nubecitaLightColorScheme()
+        darkTheme && contrastLevel == ContrastLevel.High -> nubecitaDarkHighContrastColorScheme(palette)
+        darkTheme && contrastLevel == ContrastLevel.Medium -> nubecitaDarkMediumContrastColorScheme(palette)
+        darkTheme -> nubecitaDarkColorScheme(palette)
+        contrastLevel == ContrastLevel.High -> nubecitaLightHighContrastColorScheme(palette)
+        contrastLevel == ContrastLevel.Medium -> nubecitaLightMediumContrastColorScheme(palette)
+        else -> nubecitaLightColorScheme(palette)
     }
 
 internal fun nubecitaSemanticColors(darkTheme: Boolean): NubecitaSemanticColors =
