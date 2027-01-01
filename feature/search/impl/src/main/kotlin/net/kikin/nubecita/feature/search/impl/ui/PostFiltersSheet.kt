@@ -18,6 +18,7 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -285,6 +286,7 @@ private fun ChoiceChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
+        shapes = FilterChipDefaults.shapes(),
         leadingIcon =
             if (selected) {
                 { NubecitaIcon(name = NubecitaIconName.Check, contentDescription = null, opticalSize = 18.dp) }

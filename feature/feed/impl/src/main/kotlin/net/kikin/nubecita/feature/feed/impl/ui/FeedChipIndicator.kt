@@ -2,14 +2,14 @@ package net.kikin.nubecita.feature.feed.impl.ui
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
@@ -67,17 +67,30 @@ internal fun chipOutlineAlpha(
 ): Float = abs(position - index).coerceIn(0f, 1f)
 
 /**
+ * The corner radius of a chip's outline for its [alpha] (see [chipOutlineAlpha]): [resting] one
+ * page away, fully round (half of [height]) where the pager rests on the chip.
+ */
+internal fun chipOutlineRadius(
+    alpha: Float,
+    resting: Float,
+    height: Float,
+): Float = lerp(height / 2f, resting, alpha)
+
+/**
  * Draws, behind the row's chips, each chip's outline faded by [chipOutlineAlpha]
  * and then the selection pill at [position]. Only items `0 until outlinedCount`
  * (the feed chips and the lists chip) get an outline; they draw none of their
  * own in this mode. The position and the row's layout are read here, in the draw
  * phase, so a swipe redraws the row each frame without recomposing it.
+ *
+ * The pill is fully round, as a selected chip is. An outline rests at [outlineCorner], the
+ * corner of an unselected chip, and rounds off as the pill arrives, so the two shapes meet.
  */
 internal fun Modifier.slidingChipIndicator(
     listState: LazyListState,
     position: () -> Float,
     color: Color,
-    shape: Shape,
+    outlineCorner: CornerSize,
     chipHeight: Dp,
     outlinedCount: Int,
     outlineColor: Color,
@@ -104,14 +117,24 @@ internal fun Modifier.slidingChipIndicator(
             if (item.index >= outlinedCount) return@forEach
             val alpha = chipOutlineAlpha(item.index, pos)
             if (alpha <= 0f) return@forEach
-            val outline = shape.createOutline(Size(item.size - stroke, height - stroke), layoutDirection, this)
-            translate(left = x(item.offset.toFloat(), item.size.toFloat()) + stroke / 2f, top = top + stroke / 2f) {
-                drawOutline(outline, outlineColor, alpha = alpha, style = Stroke(stroke))
-            }
+            val outlineSize = Size(item.size - stroke, height - stroke)
+            val radius = chipOutlineRadius(alpha, outlineCorner.toPx(outlineSize, this), outlineSize.height)
+            drawRoundRect(
+                color = outlineColor,
+                topLeft = Offset(x(item.offset.toFloat(), item.size.toFloat()) + stroke / 2f, top + stroke / 2f),
+                size = outlineSize,
+                cornerRadius = CornerRadius(radius),
+                style = Stroke(stroke),
+                alpha = alpha,
+            )
         }
         val span = chipIndicatorSpan(pos, layoutInfo.visibleItemsInfo) ?: return@drawBehind
-        val pill = shape.createOutline(Size(span.width, height), layoutDirection, this)
-        translate(left = x(span.start, span.width), top = top) { drawOutline(pill, color) }
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(x(span.start, span.width), top),
+            size = Size(span.width, height),
+            cornerRadius = CornerRadius(height / 2f),
+        )
     }
 
 /** How the row should scroll so the selected chip is fully on screen. */

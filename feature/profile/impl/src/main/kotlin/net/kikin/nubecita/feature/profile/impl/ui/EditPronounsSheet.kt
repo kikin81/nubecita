@@ -9,8 +9,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.designsystem.adaptive.sheetInsetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaModalBottomSheet
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.profile.impl.MAX_PRONOUNS_GRAPHEMES
@@ -96,6 +97,7 @@ internal fun EditPronounsSheetContent(
                     selected = selected,
                     onClick = { onPreset(preset) },
                     label = { Text(preset) },
+                    shapes = FilterChipDefaults.shapes(),
                     leadingIcon =
                         if (selected) {
                             { NubecitaIcon(name = NubecitaIconName.Check, contentDescription = null) }
@@ -105,12 +107,12 @@ internal fun EditPronounsSheetContent(
                 )
             }
         }
-        OutlinedTextField(
+        NubecitaTextField(
             value = state.input,
             onValueChange = onInput,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text(stringResource(R.string.edit_profile_pronouns_label)) },
+            label = stringResource(R.string.edit_profile_pronouns_label),
             isError = state.isOverLimit,
             supportingText = {
                 Text(

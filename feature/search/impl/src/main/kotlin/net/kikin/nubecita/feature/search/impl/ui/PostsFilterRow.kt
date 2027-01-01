@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -128,16 +129,19 @@ internal fun PostsFilterRow(
             selected = chips.followingSelected,
             onClick = { onFiltersChange(filters.copy(followingOnly = !filters.followingOnly)) },
             label = { Text(stringResource(R.string.search_filter_following), maxLines = 1) },
+            shapes = FilterChipDefaults.shapes(),
         )
         FilterChip(
             selected = chips.mediaSelected,
             onClick = { onFiltersChange(filters.toggleMedia()) },
             label = { Text(stringResource(R.string.search_filter_media), maxLines = 1) },
+            shapes = FilterChipDefaults.shapes(),
         )
         FilterChip(
             selected = chips.videoSelected,
             onClick = { onFiltersChange(filters.toggleVideo()) },
             label = { Text(stringResource(R.string.search_filter_video), maxLines = 1) },
+            shapes = FilterChipDefaults.shapes(),
         )
         LanguageChip(
             language = filters.language,
@@ -172,6 +176,7 @@ private fun SheetChip(
             // The count is part of the chip's visual label only when something is active.
             if (activeCount > 0) Text(activeCount.toString(), maxLines = 1)
         },
+        shapes = FilterChipDefaults.shapes(),
         leadingIcon = { NubecitaIcon(name = NubecitaIconName.Menu, contentDescription = null, opticalSize = CHIP_ICON_SIZE) },
     )
 }
@@ -191,6 +196,7 @@ private fun SortChip(
             onClick = { expanded = true },
             modifier = Modifier.semantics { contentDescription = description },
             label = { Text(label, maxLines = 1) },
+            shapes = FilterChipDefaults.shapes(),
             trailingIcon = { DropdownArrow() },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -225,6 +231,7 @@ private fun LanguageChip(
             onClick = { expanded = true },
             modifier = Modifier.semantics { contentDescription = description },
             label = { Text(label, maxLines = 1) },
+            shapes = FilterChipDefaults.shapes(),
             trailingIcon = { DropdownArrow() },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -267,6 +274,7 @@ private fun DateChip(
             onClick = { expanded = true },
             modifier = Modifier.semantics { contentDescription = description },
             label = { Text(label, maxLines = 1) },
+            shapes = FilterChipDefaults.shapes(),
             trailingIcon = { DropdownArrow() },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

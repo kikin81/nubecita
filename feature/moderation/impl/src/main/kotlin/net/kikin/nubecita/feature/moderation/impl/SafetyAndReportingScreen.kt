@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import net.kikin.nubecita.core.common.navigation.openBesideApp
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaListGroup
 import net.kikin.nubecita.designsystem.component.NubecitaListItem
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.moderation.api.BlockedAccounts
@@ -408,16 +408,16 @@ internal fun ReportAccountEntryDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
 
-                OutlinedTextField(
+                NubecitaTextField(
                     value = input,
                     onValueChange = {
                         input = it
                         showError = false
                     },
+                    // The dialog's message names the field.
+                    label = null,
                     singleLine = true,
-                    placeholder = {
-                        Text(stringResource(R.string.safety_report_account_dialog_placeholder))
-                    },
+                    placeholder = stringResource(R.string.safety_report_account_dialog_placeholder),
                     isError = showError,
                     supportingText =
                         if (showError) {

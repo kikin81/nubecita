@@ -8,18 +8,23 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -189,13 +194,18 @@ private fun SummaryHeader(
                 val label = summaryFilterLabel(filter, filters, chips.languageName)
                 RemovableFilterChip(label = label, onRemove = { onRemoveFilter(filter) })
             }
-            AssistChip(
+            // An action, not a filter: Material asks for a small button over an assist chip, and the
+            // outline keeps it apart from the filled chips of the active filters beside it.
+            OutlinedButton(
                 onClick = onEditFilters,
-                label = { Text(stringResource(R.string.summary_pane_edit_filters), maxLines = 1) },
-                leadingIcon = {
-                    NubecitaIcon(name = NubecitaIconName.Menu, contentDescription = null, opticalSize = CHIP_ICON_SIZE)
-                },
-            )
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = ButtonDefaults.ExtraSmallContentPadding,
+                modifier = Modifier.heightIn(min = ButtonDefaults.ExtraSmallContainerHeight),
+            ) {
+                NubecitaIcon(name = NubecitaIconName.Menu, contentDescription = null, opticalSize = CHIP_ICON_SIZE)
+                Spacer(modifier = Modifier.width(ButtonDefaults.ExtraSmallIconSpacing))
+                Text(stringResource(R.string.summary_pane_edit_filters), maxLines = 1)
+            }
         }
     }
 }
@@ -231,6 +241,7 @@ private fun RemovableFilterChip(
         selected = true,
         onClick = onRemove,
         label = { Text(label, maxLines = 1) },
+        shapes = InputChipDefaults.shapes(),
         trailingIcon = {
             NubecitaIcon(name = NubecitaIconName.Close, contentDescription = null, opticalSize = CHIP_ICON_SIZE)
         },

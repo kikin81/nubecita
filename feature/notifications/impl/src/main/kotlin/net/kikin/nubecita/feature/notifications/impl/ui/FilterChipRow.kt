@@ -53,6 +53,7 @@ internal fun FilterChipRow(
                 selected = filter == activeFilter,
                 onClick = { onFilterSelect(filter) },
                 label = { Text(stringResource(filter.labelRes())) },
+                shapes = FilterChipDefaults.shapes(),
                 // Explicit elevation + colors keep the chip visuals stable
                 // across screenshot baselines. FilterChipDefaults already
                 // matches the M3 brand spec; we restate the defaults here

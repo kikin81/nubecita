@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -131,6 +132,7 @@ internal fun HashtagContent(
                     selected = state.authorFilterOn,
                     onClick = { onEvent(HashtagEvent.AuthorFilterToggled) },
                     label = { Text(stringResource(R.string.hashtag_filter_from_author, author)) },
+                    shapes = FilterChipDefaults.shapes(),
                     leadingIcon =
                         if (state.authorFilterOn) {
                             { NubecitaIcon(name = NubecitaIconName.Check, contentDescription = null) }

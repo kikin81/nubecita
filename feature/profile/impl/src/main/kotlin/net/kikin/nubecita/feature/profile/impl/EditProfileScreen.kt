@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -46,6 +45,7 @@ import net.kikin.nubecita.core.image.CropImage
 import net.kikin.nubecita.core.image.CropShape
 import net.kikin.nubecita.core.image.rememberImagePicker
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -263,14 +263,14 @@ internal fun EditProfileContent(
             onRemoveAvatar = { onEvent(EditProfileEvent.RemoveImage(ImageSlotKind.Avatar)) },
         )
 
-        OutlinedTextField(
+        NubecitaTextField(
             value = state.displayName,
             onValueChange = { onEvent(EditProfileEvent.DisplayNameChanged(it)) },
             modifier = Modifier.fillMaxWidth(),
             // Lock the fields while the save is in flight so edits made after
             // tapping Save can't be silently dropped by the navigate-back.
             enabled = !state.isSaving,
-            label = { Text(stringResource(R.string.edit_profile_display_name_label)) },
+            label = stringResource(R.string.edit_profile_display_name_label),
             singleLine = true,
             isError = state.isDisplayNameOverLimit,
             supportingText = {
@@ -285,12 +285,12 @@ internal fun EditProfileContent(
             },
         )
 
-        OutlinedTextField(
+        NubecitaTextField(
             value = state.description,
             onValueChange = { onEvent(EditProfileEvent.DescriptionChanged(it)) },
             modifier = Modifier.fillMaxWidth().tabMovesFocus(),
             enabled = !state.isSaving,
-            label = { Text(stringResource(R.string.edit_profile_bio_label)) },
+            label = stringResource(R.string.edit_profile_bio_label),
             minLines = 3,
             maxLines = 8,
             isError = state.isDescriptionOverLimit,
@@ -331,7 +331,7 @@ private fun PronounsField(
     val label = stringResource(R.string.edit_profile_pronouns_label)
     val spokenValue = pronouns.ifEmpty { stringResource(R.string.edit_profile_pronouns_placeholder) }
     Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        NubecitaTextField(
             value = pronouns,
             onValueChange = {},
             // The field is display-only; screen readers get one node — the
@@ -340,8 +340,8 @@ private fun PronounsField(
             readOnly = true,
             enabled = enabled,
             singleLine = true,
-            label = { Text(stringResource(R.string.edit_profile_pronouns_label)) },
-            placeholder = { Text(stringResource(R.string.edit_profile_pronouns_placeholder)) },
+            label = stringResource(R.string.edit_profile_pronouns_label),
+            placeholder = stringResource(R.string.edit_profile_pronouns_placeholder),
             trailingIcon = { NubecitaIcon(name = NubecitaIconName.ChevronRight, contentDescription = null) },
         )
         Box(

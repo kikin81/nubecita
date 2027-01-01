@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import net.kikin.nubecita.designsystem.component.NubecitaAlertDialog
 import net.kikin.nubecita.designsystem.component.NubecitaLinkFavicon
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -377,24 +377,24 @@ internal fun LinkEditorForm(
                 editor.isDuplicate -> stringResource(R.string.edit_profile_link_url_duplicate)
                 else -> null
             }
-        OutlinedTextField(
+        NubecitaTextField(
             value = editor.urlInput,
             onValueChange = { onEvent(EditProfileEvent.LinkUrlChanged(it)) },
             modifier = Modifier.fillMaxWidth(),
             enabled = !editor.isFetchingIcon,
-            label = { Text(stringResource(R.string.edit_profile_link_url_label)) },
-            placeholder = { Text("example.com") },
+            label = stringResource(R.string.edit_profile_link_url_label),
+            placeholder = "example.com",
             singleLine = true,
             isError = urlError != null,
             supportingText = urlError?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
         )
-        OutlinedTextField(
+        NubecitaTextField(
             value = editor.titleInput,
             onValueChange = { onEvent(EditProfileEvent.LinkTitleChanged(it)) },
             modifier = Modifier.fillMaxWidth(),
             enabled = !editor.isFetchingIcon,
-            label = { Text(stringResource(R.string.edit_profile_link_title_label)) },
+            label = stringResource(R.string.edit_profile_link_title_label),
             singleLine = true,
             isError = editor.isTitleOverLimit,
             supportingText = {

@@ -19,8 +19,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -44,6 +44,7 @@ import net.kikin.nubecita.data.models.KlipyMediaType
 import net.kikin.nubecita.data.models.KlipyMediaUi
 import net.kikin.nubecita.data.models.previewAspectRatio
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.feature.composer.impl.KlipyPickerViewModel
 import net.kikin.nubecita.feature.composer.impl.R
@@ -81,13 +82,13 @@ internal fun KlipyPickerContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        OutlinedTextField(
+        NubecitaTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
             // A real label (not just a placeholder) so screen readers get a stable,
             // localized description — and it satisfies the "Search KLIPY" branding.
-            label = { Text(stringResource(R.string.klipy_search_placeholder)) },
+            label = stringResource(R.string.klipy_search_placeholder),
             modifier = Modifier.fillMaxWidth().testTag(KLIPY_SEARCH_FIELD_TEST_TAG),
         )
 
@@ -113,6 +114,7 @@ internal fun KlipyPickerContent(
                         selected = category == selectedCategory,
                         onClick = { onSelectCategory(category) },
                         label = { Text(categoryLabel(category)) },
+                        shapes = FilterChipDefaults.shapes(),
                     )
                 }
             }

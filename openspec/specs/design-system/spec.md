@@ -156,6 +156,29 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 - **WHEN** a composable reads `MaterialTheme.spacing` outside a `NubecitaTheme` scope
 - **THEN** it throws a descriptive `IllegalStateException` naming `NubecitaTheme` as the missing ancestor.
 
+### Requirement: Chips use the expressive shapes
+
+Filter and input chips MUST pass `FilterChipDefaults.shapes()` or `InputChipDefaults.shapes()`, so an unselected chip rests at 12.dp corners and a selected one is fully round. A chip that stands for a person MUST be fully round in both states. An action MUST be a button, not an assist chip.
+
+#### Scenario: Selecting a filter
+
+- **WHEN** the user selects a filter chip
+- **THEN** its corners animate from 12.dp to fully round as its container fills.
+
+#### Scenario: Swiping between feeds
+
+- **WHEN** the feed pager is halfway between two chips
+- **THEN** the sliding highlight is fully round, and both chips' outlines are at half strength with corners halfway between 12.dp and fully round.
+
+### Requirement: Form fields use NubecitaTextField
+
+A form field MUST use `NubecitaTextField`, which puts the label inside the field, uses `shapes.large` corners and draws its border in the `outline` role. Message input keeps `NubecitaMessageTextField`. A field without a label MUST have a heading or text right above it that names it.
+
+#### Scenario: An empty field with a placeholder
+
+- **WHEN** a field with a label and a placeholder is empty and has no focus
+- **THEN** the small label and the placeholder are both visible.
+
 ### Requirement: Text is held to a readable width
 
 Posts, the rows drawn in line with them, and notification rows MUST lay their content out in a centred column no wider than `MaterialTheme.sizing.readableWidth`, through `Modifier.readableWidth(…)`. The token is 600.dp, padding included, which averages about 65 characters of body text a line. The list MUST keep the full width of its pane.

@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +57,7 @@ import net.kikin.nubecita.designsystem.adaptive.insetsOffHinge
 import net.kikin.nubecita.designsystem.component.NubecitaActorRow
 import net.kikin.nubecita.designsystem.component.NubecitaActorRowDensity
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.input.rememberHasHardwareKeyboard
 import net.kikin.nubecita.designsystem.spacing
 import timber.log.Timber
@@ -198,15 +198,14 @@ internal fun LoginScreen(
                     }
                 }
 
-                OutlinedTextField(
+                NubecitaTextField(
                     value = state.handle,
                     onValueChange = { onEvent(LoginEvent.HandleChanged(it)) },
-                    label = { Text(stringResource(R.string.login_handle_label)) },
-                    placeholder = { Text(stringResource(R.string.login_handle_placeholder)) },
+                    label = stringResource(R.string.login_handle_label),
+                    placeholder = stringResource(R.string.login_handle_placeholder),
                     singleLine = true,
                     enabled = !state.isLoading,
                     isError = errorText != null,
-                    shape = MaterialTheme.shapes.medium,
                     keyboardOptions =
                         KeyboardOptions(
                             keyboardType = KeyboardType.Email,
