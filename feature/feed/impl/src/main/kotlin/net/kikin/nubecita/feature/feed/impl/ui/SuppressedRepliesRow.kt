@@ -2,7 +2,6 @@ package net.kikin.nubecita.feature.feed.impl.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +13,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.feed.impl.R
 import net.kikin.nubecita.designsystem.R as DesignSystemR
 
@@ -51,7 +52,7 @@ internal fun SuppressedRepliesRow(
     Row(
         modifier =
             modifier
-                .fillMaxWidth()
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 // clickable before padding so the whole padded row is the
                 // touch target rather than just the text bounds. role +
                 // onClickLabel match ThreadFold, the sibling affordance inside

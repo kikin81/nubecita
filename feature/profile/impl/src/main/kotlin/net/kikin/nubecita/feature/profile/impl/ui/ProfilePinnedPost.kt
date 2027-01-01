@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.data.models.PostUi
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
 import net.kikin.nubecita.designsystem.component.PostCallbacks
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.profile.impl.R
 
 /**
@@ -40,7 +42,12 @@ internal fun LazyListScope.pinnedPostItem(
     // animate (fade / slide), rather than an in-place swap in a single frame.
     item(key = "pinned-post:${post.id}", contentType = "pinned-post") {
         Column(modifier = Modifier.animateItem()) {
-            PinnedPostLabel(modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 2.dp))
+            PinnedPostLabel(
+                modifier =
+                    Modifier
+                        .readableWidth(MaterialTheme.sizing.readableWidth)
+                        .padding(start = 56.dp, top = 8.dp, bottom = 2.dp),
+            )
             ProfileFeedPostCard(
                 post = post,
                 callbacks = callbacks,

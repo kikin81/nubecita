@@ -134,7 +134,7 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 
 ### Requirement: Extended tokens are reachable via MaterialTheme extension properties
 
-:designsystem` MUST expose `@Composable @ReadOnlyComposable` extensions on `MaterialTheme`: `spacing` (`s0..s24`), `elevation` (`e1..e5`), `semanticColors` (success/warning), `motion`, `motionDurations`, `extendedShape` (36dp, pill, sheet), and `extendedTypography` (`mono`). These are provided via `LocalNubecitaTokens` at the `NubecitaTheme` root.
+:designsystem` MUST expose `@Composable @ReadOnlyComposable` extensions on `MaterialTheme`: `spacing` (`s0..s24`), `sizing` (`readableWidth`), `elevation` (`e1..e5`), `semanticColors` (success/warning), `motion`, `motionDurations`, `extendedShape` (36dp, pill, sheet), and `extendedTypography` (`mono`). These are provided via `LocalNubecitaTokens` at the `NubecitaTheme` root.
 
 #### Scenario: Spacing is read ergonomically
 
@@ -155,6 +155,22 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 
 - **WHEN** a composable reads `MaterialTheme.spacing` outside a `NubecitaTheme` scope
 - **THEN** it throws a descriptive `IllegalStateException` naming `NubecitaTheme` as the missing ancestor.
+
+### Requirement: Text is held to a readable width
+
+Posts, and the rows drawn in line with them (thread folds, "read more" rows, tombstones, the feed seam, sending and failed states, loading placeholders), plus notification rows, MUST lay their content out in a column no wider than `MaterialTheme.sizing.readableWidth`, centred in the pane, through `Modifier.readableWidth(…)`. The list itself MUST keep the full width of its pane, so it scrolls from anywhere in it. Screens that cap a form or a list MUST use the same token instead of a literal.
+
+The token is 600.dp, padding included: body text then averages about 65 characters a line, inside the 45 to 75 that typographers recommend and under the 80 of WCAG 1.4.8.
+
+#### Scenario: A wide pane centres the post
+
+- **WHEN** a `PostCard` or `FocusPostCard` is laid out in a pane 900.dp wide
+- **THEN** its content is 600.dp wide with 150.dp free on each side, and its text, media and action row all stay inside that column.
+
+#### Scenario: A narrow pane is unchanged
+
+- **WHEN** the pane is 600.dp wide or narrower
+- **THEN** the post fills it, as it did before the cap.
 
 ### Requirement: Font delivery uses hybrid bundle + downloadable strategy
 

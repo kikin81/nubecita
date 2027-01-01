@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 
 data class NubecitaTokens(
     val spacing: NubecitaSpacing = NubecitaSpacing(),
+    val sizing: NubecitaSizing = NubecitaSizing(),
     val elevation: NubecitaElevation = NubecitaElevation(),
     val semanticColors: NubecitaSemanticColors,
     val motion: NubecitaMotion = NubecitaMotion.Standard,
@@ -117,6 +118,11 @@ val MaterialTheme.spacing: NubecitaSpacing
     @Composable
     @ReadOnlyComposable
     get() = LocalNubecitaTokens.current.spacing
+
+val MaterialTheme.sizing: NubecitaSizing
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalNubecitaTokens.current.sizing
 
 val MaterialTheme.elevation: NubecitaElevation
     @Composable

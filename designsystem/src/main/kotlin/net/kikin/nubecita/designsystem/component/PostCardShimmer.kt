@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 
 /**
  * PostCard-shaped loading skeleton.
@@ -42,7 +44,7 @@ fun PostCardShimmer(
     modifier: Modifier = Modifier,
     showImagePlaceholder: Boolean = false,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.readableWidth(MaterialTheme.sizing.readableWidth)) {
         SkeletonBody(showImagePlaceholder = showImagePlaceholder)
     }
 }

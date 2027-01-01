@@ -85,6 +85,7 @@ import net.kikin.nubecita.data.models.mediaContentWarning
 import net.kikin.nubecita.data.models.video
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
@@ -92,6 +93,7 @@ import net.kikin.nubecita.designsystem.input.isPlainPress
 import net.kikin.nubecita.designsystem.input.onSecondaryClick
 import net.kikin.nubecita.designsystem.input.onSecondaryClickAt
 import net.kikin.nubecita.designsystem.semanticColors
+import net.kikin.nubecita.designsystem.sizing
 import java.util.Locale
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -209,8 +211,8 @@ fun PostCard(
     Column(
         modifier =
             modifier
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .then(connectorModifier)
-                .fillMaxWidth()
                 .then(keyboardShortcuts.handler)
                 .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick),
     ) {

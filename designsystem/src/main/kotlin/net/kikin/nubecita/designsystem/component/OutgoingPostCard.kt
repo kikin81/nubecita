@@ -3,7 +3,6 @@ package net.kikin.nubecita.designsystem.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.data.models.OutgoingPostStatusUi
 import net.kikin.nubecita.data.models.OutgoingPostUi
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 
 /**
  * A post the user just submitted, shown on top of a feed or profile list
@@ -40,7 +41,7 @@ fun OutgoingPostCard(
     onImageClick: ((imageIndex: Int) -> Unit)? = null,
 ) {
     val sent = item.status == OutgoingPostStatusUi.Sent
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.readableWidth(MaterialTheme.sizing.readableWidth)) {
         PostCard(
             post = item.post,
             callbacks = if (sent) callbacks else PostCallbacks.None,
