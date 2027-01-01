@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798703440028,
+  "lastUpdate": 1798790257769,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -1469,6 +1469,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 679,
             "range": "+/- 1.6%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "Francisco Velazquez",
+            "username": "kikin81",
+            "email": "kikin81@gmail.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "019a5ff6eb6ac9e64cafbde1f6018d9c26e6b75e",
+          "message": "chore(skills): cover updates, device journeys and every store set in prepare-release (#1509)\n\n* chore(skills): cover updates, device journeys and every store set in prepare-release\n\nThe skill checked a fresh flow by hand and asked which features needed new screenshots. It now also checks the update from the production version, runs the device journeys and captures every store set.\n\nRefs: nubecita-y8mg\n\n* chore(skills): quote the version placeholder and name the profile file\n\nRefs: nubecita-y8mg\n\n* chore(skills): pick the right production version and check each screenshot set is complete\n\nRefs: nubecita-y8mg",
+          "timestamp": "2027-01-01T01:08:11Z",
+          "url": "https://github.com/kikin81/nubecita/commit/019a5ff6eb6ac9e64cafbde1f6018d9c26e6b75e"
+        },
+        "date": 1798790255533,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 66,
+            "range": "+/- 11.9%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 363,
+            "range": "+/- 47.7%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 54,
+            "range": "+/- 50.1%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1502.146,
+            "range": "+/- 11.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1298.458,
+            "range": "+/- 4.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 1102.593,
+            "range": "+/- 39.2%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1237.673,
+            "range": "+/- 3.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 650,
+            "range": "+/- 3.1%",
             "unit": "frames"
           }
         ]
