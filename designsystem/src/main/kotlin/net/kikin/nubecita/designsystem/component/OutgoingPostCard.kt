@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.data.models.OutgoingPostStatusUi
 import net.kikin.nubecita.data.models.OutgoingPostUi
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 
 /**
  * A post the user just submitted, shown on top of a feed or profile list
@@ -59,6 +61,7 @@ private fun SendingRow() {
     Row(
         modifier =
             Modifier
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .padding(start = STATUS_START_INSET, end = 20.dp, bottom = 14.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -81,6 +84,7 @@ private fun FailedRow(
     Row(
         modifier =
             Modifier
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .padding(start = STATUS_START_INSET, end = 8.dp, bottom = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,

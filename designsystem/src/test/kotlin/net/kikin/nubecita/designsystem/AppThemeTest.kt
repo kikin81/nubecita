@@ -43,24 +43,43 @@ class AppThemeTest {
     }
 
     @Test
-    fun exactlyOneThemeDefersToTheOs() {
-        // Guards the invariant a future Custom theme must preserve: every option
-        // other than Dynamic pins its own brightness, so the picker can never
-        // land in a state where two options both mean "follow the system".
-        val deferring = AppTheme.entries.filter { it.forcedDarkTheme == null }
-        assertEquals(listOf(AppTheme.Dynamic), deferring)
+    fun onlyLightAndDarkPinTheBrightness() {
+        // Every color theme follows the OS, so a theme never needs a light and a
+        // dark entry of its own.
+        val pinned = AppTheme.entries.filter { it.forcedDarkTheme != null }
+        assertEquals(listOf(AppTheme.Light, AppTheme.Dark), pinned)
     }
 
     @Test
-    fun theOptionListIsExactlyTheThreeSpecifiedThemes() {
+    fun onlyDynamicUsesTheWallpaper() {
+        assertEquals(listOf(AppTheme.Dynamic), AppTheme.entries.filter { it.usesDynamicColor })
+    }
+
+    @Test
+    fun everyColorThemeHasItsOwnPalette() {
+        val colorThemes = listOf(AppTheme.NubecitaBlue, AppTheme.Storm, AppTheme.Sunbeam, AppTheme.Dusk)
+        assertEquals(ThemePalette.all.values.toList(), colorThemes.map { it.palette })
+        assertEquals(colorThemes.size, colorThemes.map { it.palette }.toSet().size)
+    }
+
+    @Test
+    fun theOptionListIsExactlyTheSpecifiedThemes() {
         // Pins the rendering-side option set and its order. The Appearance
         // picker actually renders ThemePreference.entries — it edits storage —
         // so the value of this test is that the two enums cannot drift apart:
-        // :app maps between them with exhaustive `when`s, and adding Custom to
+        // :app maps between them with exhaustive `when`s, and adding a theme to
         // one without the other would break that mapping. Failing here is the
         // prompt to extend both, plus the screen's baselines.
         assertEquals(
-            listOf(AppTheme.Dynamic, AppTheme.Light, AppTheme.Dark),
+            listOf(
+                AppTheme.Dynamic,
+                AppTheme.Light,
+                AppTheme.Dark,
+                AppTheme.NubecitaBlue,
+                AppTheme.Storm,
+                AppTheme.Sunbeam,
+                AppTheme.Dusk,
+            ),
             AppTheme.entries.toList(),
         )
     }

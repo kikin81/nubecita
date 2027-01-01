@@ -45,6 +45,7 @@ import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.chats.impl.ui.EmptyStateContent
 import net.kikin.nubecita.feature.chats.impl.ui.JoinRequestRow
 import kotlin.time.Instant
@@ -173,7 +174,7 @@ internal fun GroupJoinRequestsScreenContent(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .widthIn(max = 600.dp)
+                        .widthIn(max = MaterialTheme.sizing.readableWidth)
                         .align(Alignment.TopCenter),
             ) {
                 when (lazyItems.loadState.refresh) {

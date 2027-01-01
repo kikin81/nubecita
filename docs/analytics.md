@@ -118,7 +118,7 @@ GA4 api name is `customEvent:<param>` (event) or `customUser:<param>` (user).
 | Property | Display name | Question it answers | Read by |
 |---|---|---|---|
 | `is_pro` | Is Pro | Split any metric by Pro versus free | Catalog conventions |
-| `theme_preference` | Theme Preference | Light, dark or system | Nothing yet |
+| `theme_preference` | Theme Preference | Which theme people choose (`system`, `light`, `dark`, `nubecita_blue`, `storm`, `sunbeam`, `dusk`) | Nothing yet |
 | `is_self_hosted` | Is Self Hosted | Users on their own PDS | Nothing yet |
 | `notifications_enabled` | Notifications Enabled | Users with notifications on | Nothing yet |
 | `session_state` | Session State | Split any metric by guest versus signed in (`guest`, `signed_in`; unset until the session has resolved) | Guest section of the catalog |

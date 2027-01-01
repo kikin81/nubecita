@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.suggestions.InterestTags
 import net.kikin.nubecita.designsystem.component.NubecitaPrimaryButton
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.onboarding.impl.R
 import net.kikin.nubecita.feature.onboarding.impl.welcome.steps.FeedsStep
 import net.kikin.nubecita.feature.onboarding.impl.welcome.steps.FollowStep
@@ -107,7 +108,7 @@ internal fun NewAccountWelcomeContent(
                 targetState = state.step,
                 transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
                 label = "welcomeStep",
-                modifier = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth(),
+                modifier = Modifier.widthIn(max = MaterialTheme.sizing.readableWidth).fillMaxWidth(),
             ) { step ->
                 val stepModifier =
                     Modifier
@@ -162,7 +163,7 @@ private fun WelcomeActions(
         Row(
             modifier =
                 Modifier
-                    .widthIn(max = MAX_CONTENT_WIDTH)
+                    .widthIn(max = MaterialTheme.sizing.readableWidth)
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
@@ -203,5 +204,3 @@ private fun WelcomeActions(
         }
     }
 }
-
-private val MAX_CONTENT_WIDTH = 600.dp

@@ -46,13 +46,13 @@ class NubecitaThemeTest {
         // tints the heart glyph without alpha bleed onto the row backdrop.
         val light =
             sampleSemanticColors(
-                likeAccent = Color(0xFFEC4899),
-                repostAccent = Color(0xFF20BC70),
+                likeAccent = LikeAccentLight,
+                repostAccent = RepostAccentLight,
             )
         val dark =
             sampleSemanticColors(
-                likeAccent = Color(0xFFF472B6),
-                repostAccent = Color(0xFF4ADE80),
+                likeAccent = LikeAccentDark,
+                repostAccent = RepostAccentDark,
             )
         assertEquals(1f, light.likeAccent.alpha)
         assertEquals(1f, dark.likeAccent.alpha)
@@ -63,8 +63,8 @@ class NubecitaThemeTest {
 
     @Test
     fun semanticColors_repostAccent_isOpaqueColor() {
-        val light = sampleSemanticColors(repostAccent = Color(0xFF20BC70))
-        val dark = sampleSemanticColors(repostAccent = Color(0xFF4ADE80))
+        val light = sampleSemanticColors(repostAccent = RepostAccentLight)
+        val dark = sampleSemanticColors(repostAccent = RepostAccentDark)
         assertEquals(1f, light.repostAccent.alpha)
         assertEquals(1f, dark.repostAccent.alpha)
         assertNotEquals(light.repostAccent, dark.repostAccent)
@@ -88,8 +88,8 @@ class NubecitaThemeTest {
         )
 
     private fun sampleSemanticColors(
-        likeAccent: Color = Color(0xFFEC4899),
-        repostAccent: Color = Color(0xFF20BC70),
+        likeAccent: Color = LikeAccentLight,
+        repostAccent: Color = RepostAccentLight,
         supporterAccent: Color = Color(0xFFD9A521),
     ): NubecitaSemanticColors =
         NubecitaSemanticColors(

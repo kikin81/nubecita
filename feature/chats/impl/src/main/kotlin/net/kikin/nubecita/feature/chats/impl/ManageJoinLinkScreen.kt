@@ -30,12 +30,12 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.chats.impl.ui.CreateJoinLinkContent
 import net.kikin.nubecita.feature.chats.impl.ui.JoinLinkCard
 
@@ -139,7 +139,7 @@ internal fun ManageJoinLinkScreenContent(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .widthIn(max = 600.dp)
+                        .widthIn(max = MaterialTheme.sizing.readableWidth)
                         .align(Alignment.TopCenter),
             ) {
                 when (val status = state.status) {

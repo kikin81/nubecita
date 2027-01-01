@@ -52,6 +52,7 @@ import net.kikin.nubecita.designsystem.component.NubecitaLogomark
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.icon.mirror
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.designsystem.spacing
 import net.kikin.nubecita.feature.login.api.Login
 
@@ -134,7 +135,7 @@ internal fun OnboardingScreen(
             modifier =
                 Modifier
                     .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = MaterialTheme.sizing.readableWidth)
                     .fillMaxWidth()
                     .weight(1f),
         ) {

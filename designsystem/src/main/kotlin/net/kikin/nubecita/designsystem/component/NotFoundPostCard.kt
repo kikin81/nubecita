@@ -17,6 +17,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 
 /**
  * Tombstone row rendered in place of a normal [PostCard] when the AppView
@@ -37,6 +39,7 @@ public fun NotFoundPostCard(modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .readableWidth(MaterialTheme.sizing.readableWidth)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             Text(

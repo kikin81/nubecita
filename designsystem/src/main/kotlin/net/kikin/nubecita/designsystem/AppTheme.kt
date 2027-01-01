@@ -8,15 +8,16 @@ import androidx.compose.runtime.Composable
  * composition root passes to [NubecitaTheme].
  *
  * Its storage counterpart is `net.kikin.nubecita.core.preferences.ThemePreference`
- * (constants `DYNAMIC` / `LIGHT` / `DARK`), which `:app` maps to this. The two
+ * (the same options in upper snake case), which `:app` maps to this. The two
  * are separate types on purpose: this module must not depend on
  * `:core:preferences`, which is flavored (`production` / `bench`) and would
  * ripple flavors through every UI module's variant matrix.
  *
  * The options form a single mutually-exclusive axis — there is no separate
- * "use wallpaper colors" switch, because a boolean could not express a third
- * color source once custom themes land. A future `Custom` entry appends here,
- * and the `when` in [forcedDarkTheme] will fail to compile until it is handled.
+ * "use wallpaper colors" switch and no separate brightness switch. [Light] and
+ * [Dark] pin the brand palette to one brightness; a color theme ([NubecitaBlue]
+ * onward) picks a palette and follows the OS for light and dark. A new theme
+ * appends here, and the `when`s below fail to compile until it is handled.
  */
 enum class AppTheme {
     /** Material You wallpaper-derived color, light/dark following the OS. */
@@ -27,19 +28,29 @@ enum class AppTheme {
 
     /** The Nubecita brand palette, dark, regardless of the OS setting. */
     Dark,
+
+    /** The Nubecita brand palette, light/dark following the OS. */
+    NubecitaBlue,
+
+    /** A muted slate blue, light/dark following the OS. */
+    Storm,
+
+    /** A warm gold, light/dark following the OS. */
+    Sunbeam,
+
+    /** An evening magenta, light/dark following the OS. */
+    Dusk,
 }
 
 /**
  * Whether this theme sources its color scheme from the wallpaper (Material You).
  *
- * Only [AppTheme.Dynamic] does; choosing an explicit brightness means choosing
- * the brand palette. On Android 11 and earlier the dynamic color API is
+ * Only [AppTheme.Dynamic] does; every other option names its palette. On Android 11 and earlier the dynamic color API is
  * unavailable and [NubecitaTheme] falls back to the brand palette regardless.
  *
  * Spelled as an exhaustive `when` rather than `this == Dynamic` so that adding a
- * future `Custom` theme is a compile error here — under equality it would
- * silently default to "not dynamic", which may well be wrong for a custom
- * palette that wants to blend with the wallpaper.
+ * theme is a compile error here — under equality it would silently default to
+ * "not dynamic".
  */
 val AppTheme.usesDynamicColor: Boolean
     get() =
@@ -47,6 +58,23 @@ val AppTheme.usesDynamicColor: Boolean
             AppTheme.Dynamic -> true
             AppTheme.Light -> false
             AppTheme.Dark -> false
+            AppTheme.NubecitaBlue -> false
+            AppTheme.Storm -> false
+            AppTheme.Sunbeam -> false
+            AppTheme.Dusk -> false
+        }
+
+/**
+ * The tonal ramps this theme renders with. For [AppTheme.Dynamic] that is the
+ * fallback where the dynamic color API is unavailable.
+ */
+internal val AppTheme.palette: ThemePalette
+    get() =
+        when (this) {
+            AppTheme.Dynamic, AppTheme.Light, AppTheme.Dark, AppTheme.NubecitaBlue -> ThemePalette.NubecitaBlue
+            AppTheme.Storm -> ThemePalette.Storm
+            AppTheme.Sunbeam -> ThemePalette.Sunbeam
+            AppTheme.Dusk -> ThemePalette.Dusk
         }
 
 /**
@@ -62,6 +90,10 @@ val AppTheme.forcedDarkTheme: Boolean?
             AppTheme.Dynamic -> null
             AppTheme.Light -> false
             AppTheme.Dark -> true
+            AppTheme.NubecitaBlue -> null
+            AppTheme.Storm -> null
+            AppTheme.Sunbeam -> null
+            AppTheme.Dusk -> null
         }
 
 /**

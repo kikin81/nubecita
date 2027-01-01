@@ -35,9 +35,11 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.preferences.ThemePreference
+import net.kikin.nubecita.designsystem.AppTheme
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.component.NubecitaListGroup
 import net.kikin.nubecita.designsystem.component.NubecitaListItem
+import net.kikin.nubecita.designsystem.component.ThemeSwatch
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 
@@ -140,9 +142,9 @@ internal fun AppearanceContent(
 
             // One mutually-exclusive choice, so a single-select group:
             // `singleSelect = true` adds selectableGroup(), which is what makes a
-            // screen reader announce "1 of 3" rather than three unrelated radio
-            // buttons. Driven off ThemePreference.entries so a future CUSTOM
-            // option appears here with no change to this screen — the enum's
+            // screen reader announce "1 of 7" rather than seven unrelated radio
+            // buttons. Driven off ThemePreference.entries so a new theme
+            // appears here with no change to this screen — the enum's
             // declaration order IS the required display order.
             NubecitaListGroup(items = THEME_OPTIONS, singleSelect = true) { theme, shapes ->
                 NubecitaListItem(
@@ -162,6 +164,7 @@ internal fun AppearanceContent(
                         // Display-only: the row owns the gesture and the state.
                         RadioButton(selected = theme == state.selected, onClick = null)
                     },
+                    trailingContent = { ThemeSwatch(theme = theme.toAppTheme()) },
                 )
             }
         }
@@ -181,19 +184,44 @@ internal fun ThemePreference.labelRes(): Int =
         ThemePreference.DYNAMIC -> R.string.appearance_theme_dynamic
         ThemePreference.LIGHT -> R.string.appearance_theme_light
         ThemePreference.DARK -> R.string.appearance_theme_dark
+        ThemePreference.NUBECITA_BLUE -> R.string.appearance_theme_nubecita_blue
+        ThemePreference.STORM -> R.string.appearance_theme_storm
+        ThemePreference.SUNBEAM -> R.string.appearance_theme_sunbeam
+        ThemePreference.DUSK -> R.string.appearance_theme_dusk
+    }
+
+/**
+ * The theme a row's swatch samples. `:app` has the mapping that themes the app; this one only
+ * feeds the samples, and `AppearanceThemeMappingTest` keeps the two enums' names in step.
+ */
+internal fun ThemePreference.toAppTheme(): AppTheme =
+    when (this) {
+        ThemePreference.DYNAMIC -> AppTheme.Dynamic
+        ThemePreference.LIGHT -> AppTheme.Light
+        ThemePreference.DARK -> AppTheme.Dark
+        ThemePreference.NUBECITA_BLUE -> AppTheme.NubecitaBlue
+        ThemePreference.STORM -> AppTheme.Storm
+        ThemePreference.SUNBEAM -> AppTheme.Sunbeam
+        ThemePreference.DUSK -> AppTheme.Dusk
     }
 
 /**
  * Only `Dynamic` carries supporting text — it is the one option whose behaviour
  * isn't obvious from its label, since it means both "follow the system" and
- * "take colors from the wallpaper". Explaining `Light` and `Dark` would be
- * noise.
+ * "take colors from the wallpaper". The screen's description says that color
+ * themes follow the system.
  */
 @StringRes
 private fun ThemePreference.supportingRes(): Int? =
     when (this) {
         ThemePreference.DYNAMIC -> R.string.appearance_theme_dynamic_supporting
-        ThemePreference.LIGHT, ThemePreference.DARK -> null
+        ThemePreference.LIGHT,
+        ThemePreference.DARK,
+        ThemePreference.NUBECITA_BLUE,
+        ThemePreference.STORM,
+        ThemePreference.SUNBEAM,
+        ThemePreference.DUSK,
+        -> null
     }
 
 @Preview(name = "Appearance — Dynamic")

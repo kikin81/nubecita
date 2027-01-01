@@ -31,7 +31,7 @@ import org.junit.Test
  * Like the Content filters picker, this is a one-of-N choice built from rows
  * that individually report as checkable controls. `Modifier.selectableGroup()`
  * plus a per-row `Role.RadioButton` / `selected` override is what makes a screen
- * reader announce "1 of 3" instead of three unrelated controls — a purely
+ * reader announce "1 of 7" instead of seven unrelated controls — a purely
  * semantic property that changes no pixels and no behaviour, so no screenshot
  * baseline or unit test can tell it apart from having done nothing.
  *

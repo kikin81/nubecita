@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.chats.impl.ui.GroupJoinPreviewCard
 
 @Composable
@@ -127,7 +128,7 @@ internal fun GroupJoinPreviewScreenContent(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .widthIn(max = 600.dp)
+                        .widthIn(max = MaterialTheme.sizing.readableWidth)
                         .align(Alignment.TopCenter),
             ) {
                 when (val status = state.status) {

@@ -28,8 +28,8 @@ import net.kikin.nubecita.designsystem.spatial.rememberSpatialSessionEnvironment
 /**
  * Applies the brand theme for a user-selected [AppTheme].
  *
- * This is the overload the composition root uses; it resolves [appTheme] to the
- * `darkTheme` / `dynamicColor` pair and delegates, so the contrast and
+ * This is the overload the composition root uses; it resolves [appTheme] to its
+ * brightness, color source and palette and delegates, so the contrast and
  * reduce-motion handling below has exactly one implementation.
  *
  * The two-argument overload is deliberately left intact for `@Preview` and
@@ -44,6 +44,21 @@ fun NubecitaTheme(
     NubecitaTheme(
         darkTheme = appTheme.resolvesToDark(),
         dynamicColor = appTheme.usesDynamicColor,
+        palette = appTheme.palette,
+        content = content,
+    )
+}
+
+@Composable
+fun NubecitaTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    NubecitaTheme(
+        darkTheme = darkTheme,
+        dynamicColor = dynamicColor,
+        palette = ThemePalette.NubecitaBlue,
         content = content,
     )
 }
@@ -51,13 +66,14 @@ fun NubecitaTheme(
 // SuppressLint: the Build.VERSION.SDK_INT >= S guard directly wraps the dynamic*
 // calls, but AGP 9.2.0 lint's NewApi detector doesn't trace the guard through the
 // nested-if structure. The runtime check is provably correct; the baseline
-// fallback (brandScheme) renders on pre-12 and when dynamicColor is off.
+// fallback (paletteScheme) renders on pre-12 and when dynamicColor is off.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @SuppressLint("NewApi")
 @Composable
-fun NubecitaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+private fun NubecitaTheme(
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+    palette: ThemePalette,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -69,10 +85,10 @@ fun NubecitaTheme(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             } else {
-                brandScheme(darkTheme, contrastLevel)
+                paletteScheme(palette, darkTheme, contrastLevel)
             }
         } else {
-            brandScheme(darkTheme, contrastLevel)
+            paletteScheme(palette, darkTheme, contrastLevel)
         }
 
     // Full Space may be drawn over the room, where near-black is transparent.
@@ -103,17 +119,18 @@ fun NubecitaTheme(
     }
 }
 
-private fun brandScheme(
+private fun paletteScheme(
+    palette: ThemePalette,
     darkTheme: Boolean,
     contrastLevel: ContrastLevel,
 ): ColorScheme =
     when {
-        darkTheme && contrastLevel == ContrastLevel.High -> nubecitaDarkHighContrastColorScheme()
-        darkTheme && contrastLevel == ContrastLevel.Medium -> nubecitaDarkMediumContrastColorScheme()
-        darkTheme -> nubecitaDarkColorScheme()
-        contrastLevel == ContrastLevel.High -> nubecitaLightHighContrastColorScheme()
-        contrastLevel == ContrastLevel.Medium -> nubecitaLightMediumContrastColorScheme()
-        else -> nubecitaLightColorScheme()
+        darkTheme && contrastLevel == ContrastLevel.High -> nubecitaDarkHighContrastColorScheme(palette)
+        darkTheme && contrastLevel == ContrastLevel.Medium -> nubecitaDarkMediumContrastColorScheme(palette)
+        darkTheme -> nubecitaDarkColorScheme(palette)
+        contrastLevel == ContrastLevel.High -> nubecitaLightHighContrastColorScheme(palette)
+        contrastLevel == ContrastLevel.Medium -> nubecitaLightMediumContrastColorScheme(palette)
+        else -> nubecitaLightColorScheme(palette)
     }
 
 internal fun nubecitaSemanticColors(darkTheme: Boolean): NubecitaSemanticColors =
@@ -167,16 +184,18 @@ private val OnVideoOverlay = NubecitaPalette.Neutral100
 // per-action colors chosen to match Bluesky's like/repost convention so the
 // UI reads as expected by users primed by Bluesky/Twitter. Light + dark
 // variants tuned for contrast against `colorScheme.surface` in each scheme.
+// The light ones sit at HCT tone 44: they also color the small count text and
+// the repost icon's active state, so they need 4.5:1 up to surfaceContainerHigh.
 //
 // Like: magenta/pink, distinct from `colorScheme.error` (which carries error
 // semantics). Repost: green, distinct from `colorScheme.tertiary` (Orchid, a
 // violet, in the brand scheme) and from `primary` (Sky). Hue distances from the
 // brand ramps were a constraint on palette selection, not an afterthought:
 // Sky sits 130 degrees off error, 98 off repost and 79 off like.
-private val LikeAccentLight = Color(0xFFEC4899)
-private val LikeAccentDark = Color(0xFFF472B6)
-private val RepostAccentLight = Color(0xFF20BC70)
-private val RepostAccentDark = Color(0xFF4ADE80)
+internal val LikeAccentLight = Color(0xFFC12277)
+internal val LikeAccentDark = Color(0xFFF472B6)
+internal val RepostAccentLight = Color(0xFF007844)
+internal val RepostAccentDark = Color(0xFF4ADE80)
 
 // Supporter (Nubecita Pro) accent: warm gold. Held here alongside the
 // social-action accents (vs the brand tonal palette) because it's an

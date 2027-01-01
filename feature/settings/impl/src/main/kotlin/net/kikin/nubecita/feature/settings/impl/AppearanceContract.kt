@@ -14,7 +14,7 @@ import net.kikin.nubecita.core.preferences.ThemePreference
  * the composition root derives from it, and translating here would mean mapping
  * back on write for no gain. The option list the screen renders is
  * `ThemePreference.entries`, whose declaration order is already the required
- * display order (Dynamic, Light, Dark).
+ * display order.
  *
  * No sealed status sum: there is no loading, error, or empty mode. The
  * preference flow always emits, so the screen is never in an indeterminate

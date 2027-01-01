@@ -14,7 +14,7 @@ Symbols icon subset.
 
 ### Requirement: NubecitaTheme is the single entry point for brand styling
 
-The app MUST expose `@Composable fun NubecitaTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = true, content: @Composable () -> Unit)` and overload `NubecitaTheme(appTheme: AppTheme, content: @Composable () -> Unit)` mapping `AppTheme` (`Dynamic`, `Light`, `Dark`). Feature code MUST wrap UI with `NubecitaTheme` and MUST NOT call `MaterialTheme` directly. `:designsystem` MUST NOT depend on `:core:preferences`.
+The app MUST expose `@Composable fun NubecitaTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = true, content: @Composable () -> Unit)` and overload `NubecitaTheme(appTheme: AppTheme, content: @Composable () -> Unit)` resolving every `AppTheme`. Feature code MUST wrap UI with `NubecitaTheme` and MUST NOT call `MaterialTheme` directly. `:designsystem` MUST NOT depend on `:core:preferences`.
 
 #### Scenario: Composition root wires the theme
 
@@ -134,7 +134,7 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 
 ### Requirement: Extended tokens are reachable via MaterialTheme extension properties
 
-:designsystem` MUST expose `@Composable @ReadOnlyComposable` extensions on `MaterialTheme`: `spacing` (`s0..s24`), `elevation` (`e1..e5`), `semanticColors` (success/warning), `motion`, `motionDurations`, `extendedShape` (36dp, pill, sheet), and `extendedTypography` (`mono`). These are provided via `LocalNubecitaTokens` at the `NubecitaTheme` root.
+:designsystem` MUST expose `@Composable @ReadOnlyComposable` extensions on `MaterialTheme`: `spacing` (`s0..s24`), `sizing` (`readableWidth`), `elevation` (`e1..e5`), `semanticColors` (success/warning), `motion`, `motionDurations`, `extendedShape` (36dp, pill, sheet), and `extendedTypography` (`mono`). These are provided via `LocalNubecitaTokens` at the `NubecitaTheme` root.
 
 #### Scenario: Spacing is read ergonomically
 
@@ -178,6 +178,34 @@ A form field MUST use `NubecitaTextField`, which puts the label inside the field
 
 - **WHEN** a field with a label and a placeholder is empty and has no focus
 - **THEN** the small label and the placeholder are both visible.
+
+### Requirement: Text is held to a readable width
+
+Posts, the rows drawn in line with them, and notification rows MUST lay their content out in a centred column no wider than `MaterialTheme.sizing.readableWidth`, through `Modifier.readableWidth(…)`. The token is 600.dp, padding included, which averages about 65 characters of body text a line. The list MUST keep the full width of its pane.
+
+#### Scenario: A wide pane centres the post
+
+- **WHEN** a `PostCard` or `FocusPostCard` is laid out in a pane 900.dp wide
+- **THEN** its content is 600.dp wide with 150.dp free on each side, and its text, media and action row all stay inside that column.
+
+#### Scenario: A press fills the pane
+
+- **WHEN** a `PostCard` in a pane 900.dp wide is pressed, hovered or focused from the keyboard
+- **THEN** its click target is 900.dp wide, so the press, hover and focus states fill the pane, and a tap in the free space on either side opens the post.
+
+#### Scenario: A narrow pane is unchanged
+
+- **WHEN** the pane is 600.dp wide or narrower
+- **THEN** the post fills it, as it did before the cap.
+
+### Requirement: Screens cap their content with the shared token
+
+A screen that caps the width of a form or a list at the readable width MUST read `MaterialTheme.sizing.readableWidth` and MUST NOT repeat the value as a literal.
+
+#### Scenario: A form on a tablet
+
+- **WHEN** the new group screen is shown in a window 1280.dp wide
+- **THEN** its fields are at most `MaterialTheme.sizing.readableWidth` wide, and no `600.dp` literal sets that cap.
 
 ### Requirement: Font delivery uses hybrid bundle + downloadable strategy
 
@@ -775,6 +803,20 @@ When `EmbedUi.Images.images.size > 1`, `PostCard` SHALL delegate to `HorizontalM
 
 - **WHEN** `PostCard` renders a multi-image embed whose three images include one portrait and two landscape
 - **THEN** the carousel slides size per-slide using the carousel's default sizing — no slide is letterboxed to match a tallest-or-widest target
+
+### Requirement: A color theme is a set of tonal ramps
+
+Each color theme MUST be a `ThemePalette`: primary, secondary, tertiary, neutral and neutral variant ramps generated from HCT coordinates recorded beside the values. Every theme MUST use the same role mapping as the brand palette, contrast variants included, and MUST NOT change the error family or the semantic accents. Every palette MUST be listed in `ThemePalette.all`, which the contrast tests cover.
+
+#### Scenario: A named theme renders its own ramps
+
+- **WHEN** `NubecitaTheme(appTheme = AppTheme.Sunbeam) { ... }` is composed with the OS in light mode
+- **THEN** `MaterialTheme.colorScheme.primary` equals the Sunbeam tone 40 (`#795900`), and `error` equals the same static error color as in the brand scheme.
+
+#### Scenario: Every theme meets the contrast floor
+
+- **WHEN** `ColorSchemeTest` runs
+- **THEN** it checks the six `ColorScheme`s of every palette in `ThemePalette.all`, and fails naming the theme, the pair and its measured ratio.
 
 ### Requirement: Accent roles are fixed at the Material 3 tonal mapping with a contrast floor
 

@@ -275,7 +275,7 @@ private fun ActionRow(
             onClick = onRepostClick,
             count = post.stats.repostCount.toLong(),
             active = post.viewer.isRepostedByViewer,
-            activeColor = MaterialTheme.semanticColors.repostAccent,
+            activeColor = MaterialTheme.semanticColors.repostAccentOnVideo,
             inline = true,
         )
         NubecitaOverlayStatButton(
@@ -288,7 +288,7 @@ private fun ActionRow(
             count = post.stats.likeCount.toLong(),
             active = post.viewer.isLikedByViewer,
             toggleable = true,
-            activeColor = MaterialTheme.semanticColors.likeAccent,
+            activeColor = MaterialTheme.semanticColors.likeAccentOnVideo,
             inline = true,
         )
         NubecitaOverlayIconButton(

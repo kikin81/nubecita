@@ -5,12 +5,16 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import net.kikin.nubecita.designsystem.LikeAccentDark
+import net.kikin.nubecita.designsystem.LikeAccentLight
 import net.kikin.nubecita.designsystem.LocalNubecitaTokens
 import net.kikin.nubecita.designsystem.NubecitaMotion
 import net.kikin.nubecita.designsystem.NubecitaMotionScheme
 import net.kikin.nubecita.designsystem.NubecitaPalette
 import net.kikin.nubecita.designsystem.NubecitaSemanticColors
 import net.kikin.nubecita.designsystem.NubecitaTokens
+import net.kikin.nubecita.designsystem.RepostAccentDark
+import net.kikin.nubecita.designsystem.RepostAccentLight
 import net.kikin.nubecita.designsystem.nubecitaDarkHighContrastColorScheme
 import net.kikin.nubecita.designsystem.nubecitaLightHighContrastColorScheme
 import net.kikin.nubecita.designsystem.nubecitaShapes
@@ -56,8 +60,8 @@ private fun previewSemanticColors(darkTheme: Boolean): NubecitaSemanticColors =
             videoOverlayScrim = NubecitaPalette.Neutral0.copy(alpha = 0.8f),
             videoOverlayScrimSubtle = NubecitaPalette.Neutral0.copy(alpha = 0.4f),
             onVideoOverlay = NubecitaPalette.Neutral100,
-            likeAccent = Color(0xFFF472B6),
-            repostAccent = Color(0xFF4ADE80),
+            likeAccent = LikeAccentDark,
+            repostAccent = RepostAccentDark,
             supporterAccent = Color(0xFFF5C842),
             liveAccent = NubecitaPalette.Error50,
             onLiveAccent = NubecitaPalette.Neutral100,
@@ -73,8 +77,8 @@ private fun previewSemanticColors(darkTheme: Boolean): NubecitaSemanticColors =
             videoOverlayScrim = NubecitaPalette.Neutral0.copy(alpha = 0.8f),
             videoOverlayScrimSubtle = NubecitaPalette.Neutral0.copy(alpha = 0.4f),
             onVideoOverlay = NubecitaPalette.Neutral100,
-            likeAccent = Color(0xFFEC4899),
-            repostAccent = Color(0xFF20BC70),
+            likeAccent = LikeAccentLight,
+            repostAccent = RepostAccentLight,
             supporterAccent = Color(0xFFD9A521),
             liveAccent = NubecitaPalette.Error40,
             onLiveAccent = NubecitaPalette.Neutral100,

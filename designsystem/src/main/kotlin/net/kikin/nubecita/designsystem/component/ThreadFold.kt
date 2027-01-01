@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
+import net.kikin.nubecita.designsystem.sizing
 
 /**
  * The horizontal padding applied to the outer Row that hosts the dots
@@ -105,8 +106,8 @@ fun ThreadFold(
     Row(
         modifier =
             modifier
-                .fillMaxWidth()
                 .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .drawWithContent {
                     // Draw the connector line BEFORE the children so the
                     // three dot indicators render on top of (and visually

@@ -46,6 +46,7 @@ import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
+import net.kikin.nubecita.designsystem.sizing
 import net.kikin.nubecita.feature.chats.impl.ui.RecipientChipsRow
 import net.kikin.nubecita.feature.chats.impl.ui.RecipientRow
 
@@ -122,7 +123,7 @@ internal fun NewGroupScreen(
  * Stateless content for the new-group creation screen. Accepts fixture inputs
  * for @Preview and screenshot-test rendering.
  *
- * Layout (centered, constrained to 600.dp on wide screens):
+ * Layout (centered, constrained to the readable width on wide screens):
  * - [TopAppBar] with a close nav icon, "New group" title, and a jitter-free
  *   "Create" action ([CreateAction]).
  * - Name [NubecitaTextField] with a proactive grapheme counter in its supporting
@@ -178,7 +179,7 @@ internal fun NewGroupScreenContent(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 600.dp)
+                        .widthIn(max = MaterialTheme.sizing.readableWidth)
                         .align(Alignment.CenterHorizontally),
             ) {
                 NubecitaTextField(

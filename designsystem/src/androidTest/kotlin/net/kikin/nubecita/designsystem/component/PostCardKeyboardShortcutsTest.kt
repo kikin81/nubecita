@@ -47,10 +47,14 @@ class PostCardKeyboardShortcutsTest {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     // A hardware key press takes a real device out of touch mode, and only then can a
-    // clickable (the card) hold focus. The test activity starts in touch mode.
+    // clickable (the card) hold focus. The test activity starts in touch mode, and the
+    // request to leave it is ignored until the window has focus.
     @Before
     fun leaveTouchMode() {
+        val window = composeTestRule.activity.window.decorView
+        composeTestRule.waitUntil(5_000) { window.hasWindowFocus() }
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        composeTestRule.waitUntil(5_000) { !window.isInTouchMode }
     }
 
     // setInTouchMode is device-wide: put it back so later tests (and the device) see touch mode.

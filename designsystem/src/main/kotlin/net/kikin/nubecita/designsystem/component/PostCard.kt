@@ -85,6 +85,7 @@ import net.kikin.nubecita.data.models.mediaContentWarning
 import net.kikin.nubecita.data.models.video
 import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.R
+import net.kikin.nubecita.designsystem.adaptive.readableWidth
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.designsystem.input.LocalKeyboardFocusAnchors
@@ -92,6 +93,7 @@ import net.kikin.nubecita.designsystem.input.isPlainPress
 import net.kikin.nubecita.designsystem.input.onSecondaryClick
 import net.kikin.nubecita.designsystem.input.onSecondaryClickAt
 import net.kikin.nubecita.designsystem.semanticColors
+import net.kikin.nubecita.designsystem.sizing
 import java.util.Locale
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -209,7 +211,6 @@ fun PostCard(
     Column(
         modifier =
             modifier
-                .then(connectorModifier)
                 .fillMaxWidth()
                 .then(keyboardShortcuts.handler)
                 .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick),
@@ -227,7 +228,12 @@ fun PostCard(
                     ).indication(
                         cardInteractionSource,
                         FocusRingIndication(RectangleShape, MaterialTheme.colorScheme.onSurface),
-                    ).padding(horizontal = 20.dp, vertical = 14.dp),
+                    )
+                    // After the click target, so a press, a hover and the focus ring fill the
+                    // pane while the content and its thread line stay in the column.
+                    .readableWidth(MaterialTheme.sizing.readableWidth)
+                    .then(connectorModifier)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             post.repostedBy?.let { name ->
                 RepostedByLine(name = name, modifier = Modifier.padding(start = 56.dp, bottom = 4.dp))

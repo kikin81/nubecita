@@ -2,6 +2,7 @@ package net.kikin.nubecita.designsystem
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -10,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Contrast guarantees for the six brand [ColorScheme]s.
+ * Contrast guarantees for the six [ColorScheme]s of every [ThemePalette].
  *
  * These assert the *property* — every reachable foreground/background pair meets
  * its WCAG 2.1 floor — rather than pinning hex literals. A hex-pinning test
@@ -42,18 +43,21 @@ class ColorSchemeTest {
 
     private data class Scheme(
         val name: String,
+        val palette: ThemePalette,
         val scheme: ColorScheme,
     )
 
     private val allSchemes =
-        listOf(
-            Scheme("light", nubecitaLightColorScheme()),
-            Scheme("light-medium-contrast", nubecitaLightMediumContrastColorScheme()),
-            Scheme("light-high-contrast", nubecitaLightHighContrastColorScheme()),
-            Scheme("dark", nubecitaDarkColorScheme()),
-            Scheme("dark-medium-contrast", nubecitaDarkMediumContrastColorScheme()),
-            Scheme("dark-high-contrast", nubecitaDarkHighContrastColorScheme()),
-        )
+        ThemePalette.all.flatMap { (theme, palette) ->
+            listOf(
+                Scheme("$theme light", palette, nubecitaLightColorScheme(palette)),
+                Scheme("$theme light-medium-contrast", palette, nubecitaLightMediumContrastColorScheme(palette)),
+                Scheme("$theme light-high-contrast", palette, nubecitaLightHighContrastColorScheme(palette)),
+                Scheme("$theme dark", palette, nubecitaDarkColorScheme(palette)),
+                Scheme("$theme dark-medium-contrast", palette, nubecitaDarkMediumContrastColorScheme(palette)),
+                Scheme("$theme dark-high-contrast", palette, nubecitaDarkHighContrastColorScheme(palette)),
+            )
+        }
 
     private data class Pairing(
         val label: String,
@@ -62,7 +66,7 @@ class ColorSchemeTest {
     )
 
     /**
-     * Collects every violation across all six schemes rather than failing on the
+     * Collects every violation across all schemes rather than failing on the
      * first, so one run reports the complete picture. A partial failure list
      * invites fixing one pair at a time and re-running.
      */
@@ -71,11 +75,11 @@ class ColorSchemeTest {
         pairsOf: (ColorScheme) -> List<Pairing>,
     ) {
         val violations =
-            allSchemes.flatMap { (schemeName, scheme) ->
+            allSchemes.flatMap { (schemeName, _, scheme) ->
                 pairsOf(scheme).mapNotNull { (label, background, foreground) ->
                     val ratio = contrastRatio(background, foreground)
                     if (ratio < minimum) {
-                        "  %-22s %-38s %.2f:1  (needs %.1f:1)".format(schemeName, label, ratio, minimum)
+                        "  %-36s %-38s %.2f:1  (needs %.1f:1)".format(schemeName, label, ratio, minimum)
                     } else {
                         null
                     }
@@ -158,24 +162,24 @@ class ColorSchemeTest {
      */
     @Test
     fun fixedAccentRolesAreBrandDerived() {
-        val expected =
-            listOf(
-                "primaryFixed" to NubecitaPalette.Sky90,
-                "primaryFixedDim" to NubecitaPalette.Sky80,
-                "onPrimaryFixed" to NubecitaPalette.Sky10,
-                "onPrimaryFixedVariant" to NubecitaPalette.Sky30,
-                "secondaryFixed" to NubecitaPalette.Lagoon90,
-                "secondaryFixedDim" to NubecitaPalette.Lagoon80,
-                "onSecondaryFixed" to NubecitaPalette.Lagoon10,
-                "onSecondaryFixedVariant" to NubecitaPalette.Lagoon30,
-                "tertiaryFixed" to NubecitaPalette.Orchid90,
-                "tertiaryFixedDim" to NubecitaPalette.Orchid80,
-                "onTertiaryFixed" to NubecitaPalette.Orchid10,
-                "onTertiaryFixedVariant" to NubecitaPalette.Orchid30,
-            )
-
         val mismatches =
-            allSchemes.flatMap { (schemeName, s) ->
+            allSchemes.flatMap { (schemeName, palette, s) ->
+                val expected =
+                    listOf(
+                        "primaryFixed" to palette.primary.t90,
+                        "primaryFixedDim" to palette.primary.t80,
+                        "onPrimaryFixed" to palette.primary.t10,
+                        "onPrimaryFixedVariant" to palette.primary.t30,
+                        "secondaryFixed" to palette.secondary.t90,
+                        "secondaryFixedDim" to palette.secondary.t80,
+                        "onSecondaryFixed" to palette.secondary.t10,
+                        "onSecondaryFixedVariant" to palette.secondary.t30,
+                        "tertiaryFixed" to palette.tertiary.t90,
+                        "tertiaryFixedDim" to palette.tertiary.t80,
+                        "onTertiaryFixed" to palette.tertiary.t10,
+                        "onTertiaryFixedVariant" to palette.tertiary.t30,
+                    )
+
                 val actual =
                     mapOf(
                         "primaryFixed" to s.primaryFixed,
@@ -197,7 +201,7 @@ class ColorSchemeTest {
             }
 
         assertTrue(mismatches.isEmpty()) {
-            "Fixed accent role(s) not sourced from the brand ramps:\n" + mismatches.joinToString("\n")
+            "Fixed accent role(s) not sourced from the theme's ramps:\n" + mismatches.joinToString("\n")
         }
     }
 
@@ -210,7 +214,6 @@ class ColorSchemeTest {
      */
     @Test
     fun semanticAccentsMeetContrastOnDarkSurface() {
-        val surface = nubecitaDarkColorScheme().surface
         val semantic = nubecitaSemanticColors(darkTheme = true)
         val pairs =
             listOf(
@@ -222,13 +225,60 @@ class ColorSchemeTest {
             )
 
         val violations =
-            pairs.mapNotNull { (name, color) ->
-                val ratio = contrastRatio(surface, color)
-                if (ratio < 4.5) "  %-16s %.2f:1 on dark surface (needs 4.5:1)".format(name, ratio) else null
+            ThemePalette.all.flatMap { (theme, palette) ->
+                val surface = nubecitaDarkColorScheme(palette).surface
+                pairs.mapNotNull { (name, color) ->
+                    val ratio = contrastRatio(surface, color)
+                    if (ratio < 4.5) "  %-16s %.2f:1 on the %s dark surface (needs 4.5:1)".format(name, ratio, theme) else null
+                }
             }
 
         assertTrue(violations.isEmpty()) {
             "Semantic accent(s) below AA on the deepened dark surface:\n" + violations.joinToString("\n")
+        }
+    }
+
+    // ---- Requirement: like and repost are legible in light mode ------------
+
+    /**
+     * Both colors fill small text (the action counts), and the repost icon changes
+     * only its color when active, so they need the text floor on every surface a
+     * post is drawn on.
+     */
+    @Test
+    fun likeAndRepostMeetContrastOnLightSurfaces() {
+        val scheme = nubecitaLightColorScheme()
+        val semantic = nubecitaSemanticColors(darkTheme = false)
+        val surfaces =
+            listOf(
+                "surface" to scheme.surface,
+                "surfaceContainerLow" to scheme.surfaceContainerLow,
+                "surfaceContainer" to scheme.surfaceContainer,
+                "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+            )
+        val violations =
+            listOf("likeAccent" to semantic.likeAccent, "repostAccent" to semantic.repostAccent).flatMap { (name, color) ->
+                surfaces.mapNotNull { (surfaceName, surface) ->
+                    val ratio = contrastRatio(surface, color)
+                    if (ratio < 4.5) "  %-14s on %-22s %.2f:1 (needs 4.5:1)".format(name, surfaceName, ratio) else null
+                }
+            }
+
+        assertTrue(violations.isEmpty()) {
+            "Action accent(s) below AA in light mode:\n" + violations.joinToString("\n")
+        }
+    }
+
+    /** The worst case over media is a white frame under the scrim. Counts are text, so 4.5:1. */
+    @Test
+    fun likeAndRepostMeetContrastOverVideoInBothThemes() {
+        listOf(true, false).forEach { darkTheme ->
+            val semantic = nubecitaSemanticColors(darkTheme)
+            val scrimOnWhite = semantic.videoOverlayScrim.compositeOver(Color.White)
+            listOf("like" to semantic.likeAccentOnVideo, "repost" to semantic.repostAccentOnVideo).forEach { (name, color) ->
+                val ratio = contrastRatio(scrimOnWhite, color)
+                assertTrue(ratio >= 4.5) { "$name over video, darkTheme=$darkTheme: %.2f:1 (needs 4.5:1)".format(ratio) }
+            }
         }
     }
 
@@ -243,26 +293,29 @@ class ColorSchemeTest {
     @Test
     fun liveAccentReadsOnAvatarSurfacesAndCarriesItsLabel() {
         val violations =
-            listOf(
-                "dark" to (nubecitaDarkColorScheme() to nubecitaSemanticColors(darkTheme = true)),
-                "light" to (nubecitaLightColorScheme() to nubecitaSemanticColors(darkTheme = false)),
-            ).flatMap { (theme, pair) ->
-                val (scheme, semantic) = pair
-                val label = contrastRatio(semantic.liveAccent, semantic.onLiveAccent)
-                val surfaces =
+            ThemePalette.all
+                .flatMap { (theme, palette) ->
                     listOf(
-                        "surface" to scheme.surface,
-                        "surfaceContainer" to scheme.surfaceContainer,
-                        "surfaceContainerLow" to scheme.surfaceContainerLow,
+                        "$theme dark" to (nubecitaDarkColorScheme(palette) to nubecitaSemanticColors(darkTheme = true)),
+                        "$theme light" to (nubecitaLightColorScheme(palette) to nubecitaSemanticColors(darkTheme = false)),
                     )
-                listOfNotNull(
-                    if (label < 4.5) "  $theme label %.2f:1 (needs 4.5:1)".format(label) else null,
-                ) +
-                    surfaces.mapNotNull { (name, surface) ->
-                        val ratio = contrastRatio(surface, semantic.liveAccent)
-                        if (ratio < 3.0) "  $theme liveAccent on $name %.2f:1 (needs 3:1)".format(ratio) else null
-                    }
-            }
+                }.flatMap { (theme, pair) ->
+                    val (scheme, semantic) = pair
+                    val label = contrastRatio(semantic.liveAccent, semantic.onLiveAccent)
+                    val surfaces =
+                        listOf(
+                            "surface" to scheme.surface,
+                            "surfaceContainer" to scheme.surfaceContainer,
+                            "surfaceContainerLow" to scheme.surfaceContainerLow,
+                        )
+                    listOfNotNull(
+                        if (label < 4.5) "  $theme label %.2f:1 (needs 4.5:1)".format(label) else null,
+                    ) +
+                        surfaces.mapNotNull { (name, surface) ->
+                            val ratio = contrastRatio(surface, semantic.liveAccent)
+                            if (ratio < 3.0) "  $theme liveAccent on $name %.2f:1 (needs 3:1)".format(ratio) else null
+                        }
+                }
 
         assertTrue(violations.isEmpty()) {
             "Live mark contrast below its floor:\n" + violations.joinToString("\n")
