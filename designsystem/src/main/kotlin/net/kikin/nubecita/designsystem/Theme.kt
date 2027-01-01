@@ -167,15 +167,17 @@ private val OnVideoOverlay = NubecitaPalette.Neutral100
 // per-action colors chosen to match Bluesky's like/repost convention so the
 // UI reads as expected by users primed by Bluesky/Twitter. Light + dark
 // variants tuned for contrast against `colorScheme.surface` in each scheme.
+// The light ones sit at HCT tone 44: they also color the small count text and
+// the repost icon's active state, so they need 4.5:1 up to surfaceContainerHigh.
 //
 // Like: magenta/pink, distinct from `colorScheme.error` (which carries error
 // semantics). Repost: green, distinct from `colorScheme.tertiary` (Orchid, a
 // violet, in the brand scheme) and from `primary` (Sky). Hue distances from the
 // brand ramps were a constraint on palette selection, not an afterthought:
 // Sky sits 130 degrees off error, 98 off repost and 79 off like.
-private val LikeAccentLight = Color(0xFFEC4899)
+private val LikeAccentLight = Color(0xFFC12277)
 private val LikeAccentDark = Color(0xFFF472B6)
-private val RepostAccentLight = Color(0xFF20BC70)
+private val RepostAccentLight = Color(0xFF007844)
 private val RepostAccentDark = Color(0xFF4ADE80)
 
 // Supporter (Nubecita Pro) accent: warm gold. Held here alongside the
