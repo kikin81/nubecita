@@ -1091,7 +1091,9 @@ platform :android do
       sleep(3)
     end
     app_window = lambda do
-      line = adb.call("shell am stack list").lines.find { |l| l.include?("net.kikin.nubecita/") }.to_s
+      # The task's own name, not just anywhere in the line: an interrupted run
+      # can leave an empty test task whose topActivity names the app too.
+      line = adb.call("shell am stack list").lines.find { |l| l.match?(%r{taskId=\d+:\s*net\.kikin\.nubecita/}) }.to_s
       m = line.match(/taskId=(\d+):.*bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/)
       m && { task: m[1], bounds: m[2..5].map(&:to_i) }
     end
