@@ -37,7 +37,7 @@ Before any device work, list what production doesn't have yet. Everything below 
 
 ```bash
 gh run list --workflow=promote.yaml --status success --limit 3   # the newest one: its log or run summary names the version code and tracks
-prod=v<production version>
+prod="v<production version>"
 git log --format='%h %s' $prod..origin/main | grep -v 'ci(release)'
 git diff --name-only $prod..origin/main | grep -E 'src/(main|production)/' | sed -E 's#/src/(main|production)/.*##' | sort | uniq -c | sort -rn
 git diff --stat $prod..origin/main -- '*schemas*'    # a Room change makes the update check below matter most
@@ -209,7 +209,7 @@ Use the `run-startup-bench` skill for the mechanics; it already carries the devi
 
 **Then check the profile before trusting it**, because the generator's summary lies by omission:
 
-- **Read the coverage lines, one per round.** This is where the seven automated journeys from step 1 get their verdict. **A journey that is `SKIPPED` in every round is a failure, not a gap**: the trending-videos leg did that for weeks and read as silence, while the screens it covers were missing from the shipped profile. The profile adds up over the rounds, so a journey that ran in at least one of them is covered; say in the PR which rounds missed it, and check that its classes are still there (`grep -c videofeed`, old against new).
+- **Read the coverage lines, one per round.** This is where the seven automated journeys from step 1 get their verdict. **A journey that is `SKIPPED` in every round is a failure, not a gap**: the trending-videos leg did that for weeks and read as silence, while the screens it covers were missing from the shipped profile. The profile adds up over the rounds, so a journey that ran in at least one of them is covered; say in the PR which rounds missed it, and check that its classes are still there. For the videos, with `F=app/src/productionRelease/generated/baselineProfiles/baseline-prof.txt`, compare `git show HEAD:$F | grep -c videofeed` with `grep -c videofeed $F`.
 - The summary reports "0 Removed rules" against its own previous output, **not** against the committed file. Diff them properly as a set:
 
 ```bash
