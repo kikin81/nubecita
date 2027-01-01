@@ -2,14 +2,17 @@ package net.kikin.nubecita.designsystem.component
 
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.ImageUi
 import net.kikin.nubecita.data.models.QuotedEmbedUi
 import net.kikin.nubecita.data.models.QuotedPostUi
 import net.kikin.nubecita.designsystem.NubecitaTheme
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -57,7 +60,7 @@ private fun fixedQuoted(embed: QuotedEmbedUi): QuotedPostUi =
 @Preview(name = "text-only-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostTextOnlyScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(quotedPost = fixedQuoted(QuotedEmbedUi.Empty))
     }
 }
@@ -67,7 +70,7 @@ private fun PostCardQuotedPostTextOnlyScreenshot() {
 @Preview(name = "with-image-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostWithImageScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(
             quotedPost =
                 fixedQuoted(
@@ -92,7 +95,7 @@ private fun PostCardQuotedPostWithImageScreenshot() {
 @Preview(name = "with-external-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostWithExternalScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(
             quotedPost =
                 fixedQuoted(
@@ -113,7 +116,7 @@ private fun PostCardQuotedPostWithExternalScreenshot() {
 @Preview(name = "view-thread-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostViewThreadScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(quotedPost = fixedQuoted(QuotedEmbedUi.QuotedThreadChip))
     }
 }
@@ -129,7 +132,7 @@ private fun PostCardQuotedPostViewThreadScreenshot() {
 @Preview(name = "tappable-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostTappableScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(
             quotedPost = fixedQuoted(QuotedEmbedUi.Empty),
             onTap = {},
@@ -147,7 +150,7 @@ private fun PostCardQuotedPostTappableScreenshot() {
 @Preview(name = "record-with-media-images-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostRecordWithMediaImagesScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(
             quotedPost =
                 fixedQuoted(
@@ -175,7 +178,7 @@ private fun PostCardQuotedPostRecordWithMediaImagesScreenshot() {
 @Preview(name = "record-with-media-external-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostRecordWithMediaExternalScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(
             quotedPost =
                 fixedQuoted(
@@ -199,9 +202,22 @@ private fun PostCardQuotedPostRecordWithMediaExternalScreenshot() {
 @Preview(name = "edited-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun PostCardQuotedPostEditedScreenshot() {
-    NubecitaTheme(dynamicColor = false) {
+    FixtureTheme {
         PostCardQuotedPost(
             quotedPost = fixedQuoted(QuotedEmbedUi.Empty).copy(editedAt = Instant.parse("2026-04-25T12:02:00Z")),
         )
+    }
+}
+
+/** A fixed "now" in the fixtures' own year, so their dates never gain a year as time passes. */
+private val FIXED_CLOCK: Clock =
+    object : Clock {
+        override fun now(): Instant = Instant.parse("2026-12-15T12:00:00Z")
+    }
+
+@Composable
+private fun FixtureTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalClock provides FIXED_CLOCK) {
+        NubecitaTheme(dynamicColor = false, content = content)
     }
 }
