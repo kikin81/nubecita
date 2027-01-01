@@ -10,14 +10,14 @@ metadata:
 
 Get a release ready to promote. Four things, in this order, each stopping the run if it fails:
 
-1. the critical flows still work on a real device
+1. the critical flows still work on a real device, the update from the production version keeps the user signed in, and the device journeys pass
 2. the Play release notes describe what's shipping
-3. the store listing has screenshots for anything new a user will see
+3. every store screenshot set still looks like the app
 4. the shipped baseline profile matches the code that's shipping
 
 Then a fifth that never stops the run: the release gallery for @nubecita.app's Bluesky post (step 5).
 
-**Announce at start:** "Using the prepare-release skill — journeys first, then notes, screenshots and baselines."
+**Announce at start:** "Using the prepare-release skill — flows and journeys first, then notes, screenshots and baselines."
 
 **What this does NOT do.** It never promotes and it never publishes screenshots. Both belong to `promote-to-production`, where the build and its listing are reviewed together. The reason is in step 3 and it matters.
 
@@ -25,7 +25,27 @@ Then a fifth that never stops the run: the release gallery for @nubecita.app's B
 
 The hand-checked flows run first because they are the only thing that can call the release off in minutes, and because steps 3 and 4 cost roughly an hour of device time. Finding a dead Notifications tab after a 40-minute profile regen wastes the hour.
 
-The seven automated journeys are the exception: they are a by-product of the generator in step 4, so their verdict necessarily arrives at the end. That is the cost of not running the generator twice, and it is why step 4 refuses to accept a profile whose coverage line shows a `SKIPPED` journey.
+Only the phone work has to wait for the phone. The device journeys (step 1) and the store captures (step 3) run on emulators, so start them while the user gets the phone ready. Step 4 measures on the phone, so emulators may still be running then, as long as `ANDROID_SERIAL` names the phone.
+
+**Two different things are called journeys here.** The *device journeys* are the plain-language scripts in `app/src/journeysTest/` and `wear/app/src/journeysTest/`, run in step 1. The *profile journeys* are the seven inside `BaselineProfileGenerator`, run in step 4. Neither replaces the other.
+
+The seven profile journeys are the exception to the order: they are a by-product of the generator in step 4, so their verdict necessarily arrives at the end. That is the cost of not running the generator twice, and it is why step 4 refuses to accept a profile with a journey that ran in no round.
+
+## Scope — decide what this release is
+
+Before any device work, list what production doesn't have yet. Everything below is chosen from this list:
+
+```bash
+gh run list --workflow=promote.yaml --status success --limit 3   # the newest one: its log or run summary names the version code and tracks
+prod=v<production version>
+git log --format='%h %s' $prod..origin/main | grep -v 'ci(release)'
+git diff --name-only $prod..origin/main | grep -E 'src/(main|production)/' | sed -E 's#/src/(main|production)/.*##' | sort | uniq -c | sort -rn
+git diff --stat $prod..origin/main -- '*schemas*'    # a Room change makes the update check below matter most
+```
+
+- **Feature release or forced update?** A build promoted at in-app-update priority 4 or 5 blocks the app until it is installed, so it carries as little new behaviour as possible: fixes only, on top of a feature release that has already been in production. The promote lane only supports the latest internal build, so nothing else may merge between that patch and its promotion.
+- **Is a device holding a session under test?** Search `bd` for a held device (`bd list --status open`, then the OAuth issues) before using any phone. Steps 1 and 4 install, uninstall and sign out, which destroys a session whose age is the thing being measured.
+- **Open P1 bugs**: `bd list --status open` for type bug at priority 0 or 1. Say which ones ship again in this release.
 
 ## Preflight
 
@@ -40,14 +60,19 @@ gh run list --workflow=instrumented-nightly.yaml --limit 3   # red? read the fai
 
 **Expect the version to change.** Merging step 4's profile PR (`perf:`) cuts a new patch version, and that is the one to promote: 1.403.0 became 1.403.1 this way. Tell the user that up front, so the version they test and the version they promote are no surprise.
 
-Two traps worth knowing before you start:
+Traps worth knowing before you start:
 
 - **Gradle installs to every attached device.** `:app:install…` fans out, so a second device (a Wear emulator, a watch, the user's own phone on wifi) fails the whole task on a signature mismatch. Build once, then `adb -s <serial> install -r <apk>` to the device you mean.
 - **A foldable needs an explicit display for screenshots.** `adb exec-out screencap -p` writes a `[Warning] Multiple displays...` line into the PNG and corrupts it. Get the physical id from `dumpsys SurfaceFlinger --display-id` and pass `-d <id>`.
+- **The phone may not need an uninstall.** Look at the installed build first: `adb -s <serial> shell dumpsys package net.kikin.nubecita | grep -E 'versionName|installerPackageName|signatures'`. A build signed on this machine updates with `adb install -r` and stays signed in, which saves both sign-ins. Only a build from Play has to be uninstalled. Such a phone doesn't test the Play update, though: say so in the report.
+- **USB shows the phone but `adb devices` doesn't:** ask the user to unplug it and plug it back in. Don't restart the adb server; other sessions use it.
+- **A Gradle failure saying "Number of loaded files in snapshots differs"** is stale KSP state: delete this checkout's `build/kspCaches` folders and build again.
 
-## Step 1 — critical flows
+## Step 1 — critical flows and device journeys
 
-Most of these are already automated. `:benchmark`'s `BaselineProfileGenerator` drives seven journeys and logs a coverage line:
+Four checks: the flows by hand and the cold-start check on the phone, the update from production, and the device journeys on emulators.
+
+Seven flows are already automated. `:benchmark`'s `BaselineProfileGenerator` drives seven journeys and logs a coverage line:
 
 ```
 baseline journey coverage: feed_scroll=ok, post_detail=ok, trending_videos=SKIPPED, profile=ok, search=ok, chats=ok, composer=ok
@@ -81,16 +106,38 @@ for c in $(seq 1 10); do
   sleep 8
   adb -s $S shell uiautomator dump /data/local/tmp/u.xml >/dev/null
   snack=$(adb -s $S exec-out cat /data/local/tmp/u.xml | grep -c "load your feeds")
-  errors=$(adb -s $S logcat -d | grep -cE "use_dpop_nonce|XrpcError")
-  echo "cycle $c snackbar=$snack errors=$errors"
+  adb -s $S logcat -d > cold-$c.log
+  echo "cycle $c snackbar=$snack nonce=$(grep -c use_dpop_nonce cold-$c.log) errors=$(grep -c XrpcError cold-$c.log)"
 done
 ```
 
-Pass: no snackbar and no errors in all 10, still signed in at the end. The snackbar check works on any build. The logcat check needs a debug build, because release builds strip the app's logging.
+Pass: no snackbar and no `XrpcError` in all 10, still signed in at the end. A `use_dpop_nonce` line alone is not a failure: the server changes its nonce every few minutes, answers 401 once, and the SDK repeats the request. Read the saved log and check that the same endpoint then answers 200; the race fixed in 9.15.1 is the case where it doesn't. The snackbar check works on any build. The logcat check needs a debug build, because release builds strip the app's logging.
 
 Read the screen with `uiautomator dump` only if nothing else holds UiAutomation: after any `android layout` or `android screen` call, the `android` CLI's on-device helper keeps it, and `uiautomator dump` then crashes with "UiAutomationService … already registered" and writes nothing, so every count reads 0 and the check measures nothing. Either read the screen with `android layout` throughout, or stop the helper first (`adb -s $S shell am force-stop com.android.cli.interact.instrumentation`). Count crashes by the app's own process (`grep -A2 'FATAL EXCEPTION' | grep 'Process: net.kikin.nubecita'`): a bare `FATAL` count includes that dump crash.
 
 Use `am start -n …/.MainActivity`, not `monkey`: debug builds also ship LeakCanary's launcher activity, which `monkey` can pick. Keep it to about 10 cycles: each force-stop that lands mid-refresh is a small logout risk on the signed-in account.
+
+### Update from the production version
+
+Every user of this release arrives by an update, and a fresh install can't show what an update breaks: the session, the Room migration, a DataStore key that changed meaning, a permission prompt that should or shouldn't come back.
+
+- **On an emulator, always, with two builds.** Build the production tag in a throwaway worktree, install it, use it, then `adb install -r` the new build over it. Logcat has no `FATAL`, `SQLiteException` or `CorruptionException` either time.
+  - *Bench*: read down the feed, update, reopen: the same posts are on screen. This covers the Room cache only. **Bench keeps the session, preferences and drafts in memory**, so a theme that goes back to Dynamic there means nothing.
+  - *Production debug, as a guest*: skip the welcome screens, update, reopen: they don't come back. This covers the real DataStore files.
+- **On the phone, when it runs the Play production build.** Let Play update it to the internal build (the phone's Play account must be an internal tester) and open it: still signed in, and the feed loads. This is the only check of the real signed, shrunk build over the real one, so do it before step 4 uninstalls the Play build.
+
+### Device journeys
+
+Run on the `Nubecita_Bench_*` emulators, with the bench build of the commit being released. AVDs, installing and tooling: `docs/adaptive-testing.md`, and `docs/wear-testing.md` for the watch.
+
+Pick them in two parts, and write down both the ones run and the ones left out:
+
+1. **Every release**, on `Nubecita_Bench_Phone`: `feed`, `feed_back_from_post`, `chats`, `composer`, `search`, `profile`, `media_viewer`, `guest_browse`, `guest_sign_in_return`. On `Nubecita_Bench_Fold`: `tab_state_retention`, `pane_boundary_state_retention`. On a watch, when the Wear build is promoted too: `wear_launch_landing`, `wear_feed_browse`.
+2. **What changed**: match the Scope list against the table in `.claude/rules/journeys.md` and add every journey it names, on the device it names.
+
+A user-visible change with no journey step is a gap: check it by hand here, and offer an issue to add the step.
+
+**A step that can't be carried out is not a pass.** Record it as "not run" with the reason. For a check on what a screen shows, look at a screenshot; a node in the accessibility tree can be there and drawn underneath something else.
 
 ### When one fails
 
@@ -122,10 +169,21 @@ If the repo has a `translate-strings` skill and the English copy changed meaning
 
 So this step prepares the images and leaves the upload to the promote:
 
-1. List every `feat:` merged since the last **production** promotion — not since the last release, because the listing is behind by however long promotion lags.
-2. Ask the user which of those change what a new user sees on the phone or Wear listing. Don't try to infer it; nothing in the repo links a feature to the listing, and guessing both misses things and cries wolf.
-3. For the ones they name, capture with the existing lanes — `screenshots` (phone, every marketing locale), `screenshots_big_screen` (the phone set's two-pane slot, on the 4:3 foldable), `screenshots_tablet` and `wear_screenshots`. The capture lanes compose the listing images themselves; `compose_marketing_screenshots` redoes the phone set from the raw captures after a caption change.
-4. Commit the images through a normal PR (`chore:`), and tell `promote-to-production` they are waiting: it dispatches the upload with the promote, so they go live with the feature.
+**Capture every set, every release, then look.** Asking which features changed the listing misses the changes nobody thought of: a new colour, a moved button, a card that now has a cover. The sets, their lanes and their devices are in `docs/screenshots.md` ("The sets"):
+
+| Lane | Set |
+|---|---|
+| `screenshots`, `screenshots_big_screen` | Phone, three locales |
+| `screenshots_tablet` | Tablet, three locales |
+| `wear_screenshots` | Wear |
+| `screenshots_store_set set:<name>` | `1x1-unfolded`, `4x3-unfolded`, `10x16-folded`, `desktop`, `xr` |
+
+1. Run the lanes **one at a time**: they share the en-US phone folder while capturing, so two at once steal each other's screens, even on different devices. They compose the listing images themselves, over the committed ones. Build once by hand first (`:app` and `:wear:app` bench debug, each with its `AndroidTest`), so a build problem doesn't look like a capture problem, and check each lane's own exit status: a wrapper that ends in `echo` or `tail` reports success for a lane that failed.
+2. Compare each image with the committed one side by side. A re-encoded JPEG always differs in git, so a changed file is not a changed screen: judge by looking. Watch captures often differ by a few pixels of scroll. Restore the ones that show the same thing (`git checkout -- <file>`), and commit only real changes, through a normal PR (`chore:`).
+3. Ask the user whether a new feature deserves a slot. Play takes at most eight images per set and the sets are full, so a new screen replaces one. That is their choice; nothing in the repo says which features sell the app.
+4. List what is waiting to be published, in two parts, and hand it to `promote-to-production`:
+   - **By the workflow** (phone, tablet, Wear): images on `main` that differ from the last successful `screenshots-upload.yaml` run.
+   - **By hand in Play Console** (foldable, desktop, XR, feature graphic): no workflow records these, so `git log` the folder and compare with the last hand upload noted in `bd`. They are easy to forget: a foldable image retaken on 2026-12-22 was still waiting on 2026-12-31. Note each hand upload in `bd` when the user makes it.
 
 ## Step 4 — baseline profile and startup
 
@@ -144,12 +202,14 @@ Use the `run-startup-bench` skill for the mechanics; it already carries the devi
 - `-PbaselineProfileEnvironment=production` is what makes it shippable. The default targets the `bench` flavor, which answers requests from fixtures and fakes most features, and produces a profile missing the real network (OkHttp/TLS), token-refresh and billing rules.
 - The `class=` filter is load-bearing. Without it the task runs every test in `:benchmark`, and those reinstall the app and wipe its data — destroying the sign-in the generator depends on, mid-run.
 - It needs a signed-in `productionNonMinifiedRelease` on the device. Keep `leaveApksInstalledAfterRun` on this and on the startup command, or each run uninstalls the app and its sign-in when it ends. Budget for two sign-ins: one before the generator, and one after reinstalling from Play. The Play build is signed with Play's key, so it has to be uninstalled before the first install, and it signs the user out.
+- Leave the app on the **Following** feed before you start, and note the user's own choice so you can put it back. The app reopens on the feed used last; on Discover, the first journey scrolls past the trending carousel, tapping the selected chip doesn't bring it back, and `trending_videos` fails (2026-12-31).
+- One round without `trending_videos` is fine. If it ran in no round, the run fails: look at the request before recording again. Install the production debug build over it, open Discover, and read the `AtProtoHttp` lines for `thevids`: a 200 with `content-length: 11` is an empty feed from Bluesky (`nubecita-qyg5`), and it can stay empty for a while, so wait until the carousel is back. An answer with posts in it and still no carousel is a bug in the app.
 - Record in the same posture as the last regen; the previous PR's body names it. A folded run of the 2026-11-23 unfolded profile dropped Search's second pane and the list-detail layouts (about 430 classes).
 - Read `run-startup-bench`'s pre-flight first. Two of its traps each cost a discarded run and a sign-in on 2026-12-18: the `android` CLI holding UiAutomation, and a worktree with no `local.properties`, which leaves billing out of the profile.
 
 **Then check the profile before trusting it**, because the generator's summary lies by omission:
 
-- **Read the coverage line.** This is where the seven automated journeys from step 1 get their verdict. **A `SKIPPED` journey is a failure, not a gap** — the trending-videos leg reported `SKIPPED` on every iteration for weeks and read as silence, while the screens it covers were simply missing from the shipped profile. Anything that did not run did not pass, and the profile is not shippable until it does.
+- **Read the coverage lines, one per round.** This is where the seven automated journeys from step 1 get their verdict. **A journey that is `SKIPPED` in every round is a failure, not a gap**: the trending-videos leg did that for weeks and read as silence, while the screens it covers were missing from the shipped profile. The profile adds up over the rounds, so a journey that ran in at least one of them is covered; say in the PR which rounds missed it, and check that its classes are still there (`grep -c videofeed`, old against new).
 - The summary reports "0 Removed rules" against its own previous output, **not** against the committed file. Diff them properly as a set:
 
 ```bash
@@ -158,6 +218,8 @@ comm -13 <(sort -u <committed>) <(sort -u <new>) | wc -l   # rules gained
 ```
 
 A regen on 2026-11-04 reported "0 Removed" while actually dropping 577 rules from the journey profile, 238 of them media3/ExoPlayer, because one journey was skipped. Surface dropped rules by area so the user can judge whether the trade is acceptable.
+
+The startup profile's size says little: it has about 4,600 media3 rules when a video plays at launch and about 22 when none does, and both kinds have shipped.
 
 After several weeks, the rule diff stops being readable: on 2026-12-18, 47k of 76k rules "dropped" and 50k were "gained", nearly all of them renamed methods and renumbered compiler-generated lambdas (`ComposableSingletons$…$lambda-N`, `FooKt$Bar$1`). Compare by **class** instead (strip each rule to the part before `;` or `->`), then by **outer class** (strip from the first `$`). Keep only the lost classes that still exist in the build (list the APK's classes with `dexdump -l plain`). What is left is the real loss. Explain it by area; paths no journey drives (translation, watch sync, widget workers) are expected to come and go.
 
@@ -196,9 +258,13 @@ Finish with a short written summary the user can act on:
 ```
 Release prep — <date>
 
-Journeys     <n> ok, <n> flaky, <n> failed      <names of anything not clean>
+Release      <version>, feature / forced update  <commits since production>
+Flows        <n> ok, <n> flaky, <n> failed      <names of anything not clean>
+Update       from <production version>: ok / not run
+Journeys     <n> ok, <n> flaky, <n> failed, <n> not run   <names, devices>
 Notes        updated / unchanged                 <commit sha>
-Screenshots  <n> captured, uncommitted           <features they cover>
+Screenshots  <n> sets captured, <n> images changed <PR link>
+             waiting for a hand upload           <sets>
 Baselines    +<n> / -<n> rules                   <PR link>  <TTID median, CoV>
 Gallery      <n> slides rendered / staged         <out-dir>
 
