@@ -1,6 +1,6 @@
 Thanks for using nubecita! What's new:
-• Videos: tap Replay when a clip ends. The feed video keeps playing when you split the screen or unfold your phone.
-• Foldables: sign-in and dialogs stay off the hinge when the phone is half open.
-• Android XR: enter or exit Full Space from the navigation, and type in search again.
-• Also new: threads of up to 25 posts, and a LIVE badge on avatars.
+• Articles: posts that share a blog or newsletter from standard.site show it as a card, and you can subscribe from there.
+• Foldables and tablets: open a post or profile in its own window. Half open like a book, the panes meet at the fold.
+• Android XR: a curved workspace, a cinema for videos and floating photos.
+• Also: the feed keeps your place when new posts load, and TalkBack can act on posts.
 Thanks for being here. 💙

@@ -1,6 +1,6 @@
 ¡Gracias por usar nubecita! Novedades:
-• Videos: al terminar, toca Volver a reproducir. El video del feed sigue al dividir la pantalla o abrir el plegable.
-• Plegables: el inicio de sesión y los diálogos evitan la bisagra con el teléfono a medio abrir.
-• Android XR: entra o sal del espacio completo desde la navegación y vuelve a escribir en la búsqueda.
-• También: hilos de hasta 25 publicaciones y la etiqueta EN VIVO en los avatares.
+• Artículos: los blogs y boletines de standard.site se ven como tarjetas y puedes suscribirte desde ahí.
+• Plegables y tabletas: abre una publicación o un perfil en su propia ventana. A medio abrir como un libro, los paneles se dividen en el pliegue.
+• Android XR: espacio de trabajo curvo, cine para videos y fotos flotantes.
+• También: el feed conserva tu lugar al cargar publicaciones y TalkBack puede interactuar con ellas.
 Gracias por estar aquí. 💙
