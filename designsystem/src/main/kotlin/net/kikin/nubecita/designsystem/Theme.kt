@@ -175,10 +175,10 @@ private val OnVideoOverlay = NubecitaPalette.Neutral100
 // violet, in the brand scheme) and from `primary` (Sky). Hue distances from the
 // brand ramps were a constraint on palette selection, not an afterthought:
 // Sky sits 130 degrees off error, 98 off repost and 79 off like.
-private val LikeAccentLight = Color(0xFFC12277)
-private val LikeAccentDark = Color(0xFFF472B6)
-private val RepostAccentLight = Color(0xFF007844)
-private val RepostAccentDark = Color(0xFF4ADE80)
+internal val LikeAccentLight = Color(0xFFC12277)
+internal val LikeAccentDark = Color(0xFFF472B6)
+internal val RepostAccentLight = Color(0xFF007844)
+internal val RepostAccentDark = Color(0xFF4ADE80)
 
 // Supporter (Nubecita Pro) accent: warm gold. Held here alongside the
 // social-action accents (vs the brand tonal palette) because it's an
