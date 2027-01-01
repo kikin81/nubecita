@@ -2,6 +2,7 @@ package net.kikin.nubecita.designsystem
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -260,6 +261,19 @@ class ColorSchemeTest {
 
         assertTrue(violations.isEmpty()) {
             "Action accent(s) below AA in light mode:\n" + violations.joinToString("\n")
+        }
+    }
+
+    /** The worst case over media is a white frame under the scrim. Counts are text, so 4.5:1. */
+    @Test
+    fun likeAndRepostMeetContrastOverVideoInBothThemes() {
+        listOf(true, false).forEach { darkTheme ->
+            val semantic = nubecitaSemanticColors(darkTheme)
+            val scrimOnWhite = semantic.videoOverlayScrim.compositeOver(Color.White)
+            listOf("like" to semantic.likeAccentOnVideo, "repost" to semantic.repostAccentOnVideo).forEach { (name, color) ->
+                val ratio = contrastRatio(scrimOnWhite, color)
+                assertTrue(ratio >= 4.5) { "$name over video, darkTheme=$darkTheme: %.2f:1 (needs 4.5:1)".format(ratio) }
+            }
         }
     }
 
