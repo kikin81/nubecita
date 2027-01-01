@@ -158,9 +158,7 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 
 ### Requirement: Text is held to a readable width
 
-Posts, and the rows drawn in line with them (thread folds, "read more" rows, tombstones, the feed seam, sending and failed states, loading placeholders), plus notification rows, MUST lay their content out in a column no wider than `MaterialTheme.sizing.readableWidth`, centred in the pane, through `Modifier.readableWidth(…)`. The list itself MUST keep the full width of its pane, so it scrolls from anywhere in it. Screens that cap a form or a list MUST use the same token instead of a literal.
-
-The token is 600.dp, padding included: body text then averages about 65 characters a line, inside the 45 to 75 that typographers recommend and under the 80 of WCAG 1.4.8.
+Posts, the rows drawn in line with them, and notification rows MUST lay their content out in a centred column no wider than `MaterialTheme.sizing.readableWidth`, through `Modifier.readableWidth(…)`. The token is 600.dp, padding included, which averages about 65 characters of body text a line. The list MUST keep the full width of its pane.
 
 #### Scenario: A wide pane centres the post
 
@@ -171,6 +169,15 @@ The token is 600.dp, padding included: body text then averages about 65 characte
 
 - **WHEN** the pane is 600.dp wide or narrower
 - **THEN** the post fills it, as it did before the cap.
+
+### Requirement: Screens cap their content with the shared token
+
+A screen that caps the width of a form or a list at the readable width MUST read `MaterialTheme.sizing.readableWidth` and MUST NOT repeat the value as a literal.
+
+#### Scenario: A form on a tablet
+
+- **WHEN** the new group screen is shown in a window 1280.dp wide
+- **THEN** its fields are at most `MaterialTheme.sizing.readableWidth` wide, and no `600.dp` literal sets that cap.
 
 ### Requirement: Font delivery uses hybrid bundle + downloadable strategy
 
