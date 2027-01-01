@@ -2,10 +2,12 @@ package net.kikin.nubecita.designsystem.component
 
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewWrapper
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
 import net.kikin.nubecita.data.models.PostStatsUi
@@ -13,6 +15,7 @@ import net.kikin.nubecita.data.models.PostTranslationUi
 import net.kikin.nubecita.data.models.PostUi
 import net.kikin.nubecita.data.models.ViewerStateUi
 import net.kikin.nubecita.designsystem.preview.NubecitaComponentPreview
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -44,7 +47,7 @@ import kotlin.time.Instant
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun PostCardTranslateOfferedPreview() {
-    PostCard(post = japanesePost(), translation = PostTranslationUi.Offered("ja"))
+    JapanesePostCard(PostTranslationUi.Offered("ja"))
 }
 
 @PreviewTest
@@ -53,7 +56,7 @@ private fun PostCardTranslateOfferedPreview() {
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun PostCardTranslateInProgressPreview() {
-    PostCard(post = japanesePost(), translation = PostTranslationUi.InProgress("ja"))
+    JapanesePostCard(PostTranslationUi.InProgress("ja"))
 }
 
 @PreviewTest
@@ -62,14 +65,12 @@ private fun PostCardTranslateInProgressPreview() {
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun PostCardTranslatedPreview() {
-    PostCard(
-        post = japanesePost(),
-        translation =
-            PostTranslationUi.Shown(
-                sourceLanguage = "ja",
-                text = ML_KIT_OUTPUT,
-                facets = persistentListOf(),
-            ),
+    JapanesePostCard(
+        PostTranslationUi.Shown(
+            sourceLanguage = "ja",
+            text = ML_KIT_OUTPUT,
+            facets = persistentListOf(),
+        ),
     )
 }
 
@@ -79,7 +80,7 @@ private fun PostCardTranslatedPreview() {
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun PostCardTranslateWaitingWifiPreview() {
-    PostCard(post = japanesePost(), translation = PostTranslationUi.WaitingForWifi("ja"))
+    JapanesePostCard(PostTranslationUi.WaitingForWifi("ja"))
 }
 
 @PreviewTest
@@ -88,7 +89,7 @@ private fun PostCardTranslateWaitingWifiPreview() {
 @PreviewWrapper(NubecitaComponentPreview::class)
 @Composable
 private fun PostCardTranslateDownloadingPreview() {
-    PostCard(post = japanesePost(), translation = PostTranslationUi.Downloading("ja"))
+    JapanesePostCard(PostTranslationUi.Downloading("ja"))
 }
 
 private const val JAPANESE_BODY =
@@ -113,3 +114,16 @@ private fun japanesePost() =
         repostedBy = null,
         langs = persistentListOf("ja"),
     )
+
+/** A fixed "now" in the fixtures' own year, so their dates never gain a year as time passes. */
+private val FIXED_CLOCK: Clock =
+    object : Clock {
+        override fun now(): Instant = Instant.parse("2026-12-15T12:00:00Z")
+    }
+
+@Composable
+private fun JapanesePostCard(translation: PostTranslationUi) {
+    CompositionLocalProvider(LocalClock provides FIXED_CLOCK) {
+        PostCard(post = japanesePost(), translation = translation)
+    }
+}
