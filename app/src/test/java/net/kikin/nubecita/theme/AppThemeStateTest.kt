@@ -48,8 +48,12 @@ class AppThemeStateTest {
                     ThemePreference.DYNAMIC to AppTheme.Dynamic,
                     ThemePreference.LIGHT to AppTheme.Light,
                     ThemePreference.DARK to AppTheme.Dark,
+                    ThemePreference.NUBECITA_BLUE to AppTheme.NubecitaBlue,
+                    ThemePreference.STORM to AppTheme.Storm,
+                    ThemePreference.SUNBEAM to AppTheme.Sunbeam,
+                    ThemePreference.DUSK to AppTheme.Dusk,
                 )
-            // Keyed off entries so a future CUSTOM preference fails here too, not
+            // Keyed off entries so a future theme fails here too, not
             // only at the mapping's compile-time `when`.
             assertEquals(ThemePreference.entries.toSet(), expected.keys)
 

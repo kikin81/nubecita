@@ -6,12 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.core.preferences.ThemePreference
+import net.kikin.nubecita.designsystem.AppTheme
+import net.kikin.nubecita.designsystem.NubecitaTheme
 import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
 
 /**
  * Baselines for the Appearance screen.
  *
- * One fixture per selectable option, so the set discriminates on the thing that
+ * One fixture per kind of option, so the set discriminates on the thing that
  * actually varies: which row carries the radio and the selected tint. A
  * regression that stuck the selection on the first row, or dropped the
  * indicator entirely, changes at least two of these — a single fixture could
@@ -22,7 +24,7 @@ import net.kikin.nubecita.designsystem.preview.NubecitaCanvasPreviewTheme
  * the row most likely to be exercised with the OS in light mode.
  */
 @PreviewTest
-@Preview(name = "appearance-dynamic-selected-light", showBackground = true, heightDp = 520)
+@Preview(name = "appearance-dynamic-selected-light", showBackground = true, heightDp = 860)
 @Composable
 private fun AppearanceDynamicSelectedScreenshot() {
     NubecitaCanvasPreviewTheme {
@@ -37,7 +39,7 @@ private fun AppearanceDynamicSelectedScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "appearance-light-selected-light", showBackground = true, heightDp = 520)
+@Preview(name = "appearance-light-selected-light", showBackground = true, heightDp = 860)
 @Composable
 private fun AppearanceLightSelectedScreenshot() {
     NubecitaCanvasPreviewTheme {
@@ -55,7 +57,7 @@ private fun AppearanceLightSelectedScreenshot() {
 @Preview(
     name = "appearance-dark-selected-dark",
     showBackground = true,
-    heightDp = 520,
+    heightDp = 860,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
@@ -64,6 +66,28 @@ private fun AppearanceDarkSelectedScreenshot() {
         Surface {
             AppearanceContent(
                 state = AppearanceState(selected = ThemePreference.DARK),
+                onEvent = {},
+                onBack = {},
+            )
+        }
+    }
+}
+
+/** A color theme, drawn with the theme itself so the baseline also shows its palette. */
+@PreviewTest
+@Preview(name = "appearance-sunbeam-selected-light", showBackground = true, heightDp = 860)
+@Preview(
+    name = "appearance-sunbeam-selected-dark",
+    showBackground = true,
+    heightDp = 860,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun AppearanceSunbeamSelectedScreenshot() {
+    NubecitaTheme(appTheme = AppTheme.Sunbeam) {
+        Surface {
+            AppearanceContent(
+                state = AppearanceState(selected = ThemePreference.SUNBEAM),
                 onEvent = {},
                 onBack = {},
             )

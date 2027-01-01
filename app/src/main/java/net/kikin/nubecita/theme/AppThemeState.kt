@@ -44,11 +44,15 @@ class AppThemeState
 
 /**
  * Storage type → rendering type. Exhaustive by construction, so adding a
- * `CUSTOM` preference is a compile error here rather than a silent default.
+ * theme is a compile error here rather than a silent default.
  */
 internal fun ThemePreference.toAppTheme(): AppTheme =
     when (this) {
         ThemePreference.DYNAMIC -> AppTheme.Dynamic
         ThemePreference.LIGHT -> AppTheme.Light
         ThemePreference.DARK -> AppTheme.Dark
+        ThemePreference.NUBECITA_BLUE -> AppTheme.NubecitaBlue
+        ThemePreference.STORM -> AppTheme.Storm
+        ThemePreference.SUNBEAM -> AppTheme.Sunbeam
+        ThemePreference.DUSK -> AppTheme.Dusk
     }

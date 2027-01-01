@@ -61,3 +61,44 @@ private fun AppThemeDynamicOnDarkOsPreview() {
         Surface { ColorRoster() }
     }
 }
+
+/** The color themes follow the OS, so each gets a light and a dark baseline. */
+@PreviewTest
+@Preview(name = "Nubecita blue theme, light OS", uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Nubecita blue theme, dark OS", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AppThemeNubecitaBluePreview() {
+    NubecitaTheme(appTheme = AppTheme.NubecitaBlue) {
+        Surface { ColorRoster() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Storm theme, light OS", uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Storm theme, dark OS", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AppThemeStormPreview() {
+    NubecitaTheme(appTheme = AppTheme.Storm) {
+        Surface { ColorRoster() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Sunbeam theme, light OS", uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Sunbeam theme, dark OS", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AppThemeSunbeamPreview() {
+    NubecitaTheme(appTheme = AppTheme.Sunbeam) {
+        Surface { ColorRoster() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Dusk theme, light OS", uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Preview(name = "Dusk theme, dark OS", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AppThemeDuskPreview() {
+    NubecitaTheme(appTheme = AppTheme.Dusk) {
+        Surface { ColorRoster() }
+    }
+}

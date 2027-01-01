@@ -105,11 +105,14 @@ internal class ProAnalyticsCoordinator
 // gaining a "dynamic" one: the option was renamed, not redefined (it still means
 // "follows the system"), and a new value would split the theme_preference GA4
 // dimension into pre- and post-release buckets that mean the same thing,
-// breaking every existing report. Revisit only if a custom theme makes "which
-// color source" a question analytics needs to answer.
+// breaking every existing report. The color themes each have a value of their own.
 private fun PrefsThemePreference.toAnalyticsPreference(): AnalyticsThemePreference =
     when (this) {
         PrefsThemePreference.LIGHT -> AnalyticsThemePreference.Light
         PrefsThemePreference.DARK -> AnalyticsThemePreference.Dark
         PrefsThemePreference.DYNAMIC -> AnalyticsThemePreference.System
+        PrefsThemePreference.NUBECITA_BLUE -> AnalyticsThemePreference.NubecitaBlue
+        PrefsThemePreference.STORM -> AnalyticsThemePreference.Storm
+        PrefsThemePreference.SUNBEAM -> AnalyticsThemePreference.Sunbeam
+        PrefsThemePreference.DUSK -> AnalyticsThemePreference.Dusk
     }

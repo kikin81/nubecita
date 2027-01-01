@@ -14,6 +14,7 @@ import io.github.kikin81.atproto.app.bsky.richtext.FacetTag
 import io.github.kikin81.atproto.runtime.Did
 import io.github.kikin81.atproto.runtime.Uri
 import kotlinx.collections.immutable.persistentListOf
+import net.kikin.nubecita.designsystem.ThemePalette
 import net.kikin.nubecita.designsystem.nubecitaDarkColorScheme
 import net.kikin.nubecita.designsystem.nubecitaDarkHighContrastColorScheme
 import net.kikin.nubecita.designsystem.nubecitaDarkMediumContrastColorScheme
@@ -179,13 +180,15 @@ class LinkFocusStyleTest {
                 Facet(features = listOf(FacetTag(tag = "tag")), index = FacetByteSlice(byteStart = 40, byteEnd = 44)),
             )
         val SCHEMES =
-            listOf(
-                "light" to nubecitaLightColorScheme(),
-                "light-medium-contrast" to nubecitaLightMediumContrastColorScheme(),
-                "light-high-contrast" to nubecitaLightHighContrastColorScheme(),
-                "dark" to nubecitaDarkColorScheme(),
-                "dark-medium-contrast" to nubecitaDarkMediumContrastColorScheme(),
-                "dark-high-contrast" to nubecitaDarkHighContrastColorScheme(),
-            )
+            ThemePalette.all.flatMap { (theme, palette) ->
+                listOf(
+                    "$theme light" to nubecitaLightColorScheme(palette),
+                    "$theme light-medium-contrast" to nubecitaLightMediumContrastColorScheme(palette),
+                    "$theme light-high-contrast" to nubecitaLightHighContrastColorScheme(palette),
+                    "$theme dark" to nubecitaDarkColorScheme(palette),
+                    "$theme dark-medium-contrast" to nubecitaDarkMediumContrastColorScheme(palette),
+                    "$theme dark-high-contrast" to nubecitaDarkHighContrastColorScheme(palette),
+                )
+            }
     }
 }

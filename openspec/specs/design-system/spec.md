@@ -14,7 +14,7 @@ Symbols icon subset.
 
 ### Requirement: NubecitaTheme is the single entry point for brand styling
 
-The app MUST expose `@Composable fun NubecitaTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = true, content: @Composable () -> Unit)` and overload `NubecitaTheme(appTheme: AppTheme, content: @Composable () -> Unit)` mapping `AppTheme` (`Dynamic`, `Light`, `Dark`). Feature code MUST wrap UI with `NubecitaTheme` and MUST NOT call `MaterialTheme` directly. `:designsystem` MUST NOT depend on `:core:preferences`.
+The app MUST expose `@Composable fun NubecitaTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = true, content: @Composable () -> Unit)` and overload `NubecitaTheme(appTheme: AppTheme, content: @Composable () -> Unit)` resolving every `AppTheme`. Feature code MUST wrap UI with `NubecitaTheme` and MUST NOT call `MaterialTheme` directly. `:designsystem` MUST NOT depend on `:core:preferences`.
 
 #### Scenario: Composition root wires the theme
 
@@ -780,6 +780,20 @@ When `EmbedUi.Images.images.size > 1`, `PostCard` SHALL delegate to `HorizontalM
 
 - **WHEN** `PostCard` renders a multi-image embed whose three images include one portrait and two landscape
 - **THEN** the carousel slides size per-slide using the carousel's default sizing — no slide is letterboxed to match a tallest-or-widest target
+
+### Requirement: A color theme is a set of tonal ramps
+
+Each color theme MUST be a `ThemePalette`: primary, secondary, tertiary, neutral and neutral variant ramps generated from HCT coordinates recorded beside the values. Every theme MUST use the same role mapping as the brand palette, contrast variants included, and MUST NOT change the error family or the semantic accents. Every palette MUST be listed in `ThemePalette.all`, which the contrast tests cover.
+
+#### Scenario: A named theme renders its own ramps
+
+- **WHEN** `NubecitaTheme(appTheme = AppTheme.Sunbeam) { ... }` is composed with the OS in light mode
+- **THEN** `MaterialTheme.colorScheme.primary` equals the Sunbeam tone 40 (`#795900`), and `error` equals the same static error color as in the brand scheme.
+
+#### Scenario: Every theme meets the contrast floor
+
+- **WHEN** `ColorSchemeTest` runs
+- **THEN** it checks the six `ColorScheme`s of every palette in `ThemePalette.all`, and fails naming the theme, the pair and its measured ratio.
 
 ### Requirement: Accent roles are fixed at the Material 3 tonal mapping with a contrast floor
 

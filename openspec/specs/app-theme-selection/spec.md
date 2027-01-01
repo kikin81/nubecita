@@ -8,17 +8,19 @@ and defaulted, how it is applied without a wrong-theme frame at cold start, how
 it drives system bar appearance, and the Settings surface that presents it.
 
 The axis is deliberately single: `Dynamic` / `Light` / `Dark` are mutually
-exclusive, with no separate "use wallpaper colors" control, so a future custom
-theme is one more entry in the same list rather than a second dimension. Two
+exclusive with the color themes, with no separate "use wallpaper colors" or
+brightness control, so every theme is one more entry in the same list rather
+than a second dimension. The cost is accepted: a color theme follows the system
+and can't be pinned to light or dark. Two
 types carry the choice — `ThemePreference` (`:core:preferences`) persists it and
 `AppTheme` (`:designsystem`) renders it; see the `design-system` capability for
 the rendering contract.
 
 ## Requirements
 
-### Requirement: The app offers exactly three mutually-exclusive themes
+### Requirement: The app offers one list of mutually-exclusive themes
 
-The app MUST offer a mutually-exclusive choice among three themes: `Dynamic`, `Light`, and `Dark`, modeled as `net.kikin.nubecita.designsystem.AppTheme` for rendering and `net.kikin.nubecita.core.preferences.ThemePreference` for persistence. Exactly one theme is active at any time. `Dynamic` resolves to Material You wallpaper-derived colors, while `Light` and `Dark` resolve to the Nubecita brand palette regardless of the OS setting.
+The app MUST offer one mutually-exclusive choice among `Dynamic`, `Light`, `Dark`, `NubecitaBlue`, `Storm`, `Sunbeam` and `Dusk`, modeled as `net.kikin.nubecita.designsystem.AppTheme` for rendering and `net.kikin.nubecita.core.preferences.ThemePreference` for persistence. `Dynamic` uses wallpaper colors. `Light` and `Dark` pin the brand palette. The color themes use their own palette and follow the OS.
 
 #### Scenario: Dynamic follows the OS light/dark setting
 
@@ -34,6 +36,16 @@ The app MUST offer a mutually-exclusive choice among three themes: `Dynamic`, `L
 
 - **WHEN** the active theme is `Light` and the OS is in dark mode
 - **THEN** the app renders the brand light palette, and `MaterialTheme.colorScheme.primary` equals the brand Sky-40 (`#0061A6`).
+
+#### Scenario: A color theme follows the OS light/dark setting
+
+- **WHEN** the active theme is `Storm` and the OS switches from light to dark mode
+- **THEN** the app switches from Storm's light scheme to its dark scheme without a restart, and no color comes from the wallpaper.
+
+#### Scenario: Nubecita blue follows the OS
+
+- **WHEN** the active theme is `NubecitaBlue`
+- **THEN** the app renders the same colors as `Light` while the OS is in light mode and the same as `Dark` while it is in dark mode.
 
 #### Scenario: Dynamic is unchanged by a brand palette change
 
@@ -127,17 +139,22 @@ The Settings root screen MUST render an "Appearance" row that navigates to the A
 
 ### Requirement: The Appearance screen presents themes as a single-select list group
 
-The Appearance screen MUST render the three options with `NubecitaListGroup` / `NubecitaListItem(selected = …)` per the Settings sub-page convention (`nubecita-1ow5`), so it matches the Material 3 Expressive treatment used by the other Settings sub-pages. Each row MUST carry a localized label and MUST expose its selected state in semantics as a single selectable node.
+The Appearance screen MUST render every option with `NubecitaListGroup` / `NubecitaListItem(selected = …)` per the Settings sub-page convention (`nubecita-1ow5`), so it matches the Material 3 Expressive treatment used by the other Settings sub-pages. Each row MUST carry a localized label and MUST expose its selected state in semantics as a single selectable node.
 
 #### Scenario: Exactly one row reads as selected
 
 - **WHEN** the Appearance screen is composed with `Light` active
-- **THEN** the `Light` row's semantics report `selected = true` and the `Dynamic` and `Dark` rows report `selected = false`.
+- **THEN** the `Light` row's semantics report `selected = true` and every other row reports `selected = false`.
 
 #### Scenario: Options render in a fixed order
 
 - **WHEN** the Appearance screen is composed
-- **THEN** the rows appear in the order `Dynamic`, `Light`, `Dark`, with `Dynamic` carrying supporting text explaining that it follows the system and wallpaper.
+- **THEN** the rows appear in the order `Dynamic`, `Light`, `Dark`, `NubecitaBlue`, `Storm`, `Sunbeam`, `Dusk`, with `Dynamic` carrying supporting text explaining that it follows the system and wallpaper.
+
+#### Scenario: Each row shows a sample of its theme
+
+- **WHEN** the Appearance screen is composed
+- **THEN** each row ends in a round `ThemeSwatch` of that theme's own accent, light on the left and dark on the right, or one color for `Light` and `Dark`, and the swatch adds nothing for a screen reader.
 
 #### Scenario: Labels are localized
 
@@ -160,12 +177,17 @@ The `Appearance` NavKey MUST be registered on `@MainShell` and tagged with `adap
 
 ### Requirement: The theme choice is reported to analytics without a new wire value
 
-The `theme_preference` GA4 user property MUST continue to be set from the stored preference. `ThemePreference.DYNAMIC` MUST map to the existing analytics wire value `"system"` so historical GA4 data for this property stays continuous — the option was renamed, not redefined.
+The `theme_preference` GA4 user property MUST continue to be set from the stored preference. `ThemePreference.DYNAMIC` MUST map to the existing analytics wire value `"system"` so historical GA4 data for this property stays continuous. Each color theme MUST have its own value.
 
 #### Scenario: Selecting a theme updates the user property
 
 - **WHEN** the user selects `Light`
 - **THEN** the `theme_preference` user property is set to `"light"`.
+
+#### Scenario: A color theme reports its name
+
+- **WHEN** the user selects `NubecitaBlue`
+- **THEN** the `theme_preference` user property is set to `"nubecita_blue"`.
 
 #### Scenario: Dynamic reports as system
 
@@ -174,7 +196,7 @@ The `theme_preference` GA4 user property MUST continue to be set from the stored
 
 ### Requirement: Existing accessibility behavior applies to every theme
 
-The contrast-level handling (`ContrastLevel.Standard` / `Medium` / `High`) and the reduce-motion behavior already implemented inside `NubecitaTheme` MUST continue to apply unchanged under all three themes. Choosing `Light` or `Dark` MUST NOT bypass the high-contrast brand schemes.
+The contrast-level handling (`ContrastLevel.Standard` / `Medium` / `High`) and the reduce-motion behavior already implemented inside `NubecitaTheme` MUST continue to apply unchanged under every theme. Every theme other than `Dynamic` MUST have medium and high contrast schemes of its own palette.
 
 #### Scenario: High contrast is honored under a forced theme
 
@@ -186,9 +208,9 @@ The contrast-level handling (`ContrastLevel.Standard` / `Medium` / `High`) and t
 - **WHEN** the active theme is `Light` and animator duration scale is 0
 - **THEN** the reduced motion scheme is applied exactly as it is under `Dynamic`.
 
-### Requirement: The theme model is extensible to future custom themes
+### Requirement: The theme model is extensible to further themes
 
-`AppTheme` and the persisted `ThemePreference` MUST be shaped so a future custom theme is added as an additional option in the same single list, without restructuring the picker, the persistence format, or the composition-root mapping. The persisted representation MUST remain a forward-compatible string whose unknown values fall back to `ThemePreference.DYNAMIC`.
+`AppTheme` and the persisted `ThemePreference` MUST be shaped so a further theme is added as an additional option in the same single list, without restructuring the picker, the persistence format, or the composition-root mapping. The persisted representation MUST remain a forward-compatible string whose unknown values fall back to `ThemePreference.DYNAMIC`.
 
 #### Scenario: An older build tolerates a newer stored value
 
