@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ internal fun InterestsStep(
                     selected = tag in selectedTags,
                     onClick = { onToggleTag(tag) },
                     label = { Text(interestLabel(tag)) },
+                    shapes = FilterChipDefaults.shapes(),
                 )
             }
         }

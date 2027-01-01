@@ -71,6 +71,7 @@ internal fun RecentSearchChipStrip(
                     selected = false,
                     onClick = onChipClicked,
                     label = { Text(query) },
+                    shapes = InputChipDefaults.shapes(),
                     trailingIcon = {
                         // Plain Icon + clickable Box keeps the chip at its M3 baseline
                         // height (~32dp). Wrapping in IconButton inflated each chip by

@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,7 +85,7 @@ fun NubecitaLanguagePicker(
     val capReached = draftSelection.size >= maxSelection
 
     Column(modifier = modifier.padding(16.dp)) {
-        OutlinedTextField(
+        NubecitaTextField(
             value = query,
             onValueChange = { query = it },
             modifier =
@@ -98,15 +97,7 @@ fun NubecitaLanguagePicker(
                     // announce a translated label.
                     .testTag(SEARCH_FIELD_TEST_TAG),
             singleLine = true,
-            label = {
-                Text(text = stringResource(R.string.language_picker_search_label))
-            },
-            placeholder = {
-                // Empty placeholder reserved for the future where the
-                // search field's default state shows a tip; right now
-                // the contentDescription on the field itself carries
-                // the a11y narration via the label.
-            },
+            label = stringResource(R.string.language_picker_search_label),
         )
         Spacer(Modifier.height(8.dp))
         LazyColumn(

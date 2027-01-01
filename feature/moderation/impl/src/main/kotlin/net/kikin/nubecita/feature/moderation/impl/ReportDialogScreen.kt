@@ -22,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import net.kikin.nubecita.core.common.input.tabMovesFocus
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.component.NubecitaWavyProgressIndicator
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
@@ -551,16 +551,18 @@ private fun DetailsField(
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
-    OutlinedTextField(
+    NubecitaTextField(
         value = details,
         onValueChange = onDetailsChange,
+        // The step's heading names the field.
+        label = null,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp)
                 .focusRequester(focusRequester)
                 .tabMovesFocus(),
-        placeholder = { Text(stringResource(placeholderRes)) },
+        placeholder = stringResource(placeholderRes),
         isError = required && details.isBlank(),
         supportingText = {
             Text(

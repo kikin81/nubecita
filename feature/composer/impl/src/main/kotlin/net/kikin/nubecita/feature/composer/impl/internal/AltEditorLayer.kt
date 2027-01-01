@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import kotlinx.coroutines.launch
 import net.kikin.nubecita.core.common.input.tabMovesFocus
 import net.kikin.nubecita.core.posting.ComposerAttachment
 import net.kikin.nubecita.designsystem.component.NubecitaAsyncImage
+import net.kikin.nubecita.designsystem.component.NubecitaTextField
 import net.kikin.nubecita.designsystem.icon.NubecitaIcon
 import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 import net.kikin.nubecita.feature.composer.impl.R
@@ -158,10 +158,10 @@ internal fun AltEditorLayer(
 
             // Single alt field pinned to the bottom, editing the current photo.
             // Sits directly above the keyboard thanks to the Column's imePadding.
-            OutlinedTextField(
+            NubecitaTextField(
                 value = current.alt,
                 onValueChange = { onSetAlt(page, it) },
-                label = { Text(stringResource(fieldLabelRes)) },
+                label = stringResource(fieldLabelRes),
                 modifier =
                     Modifier
                         .fillMaxWidth()

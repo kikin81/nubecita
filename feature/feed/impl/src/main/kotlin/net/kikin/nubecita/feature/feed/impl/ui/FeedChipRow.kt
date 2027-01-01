@@ -136,7 +136,7 @@ internal fun FeedChipRow(
                         Modifier
                             .width(width)
                             .height(32.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(MaterialTheme.shapes.medium)
                             .shimmer(),
                 )
             }
@@ -195,7 +195,7 @@ internal fun FeedChipRow(
                                 listState = chipListState,
                                 position = pagerPosition,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = FilterChipDefaults.shape,
+                                outlineCorner = MaterialTheme.shapes.medium.topStart,
                                 chipHeight = FilterChipDefaults.Height,
                                 outlinedCount = outlinedChipCount,
                                 outlineColor = MaterialTheme.colorScheme.outlineVariant,
@@ -218,6 +218,7 @@ internal fun FeedChipRow(
                     border = if (followsPager) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
                     onClick = { onSelectFeed(feed.uri) },
                     label = { Text(feed.displayName) },
+                    shapes = FilterChipDefaults.shapes(),
                     leadingIcon = {
                         when (feed.kind) {
                             FeedKind.Following -> {
@@ -270,6 +271,7 @@ internal fun FeedChipRow(
                             },
                         onClick = onOpenListsSheet,
                         label = { Text(listsLabel) },
+                        shapes = FilterChipDefaults.shapes(),
                         trailingIcon = {
                             NubecitaIcon(
                                 name = NubecitaIconName.ExpandMore,
@@ -291,6 +293,7 @@ internal fun FeedChipRow(
                         selected = false,
                         onClick = onRetry,
                         label = { Text("Retry") },
+                        shapes = FilterChipDefaults.shapes(),
                         leadingIcon = {
                             NubecitaIcon(
                                 name = NubecitaIconName.Error,

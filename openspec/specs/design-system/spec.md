@@ -156,6 +156,29 @@ The six `ColorScheme`s exposed by `:designsystem` MUST populate every Material 3
 - **WHEN** a composable reads `MaterialTheme.spacing` outside a `NubecitaTheme` scope
 - **THEN** it throws a descriptive `IllegalStateException` naming `NubecitaTheme` as the missing ancestor.
 
+### Requirement: Chips use the expressive shapes
+
+Filter and input chips MUST pass `FilterChipDefaults.shapes()` or `InputChipDefaults.shapes()`, so an unselected chip rests at 12.dp corners and a selected one is fully round. A chip that stands for a person MUST be fully round in both states. An action MUST be a button, not an assist chip.
+
+#### Scenario: Selecting a filter
+
+- **WHEN** the user selects a filter chip
+- **THEN** its corners animate from 12.dp to fully round as its container fills.
+
+#### Scenario: Swiping between feeds
+
+- **WHEN** the feed pager is halfway between two chips
+- **THEN** the sliding highlight is fully round, and both chips' outlines are at half strength with corners halfway between 12.dp and fully round.
+
+### Requirement: Form fields use NubecitaTextField
+
+A form field MUST use `NubecitaTextField`, which puts the label inside the field, uses `shapes.large` corners and draws its border in the `outline` role. Message input keeps `NubecitaMessageTextField`. A field without a label MUST have a heading or text right above it that names it.
+
+#### Scenario: An empty field with a placeholder
+
+- **WHEN** a field with a label and a placeholder is empty and has no focus
+- **THEN** the small label and the placeholder are both visible.
+
 ### Requirement: Font delivery uses hybrid bundle + downloadable strategy
 
 Roboto Flex and JetBrains Mono MUST be bundled as `.ttf` in `designsystem/src/main/res/font/`. Fraunces and Material Symbols Rounded MUST be declared as `GoogleFont` with certificate array in `font_certs.xml`. Every `GoogleFont` declaration MUST specify a fallback (`FontFamily.Serif` for Fraunces; system default for Material Symbols) for devices without Play Services.

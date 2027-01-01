@@ -266,4 +266,7 @@
     <!-- Android XR: button in the navigation capsule that switches between Home Space and Full Space (nubecita-wexz). -->
     <string name="full_space_enter">Enter Full Space</string>
     <string name="full_space_exit">Exit Full Space</string>
+
+    <!-- Spoken by a screen reader on a form field in its error state. -->
+    <string name="text_field_invalid_input">Invalid input</string>
 </resources>

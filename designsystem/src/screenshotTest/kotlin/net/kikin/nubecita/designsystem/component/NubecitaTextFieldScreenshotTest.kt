@@ -1,11 +1,14 @@
 package net.kikin.nubecita.designsystem.component
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewWrapper
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import net.kikin.nubecita.designsystem.preview.NubecitaComponentPreview
 
@@ -53,4 +56,28 @@ private fun NubecitaTextFieldErrorScreenshot() {
         isError = true,
         supportingText = { Text("70 / 64") },
     )
+}
+
+@PreviewTest
+@Preview(name = "empty-no-placeholder-light", showBackground = true)
+@Preview(name = "empty-no-placeholder-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@PreviewWrapper(NubecitaComponentPreview::class)
+@Composable
+private fun NubecitaTextFieldEmptyNoPlaceholderScreenshot() {
+    NubecitaTextField(state = TextFieldState(), label = "Display name")
+}
+
+/** The value overload must look the same as the state one above. */
+@PreviewTest
+@Preview(name = "value-light", showBackground = true)
+@Preview(name = "value-dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@PreviewWrapper(NubecitaComponentPreview::class)
+@Composable
+private fun NubecitaTextFieldValueScreenshot() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NubecitaTextField(value = "", onValueChange = {}, label = "Display name")
+        NubecitaTextField(value = "", onValueChange = {}, label = "Handle", placeholder = "you.bsky.social", singleLine = true)
+        NubecitaTextField(value = "Book club", onValueChange = {}, label = "Group name", isError = true, singleLine = true)
+        NubecitaTextField(value = "Sky watcher.\nTea drinker.", onValueChange = {}, label = "Bio", minLines = 3)
+    }
 }

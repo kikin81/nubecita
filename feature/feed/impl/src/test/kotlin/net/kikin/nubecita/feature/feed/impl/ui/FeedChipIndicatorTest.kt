@@ -56,6 +56,14 @@ class FeedChipIndicatorTest {
     }
 
     @Test
+    fun outlineRoundsOffAsThePillArrives() {
+        // A 32px tall chip: resting corners of 12px, fully round at 16px.
+        assertEquals(12f, chipOutlineRadius(alpha = 1f, resting = 12f, height = 32f), 1e-6f)
+        assertEquals(14f, chipOutlineRadius(alpha = 0.5f, resting = 12f, height = 32f), 1e-6f)
+        assertEquals(16f, chipOutlineRadius(alpha = 0f, resting = 12f, height = 32f), 1e-6f)
+    }
+
+    @Test
     fun fullyVisibleChipDoesNotScrollTheRow() {
         // Viewport content end 400, trailing padding 16: chips 0..316 all fit.
         assertEquals(ChipReveal.None, chipReveal(1, items, viewportEndOffset = 400, afterContentPadding = 16))
