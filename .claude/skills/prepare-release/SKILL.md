@@ -36,7 +36,9 @@ The seven profile journeys are the exception to the order: they are a by-product
 Before any device work, list what production doesn't have yet. Everything below is chosen from this list:
 
 ```bash
-gh run list --workflow=promote.yaml --status success --limit 3   # the newest one: its log or run summary names the version code and tracks
+gh run list --workflow=promote.yaml --status success --limit 10
+# A promote can go to testing tracks only, or to one app only. Open the summaries, newest first, and take
+# the last one that sent THIS app to production; the phone and the watch can be on different versions.
 prod="v<production version>"
 git log --format='%h %s' $prod..origin/main | grep -v 'ci(release)'
 git diff --name-only $prod..origin/main | grep -E 'src/(main|production)/' | sed -E 's#/src/(main|production)/.*##' | sort | uniq -c | sort -rn
@@ -177,11 +179,13 @@ So this step prepares the images and leaves the upload to the promote:
 | `screenshots_tablet` | Tablet, three locales |
 | `wear_screenshots` | Wear |
 | `screenshots_store_set set:<name>` | `1x1-unfolded`, `4x3-unfolded`, `10x16-folded`, `desktop`, `xr` |
+| `foldable_store_selection`, after all three foldable shapes | The eight foldable images Play gets (`foldableScreenshots/store/`) |
 
 1. Run the lanes **one at a time**: they share the en-US phone folder while capturing, so two at once steal each other's screens, even on different devices. They compose the listing images themselves, over the committed ones. Build once by hand first (`:app` and `:wear:app` bench debug, each with its `AndroidTest`), so a build problem doesn't look like a capture problem, and check each lane's own exit status: a wrapper that ends in `echo` or `tail` reports success for a lane that failed.
-2. Compare each image with the committed one side by side. A re-encoded JPEG always differs in git, so a changed file is not a changed screen: judge by looking. Watch captures often differ by a few pixels of scroll. Restore the ones that show the same thing (`git checkout -- <file>`), and commit only real changes, through a normal PR (`chore:`).
-3. Ask the user whether a new feature deserves a slot. Play takes at most eight images per set and the sets are full, so a new screen replaces one. That is their choice; nothing in the repo says which features sell the app.
-4. List what is waiting to be published, in two parts, and hand it to `promote-to-production`:
+2. Check that each set is complete before judging it. A lane can succeed with screens missing: `screenshots_store_set` only warns (`is missing …`), and the first of the two phone lanes says `Not composing yet` and leaves the committed images as they were, which then look unchanged. Every expected image has to be from this run, in every locale of the set. Capture what is missing again.
+3. Compare each image with the committed one side by side. A re-encoded JPEG always differs in git, so a changed file is not a changed screen: judge by looking. Watch captures often differ by a few pixels of scroll. Restore the ones that show the same thing (`git checkout -- <file>`), and commit only real changes, through a normal PR (`chore:`).
+4. Ask the user whether a new feature deserves a slot. Play takes at most eight images per set and the sets are full, so a new screen replaces one. That is their choice; nothing in the repo says which features sell the app.
+5. List what is waiting to be published, in two parts, and hand it to `promote-to-production`:
    - **By the workflow** (phone, tablet, Wear): images on `main` that differ from the last successful `screenshots-upload.yaml` run.
    - **By hand in Play Console** (foldable, desktop, XR, feature graphic): no workflow records these, so `git log` the folder and compare with the last hand upload noted in `bd`. They are easy to forget: a foldable image retaken on 2026-12-22 was still waiting on 2026-12-31. Note each hand upload in `bd` when the user makes it.
 
