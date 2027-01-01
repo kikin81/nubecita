@@ -56,8 +56,8 @@ fun ThreadReadMore(
     Row(
         modifier =
             modifier
-                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .clickable(enabled = !isLoading, role = Role.Button, onClick = onClick)
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .drawBehind {
                     if (!connectAbove && !connectBelow) return@drawBehind
                     val x = GutterX.toPx()

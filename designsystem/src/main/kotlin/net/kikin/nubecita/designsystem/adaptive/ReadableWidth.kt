@@ -12,8 +12,9 @@ import androidx.compose.ui.unit.Dp
  * itself still takes the full width, so a list of such rows scrolls from anywhere in its pane.
  *
  * Pass `MaterialTheme.sizing.readableWidth`. Modifiers before this one (a background, a
- * divider's line) span the pane; modifiers after it (padding, a click target, the thread
- * line) belong to the column. In a pane no wider than [maxWidth] it changes nothing.
+ * divider's line, a click target with its press, hover and focus states) span the pane;
+ * modifiers after it (padding, the thread line) belong to the column. In a pane no wider
+ * than [maxWidth] it changes nothing.
  */
 fun Modifier.readableWidth(maxWidth: Dp): Modifier =
     this

@@ -3,6 +3,7 @@ package net.kikin.nubecita.designsystem.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,7 @@ fun OutgoingPostCard(
     onImageClick: ((imageIndex: Int) -> Unit)? = null,
 ) {
     val sent = item.status == OutgoingPostStatusUi.Sent
-    Column(modifier = modifier.readableWidth(MaterialTheme.sizing.readableWidth)) {
+    Column(modifier = modifier.fillMaxWidth()) {
         PostCard(
             post = item.post,
             callbacks = if (sent) callbacks else PostCallbacks.None,
@@ -60,6 +61,7 @@ private fun SendingRow() {
     Row(
         modifier =
             Modifier
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .padding(start = STATUS_START_INSET, end = 20.dp, bottom = 14.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -82,6 +84,7 @@ private fun FailedRow(
     Row(
         modifier =
             Modifier
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .padding(start = STATUS_START_INSET, end = 8.dp, bottom = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,

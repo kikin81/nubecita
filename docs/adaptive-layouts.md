@@ -268,8 +268,8 @@ A detail pane takes whatever the list leaves, which on a desktop window is more 
 - `PostCard`, `FocusPostCard` and the rows drawn beside them already do it. A list of them
   needs nothing.
 - A new row that lines up with posts puts `Modifier.readableWidth(MaterialTheme.sizing.readableWidth)`
-  before its padding, click target and thread line. What comes before the modifier (a
-  background, a selection fill) still spans the pane.
+  after its click target and before its padding and thread line. What comes before the
+  modifier (a background, a click target with its press, hover and focus fill) spans the pane.
 - Don't cap the list: the empty sides must scroll too, for a mouse wheel over them.
 - A form or a whole screen uses `Modifier.widthIn(max = MaterialTheme.sizing.readableWidth)`.
 

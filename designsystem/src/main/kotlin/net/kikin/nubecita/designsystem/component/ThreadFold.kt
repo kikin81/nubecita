@@ -106,8 +106,8 @@ fun ThreadFold(
     Row(
         modifier =
             modifier
-                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                .readableWidth(MaterialTheme.sizing.readableWidth)
                 .drawWithContent {
                     // Draw the connector line BEFORE the children so the
                     // three dot indicators render on top of (and visually

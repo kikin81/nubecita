@@ -165,6 +165,11 @@ Posts, the rows drawn in line with them, and notification rows MUST lay their co
 - **WHEN** a `PostCard` or `FocusPostCard` is laid out in a pane 900.dp wide
 - **THEN** its content is 600.dp wide with 150.dp free on each side, and its text, media and action row all stay inside that column.
 
+#### Scenario: A press fills the pane
+
+- **WHEN** a `PostCard` in a pane 900.dp wide is pressed, hovered or focused from the keyboard
+- **THEN** its click target is 900.dp wide, so the press, hover and focus states fill the pane, and a tap in the free space on either side opens the post.
+
 #### Scenario: A narrow pane is unchanged
 
 - **WHEN** the pane is 600.dp wide or narrower

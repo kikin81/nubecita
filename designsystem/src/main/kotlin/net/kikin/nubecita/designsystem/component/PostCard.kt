@@ -211,8 +211,7 @@ fun PostCard(
     Column(
         modifier =
             modifier
-                .readableWidth(MaterialTheme.sizing.readableWidth)
-                .then(connectorModifier)
+                .fillMaxWidth()
                 .then(keyboardShortcuts.handler)
                 .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick),
     ) {
@@ -229,7 +228,12 @@ fun PostCard(
                     ).indication(
                         cardInteractionSource,
                         FocusRingIndication(RectangleShape, MaterialTheme.colorScheme.onSurface),
-                    ).padding(horizontal = 20.dp, vertical = 14.dp),
+                    )
+                    // After the click target, so a press, a hover and the focus ring fill the
+                    // pane while the content and its thread line stay in the column.
+                    .readableWidth(MaterialTheme.sizing.readableWidth)
+                    .then(connectorModifier)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             post.repostedBy?.let { name ->
                 RepostedByLine(name = name, modifier = Modifier.padding(start = 56.dp, bottom = 4.dp))

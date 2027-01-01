@@ -124,9 +124,9 @@ fun FocusPostCard(
     Column(
         modifier =
             modifier
+                .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick)
                 .readableWidth(MaterialTheme.sizing.readableWidth)
                 .then(connector)
-                .then(overflowMenu?.secondaryClick ?: IgnoreSecondaryClick)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         FocusHeader(
