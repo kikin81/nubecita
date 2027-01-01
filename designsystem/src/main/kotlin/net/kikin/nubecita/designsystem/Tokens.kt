@@ -54,8 +54,8 @@ data class NubecitaSemanticColors(
      * closest neighbor in the brand scheme but reads as an error
      * affordance to users — likes deserve a distinct, joyful tint
      * that isn't conflated with error semantics. Used by
-     * `NotificationReasonIcon`, `PostCard`'s like action and the
-     * video rail.
+     * `NotificationReasonIcon` and `PostCard`'s like action. Over
+     * video or a photo use [likeAccentOnVideo].
      */
     val likeAccent: Color,
     /**
@@ -64,8 +64,8 @@ data class NubecitaSemanticColors(
      * violet, in the brand scheme, and no brand accent reads as
      * "repost" to users primed by Bluesky/Twitter conventions — which
      * is the whole point of holding this colour outside the tonal
-     * palette. Used by `NotificationReasonIcon`, `PostCard`'s repost
-     * action and the video rail.
+     * palette. Used by `NotificationReasonIcon` and `PostCard`'s
+     * repost action. Over video or a photo use [repostAccentOnVideo].
      */
     val repostAccent: Color,
     /**
@@ -91,6 +91,14 @@ data class NubecitaSemanticColors(
     val liveAccent: Color,
     /** Text and icons drawn on [liveAccent]. */
     val onLiveAccent: Color,
+    /**
+     * [likeAccent] for controls drawn over video or a photo, on [videoOverlayScrim].
+     * **Theme-invariant**, like [onVideoOverlay]: the light [likeAccent] is a dark tone
+     * chosen for a light surface, and would sink into the scrim.
+     */
+    val likeAccentOnVideo: Color = LikeAccentDark,
+    /** [repostAccent] for controls drawn over video or a photo. See [likeAccentOnVideo]. */
+    val repostAccentOnVideo: Color = RepostAccentDark,
 )
 
 data class NubecitaDurations(

@@ -80,7 +80,7 @@ internal fun VideoPageChrome(
                 count = post.stats.likeCount.toLong(),
                 active = post.viewer.isLikedByViewer,
                 toggleable = true,
-                activeColor = MaterialTheme.semanticColors.likeAccent,
+                activeColor = MaterialTheme.semanticColors.likeAccentOnVideo,
                 testTag = VideoFeedTestTags.RAIL_LIKE,
             )
             VideoRailAction(
@@ -90,7 +90,7 @@ internal fun VideoPageChrome(
                 count = post.stats.repostCount.toLong(),
                 active = post.viewer.isRepostedByViewer,
                 toggleable = true,
-                activeColor = MaterialTheme.semanticColors.repostAccent,
+                activeColor = MaterialTheme.semanticColors.repostAccentOnVideo,
                 testTag = VideoFeedTestTags.RAIL_REPOST,
             )
             VideoRailAction(

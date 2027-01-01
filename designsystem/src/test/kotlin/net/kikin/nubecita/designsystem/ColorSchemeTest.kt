@@ -2,6 +2,7 @@ package net.kikin.nubecita.designsystem
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -234,6 +235,50 @@ class ColorSchemeTest {
 
         assertTrue(violations.isEmpty()) {
             "Semantic accent(s) below AA on the deepened dark surface:\n" + violations.joinToString("\n")
+        }
+    }
+
+    // ---- Requirement: like and repost are legible in light mode ------------
+
+    /**
+     * Both colors fill small text (the action counts), and the repost icon changes
+     * only its color when active, so they need the text floor on every surface a
+     * post is drawn on.
+     */
+    @Test
+    fun likeAndRepostMeetContrastOnLightSurfaces() {
+        val scheme = nubecitaLightColorScheme()
+        val semantic = nubecitaSemanticColors(darkTheme = false)
+        val surfaces =
+            listOf(
+                "surface" to scheme.surface,
+                "surfaceContainerLow" to scheme.surfaceContainerLow,
+                "surfaceContainer" to scheme.surfaceContainer,
+                "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+            )
+        val violations =
+            listOf("likeAccent" to semantic.likeAccent, "repostAccent" to semantic.repostAccent).flatMap { (name, color) ->
+                surfaces.mapNotNull { (surfaceName, surface) ->
+                    val ratio = contrastRatio(surface, color)
+                    if (ratio < 4.5) "  %-14s on %-22s %.2f:1 (needs 4.5:1)".format(name, surfaceName, ratio) else null
+                }
+            }
+
+        assertTrue(violations.isEmpty()) {
+            "Action accent(s) below AA in light mode:\n" + violations.joinToString("\n")
+        }
+    }
+
+    /** The worst case over media is a white frame under the scrim. Counts are text, so 4.5:1. */
+    @Test
+    fun likeAndRepostMeetContrastOverVideoInBothThemes() {
+        listOf(true, false).forEach { darkTheme ->
+            val semantic = nubecitaSemanticColors(darkTheme)
+            val scrimOnWhite = semantic.videoOverlayScrim.compositeOver(Color.White)
+            listOf("like" to semantic.likeAccentOnVideo, "repost" to semantic.repostAccentOnVideo).forEach { (name, color) ->
+                val ratio = contrastRatio(scrimOnWhite, color)
+                assertTrue(ratio >= 4.5) { "$name over video, darkTheme=$darkTheme: %.2f:1 (needs 4.5:1)".format(ratio) }
+            }
         }
     }
 
