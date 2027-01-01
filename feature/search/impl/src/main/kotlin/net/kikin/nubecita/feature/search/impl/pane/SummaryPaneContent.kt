@@ -21,10 +21,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -194,8 +194,9 @@ private fun SummaryHeader(
                 val label = summaryFilterLabel(filter, filters, chips.languageName)
                 RemovableFilterChip(label = label, onRemove = { onRemoveFilter(filter) })
             }
-            // An action, not a filter: Material now asks for a small button here, not an assist chip.
-            FilledTonalButton(
+            // An action, not a filter: Material asks for a small button over an assist chip, and the
+            // outline keeps it apart from the filled chips of the active filters beside it.
+            OutlinedButton(
                 onClick = onEditFilters,
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = ButtonDefaults.ExtraSmallContentPadding,
