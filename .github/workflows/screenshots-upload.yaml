@@ -20,6 +20,7 @@ jobs:
   upload:
     name: Upload screenshots to Play listing
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # `environment: release` exposes the WIF secrets (same binding the release
     # AAB-upload job uses); `id-token: write` lets google-github-actions/auth
     # mint the federated credential supply reads via ADC.

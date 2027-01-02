@@ -75,8 +75,8 @@ automatically on a real-hardware runner.
 **Triggers.** Nightly at 07:00 UTC (the canonical trend source),
 `workflow_dispatch` (manual — used to seed the gh-pages baseline
 immediately instead of waiting for the first cron), and PR opt-in via
-the `run-bench` label (mirrors the `instrumented` job's
-`run-instrumented` gate).
+the `run-bench` label (mirrors the `run-instrumented` gate of
+`.github/workflows/instrumented.yaml`).
 
 **Alert behaviour.** Scheduled/manual runs `auto-push` the new data
 point to gh-pages and `fail-on-alert` at a `150%` threshold — a
@@ -88,7 +88,7 @@ comment-on-alert so the author sees the delta without blocking merge.
 
 **Emulator config.** API 35 / `google_apis` / `pixel_6` / x86_64 with
 KVM, sharing the AVD cache key (`avd-cache-v1-api35-pixel6`) with the
-`instrumented` job so the snapshot is reused. The HOT
+`instrumented.yaml` job so the snapshot is reused. The HOT
 `StartupBenchmark` cells are filtered out (`tests_regex` negative
 lookahead on `HOT`) because they fail on emulators with "Unable to
 read any metrics" — tracked as `nubecita-vuny`, unrelated to the
