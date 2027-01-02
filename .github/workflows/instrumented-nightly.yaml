@@ -2,10 +2,10 @@
 #
 # WHY THIS EXISTS
 # ---------------
-# The `instrumented` job in ci.yaml only runs `:app:connectedProductionDebugAndroidTest`
+# The opt-in job in instrumented.yaml only runs `:app:connectedProductionDebugAndroidTest`
 # — running every module's connected tests on one long-lived emulator crashes it
 # (`Failed to start Emulator console` -> `Process crashed` cascading across modules,
-# see the note in ci.yaml). So feature/core module androidTest is compiled on every
+# see the note there). So feature/core module androidTest is compiled on every
 # PR (the "Compile instrumented (androidTest) sources" gate) but never RUN in CI,
 # which is how it silently rots (nubecita-bknu). This workflow runs the full set
 # nightly so runtime rot surfaces within a day instead of at the next manual sweep.
@@ -28,8 +28,19 @@
 # It is informational: `fail-fast: false` so one red module doesn't cancel the rest,
 # and it gates nothing (nightly + manual only).
 #
+# IDLE NIGHTS (nubecita-zc42)
+# ---------------------------
+# A scheduled run first asks whether this commit of `main` already has a sweep that
+# ran to completion (the `changes` job). If it has, the emulators do not start,
+# which saves about 118 runner minutes; `main` did not move on 7 of December
+# 2026's 31 days. When the latest sweep of the commit failed, the `changes` job
+# fails too and links to it, so the newest run stays red. A sweep that was
+# cancelled or timed out does not count. A manual run always sweeps: use one to
+# retry a failure that looks like a flake, and the nights after it follow its
+# result.
+#
 # AVD REUSE: emulator config (api35 / google_apis / pixel_6 / x86_64) and the AVD
-# cache key (`avd-cache-v1-api35-pixel6`) match ci.yaml, macrobench.yaml and
+# cache key (`avd-cache-v1-api35-pixel6`) match instrumented.yaml, macrobench.yaml and
 # baseline-profile.yaml so the cached snapshot is shared across all four workflows.
 # Bump the key in all four together when the API level / profile changes.
 
@@ -51,10 +62,78 @@ env:
   AVD_CACHE_KEY: avd-cache-v1-api35-pixel6
 
 jobs:
+  # See IDLE NIGHTS above. Every later job hangs off this one through `needs`, so
+  # when it says `run=false` (or fails) none of them starts.
+  changes:
+    name: Check for new commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Look for a finished sweep of this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT_NAME}" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Newest first: the finished runs of this workflow for this commit. This
+          # run is still in progress, so `status=completed` leaves it out. A run
+          # that was cancelled or timed out is not a finished sweep.
+          # If either API call fails, nothing is found and the sweep runs.
+          CANDIDATES=$(gh api --method GET \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/instrumented-nightly.yaml/runs" \
+            -f status=completed -f head_sha="${GITHUB_SHA}" -F per_page=100 \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")]
+                  | sort_by(.created_at) | reverse | .[]
+                  | "\(.id) \(.conclusion) \(.html_url)"') || CANDIDATES=""
+          # Some of them are this job deciding to skip on an earlier night. A run
+          # swept if its "Warm AVD cache" job (`avd-warmup` below) was not skipped;
+          # keep the name here in step with that job's `name:`.
+          PREVIOUS=""
+          while read -r ID CONCLUSION URL; do
+            if [ -z "${ID}" ]; then continue; fi
+            SWEPT=$(gh api --method GET \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${ID}/jobs" -F per_page=100 \
+              --jq '[.jobs[] | select(.name == "Warm AVD cache" and .conclusion != "skipped")] | length') || {
+              # Not `SWEPT=0`: that would pass over this run and could settle on
+              # an older sweep that passed, hiding a newer one that failed.
+              echo "::warning::Could not read the jobs of run ${ID}; sweeping."
+              PREVIOUS=""
+              break
+            }
+            if [ "${SWEPT:-0}" -gt 0 ]; then
+              PREVIOUS="${CONCLUSION} ${URL}"
+              break
+            fi
+          done <<< "${CANDIDATES}"
+          if [ -z "${PREVIOUS}" ]; then
+            echo "No finished sweep of ${GITHUB_SHA} yet."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CONCLUSION="${PREVIOUS%% *}"
+          URL="${PREVIOUS#* }"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          echo "Skipped: \`main\` is still at \`${GITHUB_SHA}\`, which [this sweep](${URL}) already covered (${CONCLUSION})." >> "$GITHUB_STEP_SUMMARY"
+          if [ "${CONCLUSION}" = "failure" ]; then
+            echo "::error::main has not changed since a sweep that failed: ${URL}"
+            exit 1
+          fi
+          echo "::notice::main has not changed since a sweep that passed: ${URL}"
+
   # One-shot: create + save the shared AVD snapshot cache so the parallel matrix legs
   # below all restore-hit instead of racing to recreate it on a cold cache.
   avd-warmup:
     name: Warm AVD cache
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

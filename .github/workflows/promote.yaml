@@ -50,6 +50,7 @@ jobs:
   resolve:
     name: Resolve version code + notes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Reuse the existing release environment for read-only WIF auth; no reviewer
     # gate here, so it can surface the target before the gated promote job.
     environment: release
@@ -125,6 +126,8 @@ jobs:
     name: Promote ${{ inputs.app }} v${{ needs.resolve.outputs.version_code || needs.resolve.outputs.wear_version_code }} to ${{ needs.resolve.outputs.tracks }}
     needs: resolve
     runs-on: ubuntu-latest
+    # Counts from when the job starts, so not the wait for the approval.
+    timeout-minutes: 15
     # NEW environment with required reviewers → the "Approve and deploy" gate.
     environment: production
     permissions:

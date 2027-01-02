@@ -34,7 +34,7 @@
 # ---------
 # The emulator config (api35 / google_apis / pixel_6 / x86_64) and the AVD
 # cache key (`avd-cache-v1-api35-pixel6`) intentionally match the CI
-# `instrumented` job (.github/workflows/ci.yaml) so the cached snapshot is
+# `instrumented` job (.github/workflows/instrumented.yaml) so the cached snapshot is
 # shared between the two workflows.
 
 name: Macrobench
@@ -78,7 +78,7 @@ jobs:
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-bench'))
-    # `ubuntu-latest` to match the `instrumented` job (ci.yaml) — the AVD
+    # `ubuntu-latest` to match the `instrumented` job (instrumented.yaml) — the AVD
     # snapshot cache is keyed identically and shared between the two, so the
     # runner image must track in lockstep. Pinning a distinct version here
     # would risk a snapshot built on one image being restored on another.

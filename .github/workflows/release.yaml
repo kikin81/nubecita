@@ -24,7 +24,19 @@ permissions:
 jobs:
   release:
     name: Release
+    # Not for the version-bump commit this job pushes (nubecita-zc42). The tag
+    # sits on that commit, so semantic-release found nothing to release and the
+    # run only paid for the JDK, SDK and Gradle setup. The two jobs below
+    # `needs` this one, so they are skipped with it. A manual run
+    # (workflow_dispatch) has no head commit and is never skipped.
+    if: >-
+      github.event_name != 'push'
+      || github.actor != 'nubecita-release-bot[bot]'
+      || !startsWith(github.event.head_commit.message, 'ci(release): ')
     runs-on: ubuntu-latest
+    # The timeouts in this file are at least two and a half times the longest run of
+    # each job in December 2026. Without one a hung job runs for 360 minutes.
+    timeout-minutes: 15
     outputs:
       new-release-published: ${{ steps.release.outputs.new-release-published }}
       new-release-version: ${{ steps.release.outputs.new-release-version }}
@@ -77,6 +89,7 @@ jobs:
     needs: release
     if: needs.release.outputs.new-release-published == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Gate access to the release-signing secrets behind the `release`
     # environment so they aren't readable from arbitrary workflows or
     # PR branches. The environment's deployment-branch policy should
@@ -301,6 +314,7 @@ jobs:
     needs: release
     if: needs.release.outputs.new-release-published == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     # Gating + permissions mirror `distribute` for the same reasons —
     # see that job's comments. Both jobs consume WIF-issued credentials,
     # so both need `id-token: write` and `environment: release`. The

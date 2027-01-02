@@ -3,13 +3,22 @@ name: CI
 on:
   workflow_dispatch:
   pull_request:
-    # `labeled` is here so adding `run-instrumented` on a PR re-fires CI.
-    # Other jobs are unaffected — they re-run identically; the
-    # `instrumented` job's `if:` condition gates its execution on the
-    # label's presence.
-    types: [opened, synchronize, reopened, labeled]
+    # No `labeled`: a label would cancel and restart every job below for a
+    # commit they had already checked. The label-gated emulator run has its
+    # own workflow, instrumented.yaml (nubecita-zc42).
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
+    # A merge that changes only these files has nothing to build, and no
+    # required check reads a run on `main`. Pull requests are NOT filtered
+    # this way: a filtered-out run never reports the required checks, and the
+    # pull request could not merge.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "openspec/**"
+      - ".claude/**"
+      - "fastlane/metadata/**"
 
 # Cancel superseded runs on pull requests only. On `main` every merge is
 # followed a few minutes later by semantic-release's `ci(release)` commit;
@@ -19,6 +28,26 @@ on:
 # later run re-rendered every preview (nubecita-3va9). With cancelling off on
 # `main`, the release commit's run queues behind the merge's run and restores
 # what it saved.
+#
+# RELEASE COMMITS (nubecita-zc42). The `ci(release)` commit changes one line,
+# `version` in gradle.properties, and its run exists to refill the Gradle
+# build cache, not to check anything. After a bump no module's lint analysis
+# comes from the cache (0 of 80 in the release run of 2026-12-31), and the
+# `test` and `build` jobs redo `:app`'s share. `main` is the only branch that
+# saves cache entries, so a pull request can only reuse what this run stored.
+# In December 2026 the Android Lint job took at least 7.5 minutes on every
+# release commit and about 2 minutes on a pull request that found the cache
+# warm. So on a release commit the three jobs that refill it run
+# (`lint-android`, `test`, `build`) and the others are skipped with this
+# condition:
+#
+#   github.event_name != 'push'
+#     || github.actor != 'nubecita-release-bot[bot]'
+#     || !startsWith(github.event.head_commit.message, 'ci(release): ')
+#
+# It is repeated on each skipped job because a job-level `if:` cannot read a
+# shared variable. Do not skip the whole run (`[skip ci]`) unless the version
+# stops being a cache input: every pull request would then run lint cold.
 #
 # Every setup-gradle step passes `cache-encryption-key` (the
 # GRADLE_ENCRYPTION_KEY secret): setup-gradle persists Gradle's configuration
@@ -40,7 +69,13 @@ jobs:
   # fails if either parallel job fails.
   lint-checks:
     name: Lint / checks
+    # Not on release commits: see RELEASE COMMITS above.
+    if: >-
+      github.event_name != 'push'
+      || github.actor != 'nubecita-release-bot[bot]'
+      || !startsWith(github.event.head_commit.message, 'ci(release): ')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Release-notes preview (open-turo/actions-release/lint-release-notes@v5)
     # runs a semantic-release dry-run and posts a PR comment, so this job needs
     # write scopes:
@@ -121,6 +156,9 @@ jobs:
   lint-android:
     name: Lint / android
     runs-on: ubuntu-latest
+    # The timeouts in this file are at least two and a half times the longest run of
+    # each job in December 2026. Without one a hung job runs for 360 minutes.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -168,11 +206,19 @@ jobs:
   # superseded run (concurrency `cancel-in-progress` on a label-add or rapid
   # push) cancels the lint sub-jobs; treating that as a failure would post a
   # spurious "Lint" failure on every superseded run (nubecita-3ion).
+  #
+  # Not on release commits (see RELEASE COMMITS above): no required check reads
+  # a run on `main`, and a failed `lint-android` still fails the run by itself.
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [lint-checks, lint-android]
-    if: always()
+    if: >-
+      always() && (
+      github.event_name != 'push'
+      || github.actor != 'nubecita-release-bot[bot]'
+      || !startsWith(github.event.head_commit.message, 'ci(release): '))
     steps:
       - name: Verify lint jobs succeeded
         run: |
@@ -185,6 +231,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: write
@@ -231,6 +278,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -258,8 +306,8 @@ jobs:
         run: ./gradlew assembleProductionDebug
 
       - name: Compile instrumented (androidTest) sources
-        # The `instrumented` job only runs `:app`'s connected tests (and only on
-        # main / labelled PRs), so a feature/core module's androidTest can rot
+        # instrumented.yaml only runs `:app`'s connected tests (and only on
+        # labelled PRs), so a feature/core module's androidTest can rot
         # invisibly — a constructor change breaks its instrumentation test and no
         # PR ever compiles it. Compiling every module's androidTest sources here
         # (Kotlin + KSP/Hilt, no emulator, no dexing) catches those breaks on
@@ -311,7 +359,14 @@ jobs:
   # required "Screenshot tests" check name and owns the PR diff comment.
   screenshot-shard:
     name: Screenshot tests (${{ matrix.shard }}/2)
+    # Not on release commits: see RELEASE COMMITS above. The renders do not
+    # read the version, so that run only replayed them from the cache.
+    if: >-
+      github.event_name != 'push'
+      || github.actor != 'nubecita-release-bot[bot]'
+      || !startsWith(github.event.head_commit.message, 'ci(release): ')
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -389,8 +444,14 @@ jobs:
   screenshot:
     name: Screenshot tests
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [screenshot-shard]
-    if: always()
+    # Not on release commits, where the shards are skipped too.
+    if: >-
+      always() && (
+      github.event_name != 'push'
+      || github.actor != 'nubecita-release-bot[bot]'
+      || !startsWith(github.event.head_commit.message, 'ci(release): '))
     permissions:
       contents: read
       pull-requests: write
@@ -444,104 +505,3 @@ jobs:
             exit 1
           fi
           echo "Screenshot tests OK — shards=${{ needs.screenshot-shard.result }}"
-
-  instrumented:
-    name: Instrumented tests
-    # Slow + resource-heavy. Don't run on every PR — opt in via the
-    # `run-instrumented` label, run unconditionally on push to main, and
-    # let maintainers trigger manually via the workflow_dispatch button.
-    if: |
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'push' ||
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-instrumented'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version-file: .java-version
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      # Read-only (nubecita-rjni): on a push to `main` this job saved about 0.85 GB
-      # of its own cache entries, on top of the five jobs above. Its dependencies
-      # overlap the `build` job's, which compiles every module's androidTest sources.
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          cache-read-only: true
-
-      # KVM is needed for x86_64 emulator hardware acceleration on the
-      # ubuntu-latest runner. Without this, emulator boot time goes from
-      # ~30s to several minutes.
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      # Cache the AVD snapshot so subsequent runs skip image creation.
-      # Bump the cache key (e.g. `avd-cache-v2-...`) when the API level
-      # or profile below changes.
-      - name: AVD cache
-        uses: actions/cache@v6
-        id: avd-cache
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: avd-cache-v1-api35-pixel6
-
-      - name: Create AVD snapshot
-        if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: echo "AVD created and cached"
-
-      - name: Run instrumented tests
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          # `:app` ships two product flavors (`production` + `bench`) since
-          # nubecita-crmi.6, so `connectedDebugAndroidTest` is ambiguous and
-          # must name the flavor. The instrumented suite runs against the
-          # production flavor; the `bench` flavor (fake-network DI) is
-          # exclusive to :benchmark Macrobench in the scheduled bench job.
-          #
-          # NOTE (nubecita-bknu): running *every* module's connected tests on a
-          # single emulator here is not viable — it crashes the emulator
-          # (`Failed to start Emulator console` → `Process crashed` cascading
-          # across modules). Feature/core module androidTest compile-rot is now
-          # caught by the `Compile instrumented (androidTest) sources` step in
-          # the build job; actually *running* them needs a sharded matrix (one
-          # emulator per module group) — tracked separately.
-          script: ./gradlew :app:connectedProductionDebugAndroidTest
-
-      - name: Upload androidTest reports on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: androidTest-reports
-          path: app/build/reports/androidTests/
-          if-no-files-found: ignore
-          retention-days: 14
