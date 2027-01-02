@@ -235,25 +235,45 @@ jobs:
         run: |
           OUT=benchmark/build/macrobench-custom.json
           OUT_BP=benchmark/build/macrobench-baselineprofile.json
+          OUT_FRAMES=benchmark/build/macrobench-framecount.json
           # Partition: effectiveness metrics (JIT / ClassInit) are observed but
           # NOT gated — they are CPU-bound and noisy on a swiftshader emulator,
           # and would trip the 150% alert threshold on variance alone
           # (nubecita-6row.4). Timing metrics keep the existing gate.
+          #
+          # `frameCount` is not gated either (nubecita-lem5). It counts the
+          # frames drawn during a gesture, so a higher number is not a slower
+          # app, and the store step treats every value as smaller-is-better.
+          # `SearchScrollBenchmark` lands on about 50 frames or about 110
+          # from one night to the next, so each change from the low value to
+          # the high one failed the run: both failed nights between
+          # 2026-12-24 and 2027-01-02 were a frame count and nothing else.
           jq '[ .benchmarks[]
             | (.className | split(".") | last) as $cls
             | .name as $bench
             | .metrics | to_entries[]
             | select(.value.median != null)
-            | select(.key | test("JIT|ClassInit") | not)
+            | select(.key | test("JIT|ClassInit|^frameCount$") | not)
             | { name: "\($cls).\($bench) / \(.key)",
-                unit: (if   (.key | endswith("Ms")) then "ms"
-                       elif  .key == "frameCount"    then "frames"
-                       else  "" end),
+                unit: (if (.key | endswith("Ms")) then "ms" else "" end),
                 value: (.value.median * 1000 | round / 1000) }
               + (if .value.coefficientOfVariation != null
                  then { range: "+/- \(.value.coefficientOfVariation * 1000 | round / 10)%" }
                  else {} end) ]' \
             "${{ steps.bench-json.outputs.path }}" > "$OUT"
+          jq '[ .benchmarks[]
+            | (.className | split(".") | last) as $cls
+            | .name as $bench
+            | .metrics | to_entries[]
+            | select(.value.median != null)
+            | select(.key == "frameCount")
+            | { name: "\($cls).\($bench) / \(.key)",
+                unit: "frames",
+                value: (.value.median * 1000 | round / 1000) }
+              + (if .value.coefficientOfVariation != null
+                 then { range: "+/- \(.value.coefficientOfVariation * 1000 | round / 10)%" }
+                 else {} end) ]' \
+            "${{ steps.bench-json.outputs.path }}" > "$OUT_FRAMES"
           jq '[ .benchmarks[]
             | (.className | split(".") | last) as $cls
             | .name as $bench
@@ -285,10 +305,15 @@ jobs:
           if [ "$COUNT_BP" -eq 0 ]; then
             echo "::warning::No baseline-profile effectiveness metrics found — JIT/ClassInit trace sections did not emit on this runner. Timing metrics are unaffected; the effectiveness chart is skipped this run (nubecita-6row.4)."
           fi
-          echo "count_bp=$COUNT_BP" >> "$GITHUB_OUTPUT"
-          echo "Converted $COUNT timing metric(s), $COUNT_BP effectiveness metric(s)"
-          echo "path=$OUT" >> "$GITHUB_OUTPUT"
-          echo "path_bp=$OUT_BP" >> "$GITHUB_OUTPUT"
+          COUNT_FRAMES=$(jq 'length' "$OUT_FRAMES")
+          echo "Converted $COUNT timing metric(s), $COUNT_BP effectiveness metric(s), $COUNT_FRAMES frame count(s)"
+          {
+            echo "count_bp=$COUNT_BP"
+            echo "count_frames=$COUNT_FRAMES"
+            echo "path=$OUT"
+            echo "path_bp=$OUT_BP"
+            echo "path_frames=$OUT_FRAMES"
+          } >> "$GITHUB_OUTPUT"
 
       # Scheduled / manual: this is the trend of record. Push the new point to
       # gh-pages and fail the run if any metric regressed past the threshold.
@@ -324,7 +349,21 @@ jobs:
           auto-push: true
           fail-on-alert: false
 
-      # PR opt-in run: never mutate the gh-pages trend (auto-push: false,
+      # Frame counts are a trend only, never an alert: see the partition in
+      # the convert step (nubecita-lem5). The chart still shows a scroll
+      # benchmark that stopped drawing frames.
+      - name: Store frame counts (trend only)
+        if: github.event_name != 'pull_request' && steps.bench-convert.outputs.count_frames != '0'
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          name: Frame counts
+          tool: customSmallerIsBetter
+          output-file-path: ${{ steps.bench-convert.outputs.path_frames }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          gh-pages-branch: gh-pages
+          auto-push: true
+          fail-on-alert: false
+
       # save-data-file: false) and never auto-fail the build — surface a
       # comment so the author sees the delta without blocking the merge.
       - name: Store benchmark result (PR comment only)

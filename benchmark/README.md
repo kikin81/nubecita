@@ -82,7 +82,13 @@ the `run-bench` label (mirrors the `run-instrumented` gate of
 point to gh-pages and `fail-on-alert` at a `150%` threshold — a
 "catastrophic-regression smoke detector", not a fine-grained gate,
 because Macrobench's absolute numbers are 30–50 % noisy on
-hosted GitHub runners. PR runs never mutate the trend (`auto-push: false`,
+hosted GitHub runners. Only the timing metrics (`timeToInitialDisplayMs`
+here) are gated. `frameCount` goes to its own "Frame counts" chart and
+never raises an alert: it counts the frames drawn during a gesture, so
+a higher number is not a slower app, and `SearchScrollBenchmark` lands
+on about 50 or about 110 frames from one night to the next
+(nubecita-lem5). The JIT and class-init metrics are likewise a trend
+only. PR runs never mutate the trend (`auto-push: false`,
 `save-data-file: false`) and never auto-fail; they post a
 comment-on-alert so the author sees the delta without blocking merge.
 
