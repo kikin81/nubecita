@@ -25,7 +25,7 @@
 # AVD REUSE
 # ---------
 # The emulator config (api35 / google_apis / pixel_6 / x86_64) and the AVD
-# cache key (`avd-cache-v1-api35-pixel6`) match instrumented.yaml's job,
+# cache key (`avd-cache-v1-api35-pixel6`) match instrumented.yaml,
 # macrobench.yaml and instrumented-nightly.yaml, so all four share one cached
 # snapshot. Bump the key in all of them together.
 

@@ -88,7 +88,7 @@ comment-on-alert so the author sees the delta without blocking merge.
 
 **Emulator config.** API 35 / `google_apis` / `pixel_6` / x86_64 with
 KVM, sharing the AVD cache key (`avd-cache-v1-api35-pixel6`) with the
-`instrumented.yaml` job so the snapshot is reused. The HOT
+`instrumented.yaml` workflow so the snapshot is reused. The HOT
 `StartupBenchmark` cells are filtered out (`tests_regex` negative
 lookahead on `HOT`) because they fail on emulators with "Unable to
 read any metrics" — tracked as `nubecita-vuny`, unrelated to the

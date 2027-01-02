@@ -86,7 +86,7 @@ jobs:
           # Newest first: the finished runs of this workflow for this commit. This
           # run is still in progress, so `status=completed` leaves it out. A run
           # that was cancelled or timed out is not a finished sweep.
-          # If an API call fails, nothing is found and the sweep runs.
+          # If either API call fails, nothing is found and the sweep runs.
           CANDIDATES=$(gh api --method GET \
             "repos/${GITHUB_REPOSITORY}/actions/workflows/instrumented-nightly.yaml/runs" \
             -f status=completed -f head_sha="${GITHUB_SHA}" -F per_page=100 \
@@ -101,7 +101,13 @@ jobs:
             if [ -z "${ID}" ]; then continue; fi
             SWEPT=$(gh api --method GET \
               "repos/${GITHUB_REPOSITORY}/actions/runs/${ID}/jobs" -F per_page=100 \
-              --jq '[.jobs[] | select(.name == "Warm AVD cache" and .conclusion != "skipped")] | length') || SWEPT=0
+              --jq '[.jobs[] | select(.name == "Warm AVD cache" and .conclusion != "skipped")] | length') || {
+              # Not `SWEPT=0`: that would pass over this run and could settle on
+              # an older sweep that passed, hiding a newer one that failed.
+              echo "::warning::Could not read the jobs of run ${ID}; sweeping."
+              PREVIOUS=""
+              break
+            }
             if [ "${SWEPT:-0}" -gt 0 ]; then
               PREVIOUS="${CONCLUSION} ${URL}"
               break
