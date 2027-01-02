@@ -44,6 +44,7 @@ import org.gradle.kotlin.dsl.withType
 class AndroidBenchmarkConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
+            clearReleaseVersion()
             // AGP 9 ships built-in Kotlin support for `com.android.*` modules,
             // so `org.jetbrains.kotlin.android` is intentionally NOT applied
             // here — applying it raises a "plugin no longer required" error.
