@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +36,10 @@ import net.kikin.nubecita.designsystem.icon.NubecitaIconName
 /**
  * Docked comment pill anchored to the bottom of the comments sheet.
  *
- * Displays `[Avatar] "Add a comment..." [Send]` pinned to bottom with
- * `.navigationBarsPadding()` and accessibility semantics (`Role.Button`,
- * decorative internal icons with `contentDescription = null` to prevent
- * duplicate TalkBack announcements).
+ * Displays `[Avatar] "Add a comment..." [Send]` pinned to bottom, padded by
+ * [windowInsets] (the navigation bar), with accessibility semantics
+ * (`Role.Button`, decorative internal icons with `contentDescription = null` to
+ * prevent duplicate TalkBack announcements).
  */
 @Composable
 fun DockedCommentPill(
@@ -46,6 +48,7 @@ fun DockedCommentPill(
     userAvatarUrl: String? = null,
     avatarFallback: AvatarFallback? = null,
     placeholderText: String = stringResource(R.string.post_comments_docked_pill_placeholder),
+    windowInsets: WindowInsets = WindowInsets.navigationBars,
 ) {
     val actionLabel = stringResource(R.string.post_comments_docked_pill_action)
 
@@ -53,7 +56,7 @@ fun DockedCommentPill(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(windowInsets)) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Box(
                 modifier =

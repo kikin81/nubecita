@@ -165,7 +165,12 @@ internal sealed interface VideoPlayerEvent : UiEvent {
 
     data object RetryClicked : VideoPlayerEvent
 
-    data object OpenComments : VideoPlayerEvent
+    /**
+     * The comment action was tapped: open the comments, or close them when they
+     * are open. Closing by the button only happens beside the video (600dp and
+     * wider); the bottom sheet covers the button.
+     */
+    data object CommentsClicked : VideoPlayerEvent
 
     data object DismissComments : VideoPlayerEvent
 

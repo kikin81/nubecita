@@ -339,16 +339,15 @@ internal class VideoPlayerViewModel
                     if (windowPlayback.hasPlayerNow) sharedVideoPlayer.clearPlaybackError()
                     resolveAndBind(force = true)
                 }
-                VideoPlayerEvent.OpenComments -> {
-                    cancelChromeAutoHide()
-                    setState { copy(isCommentsOpen = true) }
-                }
-                VideoPlayerEvent.DismissComments -> {
-                    setState { copy(isCommentsOpen = false) }
-                    if (uiState.value.chromeVisible) {
-                        scheduleChromeAutoHide()
+                VideoPlayerEvent.CommentsClicked -> {
+                    if (uiState.value.isCommentsOpen) {
+                        dismissComments()
+                    } else {
+                        cancelChromeAutoHide()
+                        setState { copy(isCommentsOpen = true) }
                     }
                 }
+                VideoPlayerEvent.DismissComments -> dismissComments()
                 is VideoPlayerEvent.CinemaShown -> onCinemaShown(event.isShown)
                 is VideoPlayerEvent.MoreVideoClicked -> watch(event.post)
                 VideoPlayerEvent.NextVideoClicked -> queueNeighbours().next.firstOrNull()?.let(::watch)
@@ -631,6 +630,13 @@ internal class VideoPlayerViewModel
             }
             sharedVideoPlayer.play()
             setState { copy(hasPlayer = true) }
+        }
+
+        private fun dismissComments() {
+            setState { copy(isCommentsOpen = false) }
+            if (uiState.value.chromeVisible) {
+                scheduleChromeAutoHide()
+            }
         }
 
         private fun onCinemaShown(isShown: Boolean) {

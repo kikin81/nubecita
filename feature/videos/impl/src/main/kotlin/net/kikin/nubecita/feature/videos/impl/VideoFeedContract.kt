@@ -97,8 +97,12 @@ sealed interface VideoFeedEvent : UiEvent {
         val post: PostUi,
     ) : VideoFeedEvent
 
-    /** Tapped comment action on settled video post — open comments sheet. */
-    data class OpenComments(
+    /**
+     * The comment action of [post] was tapped: open its comments, or close them
+     * when they are the ones open. Closing by the button only happens beside the
+     * video (600dp and wider); the bottom sheet covers the button.
+     */
+    data class ToggleComments(
         val post: PostUi,
     ) : VideoFeedEvent
 

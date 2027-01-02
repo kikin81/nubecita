@@ -151,7 +151,11 @@ internal sealed interface MediaViewerEvent : UiEvent {
      */
     data object OnSaveClick : MediaViewerEvent
 
-    /** Tap on the reply action; opens the comments sheet. */
+    /**
+     * Tap on the reply action; opens the comments, or closes them when they are
+     * open. Closing by the action only happens beside the photo (600dp and
+     * wider); the bottom sheet covers the action.
+     */
     data object OnCommentsClick : MediaViewerEvent
 
     /** The comments sheet was dragged or tapped away. */

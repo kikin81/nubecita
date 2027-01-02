@@ -56,6 +56,18 @@ The Comments UI MUST adapt based on `WindowWidthSizeClass`.
 - **AND** the video player occupies the left pane maintaining its aspect ratio
 - **AND** no modal dimming scrim obscures the video player
 
+#### Scenario: Comment action closes the side sheet it opened
+- **WHEN** the comments side panel is open in Medium or Expanded two-pane mode
+- **AND** the viewer taps the Comment action of the video, or photo, whose comments are shown
+- **THEN** the side panel closes, as it does on Back
+- **AND** in the vertical reel the Comment action is drawn filled while that video's comments are open
+
+#### Scenario: Side sheet follows the video the viewer swipes to
+- **WHEN** the comments side panel is open in the vertical reel in Medium or Expanded two-pane mode
+- **AND** the viewer swipes to another video and the pager settles on it
+- **THEN** the side panel shows that video's comments, from the top of the thread
+- **AND** a panel that was closed stays closed
+
 #### Scenario: Soft keyboard in two-pane mode resizes side sheet without compressing video
 - **WHEN** the user focuses a text input within the side sheet in Medium or Expanded two-pane mode
 - **THEN** `WindowInsets.ime` padding is applied to the comments side sheet container
@@ -95,6 +107,11 @@ The Comments Sheet MUST handle empty and failure states gracefully.
 
 ### Requirement: Phase 1 Docked Comment Pill and Cross-Shell Composer Navigation
 In Phase 1, the sheet MUST feature a docked `"Add a comment..."` pill with accessibility semantics that opens the full composer destination across both `@MainShell` and `@OuterShell` back stacks.
+
+#### Scenario: The thread ends above the docked pill
+- **WHEN** the comments list is scrolled to its end with the sheet fully expanded, or in the side panel
+- **THEN** the last comment is entirely above the docked pill, whatever the height of the navigation bar inset below the pill
+- **AND** the empty and error states are centred in the space above the pill
 
 #### Scenario: Docked comment pill accessibility contract
 - **WHEN** the docked comment pill is composed

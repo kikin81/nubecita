@@ -703,6 +703,8 @@ AUTHOR_THREAD_OTHER_REPLIES = [
 ]
 
 TOKYO_RKEY = "3klang0002"
+# "No aspect ratio in the record" in `FakeVideoFeedSource` (`:core:video-feed`).
+SECOND_VIDEO_RKEY = "vid-4-lyra"
 
 
 def _foreign_reply(did_suffix, handle, display_name, avatar, rkey, text, lang):
@@ -1094,6 +1096,11 @@ def generate(out, content):
     # the ordered read cannot be used.
     write("app.bsky.feed.getPostThread.json", thread_view_v1(gallery))
     write(f"app.bsky.feed.getPostThread/{content.foreign_rkey}.json", thread_view_v1(threads[content.foreign_rkey]))
+    # The trending videos are a bench fake (`FakeVideoFeedSource`), not posts of
+    # this set. The default set's second one gets other comments than the first,
+    # so a journey can tell whose comments are open after a swipe.
+    if content.name == "default":
+        write(f"app.bsky.feed.getPostThread/{SECOND_VIDEO_RKEY}.json", thread_view_v1(threads[content.foreign_rkey]))
 
     # -- profiles ------------------------------------------------------------
     header = profile["header"]

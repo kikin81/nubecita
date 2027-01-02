@@ -63,6 +63,8 @@ internal fun VideoPageChrome(
     onOverflowAction: (PostOverflowAction) -> Unit,
     onMuteToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    // This post's comments are open, so the comment action reads as on.
+    commentsOpen: Boolean = false,
 ) {
     Box(modifier.fillMaxSize()) {
         Column(
@@ -107,6 +109,7 @@ internal fun VideoPageChrome(
                 accessibilityLabel = stringResource(R.string.videos_action_reply),
                 onClick = onReply,
                 count = post.stats.replyCount.toLong(),
+                active = commentsOpen,
                 testTag = VideoFeedTestTags.RAIL_REPLY,
             )
             VideoRailAction(

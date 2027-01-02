@@ -182,21 +182,31 @@ internal fun VideoFeedScreen(
         }
     }
 
+    // The feed's state says whose comments are open, and the comments follow it:
+    // opened, closed, or moved to the video a swipe settled on (beside the video,
+    // at 600dp and wider, the pager still swipes while they are open).
+    val commentsPostUri = state.activeCommentsPost?.id.takeIf { state.isCommentsOpen }
+    LaunchedEffect(commentsViewModel, commentsPostUri) {
+        commentsViewModel.handleEvent(
+            if (commentsPostUri != null) {
+                PostCommentsEvent.OpenComments(commentsPostUri)
+            } else {
+                PostCommentsEvent.DismissComments
+            },
+        )
+    }
+
     val commentsSignIn by rememberUpdatedState(LocalSignInLauncher.current)
     LaunchedEffect(commentsViewModel) {
         commentsViewModel.effects.collect { effect ->
             when (effect) {
                 is PostCommentsEffect.NavigateToComposer -> {
-                    if (effect.closeSheet) {
-                        viewModel.handleEvent(VideoFeedEvent.DismissComments)
-                        commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
-                    }
+                    if (effect.closeSheet) viewModel.handleEvent(VideoFeedEvent.DismissComments)
                     navState.add(ComposerRoute(replyToUri = effect.parentPostUri))
                 }
 
                 is PostCommentsEffect.RequireSignIn -> {
                     viewModel.handleEvent(VideoFeedEvent.DismissComments)
-                    commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
                     commentsSignIn.request(effect.action, effect.trigger)
                 }
 
@@ -214,16 +224,12 @@ internal fun VideoFeedScreen(
         try {
             progress.collect { /* progress updates */ }
             viewModel.handleEvent(VideoFeedEvent.DismissComments)
-            commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
         } catch (_: CancellationException) {
             // Back gesture cancelled
         }
     }
 
-    val onDismissComments = {
-        viewModel.handleEvent(VideoFeedEvent.DismissComments)
-        commentsViewModel.handleEvent(PostCommentsEvent.DismissComments)
-    }
+    val onDismissComments = { viewModel.handleEvent(VideoFeedEvent.DismissComments) }
 
     PostCommentsSheetScaffold(
         isCommentsOpen = state.isCommentsOpen,
@@ -318,10 +324,7 @@ internal fun VideoFeedScreen(
                                 if (post.viewer.isRepostedByViewer) haptics.repostOff() else haptics.repostOn()
                                 viewModel.onRepost(post)
                             },
-                            onReply = { post ->
-                                viewModel.handleEvent(VideoFeedEvent.OpenComments(post))
-                                commentsViewModel.handleEvent(PostCommentsEvent.OpenComments(post.id))
-                            },
+                            onReply = { post -> viewModel.handleEvent(VideoFeedEvent.ToggleComments(post)) },
                             onShare = { post -> callbacks.onShare(post) },
                             onBookmark = { post ->
                                 if (post.viewer.isBookmarked) haptics.bookmarkOff() else haptics.bookmarkOn()
@@ -330,6 +333,7 @@ internal fun VideoFeedScreen(
                             onOverflowAction = callbacks.onOverflowAction,
                             onMuteToggle = { viewModel.handleEvent(VideoFeedEvent.ToggleMute) },
                             isSheetSettledHidden = isSheetSettledHidden,
+                            commentsPostId = commentsPostUri,
                             modifier = contentModifier,
                         )
                     }
@@ -359,6 +363,8 @@ internal fun VideoFeedContent(
     onMuteToggle: () -> Unit,
     modifier: Modifier = Modifier,
     isSheetSettledHidden: Boolean = true,
+    // The post whose comments are open, if any.
+    commentsPostId: String? = null,
     pagerState: PagerState = rememberPagerState(initialPage = activeIndex, pageCount = { status.items.size }),
 ) {
     val currentOnActiveIndexChange by rememberUpdatedState(onActiveIndexChange)
@@ -510,6 +516,7 @@ internal fun VideoFeedContent(
                     onBookmark = { onBookmark(item.post) },
                     onOverflowAction = { action -> onOverflowAction?.invoke(item.post, action) },
                     onMuteToggle = onMuteToggle,
+                    commentsOpen = item.post.id == commentsPostId,
                 )
             }
         }

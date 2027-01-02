@@ -101,6 +101,19 @@ class BenchXrpcMockHandlerTest {
         }
 
     @Test
+    fun `the older thread read is served by its post's record key`() =
+        runTest {
+            assertEquals(
+                "xrpc/app.bsky.feed.getPostThread/vid-4-lyra.json",
+                served("app.bsky.feed.getPostThread?uri=at%3A%2F%2Fdid%3Aplc%3Abenchvideo%2Fapp.bsky.feed.post%2Fvid-4-lyra&depth=6"),
+            )
+            assertEquals(
+                "xrpc/app.bsky.feed.getPostThread.json",
+                served("app.bsky.feed.getPostThread?uri=at%3A%2F%2Fdid%3Aplc%3Abenchvideo%2Fapp.bsky.feed.post%2Fvid-1-hugo"),
+            )
+        }
+
+    @Test
     fun `a post with no thread of its own gets the endpoint's default`() =
         runTest {
             assertEquals(

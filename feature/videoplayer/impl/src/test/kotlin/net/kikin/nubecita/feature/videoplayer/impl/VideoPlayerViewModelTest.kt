@@ -1126,7 +1126,7 @@ internal class VideoPlayerViewModelTest {
             stubVideo()
             val vm = newVm()
             runCurrent()
-            vm.handleEvent(VideoPlayerEvent.OpenComments)
+            vm.handleEvent(VideoPlayerEvent.CommentsClicked)
 
             vm.handleEvent(VideoPlayerEvent.CinemaShown(true))
 
@@ -1340,19 +1340,37 @@ internal class VideoPlayerViewModelTest {
         ).copy(id = uri, text = "Text of $uri")
 
     @Test
-    fun openComments_setsIsCommentsOpen_andCancelsChromeAutoHide() =
+    fun commentsClicked_opensTheComments_andCancelsChromeAutoHide() =
         runTest {
             stubVideo()
             val vm = newVm()
             runCurrent()
 
-            vm.handleEvent(VideoPlayerEvent.OpenComments)
+            vm.handleEvent(VideoPlayerEvent.CommentsClicked)
             assertTrue(vm.uiState.value.isCommentsOpen)
             assertTrue(vm.uiState.value.chromeVisible)
 
             // Advance past auto-hide timeout: chrome stays visible while comments are open
             advanceTimeBy(4_000L)
             assertTrue(vm.uiState.value.chromeVisible)
+        }
+
+    /** Beside the video (600dp and wider) the button stays on screen, and it closes what it opened. */
+    @Test
+    fun commentsClicked_whileTheCommentsAreOpen_closesThem_andSchedulesChromeAutoHide() =
+        runTest {
+            stubVideo()
+            val vm = newVm()
+            runCurrent()
+            vm.handleEvent(VideoPlayerEvent.CommentsClicked)
+
+            vm.handleEvent(VideoPlayerEvent.CommentsClicked)
+
+            org.junit.jupiter.api.Assertions
+                .assertFalse(vm.uiState.value.isCommentsOpen)
+            advanceTimeBy(3_100L)
+            org.junit.jupiter.api.Assertions
+                .assertFalse(vm.uiState.value.chromeVisible)
         }
 
     @Test
@@ -1362,7 +1380,7 @@ internal class VideoPlayerViewModelTest {
             val vm = newVm()
             runCurrent()
 
-            vm.handleEvent(VideoPlayerEvent.OpenComments)
+            vm.handleEvent(VideoPlayerEvent.CommentsClicked)
             assertTrue(vm.uiState.value.isCommentsOpen)
 
             vm.handleEvent(VideoPlayerEvent.DismissComments)
