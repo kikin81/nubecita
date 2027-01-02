@@ -17,6 +17,14 @@ Composite build pulled into the root via `pluginManagement { includeBuild("build
 | `nubecita.android.room` | `androidx.room` Gradle plugin + `com.google.devtools.ksp`, `RoomExtension.schemaDirectory("$projectDir/schemas")`, `ksp { arg("room.generateKotlin", "true") }`, Room runtime + ktx + Room KSP compiler | `:core:database`, `:wear:data` |
 | `nubecita.android.wear.application` | `com.android.application`, Compose compiler, AGP screenshot plugin (+ `validateScreenshots` / `updateScreenshots` aliases), Hilt + KSP, JaCoCo, `sort-dependencies`, `compileSdk = 37`, **`minSdk = 33`** (Wear OS 4), `targetSdk = 37`, release minify; Compose BOM + Wear Compose M3 / foundation (no phone Material 3); own `environment` dimension (`production` + `bench`, like `:app`) | `:wear:app` |
 
+## The release version
+
+`version` in `gradle.properties` is the app's release version; semantic-release rewrites that line on every release. Gradle gives it to every project as `project.version`, and AGP reads `project.version` into each module's lint tasks, so a module that keeps it re-runs its lint analysis after every release.
+
+Only `:app` and `:wear:app` keep it. `nubecita.android.library` and `nubecita.android.benchmark` call `clearReleaseVersion()` (`ReleaseVersion.kt`) first, which leaves `project.version` as `unspecified`. A new convention for a module that is not an app must call it too, and a library must not read `version`.
+
+To check after changing this: run `./gradlew :core:common:lintAnalyzeDebug`, change the `version` line, and run it again. The task must report `UP-TO-DATE`.
+
 ## Adding a new module
 
 Modules apply one or more conventions via `alias(libs.plugins.nubecita.android.*)` and declare only what's genuinely module-specific (namespace, module-specific deps, optional build-type tweaks).
