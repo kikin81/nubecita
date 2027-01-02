@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798790262267,
+  "lastUpdate": 1798876286190,
   "repoUrl": "https://github.com/kikin81/nubecita",
   "entries": {
     "Benchmark": [
@@ -1539,6 +1539,76 @@ window.BENCHMARK_DATA = {
             "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
             "value": 650,
             "range": "+/- 3.1%",
+            "unit": "frames"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "committer": {
+            "name": "semantic-release-bot",
+            "username": "semantic-release-bot",
+            "email": "semantic-release-bot@martynus.net"
+          },
+          "id": "09fc60c9a2e000e064b88727ec091c31908ace45",
+          "message": "ci(release): 1.411.0\n\n## [1.411.0](https://github.com/kikin81/nubecita/compare/v1.410.0...v1.411.0) (2027-01-01)\n\n### Features\n\n* **designsystem:** move chips and text fields to the expressive styles ([#1511](https://github.com/kikin81/nubecita/issues/1511)) ([49d9cba](https://github.com/kikin81/nubecita/commit/49d9cba2435c79eaf1f5df4a9a02b632e5a52902))",
+          "timestamp": "2027-01-01T23:05:23Z",
+          "url": "https://github.com/kikin81/nubecita/commit/09fc60c9a2e000e064b88727ec091c31908ace45"
+        },
+        "date": 1798876283927,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "FeedScrollBenchmark.scrollFeed / frameCount",
+            "value": 65,
+            "range": "+/- 6.6%",
+            "unit": "frames"
+          },
+          {
+            "name": "PostCommentsSheetBenchmark.dragAndScrollCommentsSheetOverVideoPlayback / frameCount",
+            "value": 351,
+            "range": "+/- 12%",
+            "unit": "frames"
+          },
+          {
+            "name": "SearchScrollBenchmark.scrollSearchResults / frameCount",
+            "value": 114,
+            "range": "+/- 44%",
+            "unit": "frames"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-None] / timeToInitialDisplayMs",
+            "value": 1307.303,
+            "range": "+/- 4.1%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[COLD-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 1187.505,
+            "range": "+/- 3.3%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-None] / timeToInitialDisplayMs",
+            "value": 953.593,
+            "range": "+/- 24.8%",
+            "unit": "ms"
+          },
+          {
+            "name": "StartupBenchmark.startup[WARM-BaselineProfile] / timeToInitialDisplayMs",
+            "value": 807.328,
+            "range": "+/- 31.5%",
+            "unit": "ms"
+          },
+          {
+            "name": "VideoFeedScrollBenchmark.scrollVideoFeed / frameCount",
+            "value": 667,
+            "range": "+/- 2.1%",
             "unit": "frames"
           }
         ]
