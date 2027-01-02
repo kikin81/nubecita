@@ -688,7 +688,7 @@ internal fun VideoPlayerActionGroup(
                 active = state.isCommentsOpen,
                 activeColor = MaterialTheme.colorScheme.primary,
                 accessibilityLabel = stringResource(R.string.video_player_action_comments),
-                onClick = { onEvent(VideoPlayerEvent.OpenComments) },
+                onClick = { onEvent(VideoPlayerEvent.CommentsClicked) },
                 testTag = "video_player_comment_button",
             )
         }

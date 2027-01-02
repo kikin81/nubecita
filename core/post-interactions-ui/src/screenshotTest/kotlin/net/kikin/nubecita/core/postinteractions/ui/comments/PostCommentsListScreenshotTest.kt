@@ -2,14 +2,18 @@ package net.kikin.nubecita.core.postinteractions.ui.comments
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import net.kikin.nubecita.core.common.time.LocalClock
 import net.kikin.nubecita.data.models.AuthorUi
 import net.kikin.nubecita.data.models.EmbedUi
@@ -195,6 +199,51 @@ private fun PostCommentsListErrorPreview() {
                 onLikeClick = {},
                 onRetryClick = {},
                 onRefresh = {},
+            )
+        }
+    }
+}
+
+private const val END_OF_THREAD_COMMENTS = 12
+
+/**
+ * The whole sheet scrolled to the end of a thread, on a device with three-button
+ * navigation: the last comment ends above the bar (nubecita-l7tb).
+ */
+@PreviewTest
+@Preview(name = "video-comments-sheet-end-of-thread", widthDp = PREVIEW_WIDTH_DP, heightDp = PREVIEW_HEIGHT_DP)
+@Composable
+private fun PostCommentsSheetEndOfThreadPreview() {
+    val comments =
+        List(END_OF_THREAD_COMMENTS) { index ->
+            sampleComment(
+                id = "comment$index",
+                handle = "person$index.bsky.social",
+                displayName = "Person $index",
+                text = if (index == END_OF_THREAD_COMMENTS - 1) "The last comment of the thread." else "Comment number $index.",
+                likeCount = index.toLong(),
+            )
+        }.toImmutableList()
+    val state =
+        PostCommentsState(
+            postUri = "at://did:plc:author/app.bsky.feed.post/long",
+            detent = PostCommentsDetent.Expanded,
+            status = PostCommentsStatus.Loaded(comments),
+            comments = comments,
+        )
+
+    NubecitaCanvasPreviewTheme {
+        CompositionLocalProvider(LocalClock provides FixtureClock) {
+            PostCommentsSheetContent(
+                state = state,
+                onLikeClick = {},
+                onRetryClick = {},
+                onRefresh = {},
+                onOpenComposer = {},
+                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
+                // The list opens on its last comment and settles at its end.
+                lazyListState = rememberLazyListState(initialFirstVisibleItemIndex = END_OF_THREAD_COMMENTS - 1),
+                windowInsets = WindowInsets(bottom = 48.dp),
             )
         }
     }

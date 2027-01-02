@@ -101,7 +101,7 @@ internal class MediaViewerViewModel
                 MediaViewerEvent.OnChromeAutoFadeTimeout -> onChromeAutoFadeTimeout()
                 MediaViewerEvent.OnDismissRequest -> onDismissRequest()
                 MediaViewerEvent.OnSaveClick -> onSaveClick()
-                MediaViewerEvent.OnCommentsClick -> setCommentsOpen(true)
+                MediaViewerEvent.OnCommentsClick -> updateLoaded { copy(isCommentsOpen = !isCommentsOpen, isChromeVisible = true) }
                 MediaViewerEvent.OnCommentsDismiss -> setCommentsOpen(false)
                 MediaViewerEvent.OnRepostClick -> updateLoaded { copy(isRepostSheetOpen = true, isChromeVisible = true) }
                 MediaViewerEvent.OnRepostDismiss -> updateLoaded { copy(isRepostSheetOpen = false) }

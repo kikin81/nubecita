@@ -834,14 +834,14 @@ class VideoFeedViewModelTest {
         }
 
     @Test
-    fun openComments_setsIsCommentsOpen_andSuspendsAutoAdvance() =
+    fun toggleComments_opensThem_andSuspendsAutoAdvance() =
         runTest(mainDispatcher.dispatcher) {
             coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
             val viewModel = vm()
             advanceUntilIdle()
 
             val postA = videoPost("a")
-            viewModel.handleEvent(VideoFeedEvent.OpenComments(postA))
+            viewModel.handleEvent(VideoFeedEvent.ToggleComments(postA))
 
             val state = viewModel.uiState.value
             assertTrue(state.isCommentsOpen)
@@ -857,6 +857,54 @@ class VideoFeedViewModelTest {
         }
 
     @Test
+    fun toggleComments_onTheVideoWhoseCommentsAreOpen_closesThem() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+            viewModel.handleEvent(VideoFeedEvent.ToggleComments(videoPost("a")))
+
+            viewModel.handleEvent(VideoFeedEvent.ToggleComments(videoPost("a")))
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isCommentsOpen)
+            assertEquals(null, state.activeCommentsPost)
+            assertFalse(state.isAutoAdvanceSuspended)
+        }
+
+    /** Beside the video (600dp and wider) the pager still swipes while the comments are open. */
+    @Test
+    fun settlingOnAnotherVideo_whileCommentsAreOpen_movesTheCommentsToIt() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a"), videoPost("b")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+            viewModel.handleEvent(VideoFeedEvent.ToggleComments(videoPost("a")))
+
+            viewModel.handleEvent(VideoFeedEvent.ActiveIndexChanged(1))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.isCommentsOpen)
+            assertEquals("b", state.activeCommentsPost?.id)
+        }
+
+    @Test
+    fun settlingOnAnotherVideo_withCommentsClosed_opensNone() =
+        runTest(mainDispatcher.dispatcher) {
+            coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a"), videoPost("b")), cursor = null))
+            val viewModel = vm()
+            advanceUntilIdle()
+
+            viewModel.handleEvent(VideoFeedEvent.ActiveIndexChanged(1))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isCommentsOpen)
+            assertEquals(null, state.activeCommentsPost)
+        }
+
+    @Test
     fun autoAdvance_advancesActiveIndex_onlyWhenNotSuspended() =
         runTest(mainDispatcher.dispatcher) {
             coEvery { source.loadPage(null) } returns Result.success(VideoFeedPage(listOf(videoPost("a"), videoPost("b")), cursor = null))
@@ -866,7 +914,7 @@ class VideoFeedViewModelTest {
             assertEquals(0, viewModel.uiState.value.activeIndex)
 
             // When comments sheet is open, AutoAdvance is suspended (no-op)
-            viewModel.handleEvent(VideoFeedEvent.OpenComments(videoPost("a")))
+            viewModel.handleEvent(VideoFeedEvent.ToggleComments(videoPost("a")))
             viewModel.handleEvent(VideoFeedEvent.AutoAdvance)
             advanceUntilIdle()
 

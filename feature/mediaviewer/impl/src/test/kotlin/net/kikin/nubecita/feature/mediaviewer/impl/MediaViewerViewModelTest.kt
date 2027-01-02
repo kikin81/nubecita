@@ -74,6 +74,18 @@ internal class MediaViewerViewModelTest {
             assertTrue(vm.status.isCommentsOpen)
         }
 
+    /** Beside the photo (600dp and wider) the action stays on screen, and it closes what it opened. */
+    @Test
+    fun `the reply action closes the comments it opened`() =
+        runTest(mainDispatcher.dispatcher) {
+            val vm = loaded()
+            vm.handleEvent(MediaViewerEvent.OnCommentsClick)
+
+            vm.handleEvent(MediaViewerEvent.OnCommentsClick)
+
+            assertFalse(vm.status.isCommentsOpen)
+        }
+
     @Test
     fun `the controls don't auto-fade under an open sheet`() =
         runTest(mainDispatcher.dispatcher) {

@@ -176,25 +176,21 @@ class VideoFeedViewModel
                 is VideoFeedEvent.PostTapped ->
                     sendEffect(VideoFeedEffect.NavigateTo(PostDetailRoute(postUri = event.post.id)))
 
-                is VideoFeedEvent.OpenComments -> {
+                is VideoFeedEvent.ToggleComments -> {
                     setState {
-                        copy(
-                            isCommentsOpen = true,
-                            activeCommentsPost = event.post,
-                            isAutoAdvanceSuspended = true,
-                        )
+                        if (isCommentsOpen && activeCommentsPost?.id == event.post.id) {
+                            withCommentsClosed()
+                        } else {
+                            copy(
+                                isCommentsOpen = true,
+                                activeCommentsPost = event.post,
+                                isAutoAdvanceSuspended = true,
+                            )
+                        }
                     }
                 }
 
-                VideoFeedEvent.DismissComments -> {
-                    setState {
-                        copy(
-                            isCommentsOpen = false,
-                            activeCommentsPost = null,
-                            isAutoAdvanceSuspended = false,
-                        )
-                    }
-                }
+                VideoFeedEvent.DismissComments -> setState { withCommentsClosed() }
 
                 VideoFeedEvent.AutoAdvance -> {
                     if (!uiState.value.isAutoAdvanceSuspended && !uiState.value.isCommentsOpen) {
@@ -209,6 +205,13 @@ class VideoFeedViewModel
                 }
             }
         }
+
+        private fun VideoFeedState.withCommentsClosed(): VideoFeedState =
+            copy(
+                isCommentsOpen = false,
+                activeCommentsPost = null,
+                isAutoAdvanceSuspended = false,
+            )
 
         private fun loadFirstPage() {
             // Cancel any in-flight loads so a retry can't race a pending page append onto the cleared list.
@@ -352,7 +355,20 @@ class VideoFeedViewModel
             // The pool's settle() resumes playback on promotion, so clear the flag with
             // it or the glyph would linger over a playing clip.
             windowPlayback.take(openedVideo)
-            setState { copy(activeIndex = index, isPaused = false) }
+            setState {
+                copy(
+                    activeIndex = index,
+                    isPaused = false,
+                    // Beside the video the pager still swipes while the comments are
+                    // open, and they are the comments of the video on screen.
+                    activeCommentsPost =
+                        if (isCommentsOpen) {
+                            (status as? VideoFeedStatus.Content)?.items?.getOrNull(index)?.post ?: activeCommentsPost
+                        } else {
+                            activeCommentsPost
+                        },
+                )
+            }
             viewModelScope.launch { pool.onActiveIndexChanged(index) }
             maybeLoadMore(index)
         }
